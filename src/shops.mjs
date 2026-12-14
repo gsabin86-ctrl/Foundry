@@ -1,0 +1,83 @@
+import {reserves} from './fluids.mjs';
+import {readPlan,initial} from './shop.mjs';
+import {newShipping} from './shipping.mjs';
+import {lineDefaults} from './materials.mjs';
+import {newFreight,truckState,defaultBin} from './handling.mjs';
+
+export const shelfKey='foundry-shops-v1';
+const seed=()=>({flow:true,chips:true,access:false,air:false});
+const entry=(plan,state={})=>({plan,state,history:[],future:[]});
+const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=hi?value:base;
+export function cameraState(state={}){
+ const {target,angle,yaw,scale,layers={},speed,running,following}=state;
+ return {
+   target:Array.isArray(target)&&target.length===3&&target.every(v=>Number.isFinite(v)&&Math.abs(v)<500)?target.slice():null,
+   angle:cameraValue(angle,.15,1.571,.792),yaw:cameraValue(yaw,-10000,10000,.308),scale:cameraValue(scale,.1,150,1),
+   tour:Number.isSafeInteger(state.tour)?state.tour:null,
+   layers:Object.fromEntries(Object.entries(seed()).map(([k,v])=>[k,typeof layers[k]==='boolean'?layers[k]:v])),
+   running:running!==false,speed:[1,2,4].includes(speed)?speed:1,following:following===true,
+   phases:Array.isArray(state.phases)?state.phases.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[1]>=0&&v[1]<=1).slice(0,20):[]
+ }
+}
+export function emptyFloor(p){
+ p.retired=0;p.bays=[];p.next=1;
+ Object.assign(p.shop,{fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
+ p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
+ return p
+}
+// Use one local write per save to keep the active index and its shop in sync.
+// The undo/redo stacks are session-only and never shared between projects.
+export class Shops{
+ constructor(storage){
+   this.storage=storage;this.active=0;this.rows=[];
+   try{
+     const book=JSON.parse(storage.getItem(shelfKey));
+     if(book?.shops?.length&&Array.isArray(book.shops)){
+       this.rows=book.shops.map(q=>entry(readPlan(q.plan),cameraState(q.state)));
+       this.active=Number.isInteger(book.active)&&this.rows[book.active]?book.active:0
+     }
+   }catch{this.recovery=true}
+   if(!this.rows.length){
+     for(const key of ['foundry-nightshift-layout-v6','foundry-shipping-layout-v6']){
+       try{const prev=storage.getItem(key);if(prev){this.rows.push(entry(readPlan(JSON.parse(prev))));break}}catch{}
+     }
+     if(!this.rows.length)this.rows.push(entry(initial()))
+   }
+ }
+ get current(){return this.rows[this.active]}
+ exportData(){
+   return {format:'foundry-shops-v1',active:this.active,shops:this.rows.map(({state,plan})=>({plan,state}))}
+ }
+ importData(raw){
+   if(raw?.format!=='foundry-shops-v1')return this.create(raw);
+   if(!Array.isArray(raw.shops)||!raw.shops.length||!Number.isInteger(raw.active)||!raw.shops[raw.active])throw Error('Invalid collection');
+   // Validate the entire backup before adding any layouts.
+   const items=raw.shops.map(q=>entry(readPlan(q.plan),cameraState(q.state)));
+   const idx=this.rows.length+raw.active;
+   items.forEach(q=>{q.plan.name=this.unique(q.plan.name);this.rows.push(q)});
+   return idx
+ }
+ save(plan,state){
+   this.current.plan=plan;this.current.state=cameraState(state);
+   if(this.recovery)return false;
+   try{
+     this.storage.setItem(shelfKey,JSON.stringify(this.exportData()));
+     return true
+   }catch{return false}
+ }
+ has(name,skip=-1){return this.rows.some((v,i)=>i!==skip&&v.plan.name.trim().toLowerCase()===name.trim().toLowerCase())}
+ unique(name){
+   name=name.trim().slice(0,40)||'Workshop';
+   if(!this.has(name))return name;
+   for(let i=2;;i++){
+     const suffix=' '+i,candidate=name.slice(0,40-suffix.length)+suffix;
+     if(!this.has(candidate))return candidate
+   }
+ }
+ create(plan,state={}){
+   const p=readPlan(structuredClone(plan));
+   p.name=this.unique(p.name);
+   this.rows.push(entry(p,cameraState(state)));
+   return this.rows.length-1
+ }
+}

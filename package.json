@@ -1,0 +1,12 @@
+{
+  "name": "foundry",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node checks/receiving.mjs && node checks/shops.mjs && node checks/model.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.11",
+    "three": "^0.180.0"
+  }
+}

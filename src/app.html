@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Foundry · Machine shop simulator</title>
+<meta name="color-scheme" content="dark light">
+<script>try{if(localStorage.getItem('foundry-appearance')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
+<style>/*CSS*/</style></head><body>
+<header>
+ <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry</div>
+ <i class="rule titleRule"></i><button id="project" title="Switch or manage shops"><i data-i="Factory"></i><span id="shopName"></span><i data-i="ChevronDown"></i></button>
+ <nav id="mode"><button class="active" id="build"><i data-i="Box"></i>Build</button><button id="walk"><i data-i="Footprints"></i>Walk</button></nav>
+ <div class="tools"><button id="appearance" title="Switch to light mode" aria-label="Switch to light mode"><i data-i="Sun"></i></button><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-i="Undo2"></i></button><button id="redo" title="Redo (Ctrl Y)" aria-label="Redo"><i data-i="Redo2"></i></button>
+ <i class="rule"></i><button id="open" title="Open layout" aria-label="Open layout"><i data-i="FolderOpen"></i></button><button id="save" class="primary"><i data-i="Save"></i><span>Save shop</span></button><button id="help" title="Controls and help" aria-label="Controls and help"><i data-i="CircleHelp"></i></button></div>
+</header>
+<main>
+<aside id="library">
+ <section class="catalog">
+ <div class="between"><h2>Machine library</h2><button id="closePanel" aria-label="Close library"><i data-i="X"></i></button></div>
+ <p>Click to add or drag onto the floor.</p>
+ <div id="machines"></div>
+ </section>
+ <section class="utility">
+ <div class="between"><h2>Shop utilities</h2><button id="settings" title="Edit air supply" aria-label="Edit air supply"><i data-i="Settings2"></i></button></div>
+ <div id="systems"></div>
+ <button id="airCard"></button>
+ <div id="services"></div>
+ <button id="addUtility"><i data-i="Plus"></i>Track another utility</button>
+ </section>
+ <section id="floorArea"><button id="trimOne" hidden><i data-i="Trash2"></i>Remove open bay</button><button id="floor"></button></section>
+</aside>
+<div id="stage">
+ <div id="scene"></div>
+ <div id="hud" class="floating">
+   <button id="drawer" class="floatCard" aria-label="Machine library"><i data-i="PanelLeft"></i></button>
+   <div class="floatCard bar" id="layers">
+    <button data-layer="flow" title="Show stock and part movement"><i data-i="Route"></i>Flow</button>
+    <button data-layer="chips" title="Show local chip flow and pickup markings"><i data-i="Boxes"></i>Chips</button>
+    <button id="cells" title="View automation cells and service gates"><i data-i="ScanLine"></i>Cells</button>
+    <button data-layer="access" title="Show maintenance and operator spaces"><i data-i="Scan"></i>Clearances</button>
+    <button data-layer="air" title="Show compressed air connections"><i data-i="Wind"></i>Air lines</button>
+   </div>
+   <button class="floatCard" id="stats" title="View production board" aria-label="View production board"></button>
+ </div>
+ <div id="cellTour" hidden class="floatCard" role="group" aria-label="Automation cell">
+   <button id="prevCell" title="Previous cell" aria-label="Previous cell"><i data-i="ArrowLeft"></i></button>
+   <button id="cellDetail" title="Inspect this machine"><b id="tourName"></b><span id="tourState"></span></button>
+   <button id="nextCell" title="Next cell" aria-label="Next cell"><i data-i="ArrowRight"></i></button>
+   <i class="rule"></i><button id="tourGate"></button><button id="tourClose" aria-label="Leave cell view" title="Leave cell view"><i data-i="X"></i></button>
+  </div>
+ <div class="pin" id="chipdoor" hidden><b></b>Chip yard</div>
+ <button class="floatCard" id="yardReadout" title="Open current truck load or chip yard"></button>
+ <div id="liftHUD" class="floatCard"><button id="followLift"><i data-i="Truck"></i><span id="followText">Follow forklift</span></button><span id="tripState"></span></div>
+ <div class="pin" id="vendor" hidden><b></b>Outsourcing</div><button class="pin" id="inbound" hidden><b></b>Receiving</button><div class="pin" id="outbound" hidden><b></b>Shipping</div>
+ <div id="foot" class="floating">
+  <div class="floatCard bar" id="timebar"><button id="toggle" title="Pause motion" aria-label="Pause motion"></button><button id="speed" title="Change speed">1×</button><button id="shopClock" title="Production clock and fast-forward"></button></div>
+  <div id="hint"><i data-i="Mouse"></i>Drag to orbit <em>·</em> Scroll to zoom <em>·</em> Right-drag to pan</div>
+  <div class="floatCard bar" id="cameras">
+   <button id="top" title="Toggle plan view" aria-label="Toggle plan view"><i data-i="Layers"></i></button>
+   <i class="rule"></i><button id="minus" title="Zoom out" aria-label="Zoom out"><i data-i="Minus"></i></button><button id="plus" title="Zoom in" aria-label="Zoom in"><i data-i="Plus"></i></button>
+   <button id="fit" title="Fit entire shop (F)" aria-label="Fit entire shop"><i data-i="Maximize2"></i></button>
+  </div>
+ </div>
+ <div id="legend" class="floatCard" hidden></div>
+ <div id="walking" hidden><button id="exit" class="floatCard"><i data-i="ArrowLeft"></i>Back to build</button><canvas id="map" width="300" height="300"></canvas>
+ <div class="walkHelp"><span><kbd>W A S D</kbd> Move</span><span>Drag to look</span><span><kbd>Shift</kbd> Run</span><span><kbd>Esc</kbd> Exit</span></div>
+ <div class="pad"><button data-key="KeyW" aria-label="Forward"><i data-i="ArrowUp"></i></button><button data-key="KeyA" aria-label="Left"><i data-i="ArrowLeft"></i></button><button data-key="KeyS" aria-label="Back"><i data-i="ArrowDown"></i></button><button data-key="KeyD" aria-label="Right"><i data-i="ArrowRight"></i></button></div></div>
+ <div id="alert" hidden></div>
+ <div id="toast" role="status" aria-live="polite" hidden></div>
+ <div id="dragTip" hidden></div>
+ <div id="inspect" class="floatCard" hidden></div>
+ <div id="error" hidden></div>
+</div>
+</main>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<dialog id="modal"></dialog>
+<script>/*APP*/</script>
+<!-- LICENSES -->
+</body></html>

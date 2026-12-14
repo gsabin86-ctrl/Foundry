@@ -1,0 +1,11 @@
+node_modules/
+*.zip
+*.mp4
+*.foundry.json
+checks/*
+!checks/receiving.mjs
+!checks/model.mjs
+!checks/shops.mjs
+!checks/examples.mjs
+.DS_Store
+Thumbs.db

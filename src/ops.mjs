@@ -1,0 +1,199 @@
+import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
+import {readShipping,accept,laneDefaults,sackSize} from './shipping.mjs';
+import {freightState,stepRecovery,readFreight} from './freight.mjs';
+import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,batch} from './materials.mjs';
+import {stockPath} from './drive.mjs';
+import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
+// Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
+export const metals=[
+ {name:'6061 aluminum',short:'6061 AL',color:'#138ebd',metal:0xb6ccda},
+ {name:'303 stainless',short:'303 SS',color:'#545cd2',metal:0x8998ab},
+ {name:'C360 brass',short:'BRASS',color:'#df8911',metal:0xd6a34a},
+ {name:'Ti-6Al-4V',short:'TITANIUM',color:'#cf4777',metal:0x9c9ba8}
+];
+export const steps={
+ optical:{name:'Optical inspection',abbr:'OPTICAL',qc:true,amps:3,one:true,color:'#146db7'},
+ cmm:{name:'CMM · ruby probe',abbr:'CMM',qc:true,amps:5,one:true,color:'#6050c5'},
+ blast:{name:'Sandblasting',abbr:'BLAST',amps:12,color:'#bd6523'},
+ grind:{name:'Grinding',abbr:'GRIND',amps:18,color:'#0a816f'},
+ coat:{name:'Coating',abbr:'COAT',amps:14,color:'#80589d'},
+ deburr:{name:'Deburring',abbr:'DEBURR',amps:8,color:'#457e9f'},
+ wash:{name:'Parts washing',abbr:'WASH',amps:7,one:true,color:'#167799'}
+};
+export const jobs={
+ swiss:[['Sensor sleeve','AS-102','OD tool|Micro drill|Boring bar|Cutoff tool',85,.032,1],['Instrument pin','AS-118','Facing tool|Profile tool|Grooving tool|Cutoff tool',56,.023,2],['Cabin latch bushing','AS-121','Pilot drill|Reamer|OD tool|Cutoff tool',73,.037,3]],
+ turn:[['Bearing collar','AT-214','Facing tool|Rough turn|Boring bar|Finish turn',136,.22,1],['Instrument bezel','AT-227','Face tool|Boring bar|Groove insert|Chamfer tool',97,.17,0],['Cable guide roller','AT-254','Center drill|Profile tool|Thread tool|Cutoff tool',158,.29,2]],
+ mill:[['Avionics bracket','AM-304','Face mill|Roughing end mill|Spot drill|Chamfer mill',211,.51,0],['Sensor mounting plate','AM-326','Face mill|Slot mill|Twist drill|Countersink',154,.35,3],['Cabin hinge block','AM-369','Face mill|Slot mill|Boring head|Deburr mill',232,.46,1]],
+ five:[['Gimbal housing','AF-405','Roughing mill|Ball end mill|Finishing mill|Touch probe',350,.94,3],['Instrument yoke','AF-451','Face mill|Bull nose end mill|Drill|Touch probe',295,.81,0],['Optical cradle','AF-478','Indexable mill|Tapered mill|Ball end mill|Probe',392,.76,1]]
+};
+export const getJob=m=>jobs[m.kind][m.job];
+export const isQC=k=>steps[k].qc===true;
+export const finishCount=m=>m.route.filter(k=>!isQC(k)).length;
+export const round=v=>Math.round(v*100)/100;
+export const money=n=>'$'+Math.round(n).toLocaleString('en-US');
+export const binState=defaultBin;
+export function baseShop(){
+ return {fluids:reserves(),minutes:0,shifts:2,shiftHours:12,support:2,supervisor:32,truck:'auto',driver:25,autoPrice:88000,manualPrice:32000,
+ staffLimit:8,autoWC:true,wc:1,phase3:280,phase1:65,drops:12,base3:20,base1:8,airAmps:23,water:true,oil:2,concentrate:1,waterGal:300,upgrade:0,
+ ...truckState(),enroute:[],bins:metals.map(binState),laborSpent:0,processed:0,hold:0,vendor:0}
+}
+export const machineTypes={
+ swiss:[26,190000,.01],mill:[34,88000,.04],turn:[32,99000,.04],five:[46,235000,.04]
+};
+export function baseCell(kind,idx=0){
+ const j=idx%jobs[kind].length,job=jobs[kind][j],k=machineTypes[kind];
+ return {guard:'run',...laneDefaults(),...binFields(),job:j,material:job[5],route:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ done:0,held:0,seconds:0,batch:1,force:false}
+}
+export function withOps(raw,target,n,flag){
+ const legacy=raw.version===1;
+ if(!legacy&&![2,3,4,5,6,7].includes(raw.version))throw Error('Unknown shop format');
+ const get=(obj,k,a,b,int=false)=>n(obj[k],a,b,int);
+ const bad=()=>{throw Error('Invalid operations settings')};
+ const d=baseShop(),src=legacy?d:raw.shop;
+ if(!src||!Array.isArray(src.bins)||src.bins.length!==4)bad();
+ const shop={...d};
+ for(const k of Object.keys(d)){
+  if(k==='bins'||k==='enroute'||k in truckState())continue;
+  if(typeof d[k]==='boolean')shop[k]=flag(src[k]);
+  else if(typeof d[k]==='number')shop[k]=get(src,k,0,1e12);
+ }
+ if(!['auto','staffed'].includes(src.truck))bad();shop.truck=src.truck;
+ if(![1,2,3].includes(shop.shifts)||![8,12].includes(shop.shiftHours)||shop.shiftHours*shop.shifts>24)bad();
+ for(const [k,lo,hi] of [['support',0,100],['staffLimit',1,100],['wc',1,12],['drops',0,500],['oil',0,100],['concentrate',0,100]])shop[k]=get(src,k,lo,hi,true);
+ const amount=(v,max=1e12)=>{n(v,0,max);return v};
+ shop.minutes=amount(src.minutes);shop.laborSpent=amount(src.laborSpent);
+ shop.bins=src.bins.map(b=>({kg:amount(b.kg),loads:get(b,'loads',0,1e9,true),cap:get(b,'cap',1,1e7),shipped:amount(b.shipped)}));
+ if(!Array.isArray(src.enroute)||src.enroute.length>2200)bad();
+ shop.enroute=src.enroute.map(t=>{
+   if(!Array.isArray(t)||t.length!==5)bad();
+   const [id,j,start,duration,kg]=t;
+   if(duration<=0||start>shop.minutes||kg<=0)bad();
+   return [n(id,1,1e8,true),n(j,0,3,true),amount(start),amount(duration,100),amount(kg)]
+ });
+ target.version=7;target.shop=shop;
+ const counters={};
+ target.bays.forEach((m,i)=>{
+   const old=raw.bays[i],v=legacy?baseCell(m.kind,counters[m.kind]||0):old;
+   counters[m.kind]=(counters[m.kind]||0)+1;
+   if(legacy&&old.post)v.route=['deburr'];
+   if(!Array.isArray(v.route)||v.route.length>5||v.route.some(k=>typeof k!=='string'||!Object.hasOwn(steps,k)))bad();
+   m.route=[...v.route];m.post=finishCount(m)>0;
+   for(const k of ['lights','outside','oil','force'])m[k]=flag(v[k]);
+   for(const [k,lo,hi,int] of [['job',0,2,true],['material',0,3,true],['price',0,1e8],['amps',0,5000],['phase',1,3,true],['wage',0,500],['fluid',0,500],['cycle',1,86400],['target',1,1e7,true],['every',0,1e6,true],['batch',1,1e9,true],['done',0,1e7,true],['held',0,1e7,true],['seconds',0,86400]])m[k]=get(v,k,lo,hi,int);
+   m.guard=robotCell(m)&&v.guard!=null?v.guard:'run';
+   if(!['open','reset','run'].includes(m.guard))bad();
+   m.seconds=v.seconds;m.fluid=v.fluid;
+   if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
+ });
+ readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
+ if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
+ return target
+}
+export const hours=s=>s.shiftHours*s.shifts;
+export const runHours=(s,m)=>m.auto&&m.lights?24:hours(s);
+export const active=(s,m)=>hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
+export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
+export function freshJob(m){m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
+export function capacity(p){
+ const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
+ let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,crew=s.support+operatorCount(p),pay=wages(p),equipment=driver?s.manualPrice:s.autoPrice;
+ if(s.line.saw){equipment+=s.line.sawCost;a3+=s.line.sawAmps}
+ if(s.line.side)equipment+=s.line.sideCost;
+ for(const m of p.bays){
+  if(m.press)a3+=m.pressAmps;
+  equipment+=m.press?m.pressPrice:m.boxPrice;
+  if(m.phase===3)a3+=m.amps;else{a1+=m.amps;ports++}
+  for(const k of m.route){
+   if(steps[k].one){a1+=steps[k].amps;ports++}else a3+=steps[k].amps;
+   equipment+=({cmm:68000,optical:19000,coat:46000,grind:39000,blast:17000,deburr:12500,wash:8700})[k]
+  }
+
+  const {wet,net}=rates(m,getJob(m)[4]),hrs=runHours(s,m);
+  if(m.oil)oil+=net*hrs;else{mix+=net*hrs;concentrate+=wet*.1*hrs}
+  if(m.tank.auto)equipment+=350;
+  equipment+=m.price+(m.auto?28000:0);
+ }
+ const gates=new Set([...p.bays.filter(m=>!m.outside),...s.shipping.lots.filter(v=>v.check)].map(v=>v.inspection));
+ for(const k of ['optical','cmm'])if(gates.has(k)){a1+=steps[k].amps;ports++;equipment+=k==='cmm'?68000:19000}
+ const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit)),maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.56)/1.96)),wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
+ const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
+ const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
+ const alerts=shortages(p);
+ p.bays.forEach((m,i)=>{if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
+ for(const [k,rows] of [['power',power],['fluid',fluid]])for(const [label,load,cap,u] of rows)if(load>cap)alerts.push([k,label+' short by '+round(load-cap)+' '+u]);
+ if(!s.water)alerts.push(['fluid','Mop sink has no water supply']);
+ if(wc<wcNeed)alerts.push(['crew','Staff report a restroom queue · '+(wcNeed-wc)+' more needed']);
+ s.bins.forEach((b,i)=>{
+  const waiting=s.parked.some(v=>v.grade===i&&mass(v.kg+b.kg)>b.cap)||p.bays.some(m=>m.material===i&&callDue(p,m)&&!roomFor(p,m));
+  if(waiting||b.kg>=b.cap)alerts.push(['reclaim',metals[i].short+' bin · collect or increase capacity'])
+ });
+ return {power,fluid,crew,roster:crew*s.shifts,wcNeed,wc,maxRooms,shiftCost:round(pay*s.shiftHours),labor:round(pay*h),pay,investment:equipment+s.upgrade,equipment,mix:round(mix),alerts}
+}
+export function quote(s,next){
+ return round(Math.max(0,next.phase3-s.phase3)*65+Math.max(0,next.phase1-s.phase1)*34+Math.max(0,next.drops-s.drops)*325)
+}
+// Integrate only the intersection with scheduled daily production windows, including midnight.
+function covered(t,minutes){return Math.floor(t/1440)*minutes+Math.min(t%1440,minutes)}
+export function advance(p,mins){
+ const s=p.shop;
+ const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
+ const old=check();
+ while(mins>1e-9){
+   dispatch(p);
+   let step=Math.min(mins,.25);
+   const runningTruck=driveOK(s);
+   if(runningTruck&&s.run){
+    const track=pathFor(p,s.run);
+    for(const event of [track.pick,track.dump,track.place,track.duration])if(event>s.run.time+1e-8)step=Math.min(step,event-s.run.time)
+   }
+   const l=s.line;
+   if(runningTruck&&l.haul){
+    const a=stockPath(p,l.haul);
+    for(const event of [a.pick,a.drop,a.duration])if(event>l.haul.time+1e-8)step=Math.min(step,event-l.haul.time)
+   }
+   const today=s.minutes%1440,shift=hours(s)*60;
+   const boundary=(today<shift?shift:1440)-today;
+   if(boundary>1e-8)step=Math.min(step,boundary);
+   if(today<shift&&l.attendant&&l.sawId&&l.cutTime<l.cutSec*batch-1e-7)step=Math.min(step,(l.cutSec*batch-l.cutTime)/60);
+   if(runningTruck){s.shipping.clock+=step;if(s.run||l.haul||s.freight.move||s.freight.rig)s.shipping.busy+=step}
+   advanceCells(p,step);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
+ }
+ return old!==check()
+}
+function advanceCells(p,mins){
+ const s=p.shop,end=s.minutes+mins,start=s.minutes;
+ const worked=h=>covered(end,h*60)-covered(start,h*60);
+ const staffed=worked(hours(s));
+ const hourly=wages(p);
+ serve(p,staffed*60);
+ s.laborSpent+=hourly*staffed/60;
+ for(const m of p.bays){
+   if(m.tank.auto&&low(m))fill(s,m);
+   if(stopped(s,m))continue;
+   if(m.hopper>0)m.age+=mins;
+   if(!m.stock.local||!m.auto&&!m.stock.operator)continue;
+   if(m.done>=m.target||dry(m))continue;
+   const kg=getJob(m)[4],speed=rates(m,kg).net;
+   const seconds=Math.min(worked(runHours(s,m))*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,
+     speed?Math.max(0,volume(m.tank)-.75*m.tank.size)*3600/speed:Infinity);
+   consume(s,m,seconds/3600,kg);
+   const sec=m.seconds+seconds;
+   const count=Math.min(m.stock.local,m.target-m.done,Math.floor((sec+1e-8)/m.cycle));
+   m.stock.local-=count;m.stock.used+=count;
+   m.seconds=!m.stock.local||m.done+count===m.target?0:Math.max(0,sec-count*m.cycle);
+   if(!count)continue;
+   const inspect=m.route.some(isQC)||!m.outside&&m.inspection!=='direct';
+   let held=inspect&&m.every?Math.floor((m.done+count)/m.every)-Math.floor(m.done/m.every):0;
+   if(inspect&&m.force){if(!m.every||(m.done+1)%m.every)held++;m.force=false}
+   m.done+=count;m.held+=held;
+   addChips(s,m,count*getJob(m)[4]);
+   s.processed+=count;s.hold+=held;if(m.outside)s.vendor+=count-held;else accept(s,m,count-held);
+ }
+ if(Math.floor(start/1440)!==Math.floor(end/1440))s.fluids.waterToday=0;
+ s.minutes=end;
+}
+export function clock(s){
+ const min=Math.floor(s.minutes%1440),pad=n=>String(n).padStart(2,'0');
+ return 'Day '+(1+Math.floor(s.minutes/1440))+' · '+pad(Math.floor(min/60))+':'+pad(min%60)
+}

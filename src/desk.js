@@ -1,0 +1,358 @@
+import {coolant} from './coolant.js';
+import {dry,volume,rates,commission} from './fluids.mjs';
+import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
+import {dockPanel} from './dock-panel.js';
+import {parts,occupied,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
+import {countSacks,maxSacks,threshold,schedule} from './freight.mjs';
+import {robotCell,gateHold,pendingBag} from './handling.mjs';
+import {logistics} from './logistics.js';
+import {driveOK,switchLot,onShift,hasOperator,sourceOf,staffed} from './materials.mjs';
+import {callDue,roomFor,tagged,changeover,bagTotal,stopped,yardBalance} from './handling.mjs';
+import {capacity,clock,metals,steps,runHours,isQC,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
+import {catalog,tag,fmt,air,report,center,ft} from './shop.mjs';
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const field=id=>+$(id).value;
+const bar=(load,max)=>`<div class="meter"><div style="width:${load>max?100:100*load/(max||1)}%;background:${load>max?'#d95536':load===max?'#eb9b20':'#2668e7'}"></div></div>`;
+const pair=s=>`<div class="pair">${s}</div>`;
+const title=(a,b)=>`<div class="between"><span>${a}</span><strong>${b}</strong></div>`;
+const itm=(a,b)=>`<div class="utilityLine"><span>${a}</span><b>${b}</b></div>`;
+const check=(id,label,v)=>`<label class="check"><input id="${id}" type="checkbox" ${v?'checked':''}>${label}</label>`;
+const opt=(id,label,vals,current)=>`<label for="${id}">${label}</label><select id="${id}">${vals.map(([v,text])=>`<option value="${v}" ${v==current?'selected':''}>${text}</option>`).join('')}</select>`;
+const range=(id,label,n)=>`<label class="between" for="${id}">${label}<strong id="${id}Out">${money(n)}/hr</strong></label><input type="range" id="${id}" min="0" max="150" step="1" value="${n}">`;
+const hasQC=m=>m.route.some(isQC)||!m.outside&&m.inspection!=='direct';
+const materials=metals.map((m,i)=>[i,m.name]);
+const choices=Object.entries(steps).map(([k,d])=>[k,d.name]);
+export function controls(ctx){
+ const {icon,num,pop,change,click,toast}=ctx;
+ let tab='job',lastCell,last=0,autosaved=0;
+ const numField=(id,label,v,hi=10000000,lo=0,step=.01)=>num(id,label,v,hi,lo,step);
+ const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
+ function live(){
+  const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
+  $('shopClock').textContent=clock(s)+((s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
+  $('partCount').textContent=fmt(s.processed-s.hold)+' good';
+  $('wasteNum').textContent=fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg';
+  const L=s.line,sackLimit=sackSize(s);
+  if($('shipNum'))$('shipNum').textContent=sumLots(s.shipping,'hold')?sumLots(s.shipping,'hold')+' on hold':occupied(s.shipping)+' / 6 cells';
+  if($('loadsNum'))$('loadsNum').textContent=s.freight.rig?(s.freight.rig.kind==='customer'?'Shipping':'Scrap')+' · '+Math.floor(s.freight.rig.time/schedule(s.freight.rig).duration*100)+'%':fmt(available(s.shipping.limits))+' lb';
+  const incoming=p.bays.filter(v=>v.stock.ordered).length;
+  if($('stockNum'))$('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!staffed(s,'attendant')?'No operator':L.sawId?'Saw · '+Math.floor(L.cutTime/L.cutSec)+' of 12':'Saw ready';
+  if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
+  if($('packNum'))$('packNum').textContent=!staffed(s,'packer')?'No packer':sumLots(s.shipping,'ready')?fmt(sumLots(s.shipping,'ready'))+' waiting':fmt(L.packed)+' boxed';
+  if(m&&$('stockSummary')){
+    const a=m.stock,k=sourceOf(p,m);
+    const bar=k==='round',qty=freeStock(p,m);
+    $('stockSummary').innerHTML=title(bar?'Bar magazine':m.auto?'Robot pallet':'Blank cart',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':a.local+' / 12')+itm('Staged at base',fmt(a.staged)+(bar?' bars':' blanks'))+itm('Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    $('matFocus').innerHTML=icon('Warehouse')+' '+(qty?'Stage material':a.ordered?'Track delivery':'Material supply')+' '+icon('ChevronRight');
+    $('tankFocus').innerHTML=icon('Fan')+' '+(dry(m)?'Fill tank':m.oil?'Oil':'Coolant')+' · '+fmt(volume(m.tank))+' / '+m.tank.size+' gal '+icon('ChevronRight')
+  }
+  if(m&&$('liveChip')){
+    const b=s.bins[m.material],r=s.run,going=tagged(s,m);
+    const status=going?ctx.view.truckPose?.label||'Dispatched':!roomFor(p,m)?'Bin space needed':callDue(p,m)?'Pickup queued':'Filling at machine';
+    $('liveChip').innerHTML=m.press?title(pendingBag(s,m)?'Awaiting forklift':'Super sack',fmt(m.sack)+' / '+fmt(sackLimit)+' kg')+bar(m.sack,sackLimit)+title('Sealed · this grade',fmt(b.sealed)+' kg')+title(m.oil?'Recovered oil':'Recovered mix',fmt(m.oil?b.oilL:b.mixL)+' L')+itm('Recovery totals','All cells on this alloy'):
+       title(status,'')+title('Local hopper',fmt(m.hopper)+' / '+fmt(m.boxLimit)+' kg')+bar(m.hopper,m.boxLimit)+
+       title('On forklift',fmt(going&&r.picked&&!r.dumped?r.kg:0)+' kg')+title('Outdoor bin',fmt(b.kg)+' / '+fmt(b.cap)+' kg')+title('Trips · this alloy',b.trips);
+    if($('closeBag'))$('closeBag').disabled=pendingBag(s,m)||m.sack<=0;
+    if($('sendHopper')){
+      $('sendHopper').disabled=!going&&m.hopper<=0;
+      $('sendHopper').textContent=going||m.waiting?'Follow forklift':'Send hopper'
+    }
+  }
+  if(m&&$('liveJob')){
+    const off=!active(s,m),status=gateHold(m)?m.guard==='open'?'Gate open':'Restart needed':m.done>=m.target?'Complete':!hasOperator(s,m)?'Operator needed':stopped(s,m)?m.press?'Sack pickup':'Hopper service':dry(m)?'Coolant needed':!m.stock.local?'Waiting for stock':off?'Off shift':m.auto&&s.minutes%1440>=hours(s)*60?'Lights out':'Running';
+    $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(m.done-m.held)+' passed',fmt(m.held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
+  }
+ }
+ function update(t,changed){
+   if(changed)ctx.stats();
+   if(t-last>370){last=t;live()}
+   if(t-autosaved>5000){autosaved=t;ctx.persist()}
+ }
+ function cards(){
+   const p=ctx.plan,s=p.shop,r=capacity(p);
+   const rows=[['stock','Warehouse','Receiving',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard','']];
+   $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id)?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
+   all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
+ }
+ function set(k,v){
+   const p=structuredClone(ctx.plan),m=p.bays.find(m=>m.id===ctx.id);m[k]=v;
+   if(!hasQC(m))m.force=false;
+   change(p,m.id)
+ }
+ function inspect(){
+   const el=$('inspect'),p=ctx.plan,m=p.bays.find(m=>m.id===ctx.id);
+   el.hidden=!m;if(!m){lastCell=null;el.innerHTML='';return}
+   if(m.id!==lastCell){tab='job';el.scrollTop=0;lastCell=m.id}
+   const j=getJob(m),c=catalog[m.kind],i=p.bays.indexOf(m),s=p.shop;
+   let content='';
+   if(tab==='job'){
+     content=`<div class="order">
+       <div class="kicker">${work(s,m)} &nbsp; / &nbsp; ${j[1]}</div><h3>${j[0]}</h3>
+       <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${m.cycle} s cycle</div></div>
+       <div class="summary" id="liveJob"></div>
+       ${robotCell(m)?`<div class="gateTools"><button id="seeGuard">${icon('ScanLine')} View cell</button><button id="changeGate" class="${gateHold(m)?'hold':''}">${m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate'}</button></div>`:''}
+       <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
+       <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
+       <button class="lightBtn" id="tankFocus"></button>
+       <div class="tableRows">${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC),...(!m.outside&&m.inspection!=='direct'?[m.inspection]:[])].map(k=>steps[k].abbr).join(' + ')||'None')+itm('Part weight',fmt(m.unitLb||parts(m))+' lb')}</div>
+       <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
+       `
+   }else if(tab==='chips'){
+     content=`<div class="order"><h3><b class="alloy" style="background:${metals[m.material].color}"></b> ${metals[m.material].name}</h3>
+      <p class="mini">${m.press?'Rear conveyor → press → super sack':'Rear conveyor → tipping hopper → outdoor bin'}</p></div>
+      <div id="liveChip" class="chipReadout"></div>
+      <div class="chipButtons"><button id="chipFocus" class="lightBtn">${icon('Focus')} View discharge</button>
+      ${m.press?'<button class="primary" id="closeBag">Seal sack</button>':'<button class="primary" id="sendHopper">Send hopper</button>'}</div>
+      <form id="batchConfig">
+      ${opt('handling','Chip handling',[[0,'Forklift & tipping hopper'],[1,'Briquetting press & super sack']],+m.press)}
+      <div id="hopperFields">${pair(numField('boxLimit','Hopper (kg)',m.boxLimit,10000,1)+numField('boxPrice','Hopper price ($)',m.boxPrice,1e7))}
+      <p class="chipNote">Pickup at 85% full, at lot end, or on the chip yard schedule. The machine pauses until the empty hopper returns.</p></div>
+      <div id="pressFields">${pair(numField('pressPrice','Press price ($)',m.pressPrice,1e8)+numField('pressAmps','3-phase amps',m.pressAmps,5000))}
+      ${numField('rate','Maximum recovery (L / kg of chips)',m.rate,5)}
+      <p class="chipNote">A local press squeezes out ${m.oil?'cutting oil':'coolant'} and drops briquettes into a ${fmt(s.shipping.limits.fill)} lb super sack. Full sacks wait for forklift pickup. The press resumes when a replacement is fitted.</p></div>
+      <div class="chipReadout" id="chipCost"></div>
+      <button class="primary wide" id="applyChips">Apply chip handling</button></form>`
+   }else if(tab==='route'){
+    const first=m.route.findIndex(isQC),post=m.route.findIndex(k=>!isQC(k));
+    content=`<p class="mini">Stations run in order, left to right. Inspect before finishing to divert rejected parts early.</p>
+     <div class="routeList">${m.route.map((k,i)=>`<div class="stageLine">
+      <b style="background:${steps[k].color}">${i+1}</b>
+      <button data-watch="${i}" title="Watch this station">${steps[k].name}${icon('Eye')}</button>
+      <button data-up="${i}" aria-label="Move step up" ${i===0?'disabled':''}>${icon('ArrowUp')}</button>
+      <button data-down="${i}" aria-label="Move step down" ${i===m.route.length-1?'disabled':''}>${icon('ArrowDown')}</button>
+      <button data-delete="${i}" aria-label="Remove step">${icon('X')}</button>
+     </div>`).join('')||'<p>Direct to the outbound line.</p>'}</div>
+     <div class="addStep">${opt('step','Add a station',choices,first<0?'optical':'blast')}<button class="primary" id="addStep" ${m.route.length>=5?'disabled':''}>${icon('Plus')} Add</button></div>
+     <p class="mini">${m.route.length} of 5 stations · ${first<0?'No inspection':post<0?'Inspection only':first>post?'Finishing starts before QC':'QC before finishing'}</p>
+     ${opt('destination','Outbound door',[[0,'Customer shipping'],[1,'Outside processing']],+m.outside)}
+     ${m.outside?'':`<button class="lightBtn" id="editRunway">${icon('Route')} Shipping · ${m.assembly?'Assembly':laneTypes[m.inspection]}</button>`}
+     ${hasQC(m)?`<button class="lightBtn" id="fail" ${m.done>=m.target||m.force?'disabled':''}>${icon('Scan')} ${m.force?'Next piece flagged':'Fail next inspection'}</button>
+     <p class="mini">A failed piece enters the red hold bin at the first check. ${m.every?'Every '+m.every+'th piece fails in this scenario.':'Automatic defects are off.'}</p>`:''}`;
+   }else{
+     content=`<form id="cellForm">
+      ${opt('tending','Machine tending',[[1,'Automated'],[0,'Operator attended']],+m.auto)}
+      <p class="mini" id="guardsNote">Robot tending includes a fenced cell. Opening its service gate pauses production.</p>
+      <div id="lightsRow" ${m.auto?'':'hidden'}>${check('lights','Allow lights-out production',m.lights)}</div>
+      <div id="wageRow" ${m.auto?'hidden':''}>${range('wage','Operator rate',m.wage)}</div>
+      <p class="mini" id="kit">${m.auto?c.kit:c.manual} · Rear chip conveyor</p>
+      ${pair(num('flow','Machine SCFM',m.flow)+num('extra','Automation SCFM',m.extra)+num('finish','Each finish SCFM',m.finish)+numField('amps','Machine amps',m.amps,5000))}
+      ${pair('<div>'+opt('phase','Supply',[[3,'3-phase'],[1,'1-phase']],m.phase)+'</div>'+numField('price','Machine price ($)',m.price,1e8))}
+      ${opt('oil','Coolant',[[1,'100% cutting oil'],[0,'90% water / 10% concentrate']],+m.oil)}
+      ${numField('fluid','Base fluid loss before recovery (gal/h)',m.fluid,5,0,.001)}
+      <div class="summary" id="cellPreview"></div>
+      <p class="mini">Body ${fmt(c.w/ft)} × ${fmt(c.d/ft)} ft · Example service space 1.2 m front and 1 m rear. All ratings are editable assumptions.</p>
+      <button type="submit" class="primary wide" id="cellSave">Apply setup</button>
+     </form>`
+   }
+   el.innerHTML=`<div class="panelTop"><div class="between"><div class="row"><h2>${c.title}</h2><span class="percent">${tag(m)}</span></div><button aria-label="Close inspector" id="closeInspect">${icon('X')}</button></div><div class="sub">Bay ${i+1} · ${c.example}</div>
+    <div class="tabs">${[['job','Work order'],['route','Route'],['chips','Chips'],['setup','Setup']].map(([k,t])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${t}</button>`).join('')}</div></div>
+    <div class="scrollBody">${content}</div>
+    <div class="actions"><button id="focusCell" title="Focus on bay">${icon('Focus')}</button><button id="remove" class="danger" title="Remove machine">${icon('Trash2')}</button><button id="copy" title="Duplicate machine">${icon('Copy')}</button><button id="visit" class="primary">${icon('Footprints')} Walk here</button></div>`;
+   all('[data-tab]').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;inspect()});
+   click('closeInspect',()=>ctx.select(null));click('visit',()=>ctx.walk());
+   click('focusCell',()=>ctx.view.focusCell(i));
+   click('copy',()=>ctx.duplicate(m,i+1));
+   click('remove',()=>{if(busyLot(p,m)){toast('Finish pending material moves before removing this cell');return}const next=structuredClone(ctx.plan);archiveLot(next,next.bays[i]);next.shop.fluids.drained+=volume(m.tank);changeover(next.shop,next.bays[i]);next.bays.splice(i,1);change(next);toast(tag(m)+' removed · Click Remove bay on the floor to close the gap')});
+   if($('seeGuard')){
+     click('seeGuard',()=>ctx.cell(m.id));click('changeGate',()=>ctx.gate(m.id))
+   }
+   if(tab==='job'){live();click('matFocus',()=>panel(m.stock.ordered&&!freeStock(p,m)?'intake':'stock',m.id));click('tankFocus',()=>panel('fluid',m.id));click('editJob',()=>editJob(m,i))}
+   if(tab==='chips'){
+     const render=()=>{
+      const press=!!field('handling');$('pressFields').hidden=!press;$('hopperFields').hidden=press;
+      const cost=press?field('pressPrice'):field('boxPrice'),old=m.press?m.pressPrice:m.boxPrice;
+      $('chipCost').innerHTML=title('Installed equipment',money(cost))+title('Project change',(cost>=old?'+':'')+money(cost-old))+
+       (m.press===press?'':'<div class="chipNote">Changeover seals the previous sack or stages remaining loose chips for pickup. Example prices and recovery rates are editable.</div>')
+     };
+     $('batchConfig').oninput=render;render();live();
+     click('chipFocus',()=>ctx.chipFocus(m));
+     if(m.press)click('closeBag',()=>{
+       if(m.sack<=0){toast('Sack is still empty.');return}
+       const n=structuredClone(ctx.plan);changeover(n.shop,n.bays[i]);change(n,m.id);toast('Sack sealed · Forklift requested')
+     });
+     else click('sendHopper',()=>{
+       if(!tagged(s,m)&&!roomFor(p,m)){panel('reclaim');return}
+       if(!tagged(s,m)&&!m.waiting)set('waiting',true);
+       ctx.follow();if(!ctx.plan.shop.run)toast('Queued for the next available forklift.')
+     });
+     $('batchConfig').onsubmit=e=>{
+      e.preventDefault();
+      const next=structuredClone(ctx.plan),q=next.bays[i];
+      const swap=q.press!==!!field('handling');
+      if(swap)changeover(next.shop,q);
+      Object.assign(q,{press:!!field('handling'),boxLimit:field('boxLimit'),boxPrice:field('boxPrice'),pressPrice:field('pressPrice'),pressAmps:field('pressAmps'),rate:field('rate')});
+      change(next,m.id);ctx.chipFocus(ctx.plan.bays[i]);toast('Chip handling applied')
+     }
+   }
+   if(tab==='route'){
+    const route=[...m.route];
+    click('addStep',()=>{route.push($('step').value);set('route',route)});
+    if($('editRunway'))click('editRunway',()=>panel('shipping'));
+    $('destination').onchange=()=>set('outside',!!field('destination'));
+    for(const k of ['up','down','delete','watch'])all('[data-'+k+']').forEach(el=>el.onclick=()=>{
+      const idx=+el.dataset[k];
+      if(k==='watch'){ctx.watch(m,idx);return}
+      if(k==='delete')route.splice(idx,1);else{const to=idx+(k==='up'?-1:1);[route[to],route[idx]]=[route[idx],route[to]]}
+      set('route',route)
+    });
+    if($('fail'))click('fail',()=>{set('force',true);toast(active(s,m)?'Next piece will divert at the first QC station.':'Queued for the next shift.')})
+   }
+   if(tab==='setup'){
+    const read=()=>({...m,amps:field('amps'),phase:field('phase'),price:field('price'),auto:!!field('tending'),lights:$('lights').checked,oil:!!field('oil'),wage:field('wage'),flow:field('flow'),extra:field('extra'),finish:field('finish'),fluid:field('fluid')});
+    function preview(){
+      const q=read();$('guardsNote').hidden=!robotCell(q);$('lightsRow').hidden=!q.auto;$('wageRow').hidden=q.auto;$('wageOut').textContent=money(q.wage)+'/hr';
+      $('kit').textContent=(q.auto?c.kit:c.manual)+' · Rear chip conveyor';
+      $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+title('Daily operator cost',money(q.auto?0:q.wage*hours(s)))
+    }
+    $('cellForm').oninput=preview;preview();
+    $('cellForm').onsubmit=e=>{e.preventDefault();const n=structuredClone(ctx.plan),q=n.bays[i]=structuredClone(read());if(q.oil!==m.oil){n.shop.fluids.drained+=volume(m.tank);commission(n.shop,q)}change(n,m.id);toast('Cell setup applied')}
+   }
+ }
+ function editJob(m,i){
+   pop('Work order · '+tag(m),`<p>Each lot reserves a single grade and stock form. A new lot closes the previous one and segregates leftover material.</p>
+    ${opt('part','Workpiece',jobs[m.kind].map(([n,c],i)=>[i,c+' · '+n]),m.job)}
+    ${opt('metal','Material and chip destination',materials,m.material)}
+    ${pair(numField('cycle','Cycle (seconds)',m.cycle,86400,1)+ints('target','Lot quantity',m.target,1e7,1))}
+    ${numField('unitLb','Finished weight per part (lb)',m.unitLb||parts(m),100000,.001,.001)}
+    ${ints('every','Fail every Nth part at first QC (0 turns off)',m.every,1e6)}
+    ${check('restart','Start a new lot and reset part counts',false)}
+    <div class="summary" id="orderPreview"></div><p>Changing alloy stages loose chips for pickup under the old grade or seals the old sack. The new container starts empty.</p>`,'Apply work order',()=>{
+      const n=structuredClone(ctx.plan),v=n.bays[i];
+      if(($('restart').checked||field('part')!==m.job||field('metal')!==m.material)&&busyLot(n,v)){
+        $('orderPreview').textContent='Finish pending deliveries or saw work before starting a new lot.';return false
+      }
+      switchLot(n,v,field('metal'),field('part'),$('restart').checked);
+      if($('restart').checked||field('part')!==m.job||field('metal')!==m.material)freshJob(v);
+      if(field('metal')!==m.material)changeover(n.shop,v);
+      v.unitLb=field('unitLb');v.material=field('metal');v.job=field('part');v.target=field('target');v.every=field('every');
+      if(v.cycle!==field('cycle'))v.seconds=0;v.cycle=field('cycle');change(n,m.id)
+   });
+   const preview=()=>{
+    const job=jobs[m.kind][field('part')],fresh=field('part')!==m.job||field('metal')!==m.material;
+    $('target').min=fresh||$('restart').checked?1:Math.max(1,m.done);
+    $('orderPreview').innerHTML=title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
+   };
+   $('part').onchange=()=>{const j=jobs[m.kind][field('part')];$('cycle').value=j[3];$('metal').value=j[5];$('unitLb').value=parts({...m,job:field('part')});preview()};
+   $('form').oninput=preview;preview()
+ }
+ function stagePanel(name,source,html,preview,apply,btn='Apply changes'){
+   pop(name,html+'<div class="summary" id="result"></div>',btn,()=>apply(source()));
+   const refresh=()=>{$('result').innerHTML=preview(source())};
+   $('form').oninput=refresh;refresh()
+ }
+ function panel(type,chosen){
+  if(type==='shipping'||type==='loads')return dockPanel(ctx,type,{pair,title,ints,opt,check,numField,bar,panel});
+  if(type==='stock'||type==='intake'||type==='pack')return logistics(ctx,type,{pair,title,ints,opt,check,numField,range},chosen);
+  const p=ctx.plan,s=p.shop,r=capacity(p);
+  const apply=q=>change({...p,shop:q},ctx.id);
+  const from=(keys,other={})=>Object.assign({...s},Object.fromEntries(keys.map(k=>[k,field(k)])),other);
+  const resources=rows=>rows.map(([label,load,max,unit])=>`<div class="${load>max?'problem':''}">${title(label,fmt(load)+' / '+fmt(max)+' '+unit)}${bar(load,max)}${load>max?'<b>Short by '+fmt(load-max)+' '+unit+'</b>':''}</div>`).join('');
+  if(type==='power'){
+    const keys=['phase3','phase1','drops','base3','base1','airAmps'];
+    stagePanel('Electrical service',()=>from(keys),
+     `<p>Independent game budgets for each supply. Cells, inline stations and the compressor all count toward the totals.</p>
+     ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
+     <details><summary>Loads by machine and station</summary>${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
+     <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
+     q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
+     q=>{const v=quote(s,q);q.upgrade+=v;apply(q);if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades')
+  }else if(type==='fluid'){
+   return coolant(ctx,{title,bar,opt,numField,ints,pair,check},chosen)
+  }else if(type==='crew'){
+    const staffing=()=>{
+     const next=from(['support','supervisor','driver','autoPrice','manualPrice','wc','staffLimit'],{autoWC:$('autoWC').checked,truck:$('truck').value,shifts:+$('shift').value.split('x')[0],shiftHours:+$('shift').value.split('x')[1]});
+     next.line={...s.line,side:!!field('fourWay'),sideCost:field('sideCost'),driver:$('driverHere').checked,packer:$('packHere').checked,attendant:$('sawHere').checked};
+     return next
+    };
+    const assign=q=>({...p,shop:q,bays:p.bays.map(m=>m.auto?m:{...m,stock:{...m.stock,operator:$('staff'+m.id).checked}})});
+    stagePanel('Shifts, staffing & costs',staffing,
+     `<p>Empty positions show a red marker on the floor. Each checked station adds one person per shift.</p>
+     ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
+     ${opt('fourWay','Steering',[[0,'Conventional · forward and reverse'],[1,'Four-way · side travel for mill loads']],+s.line.side)}
+     <div id="sideFields">${numField('sideCost','Four-way option ($)',s.line.sideCost,1e8)}</div>
+     <section class="stockRow">
+     <h3>Assign operators</h3>
+     ${check('packHere','Packing bench',s.line.packer)}
+     <div ${s.line.saw?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
+     <div id="staffFork">${check('driverHere','Forklift driver',s.line.driver)}</div>
+     ${p.bays.filter(m=>!m.auto).map(m=>check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator)).join('')}
+     </section>
+     ${pair(ints('support','Support crew / shift',s.support,100)+ints('staffLimit','People per restroom',s.staffLimit,100,1))}
+     ${check('autoWC','Scale restrooms with peak headcount',s.autoWC)}
+     <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
+     ${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div>
+     ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
+     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Machine prices, chip handling, $28,000 per automatic tending package, inline stations and one shared forklift form the equipment total. Labor is straight-time. Taxes, utilities, overtime and premises are excluded. Room ratios are gameplay settings.</p></details>`,
+     q=>{
+      const c=capacity(assign(q));
+      $('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;
+      $('manualRoom').hidden=q.autoWC;$('driverRate').hidden=q.truck==='auto';
+      for(const id of ['driver','supervisor'])$(id+'Out').textContent=money(q[id])+'/hr';
+      return title('On shift / daily positions',c.crew+' / '+c.roster)+title('Staffed coverage',hours(q)+' h/day')+title('Restrooms built / needed',c.wc+' / '+c.wcNeed)+
+      (c.wc<c.wcNeed?'<div class="problem">Crew complaint · Restroom queue. Add capacity or expand the floor.</div>':'')+
+      title('Labor per shift',money(c.shiftCost))+title('Daily labor',money(c.labor))+title('Labor so far',money(q.laborSpent))+title('Equipment',money(c.equipment))+title('Electrical upgrades',money(q.upgrade))+title('Project cost',money(c.investment))
+     },q=>change(assign(q),ctx.id))
+  }else if(type==='reclaim'){
+    const f=s.freight,taken=countSacks(f),total=maxSacks(f);
+    const reserved=Math.max(1,...f.stacks.map((a,i)=>a.length?i+1:0),f.move?f.move.pad+1:0,f.rig?f.pads:0);
+    const enabled=!!(taken||f.jobs.length||f.move||s.bins.some(q=>q.kg));
+    const label=f.rig?.kind==='customer'?(f.request?'Queued after shipping':'Lift at shipping'):f.rig?schedule(f.rig).at(f.rig.time).label:f.request?'Pickup requested':f.move?f.move.placed?'Returning empty':f.move.picked?'Sack in transit':'Approaching sack':f.jobs.length?'Waiting for shop forklift':'Ready';
+    pop('Chip yard & dispatch',`<div class="summary">
+    ${title('Super sack storage',taken+' / '+total+' sacks')+bar(taken,total)}
+    <div class="palletSummary">${f.stacks.slice(0,f.pads).map((a,i)=>'<div class="stackBlock">S'+(i+1)+[2,1,0].map(k=>'<i style="background:'+(a[k]?metals[a[k].grade].color:'#d7e1ef')+'"></i>').join('')+'<div>'+(a.length?metals[a[0].grade].short:'Open')+'</div></div>').join('')}</div>
+    ${title('Dispatch',label)}${title('Sealed at cells or staged',f.jobs.length+(f.jobs.length===1?' sack':' sacks'))}
+    ${title('Completed visits',f.visits)}${f.visits?title('Last load',fmt(f.lastKg)+' kg · '+f.lastBags+' sacks'):''}</div>
+    <div class="yardActions">
+    <button id="stacks" class="lightBtn" type="button">${icon('Boxes')} View stacks</button>
+    <button id="callRig" class="primary" type="button" ${f.rig?.kind==='scrap'||f.request||!enabled?'disabled':''}>${icon('Truck')} Call flatbed</button>
+    </div>
+    <button id="yardWeights" class="subtle" type="button">${icon("Truck")} Review truck weights and limits</button>
+    <div class="chipButtons" style="margin:12px 0 4px"><button type="button" class="lightBtn" id="zoomYard">${icon('Focus')} View yard</button><button type="button" class="primary" id="trackLift">${icon('Truck')} Follow forklift</button></div>
+    ${pair(ints('padCount','Pallet spots (1–6)',f.pads,6,reserved)+ints('trigger','Pickup at % full',f.trigger,100,50))}
+    <p id="pickupRule"></p>
+    <p>Each stack holds up to three sacks of one alloy. The flatbed also comes if a sack has no matching space or a bin reaches 90%. The shop lift exchanges loaded bins and takes sacks down from the top. Loads over the payload limit wait for another trip.</p>
+    ${ints('dispatch','Timed pickup interval in minutes (0 turns off)',s.dispatch,1440)}
+    <p>Fullness and lot-end pickups stay active. ${s.truck==='staffed'?'New trips start during staffed shifts.':''} Change a machine’s equipment in its Chips tab.</p>
+    ${s.bins.map((bin,i)=>{
+       const q=yardBalance(p,i);
+       return `<div class="binCard"><div class="between"><span><b class="alloy" style="background:${metals[i].color}"></b> ${metals[i].name}</span><strong>${fmt(bin.kg)} kg outside</strong></div>
+       ${bar(bin.kg,bin.cap)}<div class="smallText">${fmt(q.local)} kg at cells or staged · ${fmt(q.lifted)} kg on forks · ${bin.trips} tips</div>
+       ${numField('cap'+i,'Outdoor bin (kg)',bin.cap,1e7,1)}
+       ${f.rig&&f.rig.loaded[i]?itm('Loose chips in transit',fmt(f.rig.loaded[i])+' kg'):''}
+       ${q.sacks||bin.bagSales||p.bays.some(m=>m.press&&m.material===i)?`<div class="smallText">Sacks ${fmt(q.sacks)} kg · Oil ${fmt(bin.oilL)} L · Coolant ${fmt(bin.mixL)} L recovered</div>`:''}
+       <div class="smallText">Collected · ${fmt(bin.shipped)} kg loose · ${fmt(bin.bagSales)} kg in sacks</div></div>`
+    }).join('')}`,'Apply settings',()=>{
+      const n=structuredClone(p);n.shop.dispatch=field('dispatch');n.shop.freight.pads=field('padCount');n.shop.freight.trigger=field('trigger');
+      n.shop.bins.forEach((b,i)=>{
+       b.cap=field('cap'+i);
+      });
+      for(const [i,b] of n.shop.bins.entries()){
+        const r=s.run,need=b.kg+(r?.grade===i&&!r.dumped?r.kg:0);
+        if(b.cap+1e-7<need){
+          const el=$('cap'+i);
+          el.setCustomValidity('Allow at least '+fmt(Math.ceil(need*100)/100)+' kg for chips already in the bin and any incoming load.');
+          el.reportValidity();el.setCustomValidity('');return false
+        }
+      }
+      change(n,ctx.id)
+    });
+    const explain=()=>{const pads=field('padCount'),trigger=field('trigger');$('pickupRule').textContent='Call at '+threshold({pads,trigger})+' of '+pads*3+' stored sacks. '+(reserved>1?'Occupied spots are reserved until collection.':'')};
+    $('form').oninput=explain;explain();
+    click('yardWeights',()=>panel('loads'));
+    click('stacks',()=>{$('modal').close();ctx.storage()});
+    click('callRig',()=>{
+      const n=structuredClone(p);n.shop.freight.request=true;
+      change(n,null);$('modal').close();ctx.follow();toast('Flatbed pickup requested')
+    });
+    click('trackLift',()=>{$('modal').close();ctx.follow()});
+    click('zoomYard',()=>{$('modal').close();ctx.yard()})
+  }else if(type==='time'){
+    pop('Production clock',`<div class="summary">${title(clock(s),hours(s)+' staffed hours/day')}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('For outside processing',fmt(s.vendor))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
+    <p>At 1×, one second advances the shop by one minute. During forklift trips the clock slows to six shop seconds per second so you can see the transfer. The moving trays illustrate sample routes. The ledger uses individual cycle times.</p>
+    ${p.bays.map(m=>itm(tag(m)+' · '+getJob(m)[0],fmt(m.done-m.held)+' good')).join('')}
+    ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours']],60)}
+    `,'Advance time',()=>{const n=structuredClone(p);advance(n,field('skip'));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
+  }
+ }
+ return {inspect,update,cards,panel,live}
+}

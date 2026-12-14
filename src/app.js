@@ -1,0 +1,487 @@
+import {cellState,guardName,gateLabel} from './cells.js';
+import {roundStock} from './drive.mjs';
+import {Shops,cameraState,emptyFloor} from './shops.mjs';
+import {clock} from './ops.mjs';
+import {dispatch} from './materials.mjs';
+import {robotCell} from './handling.mjs';
+import {controls} from './desk.js';
+import {capacity} from './ops.mjs';
+import icons from './icons.json';
+import {View} from './view.js';
+import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,insert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
+
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const icon=(name)=>`<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name].map(([tag,attrs])=>`<${tag} ${Object.entries(attrs).map(([key,value])=>key+'="'+value+'"').join(' ')}/>`).join('')}</svg>`;
+all('[data-i]').forEach(i=>i.outerHTML=icon(i.dataset.i));
+const click=(id,fn)=>$(id).onclick=fn;
+const clone=structuredClone;
+
+const night=()=>document.documentElement.dataset.theme==='dark';
+function themeButton(){
+ const btn=$('appearance'),label=night()?'Switch to light mode':'Switch to dark mode';
+ btn.title=label;btn.setAttribute('aria-label',label);btn.innerHTML=icon(night()?'Sun':'Moon')
+}
+const book=new Shops({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
+let plan=book.current.plan,view,selected=null,tour=null,dragKind=null,running=true,speed=1,timer;
+let history=book.current.history,future=book.current.future,saveOK=true;
+const modal=$('modal');
+function snapshot(){
+ return {target:view.target.toArray(),yaw:view.yaw,angle:view.angle,scale:view.scale,following:view.following,
+  layers:{...layers},running,speed,tour,phases:[...view.armPhases].filter(([id])=>plan.bays.some(m=>m.id===id))}
+}
+function persist(){
+ if(!view||restoring)return;
+ const ok=book.save(plan,snapshot());
+ if(!ok&&saveOK)toast('Local storage unavailable · Save each shop to keep a copy');
+ saveOK=ok;$('project').classList.toggle('memoryOnly',!ok)
+}
+addEventListener('pagehide',persist);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()});
+const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
+  select,cell:id=>showCell(id),gate:id=>gate(id),duplicate:(m,i)=>add(m.kind,i,m),walk:()=>mode(true),
+  follow:(id,inbound)=>{follow(true);if(id)view.deliveryWatch={plan,id,inbound}},
+  chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
+  storage:()=>{select(null);layers.chips=true;view.setLayers(layers);layersUI();view.storageView()},
+  dock:gate=>{select(null);layers.flow=true;view.setLayers(layers);layersUI();gate?view.runwayView():view.dockView()},
+  yard:()=>{select(null);layers.flow=true;layers.chips=true;view.setLayers(layers);layersUI();view.yardView()},
+  watch:(m,i)=>{running=true;speed=1;playback();layers.flow=true;view.setLayers(layers);layersUI();view.watch(m,i);if(innerWidth<750)select(null)}
+});
+modal.addEventListener('close',()=>{if(view)playback()});
+const layers={flow:true,chips:true,access:false,air:false};
+function toast(msg){
+ clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;
+ timer=setTimeout(()=>$('toast').hidden=true,2850)
+}
+function status(r,unit='SCFM'){
+ return r.left<0?fmt(-r.left)+' '+esc(unit)+' over capacity':r.left===0?'At capacity':fmt(r.left)+' '+esc(unit)+' available'
+}
+function state(r){return r.left<0?'over':r.left===0||r.ratio>=.9?'warn':''}
+function meter(r,unit='SCFM'){
+ return `<div class="meter"><div style="width:${Math.min(100,100*r.ratio)}%"></div></div><div class="status">${icon(state(r)?'TriangleAlert':'CircleCheck')}${status(r,unit)}</div>`
+}
+function stats(){
+ const r=report(plan);
+ $('shopName').textContent=plan.name;
+ $('stats').innerHTML=`<span class="dot"></span><span class="creative" id="partCount">Creative</span><i class="rule"></i>${icon('Factory')} ${plan.bays.length} ${plan.bays.length===1?'machine':'machines'}`;
+ $('airCard').className=state(r);
+ $('airCard').innerHTML=`<div class="row">${icon('Wind')}Compressed air ${icon('ChevronRight')}</div>
+ <div class="flowfig"><strong>${fmt(r.load)}</strong> / ${fmt(plan.supply)} SCFM<span class="percent">${plan.supply?Math.round(r.ratio*100)+'%':'Offline'}</span></div>${meter(r)}`;
+ $('airCard').title='Edit compressor · '+plan.hp+' HP at 100 psi';
+ $('trimOne').hidden=r.slots<=plan.bays.length;
+ $('floor').innerHTML=`<span class="swatch">${icon('Scaling')}</span><span>${fmt(r.area)} ft² shop<span class="sub">${plan.width} × ${plan.depth} ft · ${plan.grow?'Auto-expand':'Fixed size'}</span></span>${icon('Settings2')}`;
+ const tracked=plan.utilities.map(u=>utilityReport(plan,u));
+ $('services').innerHTML=tracked.map((report,i)=>{
+   const u=plan.utilities[i];
+   return `<button class="serviceCard ${state(report)}" data-service="${i}"><span class="between">${esc(u.name)}${icon('ChevronRight')}</span><span class="sub">${fmt(report.load)} / ${fmt(u.max)} ${esc(u.unit)}</span>${meter(report,u.unit)}</button>`
+ }).join('');
+ all('[data-service]').forEach(btn=>btn.onclick=()=>utility(+btn.dataset.service));
+ $('addUtility').disabled=tracked.length>=20;
+ const ops=capacity(plan).alerts;desk.cards();
+ const first=tracked.findIndex(o=>o.left<0),count=tracked.filter(o=>o.left<0).length+Number(r.left<0)+ops.length;
+ $('alert').hidden=!count;
+ if(count){
+  const u=plan.utilities[first],msg=r.left<0?'Air demand exceeds supply by '+fmt(-r.left)+' SCFM':u?esc(u.name)+' · '+status(tracked[first],u.unit):ops[0][1];
+  $('alert').innerHTML=`<button id="remedy">${icon('TriangleAlert')} ${msg}${count>1?' (+'+(count-1)+' more)':''} ${icon('ChevronRight')}</button>`;
+  click('remedy',r.left<0?supply:u?()=>utility(first):()=>desk.panel(ops[0][0]))
+ }else $('alert').innerHTML='';
+ $('undo').disabled=!history.length;$('redo').disabled=!future.length;
+}
+function refresh(id,fit=false){
+ if(tour!==null&&(fit||id!==null||!plan.bays.some(m=>m.id===tour&&m.auto)))endTour();
+ selected=id;view.reset(plan,id,fit);stats();layersUI();inspector();
+ if(tour!==null){const m=plan.bays.find(m=>m.id===tour);$('tourGate').textContent=gateLabel(m);liveTour()}
+ if(!restoring)persist()
+}
+function change(next,id=null,fit=false){
+ const verified=readPlan(next);dispatch(verified);history.push(plan);if(history.length>60)history.shift();
+ future.length=0;plan=verified;refresh(id,fit)
+}
+function recall(from,to){
+ if(!from.length||view.walk)return;
+ const id=tour;
+ to.push(plan);plan=from.pop();refresh(null,true);
+ if(id!==null&&plan.bays.some(m=>m.id===id&&m.auto))showCell(id)
+}
+function add(kind,target,source){
+ const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length),i=where(plan,kind,target);
+ if(!insert(fresh,m,i)){
+  toast(plan.depth>=420?'Maximum of 20 bays reached.':'No open bay. Increase depth or enable auto-expand.');
+  return
+ }
+ const added=fresh.bays[i],grown=fresh.depth!==plan.depth;
+ document.body.classList.remove('drawer');change(fresh,added.id,grown);view.pointAt(i);
+ toast(tag(added)+' added to '+catalog[kind].family+' · Choose a job, then order stock at Receiving'+(grown?' · +20 ft depth':''))
+}
+function library(){
+ $('machines').innerHTML=Object.entries(catalog).map(([kind,k])=>`<button draggable="true" data-add="${kind}" class="machine" aria-label="Add ${k.title}" title="Add ${k.title} · ${k.example}">
+ <img src="${k.image}" alt="" draggable="false"><span>${k.title}<i class="sub">${air(unit(kind,1))} SCFM · ${k.auto?'Auto':'Staffed'}</i></span>${icon('Plus')}</button>`).join('');
+ all('[data-add]').forEach(button=>{
+  button.onclick=()=>add(button.dataset.add);
+  button.ondragstart=e=>{
+   dragKind=button.dataset.add;e.dataTransfer.setData('text/plain',dragKind);e.dataTransfer.effectAllowed='copy';
+   document.body.classList.remove('drawer');select(null)
+  };
+  button.ondragend=endDrag
+ });
+ const stage=$('stage');
+ stage.ondragover=e=>{
+   if(!dragKind||view.walk)return;
+   e.preventDefault();e.dataTransfer.dropEffect='copy';
+   const i=where(plan,dragKind,view.index(e.clientX,e.clientY));
+   view.guide.visible=true;view.guide.position.set(-.64,0,center(plan,i)-pitch/2);
+   $('dragTip').hidden=false;$('dragTip').textContent=catalog[dragKind].family+' · Insert at bay '+(i+1)+(plan.bays.length===report(plan).slots?(plan.grow&&plan.depth<420?' · Extend floor 20 ft':' · No open bay'):'')
+ };
+ stage.ondrop=e=>{if(!dragKind)return;e.preventDefault();const kind=dragKind;endDrag();add(kind,view.index(e.clientX,e.clientY))};
+}
+function endDrag(){dragKind=null;view.guide.visible=false;$('dragTip').hidden=true}
+function clearBays(all=false){
+ const next=clone(plan),n=removeBay(next,all);
+ if(!n)return;
+ change(next,null,true);
+ toast(n+' open '+(n===1?'bay':'bays')+' removed · '+fmt(next.depth)+' ft deep · Undo to restore')
+}
+function select(id){
+ if(tour!==null)endTour();
+ if(id==='removeBay'){clearBays();return}
+ if(id==='air'){supply();return}
+ if(typeof id==='string'){
+   if(id.startsWith('rack:'))desk.panel('intake',+id.slice(5));
+   else desk.panel(id);
+   return
+ }
+ document.body.classList.remove('drawer');selected=id;view.select(id);inspector()
+}
+function num(id,label,val,max=999,min=0,step='.01'){
+ return `<div><label for="${id}">${label}</label><input required type="number" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`
+}
+function inspector(){desk.inspect()}
+function pop(title,html,ok,save){
+ view.speed=0;
+ modal.innerHTML=`<form id="form"><div class="between"><h2>${title}</h2><button type="button" id="closeModal" aria-label="Close">${icon('X')}</button></div>${html}<div class="actions" id="modalActions">${save?'<button type="button" id="cancel">Cancel</button>':''}<button class="primary" type="submit">${ok}</button></div></form>`;
+ click('closeModal',()=>modal.close());if(save)click('cancel',()=>modal.close());
+ $('form').onsubmit=e=>{e.preventDefault();if(!save||save()!==false)modal.close()};
+ modal.showModal()
+}
+function supply(){
+ const list=packages.map(([hp,f],i)=>`<option value="${i}" ${hp===plan.hp&&f===plan.supply?'selected':''}>${hp} HP · ${f} SCFM</option>`).join('');
+ const details=plan.bays.map(m=>`<div class="between"><span>${tag(m)} · ${catalog[m.kind].title}</span><strong>${fmt(air(m))} SCFM</strong></div>`).join('');
+ pop('Compressed air',`<p>Compare all cells running at once with compressor delivery at 100 psi. Choose a sample package or enter your own ratings.</p>
+ <label for="preset">Compressor package</label><select id="preset"><option value="-1">Custom ratings</option>${list}</select>
+ <div class="pair">${num('hp','Motor HP',plan.hp,2000)}${num('supply','Rated SCFM at 100 psi',plan.supply,9999)}</div>
+ ${num('other','Other demand and reserve (SCFM)',plan.other,9999)}
+ <div id="prediction" aria-live="polite"></div>
+ <details><summary>Air demand by machine</summary><div class="summary">${details||'No machines yet.'}<hr><div class="between"><b>All cells</b><b>${fmt(report(plan).cells)} SCFM</b></div></div></details>
+ <p>HP and airflow are independent inputs. The sample pairs are illustrative. Use verified machine and compressor ratings on the same flow and pressure basis for your shop.</p>`,'Apply ratings',()=>{
+  change({...plan,hp:+$('hp').value,supply:+$('supply').value,other:+$('other').value},selected)
+ });
+ const render=()=>{
+   const r=report({...plan,supply:+$('supply').value,other:+$('other').value});
+   $('prediction').className='summary '+state(r);
+   $('prediction').innerHTML=`<div class="between"><b>Air demand</b><b>${fmt(r.load)} / ${fmt(+$('supply').value)} SCFM</b></div>${meter(r)}${r.left<0&&r.fit?`<button type="button" class="subtle" id="match">Try ${r.fit[0]} HP · ${r.fit[1]} SCFM example ${icon('ArrowRight')}</button>`:r.left<0?'<p>Enter a custom rating to cover this load.</p>':''}`;
+   if($('match'))click('match',()=>{$('preset').value=packages.indexOf(r.fit);$('preset').onchange()})
+ };
+ $('preset').onchange=()=>{const pair=packages[+$('preset').value];if(pair){$('hp').value=pair[0];$('supply').value=pair[1]}render()};
+ for(const id of ['hp','supply','other'])$(id).oninput=()=>{if(id!=='other')$('preset').value=-1;render()};
+ render()
+}
+function utility(index){
+ const u=plan.utilities[index]||{name:'',unit:'',max:0,base:0,loads:{}};
+ const keys=Object.keys(catalog);
+ function values(){
+   return {name:$('utilityName').value.trim(),unit:$('unit').value.trim(),max:+$('capacity').value,base:+$('base').value,loads:Object.fromEntries(keys.map(k=>[k,+$('load_'+k).value]))}
+ }
+ pop(u.name?'Edit utility':'Track a utility',`<p>Track a shared resource such as a mist collector. Use the same units for capacity and demand. Leave machines that use none at zero.</p>
+  <div class="pair" style="grid-template-columns:2fr 1fr"><div><label for="utilityName">Equipment or system</label><input id="utilityName" value="${esc(u.name)}" required maxlength="34" placeholder="Mist collector"></div>
+  <div><label for="unit">Unit</label><input id="unit" value="${esc(u.unit)}" required maxlength="10" placeholder="CFM"></div></div>
+  <div class="pair">${num('capacity','Rated capacity',u.max,1e7)}${num('base','Other demand',u.base,1e7)}</div>
+  <h3>Demand per machine</h3>
+  <div class="pair">${keys.map(k=>num('load_'+k,catalog[k].title+' × '+plan.bays.filter(m=>m.kind===k).length,u.loads[k]||0,1e7)).join('')}</div>
+  <div id="previewUtility" aria-live="polite"></div>
+  <p>Each added machine includes its type’s full demand. Editing a value here updates all machines of that type.</p>`,u.name?'Apply changes':'Add utility',()=>{
+   const next=clone(plan),v=values();if(!v.name||!v.unit){$(v.name?'unit':'utilityName').focus();return false}
+   if(u.name)next.utilities[index]=v;else next.utilities.push(v);
+   change(next,selected)
+ });
+ if(u.name){
+  $('modalActions').insertAdjacentHTML('afterbegin',`<button class="danger" type="button" id="removeUtility" aria-label="Remove utility">${icon('Trash2')}</button>`);
+  click('removeUtility',()=>{const next=clone(plan);next.utilities.splice(index,1);change(next,selected);modal.close();toast('Utility removed · Undo to restore')})
+ }
+ const preview=()=>{
+  const v=values(),r=utilityReport(plan,v);$('previewUtility').className='summary '+state(r);
+  $('previewUtility').innerHTML=`<div class="between"><b>Total load</b><b>${fmt(r.load)} / ${fmt(v.max)} ${esc(v.unit)}</b></div>${meter(r,v.unit||'units')}`
+ };
+ $('form').oninput=preview;preview()
+}
+let restoring=false;
+function restoreShop(){
+ const record=book.current,c=cameraState(record.state);
+ plan=record.plan;history=record.history;future=record.future;
+ running=c.running;speed=c.speed;
+ Object.assign(layers,c.layers);view.layers=layers;
+ view.armPhases=new Map(c.phases);view.held={};view.drag=null;view.gateMotion=null;
+ view.truckPose=null;view.haulerPose=null;view.following=false;
+ dispatch(plan);restoring=true;
+ try{
+  refresh(null,true);
+  if(c.tour&&plan.bays.some(m=>m.id===c.tour&&m.auto))showCell(c.tour);
+  if(c.target){
+    view.target.fromArray(c.target);view.angle=c.angle;view.yaw=c.yaw;view.scale=c.scale;view.confine()
+  }
+  view.following=c.following;
+ }finally{restoring=false}
+ playback();persist()
+}
+function switchShop(idx){
+ if(!book.rows[idx]||idx===book.active)return;
+ if(modal.open)modal.close();
+ if(view.walk)mode(false);
+ persist();endTour();document.body.classList.remove('drawer');
+ book.active=idx;restoreShop();toast(plan.name+' · '+(saveOK?'Active shop':'Session only'))
+}
+function shopList(){
+ persist();
+ pop('My shops',`<div class="shopOptions">
+  <button class="primary" id="newShop" type="button">${icon('Plus')} New shop</button>
+  <button class="lightBtn" id="copyShop" type="button">${icon('Copy')} Duplicate</button></div>
+  <p>${saveOK?'Switch shops to resume where you left off. Only the active shop runs.':'Session only. Use Save shop for each layout before leaving.'}</p>
+  <div id="shopList">${book.rows.map(({plan:q},i)=>{
+   const here=book.active===i;
+   const total=q.bays.length,robots=q.bays.filter(robotCell).length;
+   return `<button class="shopItem ${here?'here':''}" type="button" data-shop="${i}" ${here?'aria-current="true"':''}>
+    <span class="shopGlyph">${icon('Factory')}</span>
+    <span class="shopMeta"><b>${esc(q.name)}</b><small>${fmt(q.depth*q.width)} ft² · ${total} machine${total===1?'':'s'} · ${robots} robot${robots===1?'':'s'}</small><small>${clock(q.shop)} · ${fmt(q.shop.processed-q.shop.hold)} good</small></span>
+    ${here?'<span class="percent">Active</span>':icon('ChevronRight')}</button>`
+  }).join('')}</div>
+  <div class="shopButtons"><button type="button" id="editFloor" class="subtle">${icon('Settings2')} Rename or resize</button>
+  <button type="button" id="saveAll" class="subtle">${icon('Download')} Save all shops</button></div>
+  <p>${saveOK?'Saved in this browser. ':''}Save shop exports the active layout. Opening a file adds a separate shop.</p>`,'Done');
+ click('newShop',()=>createShop(false));click('copyShop',()=>createShop(true));
+ click('editFloor',dimension);
+ click('saveAll',()=>{persist();download(book.exportData(),'Foundry shops');modal.close();toast('Exported '+book.rows.length+' shops')});
+ all('[data-shop]').forEach(el=>el.onclick=()=>{const idx=Number(el.dataset.shop);if(idx===book.active)modal.close();else switchShop(idx)})
+}
+function validateShopName(el,except=-1){
+ const name=el.value.trim();el.setCustomValidity(!name?'Enter a name.':book.has(name,except)?'Choose a different shop name.':'');
+ if(!el.reportValidity()){el.oninput=()=>el.setCustomValidity('');return ''}
+ return name
+}
+function createShop(copy){
+ const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
+ pop(copy?'Duplicate shop':'New shop',`<label for="newName">Shop name</label>
+  <input id="newName" required maxlength="40" value="${esc(name)}">
+  ${copy?`<p>Copy the current floor, inventory and production progress into an independent shop.</p>`:`
+  <label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option></select>
+  <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
+  <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
+  <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow">Auto-expand floor</label></div>
+  <div id="newSize" class="summary"></div>`}
+  <button class="subtle" type="button" id="backToShops">${icon('ArrowLeft')} All shops</button>`,copy?'Open copy':'Create shop',()=>{
+    const name=validateShopName($('newName'));if(!name)return false;
+    const next=copy?clone(plan):initial();
+    if(!copy){
+      if($('startWith').value==='empty')emptyFloor(next);
+      next.width=+$('newWidth').value;next.depth=+$('newDepth').value;next.grow=$('newGrow').checked;
+      Object.assign(next.shop,{phase3:+$('newAmps').value,phase1:+$('newSingle').value,drops:+$('newDrops').value})
+    }
+    next.name=name;
+    switchShop(book.create(next,copy?snapshot():{}))
+  });
+ click('backToShops',shopList);
+ if(!copy){
+  const update=()=>{
+    const w=+$('newWidth').value,example=$('startWith').value==='example';
+    $('newDepth').min=example?100:40;
+    if(example&&+$('newDepth').value<100)$('newDepth').value=100;
+    const d=+$('newDepth').value;
+    $('newSize').textContent=fmt(w*d)+' ft² · '+(example?'4':'0')+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps')
+  };
+  $('startWith').onchange=$('newAmps').oninput=$('newWidth').oninput=$('newDepth').oninput=update;update()
+ }
+ $('newName').select()
+}
+function dimension(){
+ const min=Math.max(40,(plan.bays.length+1)*20);
+ pop('Shop layout',`<label for="name">Shop name</label><input id="name" maxlength="40" required value="${esc(plan.name)}">
+ <div class="pair">${num('width','Width (ft)',plan.width,200,80,1)}${num('depth','Depth (ft)',plan.depth,420,40,1)}</div>
+ <label class="check"><input type="checkbox" id="grow" ${plan.grow?'checked':''}>Auto-expand for new machines</label>
+ <div class="summary" id="sizePreview"></div>
+ <p>Remove an open bay on the floor. Auto-expand trims 20 ft per removal down to 40 ft. Fixed footprints keep the free space unmarked. Each bay reserves 20 ft of depth, plus a 20 ft strip for utilities and shipping. Width changes space outside the two main routes. Choose 80–200 ft wide and 40–420 ft deep.</p>
+ <label class="check"><input type="checkbox" id="empty">Start empty with these dimensions</label>
+ ${report(plan).slots>plan.bays.length?'<button type="button" class="lightBtn" id="trimBays">− Remove all open bays</button>':''}
+ <button type="button" id="demo" class="subtle">${icon('RotateCcw')} Restore example shop</button>`,'Apply layout',()=>{
+   const name=validateShopName($('name'),book.active);if(!name)return false
+   const next={...plan,name,width:+$('width').value,depth:+$('depth').value,grow:$('grow').checked};
+   if(next.depth!==plan.depth)next.retired=0;
+   if($('empty').checked){next.shop=clone(plan.shop);emptyFloor(next)}
+   change(next,null,true);document.body.classList.remove('drawer')
+ });
+ const update=()=>{
+   const w=+$('width').value,d=+$('depth').value,n=$('empty').checked?0:plan.bays.length;
+   $('depth').min=$('empty').checked?40:min;
+   $('sizePreview').innerHTML=`<div class="between"><strong>${fmt(w*d)} ft²</strong><b>${n} / ${Math.max(0,Math.floor(d/20)-1-(d===plan.depth&&!$('empty').checked?plan.retired:0))} bays used</b></div>${d<+$('depth').min?'<p>Allow at least '+$('depth').min+' ft for this layout.</p>':''}`
+ };
+ for(const id of ['width','depth','empty'])$(id).oninput=update;
+ if($('trimBays'))click('trimBays',()=>{modal.close();clearBays(true)});
+ update();click('demo',()=>{const example=initial();example.name=plan.name;change(example,null,true);modal.close();document.body.classList.remove('drawer');toast('Example restored · Undo to return')})
+}
+function help(){
+ pop('Using Foundry',`<h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
+ <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. The eye button focuses a sample part at a station. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
+ <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Magazine loaders need staffed hours and support or an operator. Automated mills draw from staged pallets. The saw produces twelve blanks per length.</p>
+ <p>Packing consumes one carton per customer part. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
+ <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
+ <h3>Outbound dispatch</h3><p>Shipping edits the final inspection and assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. Truck loads accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
+ <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
+ <h3>Explore the floor</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
+ <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Power compares three independent budgets. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
+ <h3>Project</h3><p><a href="https://cnctoolbase.com/">CNC Toolbase</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
+ <h3>Planning assumptions</h3><p>This is a creative layout study. Movement illustrates routes. The order ledger assumes deterministic cycles, scheduled hours and first-check defects. Animations are representative. A missing or full chip hopper pauses its cell. Power and air warnings leave production running. This is a game scenario, unsuitable for sizing services or installing equipment. Clearances, handling accessories and compressor packages are examples. Air totals assume simultaneous demand with no hidden reserve.</p>
+ <details><summary>Initial air data and model references</summary>
+ <p>Base air inputs of 4 SCFM at 100 psi use the <a href="https://www.haascnc.com/nl/owners/pre-install-guide/mills-pre-install/VF-2.html" target="_blank" rel="noreferrer">Haas VF-2</a>, <a href="https://legacy-aem.haascnc.com/owners/pre-install-guide/Pre-install-Guide-Template-Lathe/ST-20.html" target="_blank" rel="noreferrer">ST-20</a> and <a href="https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html" target="_blank" rel="noreferrer">UMC-500</a> as examples. Swiss base air is assumed at 6 SCFM. Automation adds 1 SCFM and each post-processing station adds 2 SCFM unless edited. Enclosures are stylized and generic.</p></details>`,'Got it')
+}
+function download(data,name){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download=(name.replace(/[^a-z0-9_-]+/gi,'-')||'shop')+'.foundry.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function save(){
+ download(plan,plan.name);toast('Layout exported · Open the JSON to resume')
+}
+async function load(){
+ const input=$('file'),file=input.files[0];if(!file)return;
+ try{
+  if(file.size>20000000)throw Error();
+  const data=JSON.parse(await file.text());switchShop(book.importData(data))
+ }catch{toast('Cannot open layout. Choose a valid Foundry JSON file.')}
+ input.value=''
+}
+function layersUI(){
+ all('[data-layer]').forEach(el=>{const on=layers[el.dataset.layer];el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)});
+ const leg=$('legend');leg.hidden=!layers.air&&!layers.access;
+ leg.innerHTML=(layers.access?'<span><b style="background:#e0a327"></b>Operator</span><span><b style="background:#336ac2"></b>Service</span>':'')+(layers.air?'<span><b style="background:'+(report(plan).left<0?'#f45632':'#197aff')+'"></b>Air supply · 100 psi</span>':'')
+}
+function map(x,z,look){
+ const c=$('map').getContext('2d'),k=260/Math.max(view.W,view.D);
+ c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,300,300);c.fillStyle='#132638de';c.fillRect(0,0,300,300);
+ c.translate(150,150);c.scale(k,k);
+ c.fillStyle='#50697b';c.fillRect(-view.W/2,-view.D/2,view.W,view.D);
+ for(const [X,col] of [[raw,'#f5b125'],[out,'#2bceac']]){c.fillStyle=col;c.fillRect(X-.182,-view.D/2,.364,view.D)}
+ c.fillStyle='#a6b9cf';view.walls.forEach(([a,b,d,e])=>c.fillRect(a,d,b-a,e-d));
+ c.translate(x,z);c.scale(1/k,1/k);c.rotate(-look);c.beginPath();c.moveTo(0,-18);c.lineTo(12,12);c.lineTo(0,8);c.lineTo(-12,12);c.closePath();c.lineWidth=4;c.strokeStyle='#1056e1';c.stroke();c.fillStyle='white';c.fill()
+}
+function watchStock(){
+ const pending=view.deliveryWatch;
+ if(!pending)return;
+ if(!view.following||pending.plan!==plan||view.walk){view.deliveryWatch=null;return}
+ const {id,inbound}=pending,m=plan.bays.find(v=>v.id===id);
+ if(!m||plan.shop.line.haul?.id===id||(inbound?m.stock.ordered:m.stock.want))return;
+ view.deliveryWatch=null;view.following=false;
+ if(modal.open||tour!==null||selected!=null)return;
+ select(id);const i=plan.bays.indexOf(m);
+ if(inbound)view.stockView(i);else view.focusCell(i);
+ toast(inbound?'Received at R'+(i+1)+' · '+tag(m)+' stock is on the shelf':tag(m)+' · Material staged')
+}
+function follow(on){
+ view.deliveryWatch=null;
+ if(on){select(null);layers.flow=true;layers.chips=true;layersUI();view.setLayers(layers);running=true;playback();view.following=true}
+ else view.fit()
+}
+function mode(walk){
+ if(view.walk===walk)return;
+ if(tour!==null){const id=tour;endTour();if(walk)select(id)}
+ view.following=false;
+ document.body.classList.remove('drawer');document.body.classList.toggle('walking',walk);
+ $('walk').classList.toggle('active',walk);$('build').classList.toggle('active',!walk);
+ $('walking').hidden=!walk;$('toast').hidden=true;
+ view.mode(walk,selected);if(!walk)inspector();$('inspect').hidden=walk||!selected;
+}
+function playback(){
+ view.speed=running?speed:0;$('toggle').innerHTML=icon(running?'Pause':'Play');
+ $('toggle').title=running?'Pause motion':'Resume motion';$('toggle').setAttribute('aria-label',$('toggle').title);$('speed').textContent=speed+'×'
+}
+function autoBays(){
+ return plan.bays.filter(m=>m.auto).sort((a,b)=>Number(roundStock(a))-Number(roundStock(b)))
+}
+function endTour(){
+ tour=null;$('cells').classList.remove('active');$('cellTour').hidden=true
+}
+function liveTour(){
+ if(tour===null)return;
+ const m=plan.bays.find(m=>m.id===tour),s=plan.shop;
+ if(!m||!m.auto){endTour();return}
+ const state=cellState(s,m);
+ if($('tourState').textContent!==state){
+  $('tourState').textContent=state;
+  $('cellTour').dataset.status=state==='Running'?'run':'wait'
+ }
+ $('tourGate').hidden=!robotCell(m);$('cellTour').querySelector('.rule').hidden=!robotCell(m);
+ $('tourGate').disabled=s.line.haul?.id===m.id;
+ $('tourGate').title=$('tourGate').disabled?'Stock transfer in progress':gateLabel(m)
+}
+function showCell(id){
+ const all=autoBays(),m=all.find(v=>v.id===id)||all[0];
+ if(!m){toast('Add an automated machine or change tending in Setup');return}
+ select(null);tour=m.id;
+ $('cells').classList.add('active');$('cellTour').hidden=false;
+ $('prevCell').disabled=$('nextCell').disabled=all.length<2;
+ $('tourName').textContent=tag(m)+' · '+guardName(m);
+ $('tourGate').textContent=gateLabel(m);
+ liveTour();view.cellView(m)
+}
+function stepCell(k){
+ const list=autoBays();if(list.length)showCell(list[(list.findIndex(m=>m.id===tour)+list.length+k)%list.length].id)
+}
+function gate(id){
+ const next=clone(plan),m=next.bays.find(m=>m.id===id);
+ if(!m||!robotCell(m))return;
+ if(next.shop.line.haul?.id===id){toast('Waiting for the stock transfer to finish');return}
+ const old=m.guard;
+ m.guard=old==='open'?'reset':old==='reset'?'run':'open';
+ view.gateMotion=running&&old!=='reset'?id:null;
+ change(next,selected);view.gateMotion=null;
+ if(tour!==null){$('tourGate').textContent=gateLabel(m);liveTour()}
+ else toast(tag(m)+' · '+cellState(plan.shop,m))
+}
+function init(){
+ click('cells',()=>{if(tour!==null){endTour();view.fit()}else showCell(selected)});
+ click('prevCell',()=>stepCell(-1));click('nextCell',()=>stepCell(1));
+ click('tourClose',()=>{endTour();view.fit()});
+ click('tourGate',()=>gate(tour));click('cellDetail',()=>select(tour));
+
+ click('stats',()=>{select(null);view.boardView()});
+ themeButton();
+ click('appearance',()=>{
+   document.documentElement.dataset.theme=night()?'light':'dark';
+   try{localStorage.setItem('foundry-appearance',document.documentElement.dataset.theme)}catch{}
+   themeButton();view.theme();
+ });
+ view=new View($('scene'),select,add,()=>mode(false),map);
+ library();restoreShop();click('inbound',()=>desk.panel('stock'));view.update=(t,changed)=>{desk.update(t,changed);liveTour();watchStock()};click('shopClock',()=>desk.panel('time'));click('followLift',()=>follow(!view.following));click('yardReadout',()=>desk.panel(plan.shop.freight.rig?'loads':'reclaim'));
+ click('addUtility',()=>utility(-1));click('settings',supply);click('airCard',supply);click('project',shopList);click('floor',dimension);click('trimOne',()=>clearBays());
+ click('undo',()=>recall(history,future));click('redo',()=>recall(future,history));click('help',help);
+ click('save',save);click('open',()=>$('file').click());$('file').onchange=load;
+ click('drawer',()=>{select(null);document.body.classList.toggle('drawer')});click('closePanel',()=>document.body.classList.remove('drawer'));
+ click('walk',()=>mode(true));click('build',()=>mode(false));click('exit',()=>mode(false));
+ all('[data-key]').forEach(el=>{
+  el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);view.held[el.dataset.key]=true};
+  el.onlostpointercapture=()=>delete view.held[el.dataset.key]
+ });
+ all('[data-layer]').forEach(el=>el.onclick=()=>{const l=el.dataset.layer;layers[l]=!layers[l];layersUI();view.setLayers(layers)});
+ click('plus',()=>view.zoom(1.22));click('minus',()=>view.zoom(1/1.22));click('fit',()=>{endTour();view.fit()});
+ click('top',()=>{endTour();view.fit(view.angle<1.56)});click('toggle',()=>{running=!running;playback()});
+ click('speed',()=>{speed=speed>=4?1:speed*2;running=true;playback()});
+ addEventListener('keydown',e=>{
+   if(e.altKey&&/^Digit[1-9]$/.test(e.code)&&!modal.open&&!view.walk){e.preventDefault();switchShop(Number(e.code.slice(-1))-1);return}
+   if(modal.open||view.walk||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+   const cmd=e.ctrlKey||e.metaKey;
+   if(cmd&&['KeyZ','KeyY','KeyS'].includes(e.code)){
+    e.preventDefault();if(e.code==='KeyS')save();else if(e.code==='KeyY'||e.shiftKey)recall(future,history);else recall(history,future)
+   }else if(!cmd&&e.code==='KeyF'){endTour();view.fit()}
+   else if(tour!==null&&e.code==='Escape'){endTour();view.fit()}
+   else if(tour!==null&&e.code==='ArrowLeft')stepCell(-1);
+   else if(tour!==null&&e.code==='ArrowRight')stepCell(1);
+   else if(e.key==='Escape'&&view.following)view.fit();
+   else if(e.key==='Escape')select(null)
+ });
+}
+try{init()}catch(err){$('error').hidden=false;$('error').textContent='Could not start the 3D view. Open this file in a WebGL 2 browser with hardware acceleration. '+err.message;console.error(err)}

@@ -1,0 +1,110 @@
+import {commission} from './fluids.mjs';
+import {sackSize,parts} from './shipping.mjs';
+import {startup,stockFor} from './materials.mjs';
+import {baseShop,baseCell,withOps,finishCount} from './ops.mjs';
+// Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
+export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
+export const catalog={
+ swiss:{title:'Swiss lathe',example:'20 mm sliding headstock',code:'SL',family:'Swiss',color:'#2675df',w:2.15,d:1.25,h:1.85,cfm:6,auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
+ mill:{title:'Vertical mill',example:'Haas VF-2',code:'VM',family:'Milling',color:'#00988e',w:2.62,d:2.14,h:2.72,cfm:4,auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
+ turn:{title:'Turning center',example:'Haas ST-20',code:'TC',family:'Turning',color:'#5958b9',w:3.15,d:1.8,h:2.12,cfm:4,auto:true,kit:'Automatic bar feeder',manual:'Bar feeder & operator'},
+ five:{title:'5-axis mill',example:'Haas UMC-500',code:'MT',family:'Milling',color:'#00988e',w:2.83,d:2.39,h:2.83,cfm:4,auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'}
+};
+// Illustrative pairs, deliberately not a universal horsepower conversion.
+export const packages=[[5,17],[7.5,27],[10,38],[15,55],[20,75],[30,111],[40,152],[50,190],[75,280]];
+export const rnd=n=>Math.round(n*100)/100;
+export const fmt=n=>rnd(n).toLocaleString('en-US');
+export const air=m=>rnd(m.flow+(m.auto?m.extra:0)+finishCount(m)*m.finish);
+export const tag=m=>catalog[m.kind].code+'-'+String(m.id).padStart(2,'0');
+export function unit(kind,id,index=0){return {...baseCell(kind,index),kind,id,flow:catalog[kind].cfm,auto:catalog[kind].auto,extra:1,post:false,finish:2}}
+export function initial(){
+ const bays=['swiss','swiss','mill','five'].map((k,i)=>unit(k,i+1,i===1?1:0));
+ bays[0].post=true;
+ bays[0].route=['optical','blast','grind','cmm'];
+ bays[1].route=['optical'];bays[1].outside=true;
+ bays[2].route=['cmm','deburr'];bays[2].post=true;
+ bays[3].route=['grind','coat','optical'];bays[3].post=true;
+ // The example opens at changeover with chips carried over from a previous lot.
+ bays.forEach((m,i)=>{m.hopper=[58,19,34,41][i];m.age=[480,140,255,328][i]});
+ const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
+ // Prior shift inventory puts the first sack one cut from pickup.
+ const s=p.shop,f=s.freight;
+ s.truck='staffed';bays.forEach(m=>commission(s,m,true));
+ [bays[0],bays[2],bays[3]].forEach((m,i)=>{
+   const count=[12,8,6][i];
+   s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count};
+   s.line.packed+=count;s.processed+=count
+ });
+ bays[2].inspection='cmm';s.shipping.request=true;s.shipping.turn=1;
+ Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.02,seconds:72});
+ s.line.haul=null;bays[0].stock.local=48;bays[0].stock.received+=48;
+ for(const [g,count] of [3,2,2,1].entries()){
+   s.bins[g].kg=[388,321,452,168][g];
+   for(let i=0;i<count;i++){
+     f.stacks[g].push({grade:g,kg:sackSize(s)});s.bins[g].sealed+=sackSize(s)
+   }
+ }
+ return p
+}
+export function report(p){
+ const cells=rnd(p.bays.reduce((v,m)=>v+air(m),0)),load=rnd(p.other+cells);
+ return {cells,load,left:rnd(p.supply-load),ratio:load/(p.supply||.0001),fit:packages.find(a=>a[1]>=load),area:p.width*p.depth,slots:Math.floor(p.depth/20)-1-(p.retired||0)}
+}
+export function removeBay(p,all=false){
+ const free=report(p).slots-p.bays.length;
+ if(free<1)return 0;
+ const count=all?free:1;
+ const trim=p.grow?Math.min(count,Math.floor((p.depth-40)/20)):0;
+ p.depth-=trim*20;
+ p.retired=(p.retired||0)+count-trim;
+ return count
+}
+export function utilityReport(p,u){
+ const load=rnd(p.bays.reduce((sum,m)=>sum+u.loads[m.kind],u.base));
+ return {load,left:rnd(u.max-load),ratio:load/(u.max||.0001)}
+}
+export function where(p,kind,target=p.bays.length){
+ let lo=p.bays.findIndex(m=>catalog[m.kind].family===catalog[kind].family),hi=lo;
+ if(lo<0){
+   const splits=[0,...p.bays.map((_,i)=>i+1).filter(i=>i===p.bays.length||catalog[p.bays[i-1].kind].family!==catalog[p.bays[i].kind].family)];
+   return splits.reduce((best,i)=>Math.abs(i-target)<=Math.abs(best-target)?i:best,0)
+ }
+ while(hi<p.bays.length&&catalog[p.bays[hi].kind].family===catalog[kind].family)hi++;
+ return Math.max(lo,Math.min(hi,target))
+}
+export function insert(p,m,i){
+ const need=20*(p.bays.length+2);
+ if(need>p.depth&&(!p.grow||need>420))return false;
+ p.depth=Math.max(p.depth,need);
+ if(p.retired&&p.bays.length>=report(p).slots)p.retired--;
+ const fresh={...m,tank:m.tank?{...m.tank}:null,guard:'run',id:p.next++,stock:stockFor(m,p.shop.line.saw),hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
+ commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);return true
+}
+export function center(p,i){return -p.depth*ft/2+(i+1.5)*pitch}
+export function readPlan(data){
+ const bad=()=>{throw Error('Invalid Foundry layout. Check the shop size, equipment and air ratings.')};
+ const n=(v,lo,hi,int=false)=>{if(!Number.isFinite(v)||v<lo||v>hi||(int&&!Number.isInteger(v)))bad();return rnd(v)};
+ const flag=v=>{if(typeof v!=='boolean')bad();return v};
+ if(!data||![1,2,3,4,5,6,7].includes(data.version)||typeof data.name!=='string'||!data.name.trim()||!Array.isArray(data.bays))bad();
+ const plan={version:1,name:data.name.trim().slice(0,40),width:n(data.width,80,200,true),depth:n(data.depth,40,420,true),grow:flag(data.grow),hp:n(data.hp,0,2000),supply:n(data.supply,0,9999),other:n(data.other,0,9999),next:n(data.next,1,99999999,true),bays:[]};
+ plan.retired=n(data.retired??0,0,Math.floor(plan.depth/20)-1,true);
+ if(data.bays.length>report(plan).slots)bad();
+ const clean=(v,len)=>{if(typeof v!=='string'||!v.trim()||v.length>len)bad();return v.trim()};
+ if(data.utilities!==undefined&&(!Array.isArray(data.utilities)||data.utilities.length>20))bad();
+ plan.utilities=(data.utilities||[]).map(u=>{
+  if(!u||!u.loads)bad();
+  const record={name:clean(u.name,34),unit:clean(u.unit,10),max:n(u.max,0,1e7),base:n(u.base,0,1e7),loads:{}};
+  for(const k of Object.keys(catalog))record.loads[k]=n(u.loads[k],0,1e7);
+  return record
+ });
+ let seen=new Set(),families=new Set(),last='';
+ for(const b of data.bays){
+   if(!b||typeof b.kind!=="string"||!Object.hasOwn(catalog,b.kind)||seen.has(b.id))bad();
+   const family=catalog[b.kind].family;
+   if(last!==family&&families.has(family))bad();
+   families.add(family);last=family;
+   plan.bays.push({kind:b.kind,id:n(b.id,1,plan.next-1,true),auto:flag(b.auto),post:flag(b.post),flow:n(b.flow,0,999),extra:n(b.extra,0,999),finish:n(b.finish,0,999)});
+   seen.add(b.id)
+ }
+ return withOps(data,plan,n,flag)
+}
