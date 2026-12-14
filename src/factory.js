@@ -1,3 +1,4 @@
+import {cribBay,cribSpots,receivingCounter} from './tool-layout.mjs';
 import {packingCount} from './shipping.mjs';
 import {packZ,packingSpot,packingBelts} from './pack-layout.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX} from './drive.mjs';
@@ -190,7 +191,19 @@ export function slab(p,layers,chosen,hover){
  }
  for(let x=-W/2+.736;x<raw-1.37;x+=1.377)chevron(x,Z,0,a,.401);
  for(let x=out+1;x<W/2-.27;x+=1.601)chevron(x,Z,0,b,.333);
- text('RECEIVING',raw,Z-1.72,.569,'#5b5443');
+ // Keep lettering clear of the cabinets, coolant approaches and door.
+ const cabinets=cribSpots(p),last=cabinets.at(-1),end=last.x+last.w/2;
+ const counter=receivingCounter(p),north=-D/2;
+ const w=end-cribBay.left,mid=cribBay.left+w/2;
+ rect(mid,north+.912,w+.094,1.184,'#f7e9c6');
+ border(mid,north+.912,w+.094,1.184,'#ee9a0a',.041);
+ rect(counter.x,counter.z,counter.w+.19,counter.d+.133,'#f7e9c6');
+ border(counter.x,counter.z,counter.w+.19,counter.d+.133,'#ee9a0a',.046);
+ text('RECEIVING',(raw-1.14-W/2)/2,Z-.746,.49,'#5b5443',0,W/2+raw-1.713);
+ if(layers.access){
+   border(mid,north+1.885,w,1.2,'#aa6200',.035,[.166,.086]);
+   text('CRIB ACCESS',mid,north+1.601,.184,'#aa6200',0,w-.08)
+ }
  const twoRows=benches&&packingSpot(p,benches-1).yaw!==0;
  text('SHIPPING',out+2.112,Z-(twoRows?2.51:1.972),twoRows?.321:.59,'#296762');
  // Painted pedestrian strip beside the outbound conveyor.

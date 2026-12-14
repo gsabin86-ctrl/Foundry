@@ -217,7 +217,7 @@ export class View{
   if(this.toolShot&&this.span<Math.max(7,4.3*q)){
    const {x,z,yaw,type}=this.toolShot.spot;
    const crib=type==='crib';
-   c.near=188-(crib?1.33:1.16);
+   c.near=188-(crib?2.94:1.16);
    this.taskLight.position.set(x+Math.sin(yaw)*.67,crib?2.45:1.96,z+Math.cos(yaw)*.67);
    this.taskLight.intensity=crib?1.27:.91
   }
@@ -383,6 +383,10 @@ export class View{
    if(i<0)i=0;
    const saw=i===sawBay(this.plan);
    this.frameArea(rackX(this.plan)+.85,1,rackZ(this.plan,i)-.26,Math.max(8.6,this.width/this.height*(saw?6.59:5.99)),.614,1.031)
+ }
+ receivingView(){
+   const west=-this.W/2,east=drums.x+1.51;
+   this.frameArea((west+east)/2,.98,-this.D/2+3.055,Math.max((east-west)*1.16,9.48*this.width/this.height),.779,.236)
  }
  drumView(){this.frameArea(drums.x-.72,1.049,-this.D/2+pitch/2,Math.max(5.88,4.93*this.width/this.height),.616,-1.019)}
  dockView(){this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)}

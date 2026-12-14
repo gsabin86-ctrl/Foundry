@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {Box3,Group} from 'three';
 import {initial,insert,unit,catalog,ft,center,out} from '../src/shop.mjs';
-import {capacity} from '../src/ops.mjs';
-import {amenityShift} from '../src/pack-layout.mjs';
+import {airX,airZ,drums} from '../src/amenities.js';
+import {stockPath} from '../src/drive.mjs';
+import {doorZ,gap} from '../src/handling.mjs';
 import {cribLoad} from '../src/tooling.mjs';
-import {cellSpots,cribSpots} from '../src/tool-layout.mjs';
+import {cellSpots,cribSpots,receivingCounter,cribBay} from '../src/tool-layout.mjs';
 import {bounds} from '../src/cells.js';
 import {attendants} from '../src/attend.js';
 import {loadTime} from '../src/transfer.mjs';
@@ -60,42 +61,73 @@ for(const kind in catalog)for(const auto of [true,false])for(let extra=0;extra<=
  }
 }
 
-// Use the most tool-intensive drawing at minimum floor depth, with all
-// lanes packing on site. Exercise the widest and narrowest amenity banks.
-const plan=initial(),counts=new Set();
-plan.bays=[];plan.depth=40;plan.shop.autoWC=false;
+// Even a 20-lathe floor keeps every unit at the receiving door.
+// Preserve a metre in front of open drawers and both pallet approaches.
+const plan=initial(),counts=new Set(),travel=.244;
+plan.bays=[];plan.depth=40;
 for(let n=0;n<=20;n++){
  if(n)assert(insert(plan,unit('turn',n)));
  for(const mode of ['manual','vending']){
    plan.shop.toolCrib=mode;
    const {count}=cribLoad(plan);
    counts.add(count);
-   for(const wc of [1,12]){
-     plan.shop.wc=wc;
-     const rooms=capacity(plan).wc;
-     for(let width=80;width<=200;width++){
-       plan.width=width;
-       const spots=cribSpots(plan),E=width*ft/2,S=plan.depth*ft/2;
-       assert.equal(spots.length,count);
-       let prior=-S+9.131+amenityShift(plan)+1.945*rooms+1.001;
-       for(const s of spots){
-         assert.equal(s.h,mode==='manual'?1.98:2.18);
-         if(count===1){
-           assert.equal(s.yaw,0);
-           assert(s.x-s.w/2>.081+4.294/2); // air receiver
-           assert(s.x+s.w/2<4.697-1.457/2); // panel
-           assert(s.z-s.d/2>-S+.269);
-           assert(s.z+s.d/2+1<-S+3.048+2.19-.794-.034); // QC
-         }else{
-           assert.equal(s.yaw,-Math.PI/2);
-           assert(s.x+s.w/2<E-.269&&s.x-s.w/2>out+1.676+.49+1);
-           assert(s.z-s.d/2>prior&&s.z+s.d/2<S-.269);
-           prior=s.z+s.d/2
-         }
-       }
+   for(let width=80;width<=200;width++){
+     plan.width=width;
+     const spots=cribSpots(plan),north=-plan.depth*ft/2,counter=receivingCounter(plan);
+     assert.equal(spots.length,count);
+     const z=doorZ(plan)-3.686;
+     let prior=-width*ft/2+.81;
+     for(const s of spots){
+       assert.equal(s.h,mode==='manual'?1.98:2.18);
+       assert.equal(s.yaw,0);
+       assert(s.w>=1.2-1e-6&&s.w<=1.5);
+       assert(s.x-s.w/2>prior&&s.x+s.w/2<drums.x-drums.length/2);
+       assert(s.z-s.d/2>north+.364); // steel column base
+       assert(s.z+s.d/2+travel+1<z);
+       assert(s.z+s.d/2+travel<z+drums.bays[0].offset-.628);
+       prior=s.x+s.w/2
      }
+     assert(counter.z-counter.d/2>z+drums.bays[1].offset+.628);
+     assert(counter.z+counter.d/2<doorZ(plan)-1.11);
+     assert(counter.x-counter.w/2> -8.15+1.11);
+     assert.equal(counter.yaw,Math.PI)
    }
  }
 }
 assert.deepEqual([...counts],[1,2,3,4]);
-console.log('Cell tool storage clears operators, finishing stations and exits. Crib banks fit all widths and 0–20 machines.');
+assert(drums.x+1.134+.075<airX-2.117); // mixer and air skid
+assert(airX+2.177<4.697-1.457/2); // electrical panel
+assert(airZ+1.659/2+1<3.048+2.19-.794-.034); // staffed QC room
+
+// Sweep the stock lift as it comes through the west doorway and turns
+// to its first shelf. Project oriented load corners against a conservative
+// continuous wall of open drawers. Include both dunnage and 12 ft bars.
+const floor=initial(),bench=receivingCounter(floor);
+const limit=cribSpots(floor)[0].z+.41+travel,top=bench.z-bench.d/2,bottom=bench.z+bench.d/2;
+const west=bench.x-bench.w/2,east=bench.x+bench.w/2;
+for(let width=80;width<=200;width++){
+ floor.width=width;
+ const route=stockPath(floor,{source:'inbound',id:floor.bays[0].id});
+ for(let i=0;i<=1600;i++){
+   const t=route.duration*i/1600,{x,z,a}=route.at(t);
+   const cos=Math.cos(a),sin=Math.sin(a);
+   function envelope(lo,hi,r){
+     const d=(lo+hi)/2,h=(hi-lo)/2;
+     const X=x+d*cos,Z=z+d*sin;
+     const dx=Math.abs(h*cos)+Math.abs(r*sin),dz=Math.abs(h*sin)+Math.abs(r*cos);
+     if(X+dx>=cribBay.left&&Z-dz<=limit){
+       // The nearest corner of the swept load can miss the wall even
+       // when the axis-aligned bounds intersect. Check the two local axes.
+       const cx=cribBay.left+cribBay.span/2-X,cz=(limit-floor.depth*ft/2)/2-Z;
+       const sx=cribBay.span/2,sz=(limit+floor.depth*ft/2)/2;
+       assert(Math.abs(cx*cos+cz*sin)>h+sx*Math.abs(cos)+sz*Math.abs(sin)
+         ||Math.abs(cz*cos-cx*sin)>r+sx*Math.abs(sin)+sz*Math.abs(cos))
+     }
+     assert(X+dx<west||X-dx>east||Z+dz<top||Z-dz>bottom)
+   }
+   envelope(-1.255,.652,.63);
+   envelope(.62,1.9,.36);
+   if(t>=route.pick&&t<=route.drop)envelope(gap-.537,gap+.537,1.829)
+ }
+}
+console.log('Cell furniture, receiving cribs, full forklift turn and pallet access checked at all widths and 0–20 machines.');

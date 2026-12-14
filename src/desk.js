@@ -120,7 +120,7 @@ export function controls(ctx){
  function cards(){
    const p=ctx.plan,s=p.shop,r=capacity(p);
    const crib=cribLoad(p);
-   const rows=[['stock','Warehouse','Receiving',''],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
+   const rows=[['stock','Warehouse','Receiving',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
    $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id||id==='stock'&&q[0]==='intake')?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
    all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
  }

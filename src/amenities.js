@@ -45,8 +45,10 @@ function rooms(b,p,wall){
 }
 // Both pallet faces line up with the receiving doorway. Offsets are from
 // its centreline, in metres. The mixer and hose reel stay behind the loads.
-export const airX=.051,airZ=2.322;
-export const drums={x:-4.31,length:1.18,width:1.224,rail:.542,railWidth:.092,deck:.157,
+// Slide the utilities toward Power to reserve a contiguous wall for
+// the receiving crib. Preserve both straight approaches from the dock.
+export const airX=1.665,airZ=2.322;
+export const drums={x:-1.75,length:1.18,width:1.224,rail:.542,railWidth:.092,deck:.157,
   bays:[{key:'oil',offset:-.681,count:4},{key:'concentrate',offset:.681,count:2}]};
 
 function drumBay(b,s,back,wall,moving){

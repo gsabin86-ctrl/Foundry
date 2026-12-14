@@ -1,6 +1,4 @@
 import {center,ft} from './shop.mjs';
-import {capacity} from './ops.mjs';
-import {amenityShift} from './pack-layout.mjs';
 import {cribLoad,hasHolders,hasTable} from './tooling.mjs';
 
 // Metres in world axes, before Walk adds the player's collision radius.
@@ -25,15 +23,21 @@ export function cellSpots(p,i){
  return row
 }
 
+// The north wall of Receiving runs from the loaded forklift's turn to
+// the oil pallet. Keep the first cabinet beside the door at every width.
+// Only a fourth manual cabinet requires the narrower drawer fronts.
+export const cribBay={left:-7.38,span:4.98,gap:.06,inset:.82};
 export function cribSpots(p){
- const {count}=cribLoad(p),north=-p.depth*ft/2;
+ const {count}=cribLoad(p),{left,span,gap,inset}=cribBay;
+ const w=Math.min(1.5,(span-(count-1)*gap)/count);
  const h=p.shop.toolCrib==='vending'?2.18:1.98;
- // A single cabinet fits between the air receiver and electrical panel.
- if(count===1)return [{x:3.06,z:north+2.41,yaw:0,w:1.5,d:.82,h}];
- // Larger banks face west along the east wall. Track both the packing
- // return and the last restroom as staffing and outgoing lanes change.
- const lastRoom=north+9.131+amenityShift(p)+1.945*capacity(p).wc;
  return Array.from({length:count},(_,i)=>({
-   x:p.width*ft/2-.75,z:lastRoom+2.03+1.63*i,yaw:-Math.PI/2,w:.82,d:1.5,h
+   x:left+w/2+i*(w+gap),z:-p.depth*ft/2+inset,yaw:0,w,d:.82,h
  }))
+}
+
+// Tool parcels go on the short counter opposite the cabinets. The
+// coolant pallets enter between them. Chip traffic stays behind it.
+export function receivingCounter(p){
+ return {x:-5.1,z:-p.depth*ft/2+5.205,yaw:Math.PI,w:1.66,d:.72,h:1.243}
 }

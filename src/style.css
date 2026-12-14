@@ -624,6 +624,10 @@ input[readonly]{opacity:.72;cursor:default}
 #modal .climatePanel p{margin:6px 0 0;font-size:12px}
 @media(max-width:400px){.climateRead b{font-size:16px}#modal .qcHero button.lightBtn svg{display:none}}
 /* Cell tooling and shared inventory */
+.receivingLinks{flex-wrap:wrap;gap:8px;margin-top:12px}
+.receivingLinks .lightBtn{margin:0;white-space:nowrap;flex:1}
+.receivingLinks #receivingCrib{flex:2}
+#modal .receivingLinks button.lightBtn{width:auto;margin:0}
 #systems [data-system=areas]{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
 #systems [data-system=areas] small{margin-top:0}
 #cribModes,#fixtureButtons{display:flex;gap:6px;margin-top:12px}

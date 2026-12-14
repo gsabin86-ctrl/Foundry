@@ -1,3 +1,4 @@
+import {cribLoad} from './tooling.mjs';
 import {packingPreview} from './packing-preview.js';
 import {drawing,lengthYield,sawYield,stockFits} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
@@ -181,13 +182,21 @@ export function logistics(ctx,type,widgets,chosen){
    if($('viewSaw'))click('viewSaw',()=>zoom(()=>ctx.view.stockView()))
  }
  const archive=s.archive.length?`<details><summary>Closed lots · ${s.archive.length}</summary>${s.archive.map(q=>title(work(s,q)+' · '+metals[q.material].short,fmt(q.received-q.used)+' part equivalents')).join('')}<p>Surplus stays segregated from active work orders.</p></details>`:'';
+ const crib=cribLoad(p);
+ const bay=`<div class="row receivingLinks">${link('receivingCrib','Tool crib · '+crib.used+' / '+crib.capacity+' bins')}${btn('seeReceiving','View bay')}</div>`;
+ function receivingLinks(){
+   click('receivingCrib',()=>ctx.panel('crib',m?.id));
+   click('seeReceiving',()=>zoom(ctx.receiving))
+ }
  const sawLink=link('sawSetup','CNC bandsaw · '+(!l.saw?'Install':!staffed(s,'attendant')?'Operator needed':l.sawId?'Cutting':'Ready'));
  if(!m){
-   pop('Receiving',`<p>Add a machine and select a work order before ordering material.</p>${sawLink}${archive}`,'Done');
-   click('sawSetup',sawPanel);return
+   pop('Receiving',`${bay}<p>Add a machine and select a work order before ordering material.</p>${sawLink}${archive}`,'Done');
+   receivingLinks();click('sawSetup',sawPanel);return
  }
  const a=m.stock,bar=roundStock(m),locked=!!(a.received||a.ordered),selected=p.bays.indexOf(m);
- pop('Receiving · vendor order',`
+ pop('Receiving',`
+  ${bay}
+  <h3>Material order</h3>
   ${opt('poJob','Work order · reserved shelf',p.bays.map((v,i)=>[v.id,'R'+(i+1)+'  /  '+label(v)]),m.id)}
   <div class="summary">${title(getJob(m)[0],fmt(m.target)+' pcs')+title('Required stock',drawing(m).stock)+title(a.method==='saw'?'Saw outfeed':'On shelf R'+(selected+1),bar?a.round+' bars':(a.method==='saw'?a.cut:a.bought)+' blanks')+title('Vendor balance',fmt(a.ordered)+' '+stockLabel(m))+title('Status',gate(m))}</div>
   ${bar?numField('diameter','12 ft round bar · diameter (in)',a.diameter,m.kind==='swiss'?1:4,.125,.001):opt('formChoice','Stock form',Object.entries(names),a.method)}
@@ -203,6 +212,7 @@ export function logistics(ctx,type,widgets,chosen){
     catch(e){$('poInfo').textContent=e.message;return false}
     if(!change(n,ctx.id))return false;ctx.follow(m.id,true);toast('Vendor order sent · '+work(s,m)+' · shelf R'+(selected+1))
  });
+ receivingLinks();
  $('poJob').onchange=()=>intake(val('poJob'));
  const field=$(bar?'diameter':'formChoice');field.disabled=locked;if(bar)field.readOnly=true;
  function sync(match=false){

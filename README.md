@@ -1,14 +1,16 @@
-# Foundry · Revision J
+# Foundry · Revision K
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Tool crib, mill setup, spare holders and inspection gauges](Workshop%20preview.png)
+![Receiving bay with the tool check-in counter, cabinets and vending machines](Workshop%20preview.png)
 
 ## Tool storage and setup
 
-Open **Shop utilities → Tool crib**, choose a machine, then select **Issue** beside a spare. The drawer opens or the vending machine dispenses the tool. Use the arrows to visit the machine’s red toolbox and look for its numbered pocket. **Open inventory → Return** puts the spare back in its assigned bin. You can also click a toolbox on the floor or open **Work order → Tool storage**.
+Open **Receiving → View bay** to see the incoming lane, the tool check-in counter and the crib along the north wall. The counter shows sample parcels, inserts and a packing list. It does not create inventory or place vendor orders.
+
+Open **Receiving → Tool crib**, choose a machine, then select **Issue** beside a spare. The drawer opens or the vending machine dispenses the tool. Use the arrows to visit the machine’s red toolbox and look for its numbered pocket. **Open inventory → Return** puts the spare back in its assigned bin. You can also click a toolbox on the floor or open **Work order → Tool storage**.
 
 Each Swiss lathe, turning center, vertical mill and five-axis mill gets a toolbox. The two vertical-spindle mill types also get a cart of spare toolholders. A staffed machine adds a granite inspection table with a caliper, outside micrometers and a dial indicator. Switching to automation removes that table. The receiving bandsaw has setup drawers built into its base.
 
@@ -19,7 +21,7 @@ Each tool on a machine’s current work order reserves one spare position. Two m
 | Manual cabinet | 30 | Included | None |
 | Automated vending | 36 | $16,000 | 4 A and one drop |
 
-New and older shops start with manual storage. Cell furniture is included. A single cabinet sits beside the air receiver. Larger banks move to the east wall and resize with the work orders. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 37 assignments spread across two units.
+New shops and saves that predate tool storage start with manual cabinets. Existing crib settings and checked-out tools carry over. Cell furniture is included. The bank expands in Receiving as the work orders change. A four-cabinet bank uses compact fronts to leave room for the forklift and both coolant pallets. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 37 assignments spread across two units.
 
 ## Pack by work order
 

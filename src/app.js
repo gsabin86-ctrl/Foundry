@@ -50,6 +50,8 @@ const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get
   follow:(id,inbound)=>{follow(true);if(id)view.deliveryWatch={plan,id,inbound}},
   chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
   storage:()=>{select(null);layers.chips=true;view.setLayers(layers);layersUI();view.storageView()},
+  receiving:()=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
+    view.receivingView()},
   tools:(...args)=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
     showTools(view,...args)},
   watchPacking:i=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
@@ -256,7 +258,9 @@ function restoreShop(){
   refresh(null,true);
   if(c.tour&&plan.bays.some(m=>m.id===c.tour&&m.auto))showCell(c.tour);
   if(c.fixture&&!c.tour&&!c.following)showTools(view,c.fixture.id,c.fixture.type,c.fixture.unit);
-  if(c.target){
+  // A saved close-up can point to a cabinet from a previous floor plan.
+  const spot=view.toolShot?.spot;
+  if(c.target&&(!spot||Math.hypot(c.target[0]-spot.x,c.target[2]-spot.z)<=1.18)){
     view.target.fromArray(c.target);view.angle=c.angle;view.yaw=c.yaw;view.scale=c.scale;view.confine()
   }
   view.following=c.following;
@@ -385,7 +389,7 @@ function help(){
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Magazine loaders need staffed hours and support or an operator. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Each customer line gets its own cart dock and packing station. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
- <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell, then use the arrows to view the toolbox, holder cart and gauges. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
+ <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell, then use the arrows to view the toolbox, holder cart and gauges. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work as pieces come off each machine. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>

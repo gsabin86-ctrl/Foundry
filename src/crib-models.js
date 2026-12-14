@@ -364,3 +364,70 @@ export function cribModule(automated,index,total,used,capacity,entries=[]){
  root.userData.issue=issue;
  return root
 }
+
+// Receiving check-in. The small parcels and packing list illustrate
+// tool deliveries independently of the customer's carton inventory.
+export function receivingBench(){
+ const b=new Parts();
+ b.shadow(0,0,1.66,.72);
+ for(const s of sides){
+   for(const t of sides){
+     b.fold(.746*s,.446,.268*t,.066,.874,.066,navy);
+     b.tube(.746*s,.025,.268*t,.09,.05,ink)
+   }
+   b.box(.746*s,.23,0,.047,.09,.578,navy);
+   b.fold(0,.792,s*.326,1.55,.162,.054,blue);
+   b.sign('TOOL  CHECK-IN',0,.788,s*.355,1.08,.132,'white','#164676',s<0?Math.PI:0);
+   for(const t of sides)b.box(.678*t,.79,s*.354,.078,.127,.004,brass)
+ }
+ b.fold(0,.212,0,1.448,.055,.547,steel);
+ b.fold(0,.881,0,1.65,.054,.71,ink);
+ b.fold(0,.927,0,1.654,.051,.718,0xdda663);
+ function parcel(x,base,z,w,d,h){
+   const y=base+h/2;
+   b.fold(x,y,z,w,h,d,0xb77b47);
+   b.box(x,y+h/2,z,w*.985,.005,d*.982,0xd29b64);
+   b.box(x,y+h/2+.004,z,w*.99,.004,.042,0xf5c98b);
+   for(const side of sides)b.box(x+side*w*.5,y+h*.31,z,.005,h*.39,.042,0xe8b87a);
+   b.box(x+.035,base+h+.007,z+.032,.179,.003,.098,white);
+   for(let j=0;j<19;j++)b.box(x-.039+j*.005,base+h+.009,z+.03,j%4?.002:.004,.002,.052,ink);
+   b.box(x+.094,base+h+.009,z+.027,.038,.002,.033,blue)
+ }
+ parcel(.52,.954,-.086,.441,.318,.288);
+ parcel(.139,.954,-.102,.261,.253,.162);
+ parcel(.354,.241,.016,.52,.424,.29);
+ // Reusable insert cases, an opened drill sleeve and the packing list.
+ for(let j=0;j<3;j++){
+   const x=.137+j*.156;
+   b.fold(x,.968,.193,.131,.027,.167,paint[j]);
+   b.box(x,.982,.18,.115,.005,.117,navy);
+   for(const dx of [-1,1])for(const dz of [-1,1]){
+     b.box(x+.028*dx,.988,.18+.028*dz,.031,.008,.031,brass,0,.63);
+     b.tube(x+.028*dx,.993,.18+.028*dz,.011,.003,ink)
+   }
+ }
+ for(let j=0;j<3;j++){
+   const z=.164+.039*j;
+   b.tube(-.212,.966,z,.022,.232,steel,'x');
+   b.tube(-.282,.966,z,.023,.093,brass,'x')
+ }
+ b.fold(-.596,.963,.012,.282,.015,.377,navy);
+ b.box(-.596,.972,.012,.25,.004,.332,white);
+ b.box(-.596,.978,-.144,.115,.01,.031,steel);
+ b.sign('PACKING LIST',-.596,.976,-.087,.218,.04,'#142e41','white',0,true);
+ for(let i=0;i<6;i++){
+   b.box(-.62,.977,-.034+.029*i,.142,.003,.005,steel);
+   b.box(-.508,.977,-.034+.029*i,.025,.003,.01,mint)
+ }
+ return b.done()
+}
+
+export function receivingHeader(){
+ const b=new Parts();
+ // Two separate legends stay readable in the wide shot and Walk.
+ b.fold(0,2.443,0,3.164,.367,.08,ink);
+ b.box(0,2.284,.045,3.14,.041,.012,brass);
+ b.sign('RECEIVING',-.753,2.47,.042,1.582,.243,'#182937','#efb341');
+ b.sign('TOOL CRIB',.801,2.47,.042,1.356,.241,'white','#12212b');
+ return b.done()
+}

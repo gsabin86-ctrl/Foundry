@@ -52,8 +52,9 @@ export function inventory(ctx,chosen,cabinet){
     <div class="between smallText"><span>${data.drops?data.amps+' A · 1φ · '+data.drops+' drop'+(data.drops>1?'s':''):'Manual · no power'}</span>
     <b>${dirty&&changeCost?money(Math.abs(changeCost))+(changeCost>0?career?' purchase':' added':career?' resale':' removed'):data.cost?money(data.cost)+' installed':'Included in fit-out'}</b></div>
     ${short?'<div class="loadWarning">Check available single-phase service and drops in Power.</div>':''}`;
-   $('seeCrib').innerHTML=icon('Focus')+(dirty?'Apply & view crib':'View tool crib');
+   $('seeCrib').innerHTML=icon('Focus')+(dirty?'Apply & view crib':'View crib in Receiving');
    const qty=(n,label)=>n+' '+label+(n===1?'':label==='toolbox'?'es':'s');
+   $('seeCounter').onclick=()=>visit('receiving');
    $('toolCount').textContent=[qty(p.bays.length,'toolbox'),qty(data.holders,'holder cart'),qty(data.tables,'inspection table')].join(' · ');
    $('toolNotice').textContent=dirty?'Viewing a station or moving a spare will apply the storage change.':'';
    $('cribCapacity').querySelectorAll('[data-module]').forEach(el=>el.onclick=()=>visit('crib',+el.dataset.module));
@@ -89,12 +90,13 @@ export function inventory(ctx,chosen,cabinet){
      visit('crib',t.unit,t)
    })
  }
- pop('Tool crib',`<div id="cribModes" role="group" aria-label="Tool storage">
+ pop('Receiving · Tool crib',`<div id="cribModes" role="group" aria-label="Tool storage">
   <button type="button" data-crib="manual">${icon('Warehouse')}Manual cabinet</button>
   <button type="button" data-crib="vending">${icon('Grid2x2')}Automated vending</button>
  </div>
  <div id="cribCapacity" class="summary"></div>
- <button id="seeCrib" type="button" class="lightBtn"></button>
+ <div class="row receivingLinks"><button id="seeCrib" type="button" class="lightBtn"></button>
+ <button id="seeCounter" type="button" class="lightBtn">${icon('Package')}Tool check-in</button></div>
  <div id="toolNotice" class="smallText"></div>
  <h3>Cell equipment</h3>
  <div class="smallText" id="toolCount"></div>
@@ -104,7 +106,7 @@ export function inventory(ctx,chosen,cabinet){
  <h3>Spare tools</h3><div id="spareList"></div>
  <details id="toolDirectory"><summary>All tools by type</summary><div id="cribIndex"></div></details>
  <p>Issue a spare to this cell’s toolbox. The installed tool stays in the machine. Start a new lot to return all spares for this cell.</p>`:'<p>Add a machine to assign bins for its tools.</p>'}
- <details><summary>How storage scales</summary><p>Each tool on each work order reserves one bin. Matching cutters at different machines have separate spares. Teal marks the selected cell, amber marks checked-out tools. Cabinets expand and contract with the job mix. A larger bank moves to the east wall.</p>
+ <details><summary>How storage scales</summary><p>Each tool on each work order reserves one bin. Matching cutters at different machines have separate spares. Teal marks the selected cell, amber marks checked-out tools. Cabinets expand along the receiving wall as the job mix changes. Four cabinets use narrower fronts to keep the forklift approach clear.</p>
  <p>Standard cabinets and cell furniture are included. Each automated unit costs ${money(storageTypes.vending.cost)} and takes ${storageTypes.vending.amps} A on one single-phase drop. Career credits 60% on resale.</p></details>`,'Apply storage',()=>apply());
  document.querySelectorAll('[data-crib]').forEach(el=>el.onclick=()=>{mode=el.dataset.crib;render()});
  $('seeCrib').onclick=()=>visit('crib',data.entries.find(t=>t.m.id===id)?.unit??0);
