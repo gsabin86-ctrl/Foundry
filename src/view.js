@@ -1,3 +1,6 @@
+import {attendants} from './attend.js';
+import {track} from './tracking.js';
+import {finishStaffed,isQC} from './ops.mjs';
 import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
 import {milling} from './milling.js';
@@ -30,12 +33,13 @@ const inside={
 };
 function lens(m,j,z){
  const {d,h}=catalog[m.kind];
- if(j===-3)return [mx-2.53,1.57,z,2.465,.281,-.254];
+ if(j===-3)return [mx,1.25,z,2.465,0,0];
  if(j===-2)return [mx-.125,h*.483+.11,z+d*.162,(h+(roundStock(m)?.48:.61))*1.548,.166,-.325];
  if(j===-1){
    const [x,y,dz,...settings]=inside[m.kind];
    return [mx+x,y,z+dz,...settings]
  }
+ if(!isQC(m.route[j]))return [stageX(j,m.route.length),1.261,z+(finishStaffed(m,j)?.62:.045),2.437,.307,finishStaffed(m,j)?.852:.353];
  return [stageX(j,m.route.length),1.358,z,1.49,.36,.235]
 }
 export class View{
@@ -87,7 +91,7 @@ export class View{
           const k=1/(this.height*v.zoom);
           v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
         }else{
-          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,.035,1.21)
+          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.robot?-.32:.035,1.21)
         }
         v.drag=[e.clientX,e.clientY,pan]
       }
@@ -281,7 +285,7 @@ export class View{
     cut.root.traverse(o=>o.castShadow=false);
     const engine={cover,cut,seconds:0};
     this.engines.set(m.id,engine);
-    this.sim.push(()=>{
+    if(roundStock(m))this.sim.push(()=>{
       if(this.study)return;
       const run=active(p.shop,m);
       if(run)engine.seconds+=this.delta;
@@ -299,17 +303,17 @@ export class View{
     if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
     else{
       wall(mx-3.683,z,1.859,1.332,1.238,m.id);
-      if(m.auto){
-        wall(mx-2.228,z,.918,.946,2.082,m.id);
-      }
+      wall(mx-3.69,z-1.47,1.04,.985,1.42,m.id);
+      wall(mx+hw+.36,z+.66,.71,.493,1.044,m.id);
     }
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);
-    if(!m.auto){
+    if(!roundStock(m))attendants(m,z,engine,this,add);
+    else if(!m.auto){
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
-      engine.worker=moving(worker(),(o,t)=>{o.visible=hasOperator(p.shop,m);o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
+      engine.worker=moving(worker(m.id),(o,t)=>{o.visible=hasOperator(p.shop,m);o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
       wall(X,Z,.471,.413,1.622,m.id)
     }
-    routeLine(p,m,i,b,this,moving,add,wall);
+    routeLine(p,m,i,b,this,moving,add,wall,flag);
     const pad=new T.Box3(new V(-6.81,-.04,z-2.862),new V(5.579,.005,z+2.862));pad.id=m.id;this.hits.push(pad);
    });
    for(let i=p.bays.length;i<report(p).slots;i++){
@@ -373,7 +377,7 @@ export class View{
     const index=this.plan.bays.findIndex(m=>m.id===id);
     const z=center(this.plan,index<0?Math.min(1,Math.max(0,this.plan.bays.length-1)):index);
     const guarded=index>=0&&robotCell(this.plan.bays[index]);
-    this.player.position.set(guarded?-5.987:-4.709,1.675,z+2.56);this.dip=-.217;this.look=guarded?-.818:-.853;
+    this.player.position.set(guarded?-6.56:-4.709,1.675,z+(guarded?2.666:2.56));this.dip=-.217;this.look=guarded?-.818:-.853;
     this.canvas.focus({preventScroll:true})
    }
  }
@@ -394,13 +398,18 @@ export class View{
   const machine=j===-1,enclosure=j===-2,robot=j===-3,tender=this.tenders.get(m.id),bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
   const {d}=catalog[m.kind],z=center(this.plan,i);
   const [x,y,cz,frameHeight,angle,yaw]=lens(m,j,z),target=new V(x,y,cz);
-  const v=this.study={m,j,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:.035,speed:1,playing:true,
-    duration:robot?9:j<0?14:sample.duration(j),saved:{...sample},layers:this.layers};
+  const v=this.study={m,j,z,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot?0:.035,speed:1,playing:true,
+    duration:robot||j>=0?sample.duration(j):14,saved:{...sample},layers:this.layers};
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   if(machine)engine.cover.visible=false;
   this.roof.visible=enclosure||robot||j>=0;
-  if(robot){
+  this.roof.endWall.visible=false;
+  if(machine||enclosure){
+    engine.cover.open(0);
+    if(engine.attendant)engine.attendant.root.visible=false
+  }
+  if((robot||machine)&&tender){
     v.hidden=tender.front.filter(o=>o.visible);
     for(const o of v.hidden)o.visible=false
   }
@@ -408,7 +417,7 @@ export class View{
   this.layers={...this.layers,flow:true};
   const sun=this.sun,cam=sun.shadow.camera;
   v.lighting={pos:sun.position.clone(),dir:sun.target.position.clone(),bounds:[cam.left,cam.top,cam.near,cam.far],bias:sun.shadow.bias,normal:sun.shadow.normalBias};
-  const scale=enclosure?2.25:robot?1.42:1;
+  const scale=enclosure?2.25:robot?1.87:j>=0&&!isQC(m.route[j])?1.54:1;
   sun.position.copy(target).add(new V(-1.375,2.155,1.234).multiplyScalar(scale));
   sun.target.position.copy(target);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:-1.73*scale,right:1.73*scale,top:1.73*scale,bottom:-1.73*scale,near:.3,far:4.65*scale});cam.updateProjectionMatrix();
@@ -417,7 +426,7 @@ export class View{
   this.delta=0;this.taskLight.intensity=enclosure?2.55:robot?1.91:machine?1.38:1.14;
   this.sky.intensity=.36;this.fill.intensity=.54;this.sun.intensity=1.72;this.scene.environmentIntensity=machine?.72:.62;
   this.scene.background=new T.Color(0x243240);this.scene.fog=new T.Fog(0x253645,2,3);
-  v.casters=robot?[tender.root]:j<0?[engine.cut.root]:sample.inspection(j);
+  v.casters=robot?[engine.attendant.root,engine.cut.root,...sample.inspection(j)]:j<0?[engine.cut.root]:sample.inspection(j);
   for(const root of v.casters)root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=true}});
   this.taskLight.position.copy(target).add(enclosure?new V(.55,bar?.314:.584,d*.24):robot?new V(-.56,1.06,1.24):new V(.424,.596,.54));
   return v
@@ -425,12 +434,12 @@ export class View{
  endStudy(){
   const v=this.study;if(!v)return;
   this.study=null;
-  this.roof.visible=this.walk;
+  this.roof.visible=this.walk;this.roof.endWall.visible=true;
   v.engine.cover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
-  if(v.robot)v.tender.restore();
+  if(v.engine.attendant)v.engine.attendant.root.visible=true;
   Object.assign(v.sample,v.saved);
-  this.layers=v.layers;this.delta=0;this.taskLight.intensity=0;
+  this.layers=v.layers;this.delta=0;this.taskLight.intensity=0;this.taskLight.color.set(0xe5f6ff);
   const sun=this.sun,cam=sun.shadow.camera,{pos,dir,bounds:[l,t,n,f],bias,normal}=v.lighting;
   sun.position.copy(pos);sun.target.position.copy(dir);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:l,right:-l,top:t,bottom:-t,near:n,far:f});cam.updateProjectionMatrix();
@@ -447,20 +456,36 @@ export class View{
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
-  if(v.robot)result=v.tender.update(phase,true);
-  else if(machine||v.enclosure)result=engine.cut.update(phase,phase*v.duration,true);
+  if(machine||v.enclosure)result=engine.cut.update(phase,phase*v.duration,true);
   else{
-    v.sample.preview(v.j,phase);this.sim.forEach(fn=>fn(this.time));result=v.sample.probe
+    v.sample.preview(v.j,phase);
+    result=v.sample.probe;
+    if(v.robot){
+      const time=phase*v.duration;
+      if(time<v.sample.offset)result=v.sample.tending;
+      else if(!result)result={stage:'Convey to next station',axes:{}};
+      for(const o of v.hidden||[])o.visible=false
+    }
   }
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const range=Math.max(v.frameHeight,v.frameHeight*(v.robot?1.485:machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
-  c.near=Math.max(.018,range-(v.enclosure?2.14:v.robot?1.26:machine?1.14:1.06));c.far=range+(machine?2.51:18);
-  this.scene.fog.near=range+(v.enclosure?1.28:v.robot?.81:.47);this.scene.fog.far=range+(v.enclosure?18:v.robot?15.36:machine?2.43:10.82);
-  c.position.copy(target).add(new V(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle)).multiplyScalar(range));
-  c.lookAt(target);c.translateX(v.panX*v.frameHeight);c.translateY(v.panY*v.frameHeight);c.updateProjectionMatrix();
+  const shot=v.robot?track(v,phase*v.duration):null,inside=machine||shot?.inside;
+  const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),.032,1.43);
+  if(shot){
+    engine.cover.visible=!inside&&!shot.cross;
+    this.taskLight.color.set(shot.reverse?0xffeedc:0xe5f6ff);
+    this.taskLight.intensity=inside?1.38:2.05;
+    this.taskLight.position.copy(target).add(shot.reverse?new V(.583,.68,-.826):inside?new V(.424,.596,.54):new V(-.467,1.07,1.233));
+    this.sun.position.copy(target).add(new V(-2.57,4.03,2.31));
+    this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
+  }
+  const range=Math.max(height,height*(v.robot?1.365:machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
+  c.near=Math.max(.018,range-(shot?.reverse?.49:shot?.cross?.898:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
+  this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
+  c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
+  c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();
   this.renderer.shadowMap.needsUpdate=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
-  this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:v.robot?1.332:machine?.48:.788)
+  this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:inside?.48:v.robot?1.372:.876)
  }
  render(t){
   const dt=Math.min((t-this.clock)/1000,.087);this.clock=t;

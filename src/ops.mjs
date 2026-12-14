@@ -1,7 +1,7 @@
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
-import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,batch} from './materials.mjs';
+import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift,batch} from './materials.mjs';
 import {stockPath} from './drive.mjs';
 import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
@@ -29,6 +29,12 @@ export const jobs={
 export const getJob=m=>jobs[m.kind][m.job];
 export const isQC=k=>steps[k].qc===true;
 export const finishCount=m=>m.route.filter(k=>!isQC(k)).length;
+// Route indices distinguish repeated operations such as two separate washes.
+// A null slot is an inspection station, which never needs a finishing worker.
+export const finishDefaults=k=>isQC(k)?null:{staffed:false,assigned:true,wage:26};
+export const finishStaffed=(m,j)=>!!m.finishing?.[j]?.staffed;
+export const finishReady=(s,m,j)=>!finishStaffed(m,j)||(m.finishing[j].assigned&&onShift(s));
+export const finishBlocked=(s,m)=>m.route.some((k,j)=>!finishReady(s,m,j));
 export const round=v=>Math.round(v*100)/100;
 export const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 export const binState=defaultBin;
@@ -42,7 +48,7 @@ export const machineTypes={
 };
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],k=machineTypes[kind];
- return {guard:'run',...laneDefaults(),...binFields(),job:j,material:job[5],route:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {guard:'run',...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 export function withOps(raw,target,n,flag){
@@ -79,6 +85,13 @@ export function withOps(raw,target,n,flag){
    if(legacy&&old.post)v.route=['deburr'];
    if(!Array.isArray(v.route)||v.route.length>5||v.route.some(k=>typeof k!=='string'||!Object.hasOwn(steps,k)))bad();
    m.route=[...v.route];m.post=finishCount(m)>0;
+   // Optional in v7. Pre-existing routes ran unattended.
+   if(v.finishing!==undefined&&(!Array.isArray(v.finishing)||v.finishing.length>5))bad();
+   m.finishing=m.route.map((k,j)=>{
+     const f=v.finishing?.[j];
+     if(isQC(k)||f==null)return finishDefaults(k);
+     return {staffed:flag(f.staffed),assigned:flag(f.assigned),wage:get(f,'wage',0,150,true)}
+   });
    for(const k of ['lights','outside','oil','force'])m[k]=flag(v[k]);
    for(const [k,lo,hi,int] of [['job',0,2,true],['material',0,3,true],['price',0,1e8],['amps',0,5000],['phase',1,3,true],['wage',0,500],['fluid',0,500],['cycle',1,86400],['target',1,1e7,true],['every',0,1e6,true],['batch',1,1e9,true],['done',0,1e7,true],['held',0,1e7,true],['seconds',0,86400]])m[k]=get(v,k,lo,hi,int);
    m.guard=robotCell(m)&&v.guard!=null?v.guard:'run';
@@ -91,7 +104,17 @@ export function withOps(raw,target,n,flag){
  return target
 }
 export const hours=s=>s.shiftHours*s.shifts;
-export const runHours=(s,m)=>m.auto&&m.lights?24:hours(s);
+// There is no interstage queue in a lane. A required attended operation
+// therefore restricts that lane, even if the mill itself can run lights out.
+export function runHours(s,m){
+ if(!m.auto&&m.stock?.operator===false)return 0;
+ let h=m.auto&&m.lights?24:hours(s);
+ for(const f of m.finishing||[])if(f?.staffed){
+   if(!f.assigned)return 0;
+   h=hours(s)
+ }
+ return h
+}
 export const active=(s,m)=>hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
@@ -120,6 +143,12 @@ export function capacity(p){
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
  const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
  const alerts=shortages(p);
+ p.bays.forEach((m,i)=>{
+   if(m.done>=m.target)return;
+   m.route.forEach((k,j)=>{
+     if(!finishReady(s,m,j))alerts.push(['crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+(m.finishing[j].assigned?' off shift':' needs an operator')])
+   })
+ });
  p.bays.forEach((m,i)=>{if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
  for(const [k,rows] of [['power',power],['fluid',fluid]])for(const [label,load,cap,u] of rows)if(load>cap)alerts.push([k,label+' short by '+round(load-cap)+' '+u]);
  if(!s.water)alerts.push(['fluid','Mop sink has no water supply']);

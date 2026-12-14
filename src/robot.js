@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Parts} from './models.js';
-import {fixture as f,pocket,pose} from './robot-path.mjs';
+import {fixture as f,pose} from './robot-path.mjs';
 
 const pi=Math.PI,tau=2*pi;
 const yellow=0xffbf05,rim=0xffce24,ochre=0xd68b05,black=0x161d23,rubber=0x29303a,
@@ -153,19 +153,19 @@ function endTool(){
 }
 function clamp(){
  const b=new Parts();
- b.soft(0,-.193,0,.108,.059,.308,rubber);
- b.box(0,-.226,0,.098,.012,.305,alloy);
- b.box(0,-.233,0,.047,.013,.305,black);
+ b.soft(0,-.193,0,.108,.059,.494,rubber);
+ b.box(0,-.226,0,.098,.012,.485,alloy);
+ b.box(0,-.233,0,.047,.013,.479,black);
  for(const s of [-1,1]){
-  b.soft(0,-.195,.155*s,.116,.069,.016,alloy);
-  for(const z of [-.119,.119]){
+  b.soft(0,-.195,.248*s,.116,.069,.016,alloy);
+  for(const z of [-.213,.213]){
     b.tube(s*.053,-.192,z,.018,.012,bright,'x');
     b.tube(s*.06,-.192,z,.009,.005,black,'x')
   }
   b.tube(s*.048,-.174,.059,.024,.031,alloy,'x');
   b.tube(s*.065,-.164,.059,.017,.039,blue)
  }
- b.glow(0,-.194,.164,.042,.009,.004,0x3bd4d0);
+ b.glow(0,-.194,.257,.042,.009,.004,0x3bd4d0);
  return b.done()
 }
 function jaw(side){
@@ -173,6 +173,7 @@ function jaw(side){
  b.box(0,-.242,0,.084,.016,.042,cast);
  b.box(0,-.288,side*.008,.078,.098,.009,bright);
  b.box(0,-.321,side*.002,.074,.032,.004,rubber);
+ b.box(0,-.289,side*.015,.052,.071,.006,cast);
  for(const s of [-1,1])b.tube(s*.023,-.265,side*.013,.012,.004,cast,'z');
  return b.done()
 }
@@ -243,88 +244,120 @@ function dress(waist,arm,elbow,fore,grip){
  ]
 }
 
-function transfer(port,drop,metal){
- const b=new Parts(),slides=new Parts(),door=new Parts();
- const y=f.tableY-f.height/2;
- for(const s of [-1,1]){
-   const z=.436*s;
-   b.soft(port-.054,1.716,z,.117,1.417,.081,cast);
-   b.box(port-.113,1.716,z,.012,1.385,.044,alloy);
-   for(let i=0;i<7;i++)b.tube(port-.119,1.089+.201*i,z,.022,.009,black,'x');
-   b.box(port-.027,1.494,z*.9,.051,.944,.036,black);
-   b.box(port-.057,.578,s*.292,.184,1.053,.112,cast);
-   b.box(port-.057,.04,s*.292,.254,.063,.196,black);
-   b.beam([port-.099,.875,s*.292],[port-.37,1.151,s*.176],.054,.061,cast);
-   b.box(port-.113,y-.12,s*.176,.628,.086,.05,cast);
-   b.tube(port-.113,y-.07,s*.176,.035,.612,bright,'x');
-   b.tube(port-.433,y-.12,s*.176,.025,.016,alloy,'x');
-   slides.soft(0,-.056,s*.176,.242,.052,.054,black);
-   slides.box(0,-.013,s*.149,.261,.024,.033,alloy);
-   for(const a of [-1,1])slides.tube(a*.129,.002,s*.149,.016,.005,black)
+// The fixed and moving ends of the cable carrier share one constant length.
+// Its return bend advances half as far as the carriage, including on rewind.
+function carrier(root,left,right){
+ const b=new Parts(),r=.082,anchor=(left+right)/2,length=(right-left)/2-.261;
+ const chainLength=length+pi*r,n=Math.ceil(chainLength/.062),step=chainLength/n;
+ for(let i=0;i<n;i++){
+   b.box(0,0,0,step*.971,.053,.096,rubber);
+   b.tube(0,0,.048,.021,.011,i%6?alloy:yellow,'z')
  }
- b.soft(port-.094,2.211,0,.041,.494,.844,rubber);
- for(let j=0;j<6;j++)b.box(port-.12,2.086+.042*j,0,.018,.025,.62,cast);
- b.soft(port-.068,1.945,0,.142,.136,.938,cast);
- b.sign('AUTO   /   LOAD',port-.141,1.945,0,.64,.104,'#eff5fb','#29333d',-pi/2);
- b.box(port-.052,1.099,0,.098,.151,.818,cast);
- b.box(port-.032,1.138,0,.114,.039,.831,rubber);
- door.box(0,0,0,.034,.576,.814,alloy);
- door.box(-.019,0,0,.009,.519,.746,cast);
- door.box(-.026,0,0,.01,.476,.709,0x193442);
- door.box(-.033,-.258,0,.018,.041,.807,yellow);
- slides.soft(0,-.029,0,.322,.04,.396,cast);
- slides.box(0,-.006,0,.273,.012,.253,bright);
- const part=blank(metal),sled=slides.done(),cover=door.done(),root=b.done();
- sled.add(part);part.position.y=f.height/2;part.rotation.y=pi/2;
- root.add(sled,cover);
- return {root,update(a,live){
-   sled.position.set(drop+(port+.173-drop)*(1-a.shuttle),y,0);
-   part.visible=live&&a.loaded;
-   cover.position.set(port-.031,1.607+.555*a.door,0)
- }}
+ const links=b.done();root.add(links);links.position.z=f.railZ+.374;
+ const segments=links.children.map(mesh=>{
+   const shape=new T.Matrix4();mesh.getMatrixAt(0,shape);
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   mesh.boundingSphere=new T.Sphere(new T.Vector3(anchor,.2,0),right-left);
+   return {mesh,shape}
+ });
+ const transform=new T.Matrix4(),matrix=new T.Matrix4();
+ return rail=>{
+   const bend=(anchor+rail+length)*.5,flat=bend-anchor;
+   for(let i=0;i<n;i++){
+     const s=(i+.5)*step-flat;
+     const a=Math.max(0,Math.min(pi,s/r));
+     const x=s<0?bend+s:s>pi*r?bend+pi*r-s:bend+r*Math.sin(a);
+     transform.makeRotationZ(a).setPosition(x,.194-r*Math.cos(a),0);
+     for(const {mesh,shape} of segments)mesh.setMatrixAt(i,matrix.multiplyMatrices(transform,shape))
+   }
+   for(const {mesh} of segments)mesh.instanceMatrix.needsUpdate=true
+ }
 }
-function blank(color){
- const b=new Parts();b.soft(0,0,0,f.width,f.height,f.depth,color);return b.done()
+function track(right){
+ const left=f.railLeft,len=right-left,mid=(right+left)/2,b=new Parts().at(0,f.railZ);
+ b.shadow(mid,0,len+1.4,1.53);
+ b.fold(mid,.133,0,len,.145,.568,cast);
+ b.box(mid,.072,.371,len,.024,.159,black);
+ b.box(mid,.149,.451,len,.031,.023,alloy);
+ b.box(mid,.166,.285,len,.061,.018,black);
+ const mounts=Math.ceil(len/.606);
+ for(let j=0;j<mounts;j++){
+   const x=left+(j+.5)*len/mounts;
+   b.fold(x,.04,0,.263,.06,.723,black);
+   for(const s of [-1,1])for(const t of [-1,1]){
+     b.tube(x+s*.092,.076,t*.322,.032,.025,alloy);
+     b.tube(x+s*.092,.093,t*.322,.015,.009,black)
+   }
+ }
+ for(const s of [-1,1]){
+   b.box(mid,.218,s*.209,len,.035,.094,black);
+   b.box(mid,.244,s*.209,len,.029,.058,alloy);
+   b.box(mid,.257,s*.209,len,.006,.031,bright);
+   for(let j=0;j<mounts*3;j++)b.tube(left+(j+.5)*len/(mounts*3),.261,s*.209,.015,.004,cast);
+   const x=s<0?left+.044:right-.044;
+   b.fold(x,.293,0,.088,.174,.601,yellow);
+   b.box(x,.383,0,.088,.017,.602,black);
+   for(const z of [-.102,.102]){
+     b.tube(x-s*.054,.313,z,.058,.036,rubber,'x');b.tube(x,.392,z,.023,.015,alloy)
+   }
+ }
+ b.box(mid,.218,-.016,len,.029,.103,black);
+ for(let j=0;j<mounts*12;j++)b.box(left+(j+.5)*len/(mounts*12),.235,-.016,.036,.014,.089,alloy);
+ return b.done()
+}
+function carriage(){
+ const b=new Parts();
+ b.fold(0,.343,0,.647,.091,.626,cast);
+ b.box(0,.396,0,.634,.017,.616,alloy);
+ b.fold(0,.569,0,.488,.329,.489,rubber);
+ b.fold(0,.747,0,.56,.049,.56,cast);
+ b.tube(0,.799,0,.633,.048,alloy);
+ b.tube(0,.771,0,.641,.014,black);
+ b.soft(0,.308,.357,.149,.082,.126,black);
+ for(const s of [-1,1]){
+   b.box(0,.344,s*.314,.592,.036,.007,yellow);
+   b.fold(s*.245,.561,0,.019,.237,.385,cast);
+   b.soft(s*.263,.543,0,.028,.114,.243,black);
+   for(const t of [-1,1]){
+     b.fold(s*.208,.277,t*.209,.163,.059,.12,rubber);
+     b.box(s*.208,.287,t*.267,.145,.036,.013,alloy);
+     b.tube(s*.274,.408,t*.258,.023,.015,bright);
+     b.tube(s*.274,.417,t*.258,.012,.003,black)
+   }
+ }
+ b.box(0,.564,.246,.365,.221,.019,cast);
+ b.sign('R6   /   LINEAR AXIS',0,.621,.258,.325,.073,'white','#23303c');
+ for(let i=0;i<4;i++)b.box(0,.487+i*.021,.258,.266,.009,.014,black);
+ return b.done()
 }
 
-export function buildTender(x,z,port,metal,tray){
- const drop=port-.302;
- const root=base(),rotor=waist(),arm=shoulder(),link=elbow(),roll=wrist(),hand=endTool(),tool=clamp();
- root.name='Machine tending robot';
- root.position.set(x,0,z);
- root.add(rotor);rotor.position.y=f.shoulder;
+export function buildTender(width){
+ const right=width/2+.65;
+ const root=track(right),cart=carriage(),platform=base(),rotor=waist(),arm=shoulder();
+ const link=elbow(),roll=wrist(),hand=endTool(),tool=clamp();
+ root.name='Rail mounted machine tending robot';
+ const chain=carrier(root,f.railLeft,right);
+ root.add(cart);cart.add(platform,rotor);rotor.position.y=f.shoulder;
  rotor.add(arm);arm.position.x=f.offset;
  arm.add(link);link.position.x=f.arm;
  link.add(roll);roll.add(hand);hand.position.x=f.fore;hand.add(tool);
- const fingers=[jaw(-1),jaw(1)],part=blank(metal);
- part.position.y=-f.tool;tool.add(...fingers,part);
+ const fingers=[jaw(-1),jaw(1)];tool.add(...fingers);
  const hoses=dress(rotor,arm,link,roll,tool);
- const dock=transfer(port,drop,metal);root.add(dock.root);
  root.traverse(o=>{o.castShadow=false});
- const source=Array.from({length:12},(_,k)=>{const p=pocket(k);p.x-=x;return p});
- let previous=-1,lastSlot=-1;
- function update(phase,live,count=12,pocketCount=count){
-   const k=Math.min(source.length,pocketCount||source.length)-1;
-   const a=pose(phase,source[k],drop);
-   if(phase!==previous||k!==lastSlot){
+ let previous;
+ function update(sample){
+   const a=pose(sample);
+   if(previous?.rail!==a.rail){cart.position.set(a.rail,0,f.railZ);chain(a.rail)}
+   fingers[0].position.z=-a.gap;fingers[1].position.z=a.gap;
+   if(previous?.lift!==a.lift||previous.bend!==a.bend||previous.twist!==a.twist){
      rotor.rotation.y=a.yaw;arm.rotation.z=a.lift;link.rotation.z=-a.bend;
      // Wrist pitch is measured from the forearm. The tool is modelled down.
      roll.rotation.x=a.roll;hand.rotation.z=a.pitch+pi/2;tool.rotation.y=a.twist;
-     fingers[0].position.z=-a.gap;fingers[1].position.z=a.gap;
      for(const joint of [arm,link,roll,hand,tool])joint.updateMatrix();
-     for(const flex of hoses)flex();
-     previous=phase;lastSlot=k
+     for(const flex of hoses)flex()
    }
-   dock.update(a,live);part.visible=live&&a.held;
-   if(tray){
-     tray.pallet.visible=live;
-     tray.blanks.forEach((o,i)=>{
-       // If production advanced during the approach, reserve this pocket.
-       const reserved=k>=count&&!a.removed;
-       o.visible=live&&(i===k?!a.removed:i<count-Number(reserved))
-     })
-   }
-   return {stage:a.stage,axes:a.axes,contact:part.visible}
+   previous=a;
+   return a.axes
  }
  return {root,front:[],update}
 }

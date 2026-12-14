@@ -1,17 +1,19 @@
-# Foundry · Revision B
+# Foundry · Revision C
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A six-axis tending robot lifting a billet to a five-axis mill in the Foundry cycle viewer](Workshop%20preview.png)
+![A six-axis tending robot seating a billet in the vise of a five-axis mill in the Foundry cycle viewer](Workshop%20preview.png)
 
 ## Look inside the equipment
 
-Choose **Cycles** above the shop floor to start with the vertical mill. Use the selector or arrows to change machines and inspections. **Watch cycle** in the work order opens the selected machine. An inspection's eye button in **Route** opens its own close-up.
+Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the five-axis robot. Use the selector or arrows to change machines and inspections. **Watch cycle** in the work order opens the selected machine. An inspection's eye button in **Route** opens its own close-up.
 
 - Switch between **Cutaway** and **Exterior** at the same point in the cycle. The starting shop includes two Swiss machines, a vertical mill and an automated five-axis mill. Add a **Turning center** from the library to see a conventional lathe.
-- Select **MT-04 · Tending robot** to follow a billet from the tray to the mill shuttle. Each of the six joint angles is shown in degrees. Robot views are available on automated mills. The preview hides the front fence for visibility. The gate and its state remain in the floor layout.
+- **MT-04 · Robot · Full cycle** follows a rail-mounted arm as it picks a blank, seats it in the vise and retreats. The doors close, the mill cuts a channel, then the robot grips the plate, waits for the vise to release and sets the part on a conveyor pallet. Follow the pallet through staffed grinding, automated coating and optical inspection. The camera hides the front fence for visibility. The gate remains in the floor layout.
+- **VM-03 · Operator · Full cycle** shows an operator carrying stock with both hands. After milling, the plate goes through CMM inspection and staffed deburring. Jump to **Load**, **Cut**, **Unload**, **Conveyor** or **Route** to review a handoff. **Route** appears when the machine has downstream steps.
+- To compare both modes on the same mill, select it on the floor and open **Setup → Machine tending**. Choose **Automated** or **Operator attended**, check the shift assignment and choose **Apply setup**. Open **Watch cycle** in the work order.
 - Drag to orbit, right-drag to pan, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
@@ -19,7 +21,7 @@ Choose **Cycles** above the shop floor to start with the vertical mill. Use the 
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. The milled plate keeps the same channel dimensions at inspection. The displayed contacts illustrate motion and do not calculate actual dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. The trunnion indexes between operations. The robot handoff finishes at the side shuttle. The internal fixturing sequence and simultaneous five-axis cutting are outside the scope of these example cycles. Generated jobs still use the work order's cycle time and inspection settings.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
 
 ## Run a first job
 
@@ -47,7 +49,9 @@ From the offline bundle, open **Bar delivery.foundry.json** with the folder butt
 
 Drag to orbit, right-drag to pan and scroll to zoom. **F** fits the floor. In **Walk**, use WASD, drag to look, hold Shift to run and press Escape to exit. **Cells** visits automated equipment. Robot-loaded mills have service gates. Bar feeders remain open.
 
-Use **Route** for inspection, finishing, customer shipping or outsourcing. **Shipping** manages final QC, assembly holds and staging by work order. **Truck loads** controls the example weight budgets. **Chip yard** manages segregated bins and super sacks. One forklift shares these duties with stock transfers.
+Use **Route** for inspection, finishing, customer shipping or outsourcing. Set each finishing step to **Automated** or **Staffed** independently. A staffed station has its own operator, shift assignment and hourly rate. Its operator moves the pallet into the station and returns it to the line. Without a buffer between stations, a missing operator holds the entire line. Existing saves default to automated finishing until you change the step.
+
+**Shipping** manages final QC, assembly holds and staging by work order. **Truck loads** controls the example weight budgets. **Chip yard** manages segregated bins and super sacks. One forklift shares these duties with stock transfers.
 
 Use the shop name to switch, duplicate or create layouts. Alt+1 through Alt+9 select the first nine shops. Only the active shop advances. Saves stay in the current browser. **Save all shops** exports a collection. Open the file with the folder button on another device or when moving between the offline and hosted apps. Earlier layouts are imported with charged tanks and their existing stock.
 

@@ -286,7 +286,9 @@ function lights(b,rows,girders,W,D){
 export function walkRoof(p){
  const b=new Parts(),W=p.width*ft,D=p.depth*ft;
  surroundings(b,W,D);glazing(b,W,D);
- sideWall(b,-1,W,D);sideWall(b,1,W,D);endWall(b,W,D);
+ sideWall(b,-1,W,D);sideWall(b,1,W,D);
+ const end=new Parts();endWall(end,W,D);
+ b.root.endWall=end.done();b.root.add(b.root.endWall);
  b.at(0,0);
  b.box(0,6.49,0,W,.163,D,upper);
  b.box(0,5.233,-D/2,W,2.399,.164,upper);

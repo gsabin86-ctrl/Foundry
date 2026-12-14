@@ -1,5 +1,5 @@
 import {catalog,tag} from './shop.mjs';
-import {getJob,metals,steps,isQC} from './ops.mjs';
+import {getJob,metals,steps,isQC,finishStaffed} from './ops.mjs';
 const el=id=>document.getElementById(id);
 const orientation={
   mill:'X / Y table   ·   Z spindle',
@@ -34,14 +34,19 @@ export function cycles(ctx){
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
    const probe=r.point?('Point '+r.point+' of '+r.total):'';
-   el('cyclePass').textContent=v.robot?(r.contact?'Gripping':''):v.j<0?(r.contact?'Cutting':'Positioning'):probe;
+   el('cyclePass').textContent=r.caption||(v.j>=0||v.robot?probe:(r.contact?'Cutting':'Positioning'));
    const axes=r.axes||(result?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
    const keys=Object.keys(axes);
+   if(v.robot){
+     const t=v.duration*v.phase;
+     for(const b of el('cycleChapters').children)b.setAttribute('aria-current',t>=+b.dataset.start&&t<+b.dataset.end)
+   }
    if(last!==keys.join()){
+     document.querySelector('.cycleReadout .measure').hidden=!keys.length||keys[0].startsWith('J');
      last=keys.join();
      el('cycleAxes').innerHTML=keys.map(k=>`<span>${k} <b id="axis${k}"></b></span>`).join('')
    }
-   for(const k of keys)el('axis'+k).textContent=(v.robot?axes[k].toFixed(1)+'°':fmt(axes[k])+('ABC'.includes(k)?'°':''));
+   for(const k of keys)el('axis'+k).textContent=(k.startsWith('J')?axes[k].toFixed(1)+'°':fmt(axes[k])+('ABC'.includes(k)?'°':''));
    const p=Math.round(v.phase*1000);
    el('cycleTime').value=p;
    el('cycleTime').style.setProperty('--done',p/10+'%');
@@ -69,28 +74,42 @@ export function cycles(ctx){
      button.onclick=()=>{if(n!==idx)load(n)};
      modes.append(button)
    });
-   document.querySelector('.cycleReadout .measure').hidden=v.robot;
+   const row=el('cycleChapters');row.replaceChildren();row.hidden=!v.robot;
+   if(v.robot){
+     const chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],['Conveyor',30.39,31.42]];
+     if(m.route.length)chapters.push(['Route',v.sample.offset,v.sample.offset+v.sample.times[0].begin+.46]);
+     chapters.forEach(([title,start,seek],i)=>{
+       const b=document.createElement('button');b.textContent=title;
+       b.dataset.start=start;b.dataset.end=chapters[i+1]?.[1]??v.duration;
+       b.onclick=()=>{v.phase=seek/v.duration};
+       row.append(b)
+     })
+   }
    el('cycleSelect').value=idx;last=null;
-   el('cycleInfo').textContent=v.robot?'Six-axis robot   ·   Machine tending':j<0?orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':'Optical camera   ·   Non-contact';
+   el('cycleInfo').textContent=v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+catalog[m.kind].title:j<0?orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
    el('cyclePart').textContent=job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
- function open(id,j=-1){
+ function open(id,j){
    if(!view.plan.bays.length)return ctx.toast('Add a machine to watch its cycle');
    source=document.activeElement;
    list=[];
    for(const m of view.plan.bays){
+     if(view.engines.get(m.id).attendant)list.push({m,j:-3,name:(m.auto?'Robot':'Operator')+' · Full cycle',label:'Full cycle'});
      list.push({m,j:-1,name:catalog[m.kind].title,label:'Cutaway'});
-     m.route.forEach((k,n)=>{if(isQC(k))list.push({m,j:n,name:steps[k].name,label:(k==='cmm'?'CMM':'Optical')+(m.route.filter(x=>x===k).length>1?' '+(n+1):'')})});
      list.push({m,j:-2,name:catalog[m.kind].title+' exterior',label:'Exterior'});
-     if(view.tenders.has(m.id))list.push({m,j:-3,name:'Tending robot',label:'Robot'})
+     m.route.forEach((k,n)=>{
+       const label=isQC(k)?k==='cmm'?'CMM':'Optical':steps[k].abbr[0]+steps[k].abbr.slice(1).toLowerCase();
+       list.push({m,j:n,name:steps[k].name,label:label+(m.route.filter(x=>x===k).length>1?' '+(n+1):'')})
+     })
    }
    el('cycleSelect').innerHTML=list.map(({m,j,name},n)=>`<option value="${n}">${tag(m)}   ·   ${name}${j>=0?'   /   '+(j+1):''}</option>`).join('');
    el('cycleNext').disabled=el('cyclePrev').disabled=list.length===1;
    document.body.classList.add('studying');el('cycleUI').hidden=false;
    view.resize();
-   const match=list.findIndex(item=>item.m.id===id&&item.j===j);
-   load(match<0?Math.max(0,list.findIndex(a=>a.m.kind==='mill')):match);
+   const match=list.findIndex(item=>item.m.id===id&&(j==null||item.j===j));
+   const favorite=list.findIndex(a=>a.m.kind==='five'&&a.j===-3);
+   load(match>=0?match:favorite>=0?favorite:Math.max(0,list.findIndex(a=>a.m.kind==='mill')));
    el('cycleSelect').focus({preventScroll:true})
  }
  click('cycleClose',close);click('cycleNext',()=>load(idx+1));click('cyclePrev',()=>load(idx-1));

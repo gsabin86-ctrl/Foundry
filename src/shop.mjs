@@ -1,7 +1,7 @@
 import {commission} from './fluids.mjs';
 import {sackSize,parts} from './shipping.mjs';
 import {startup,stockFor} from './materials.mjs';
-import {baseShop,baseCell,withOps,finishCount} from './ops.mjs';
+import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
 export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
 export const catalog={
@@ -24,6 +24,9 @@ export function initial(){
  bays[1].route=['optical'];bays[1].outside=true;
  bays[2].route=['cmm','deburr'];bays[2].post=true;
  bays[3].route=['grind','coat','optical'];bays[3].post=true;
+ for(const m of bays)m.finishing=m.route.map(finishDefaults);
+ bays[2].finishing[1].staffed=true;
+ bays[3].finishing[0].staffed=true;
  // The example opens at changeover with chips carried over from a previous lot.
  bays.forEach((m,i)=>{m.hopper=[58,19,34,41][i];m.age=[480,140,255,328][i]});
  const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
@@ -77,7 +80,10 @@ export function insert(p,m,i){
  if(need>p.depth&&(!p.grow||need>420))return false;
  p.depth=Math.max(p.depth,need);
  if(p.retired&&p.bays.length>=report(p).slots)p.retired--;
- const fresh={...m,tank:m.tank?{...m.tank}:null,guard:'run',id:p.next++,stock:stockFor(m,p.shop.line.saw),hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
+ const stock=stockFor(m,p.shop.line.saw);
+ if(m.stock)stock.operator=m.stock.operator;
+ const fresh={...m,route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
+  guard:'run',id:p.next++,stock,hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);return true
 }
 export function center(p,i){return -p.depth*ft/2+(i+1.5)*pitch}

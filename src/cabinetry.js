@@ -181,23 +181,8 @@ export function cabinet(b,m,Parts){
    for(let k=0;k<8;k++)b.box(x,.696+k*.04,-f-.081,w/5,.011,.013,iron)
  }
  for(const s of sides){
-   const x=s*(right-.038),access=s===-1&&mill&&m.auto;
-   if(access){
-     // A real aperture for the robot shuttle in the loading side wall.
-     for(const a of sides)b.fold(x,cy,a*(f+.47)/2,.08,high,f-.47,white);
-     b.box(x,.801,0,.08,.446,.945,white);b.box(x,(h+1.98)/2,0,.08,h-1.98,.945,white);
-     b.box(x+.31,1.502,0,.022,.958,.946,iron);
-     for(let i=0;i<9;i++){
-       b.box(x+.325,1.087+i*.104,0,.024,.099,.914,0x6a7b85);
-       b.box(x+.336,1.043+i*.104,0,.011,.008,.914,silver)
-     }
-     for(const a of sides){
-       b.box(x+.35,1.502,.451*a,.04,.957,.062,carbon);
-       for(const y of [1.126,1.52,1.91])b.tube(x+.371,y,.451*a,.022,.009,steel,'x')
-     }
-     for(const a of sides)b.box(x+.145,1.502,.472*a,.32,.955,.022,iron);
-     b.box(x+.145,1.977,0,.32,.019,.944,carbon)
-   }else{
+   const x=s*(right-.038);
+   {
      b.box(x,cy,0,.073,high,d,iron);
      b.box(x-s*.044,cy,0,.014,high-.026,d-.07,0x8e9ba4);
      for(let j=0;j<3;j++){
@@ -236,11 +221,13 @@ export function cabinet(b,m,Parts){
    front.soft(left+.508,Y+.132,f+.092,.023,.172,.051,carbon)
  }else slot(front,left+lip/2,.736,f+.053,lip-.061,5);
  decal(front,left+lip/2,top-.174,f+.061);
- const twin=m.kind==='mill';
+ const twin=mill,doors=[];
  for(let i=0;i<(twin?2:1);i++){
    const width=(end-start)/(twin?2:1);
-   door(front,start+(i+.5)*width,.68,f+.051,width-.016,H-.012,swiss||five,i===0?1:-1,
-     H*(swiss?.643:turn?.683:five?.74:.707),width*(twin?.745:five?.821:.78),mill?.601:.349,swiss)
+   const leaf=new Parts();
+   door(leaf,start+(i+.5)*width,.68,f+.051,width-.016,H-.012,swiss||five,i===0?1:-1,
+     H*(swiss?.643:turn?.683:five?.74:.707),width*(twin?.745:five?.821:.78),mill?.601:.349,swiss);
+   const section=leaf.done();doors.push(section);front.root.add(section)
  }
  front.box(mid,top+.001,f+.076,end-start,.018,.079,rubber);
  const py=swiss?1.187:turn?1.312:1.435;
@@ -269,7 +256,9 @@ export function cabinet(b,m,Parts){
    for(const a of sides)front.box(a*.591,h+.053,.01,.071,.046,d*.794,steel)
  }
  tower(front,right-.132,h,0);
- const cover=front.done();cover.position.set(b.dx,0,b.dz);b.root.add(cover);
+ const cover=front.done();
+ cover.open=value=>doors.forEach((o,i)=>o.position.x=(i?1:-1)*.58*value);
+ cover.position.set(b.dx,0,b.dz);b.root.add(cover);
  return cover
 }
 

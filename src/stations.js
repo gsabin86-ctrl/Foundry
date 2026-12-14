@@ -1,13 +1,14 @@
 import * as T from 'three';
 import {work} from './ops.mjs';
 import {padZ,sumLots} from './shipping.mjs';
-import {Parts,worker,crate} from './models.js';
+import {Parts,crate} from './models.js';
+import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing} from './drive.mjs';
 import {staffed,driveOK,onShift,perBar,batch,hasOperator,sourceOf} from './materials.mjs';
 import {ft,mx,center,tag,out,catalog} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
-import {fixture,pocket} from './robot-path.mjs';
+import {source,ease} from './transfer.mjs';
 const steel=0x74899a,dark=0x203448,nav=0x334e69,silver=0xc1ced6,blue=0x2766db,
  mint=0x12a48e,white=0xf7f9f8,amber=0xffab29,wood=0xb77b43,card=0xd99c5c;
 const pi=Math.PI,clamp=f=>Math.min(1,Math.max(f,0));
@@ -185,7 +186,15 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  });
  moving(billet.done(),o=>{const u=clamp((phase()-.53)*2.17);o.visible=!!job()&&u>0;o.position.set(x,1.04+.22*Math.sin(pi*u),z+head+.13+u*(1.232-head))});
  moving(condense(cut.done()),o=>{o.visible=collected()||!!l.sawId;o.position.set(x,.793,z+1.38)});
- moving(worker(),(o,t)=>{o.visible=staffed(s,'attendant');o.rotation.y=-pi/2+(busy()?.178*Math.cos(t*1.3):0);o.position.set(x+1.371,0,z-.426)});
+ const sawOperator=person(1);
+ moving(sawOperator.root,(o,t)=>{
+   o.visible=staffed(s,'attendant');
+   if(!o.visible)return;
+   o.rotation.y=pi/2;
+   o.position.set(x+1.371,0,z+head-.43);
+   const press=busy()?Math.sin(phase()*pi)**12:0;
+   sawOperator.pose({time:t,turn:.16,look:.12,right:[.134,1.409,-.42-.137*press]})
+ });
  wall(x-.212,z-.369,1.849,4.665,2.186,'stock');
  flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
 }
@@ -224,18 +233,26 @@ function packaging(p,b,scene,moving,wall,flag){
  const item=waiting.done();
  moving(item,o=>{o.visible=sumLots(s.shipping,'ready')>0||cycle<1.4;o.position.set(x-.82*(cycle<1.4?1-clamp(cycle/.94):1),.913,z)});
  const open=fold.done();
- const arm=new Parts();arm.box(0,0,0,.107,.099,.564,dark);
- arm.box(0,0,-.261,.134,.117,.134,card);
- const hand=arm.done();
- moving(worker(),(o,t)=>{
+ const packer=person(2);
+ const cartonAt=u=>[(1-u)*1.512,1.577-.633*u+.132*Math.sin(u*pi),(1-u)*1.007];
+ moving(packer.root,(o,t)=>{
    if(l.packed>last&&cycle>4.76&&ready()){last=l.packed;cycle=0;cell=s.shipping.lastCell}
    if(cycle<5.2&&(ready()||cycle>=1.75))cycle+=scene.delta;
-   const reach=clamp(1-cycle/1.44);
-   o.visible=ready();o.position.set(x+.448*reach,0,z+1.084);
-   o.rotation.y=-1.385*reach+.119*Math.cos(t*1.1)
+   o.visible=ready();
+   if(!o.visible)return;
+   const u=clamp(cycle/1.61),[cx,cy,cz]=cartonAt(u),dx=.455*(1-u);
+   o.position.set(x+dx,0,z+1.053);
+   o.rotation.y=Math.atan2(dx-cx,1.053-cz);
+   const hold=1-ease(cycle,1.65,2.25);
+   const reach=(.32-Math.hypot(dx-cx,1.053-cz))*hold;
+   packer.pose({time:t,bend:(.22+.42*u)*hold,look:.23+.24*u,
+     left:[-.206,cy+.073,reach],right:[.206,cy+.073,reach]})
  });
- moving(hand,o=>{o.visible=ready()&&cycle<1.78;o.rotation.y=-clamp(1-cycle/1.47);o.position.set(x+.177+.663*clamp(1-cycle/1.44),1.096,z+.562+.423*clamp(1-cycle/1.44))});
- moving(open,o=>{const u=clamp(cycle/1.61);o.visible=scene.layers.flow&&cycle<1.76;o.scale.set(1,Math.max(.12,u),1);o.position.set(x+(1-u)*1.512,1.577-.633*u+.132*Math.sin(u*pi),z+(1-u)*1.007)});
+ moving(open,o=>{
+   const u=clamp(cycle/1.61),[cx,cy,cz]=cartonAt(u);
+   o.visible=scene.layers.flow&&cycle<1.76;
+   o.scale.set(1,Math.max(.12,u),1);o.position.set(x+cx,cy,z+cz)
+ });
  moving(carton.done(),o=>{
    const east=p.width*ft/2+1.086,span=east-x,bend=3.686+padZ(cell),travel=(cycle-1.75)/3*(span+bend+1.752);
    o.visible=scene.layers.flow&&travel>=0&&cycle<4.75;
@@ -279,48 +296,46 @@ export function stations(p,scene,add,moving,wall,flag){
    }else{
      for(let k=0;k<3;k++){
        const spare=new Parts();blanks(spare,0,0,0,metals[m.material].metal);
-       moving(spare.done(),o=>{o.visible=m.stock.staged>k*batch;o.position.set(-5.065,.02+.464*k,z+1.97)})
+       moving(spare.done(),o=>{o.visible=m.stock.staged>k*batch;o.position.set(-5.065,.02+.464*k,z-1.47)})
      }
-     const pallet=new Parts();pallet.box(0,.077,0,.944,.13,.867,wood);
-     // Fork pockets, replaceable tray dividers, and steel stacking corners.
-     // The partitions end below the fingers at their lowest picking point.
-     for(let j=-1;j<=1;j++){
-       pallet.box(0,-.04,.359*j,.931,.104,.11,wood);
-       pallet.box(.214*j,.216,0,.017,.148,.77,dark)
-     }
+     // A three-lane indexed tray presents a flat blank at the central stop.
+     // Keep the lift pins flush until the previous blank has left the nest.
+     const pallet=new Parts(),metal=metals[m.material].metal;
+     pallet.fold(0,.963,0,1.52,.102,1.191,nav);
+     pallet.fold(0,1.018,0,1.481,.012,1.167,silver);
      for(const side of [-1,1]){
-       pallet.box(side*.46,.197,0,.056,.282,.882,card);
-       pallet.box(0,.197,side*.413,.901,.282,.057,card);
-       pallet.box(0,.215,side*.1255,.861,.146,.016,dark);
-       pallet.box(0,.116,side*.442,.891,.009,.004,wood);
-       pallet.box(0,.261,side*.442,.891,.009,.004,wood);
-       pallet.soft(0,.202,side*.446,.231,.061,.012,steel);
-       pallet.box(0,.206,side*.453,.198,.039,.012,dark);
-       for(const end of [-1,1]){
-         pallet.box(.437*end,.187,.445*side,.108,.315,.009,steel);
-         pallet.box(.492*end,.187,.389*side,.009,.315,.114,steel);
-         pallet.box(.46*end,.343,.414*side,.067,.011,.069,silver);
-         for(const height of [.06,.307]){
-           pallet.tube(.411*end,height,.452*side,.019,.009,silver,'z');
-           pallet.tube(.498*end,height,.365*side,.019,.009,silver,'x')
-         }
-         pallet.box(.256*end,.214,.449*side,.052,.148,.014,silver);
-         pallet.soft(.256*end,.239,.463*side,.037,.064,.013,dark);
-         pallet.box(.256*end,.173,.467*side,.024,.064,.014,steel)
-       }
+       pallet.box(side*.745,1.045,0,.029,.12,1.164,steel);
+       pallet.box(0,1.016,side*.585,1.465,.086,.025,amber);
+       for(let j=0;j<4;j++)pallet.tube(side*.684,1.069,j*.283-.417,.029,.077,dark)
      }
-     pallet.sign(tag(m)+'    /    STOCK',0,.206,.46,.191,.036,'white','#21343e');
-     const tray={pallet:pallet.done(),blanks:[]};
-     tray.pallet.position.set(fixture.trayX,.998,z);
-     scene.trays.set(m.id,tray);
-     moving(tray.pallet,o=>o.visible=m.stock.local>0);
+     for(const i of [-1,0,1]){
+       pallet.box(i*.484,1.029,0,.411,.017,1.123,dark);
+       for(const k of [-1,1])pallet.box(i*.484+k*.146,1.048,0,.029,.034,1.119,steel)
+     }
+     pallet.sign(tag(m)+'    /    STOCK',0,.971,.601,.48,.084,'white','#21343e');
+     const tray=pallet.done();tray.position.set(mx+source[0],0,z);scene.trays.set(m.id,tray);add(tray);
+     const blocks=[];
      for(let k=0;k<batch;k++){
-       const block=new Parts(),pos=pocket(k);
-       block.soft(0,0,0,fixture.width,fixture.height,fixture.depth,metals[m.material].metal);
-       const billet=block.done();billet.position.set(pos.x,fixture.stockY,z+pos.z);
-       tray.blanks.push(billet);
-       moving(billet,o=>o.visible=m.stock.local>k)
+       const block=new Parts(),col=[0,-1,1][Math.floor(k/4)],row=k%4;
+       block.fold(col*.484,source[1],source[2]-row*.268,.36,.08,.248,metal);
+       const item=block.done();blocks.push(item);tray.add(item)
      }
+     tray.update=(t,count)=>{
+       const feed=ease(t,35.2,36.68);
+       blocks.forEach((block,k)=>{
+         // The centre lane advances one pitch. Refill from below at
+         // the back of the stack instead of crossing two billets.
+         const advance=t>=35.2&&k<4;
+         block.visible=k<count&&(k!==0||t<1.23||advance);
+         block.position.z=advance?.268*feed:0;
+         block.position.y=0;
+         if(advance&&k===0){
+           block.position.z=-.268*(Math.min(4,count)-1);
+           block.position.y=-.109*(1-ease(t,36.62,37.23))
+         }
+       })
+     };
+     tray.update(0,m.stock.local)
    }
    const h=catalog[m.kind].h;
    flag(mx,h+.674,z,tag(m)+' operator','crew',()=>!hasOperator(s,m)&&m.done<m.target);

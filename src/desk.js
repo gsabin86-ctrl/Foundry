@@ -8,7 +8,7 @@ import {robotCell,gateHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
 import {driveOK,switchLot,onShift,hasOperator,sourceOf,staffed} from './materials.mjs';
 import {callDue,roomFor,tagged,changeover,bagTotal,stopped,yardBalance} from './handling.mjs';
-import {capacity,clock,metals,steps,runHours,isQC,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
+import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishBlocked,finishReady,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
 import {catalog,tag,fmt,air,report,center,ft} from './shop.mjs';
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 const field=id=>+$(id).value;
@@ -22,6 +22,28 @@ const range=(id,label,n)=>`<label class="between" for="${id}">${label}<strong id
 const hasQC=m=>m.route.some(isQC)||!m.outside&&m.inspection!=='direct';
 const materials=metals.map((m,i)=>[i,m.name]);
 const choices=Object.entries(steps).map(([k,d])=>[k,d.name]);
+function jobStatus(s,m){
+ if(gateHold(m))return m.guard==='open'?'Gate open':'Restart needed';
+ if(m.done>=m.target)return 'Complete';
+ if(!hasOperator(s,m))return onShift(s)?'Operator needed':'Off shift';
+ if(finishBlocked(s,m))return onShift(s)?'Finishing needs staff':'Finishing off shift';
+ if(stopped(s,m))return m.press?'Sack pickup':'Hopper service';
+ if(dry(m))return 'Coolant needed';
+ if(!m.stock.local)return 'Waiting for stock';
+ if(!active(s,m))return 'Off shift';
+ return onShift(s)?'Running':'Lights out'
+}
+function finishControls(m,j,icon){
+ const f=m.finishing[j];
+ if(!f)return '';
+ const modes=[['auto','Bot','Automated'],['staffed','User','Staffed']];
+ return `<div class="finishControls">
+    <div class="finishModes" role="group" aria-label="Step ${j+1} tending">${modes.map(([key,glyph,name])=>`<button data-finish-mode="${j}" value="${key}" aria-pressed="${(key==='staffed')===f.staffed}">${icon(glyph)}${name}</button>`).join('')}</div>
+    ${f.staffed?`${check('finishAssign'+j,'Operator on each shift',f.assigned)}
+       ${range('finishRate'+j,'Hourly rate',f.wage)}
+       <div class="finishState" id="finishState${j}"></div>`:''}
+   </div>`
+}
 export function controls(ctx){
  const {icon,num,pop,change,click,toast}=ctx;
  let tab='job',lastCell,last=0,autosaved=0;
@@ -58,8 +80,14 @@ export function controls(ctx){
       $('sendHopper').textContent=going||m.waiting?'Follow forklift':'Send hopper'
     }
   }
+  if(m&&$('inspect').querySelector('.finishState'))m.finishing.forEach((f,j)=>{
+    const out=$('finishState'+j);
+    if(!out||!f?.staffed)return;
+    out.classList.toggle('short',!finishReady(s,m,j));
+    out.textContent=!f.assigned?'Line paused · Assign an operator':!onShift(s)?'Line paused · Off shift':hours(s)+' h/day · '+money(f.wage*hours(s))+' labor/day'
+  });
   if(m&&$('liveJob')){
-    const off=!active(s,m),status=gateHold(m)?m.guard==='open'?'Gate open':'Restart needed':m.done>=m.target?'Complete':!hasOperator(s,m)?'Operator needed':stopped(s,m)?m.press?'Sack pickup':'Hopper service':dry(m)?'Coolant needed':!m.stock.local?'Waiting for stock':off?'Off shift':m.auto&&s.minutes%1440>=hours(s)*60?'Lights out':'Running';
+    const status=jobStatus(s,m);
     $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(m.done-m.held)+' passed',fmt(m.held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
   }
  }
@@ -95,7 +123,7 @@ export function controls(ctx){
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
-       <div class="tableRows">${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC),...(!m.outside&&m.inspection!=='direct'?[m.inspection]:[])].map(k=>steps[k].abbr).join(' + ')||'None')+itm('Part weight',fmt(m.unitLb||parts(m))+' lb')}</div>
+       <div class="tableRows">${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC),...(!m.outside&&m.inspection!=='direct'?[m.inspection]:[])].map(k=>steps[k].abbr).join(' + ')||'None')+itm('Part weight',fmt(m.unitLb||parts(m))+' lb')}</div>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
        `
    }else if(tab==='chips'){
@@ -115,14 +143,14 @@ export function controls(ctx){
       <button class="primary wide" id="applyChips">Apply chip handling</button></form>`
    }else if(tab==='route'){
     const first=m.route.findIndex(isQC),post=m.route.findIndex(k=>!isQC(k));
-    content=`<p class="mini">Stations run in order, left to right. Inspect before finishing to divert rejected parts early.</p>
-     <div class="routeList">${m.route.map((k,i)=>`<div class="stageLine">
+    content=`<p class="mini">Stations run in order. Each staffed operation needs one operator per shift. The line pauses when that position is empty or off shift.</p>
+     <div class="routeList">${m.route.map((k,i)=>`<section class="routeStep"><div class="stageLine">
       <b style="background:${steps[k].color}">${i+1}</b>
       <button data-watch="${i}" title="Watch this station">${steps[k].name}${icon('Eye')}</button>
       <button data-up="${i}" aria-label="Move step up" ${i===0?'disabled':''}>${icon('ArrowUp')}</button>
       <button data-down="${i}" aria-label="Move step down" ${i===m.route.length-1?'disabled':''}>${icon('ArrowDown')}</button>
       <button data-delete="${i}" aria-label="Remove step">${icon('X')}</button>
-     </div>`).join('')||'<p>Direct to the outbound line.</p>'}</div>
+     </div>${finishControls(m,i,icon)}</section>`).join('')||'<p>Direct to the outbound line.</p>'}</div>
      <div class="addStep">${opt('step','Add a station',choices,first<0?'optical':'blast')}<button class="primary" id="addStep" ${m.route.length>=5?'disabled':''}>${icon('Plus')} Add</button></div>
      <p class="mini">${m.route.length} of 5 stations · ${first<0?'No inspection':post<0?'Inspection only':first>post?'Finishing starts before QC':'QC before finishing'}</p>
      ${opt('destination','Outbound door',[[0,'Customer shipping'],[1,'Outside processing']],+m.outside)}
@@ -134,7 +162,7 @@ export function controls(ctx){
       ${opt('tending','Machine tending',[[1,'Automated'],[0,'Operator attended']],+m.auto)}
       <p class="mini" id="guardsNote">Robot tending includes a fenced cell. Opening its service gate pauses production.</p>
       <div id="lightsRow" ${m.auto?'':'hidden'}>${check('lights','Allow lights-out production',m.lights)}</div>
-      <div id="wageRow" ${m.auto?'hidden':''}>${range('wage','Operator rate',m.wage)}</div>
+      <div id="wageRow" ${m.auto?'hidden':''}>${check('machineOperator','Operator on each shift',m.stock.operator)}${range('wage','Operator rate',m.wage)}</div>
       <p class="mini" id="kit">${m.auto?c.kit:c.manual} · Rear chip conveyor</p>
       ${pair(num('flow','Machine SCFM',m.flow)+num('extra','Automation SCFM',m.extra)+num('finish','Each finish SCFM',m.finish)+numField('amps','Machine amps',m.amps,5000))}
       ${pair('<div>'+opt('phase','Supply',[[3,'3-phase'],[1,'1-phase']],m.phase)+'</div>'+numField('price','Machine price ($)',m.price,1e8))}
@@ -186,24 +214,53 @@ export function controls(ctx){
      }
    }
    if(tab==='route'){
-    const route=[...m.route];
-    click('addStep',()=>{route.push($('step').value);set('route',route)});
+    // Keep mode, assignment and pay attached to each occurrence of a step.
+    const rows=m.route.map((k,j)=>({k,f:m.finishing[j]&&{...m.finishing[j]}}));
+    function applyRoute(focus){
+      const scroll=el.querySelector('.scrollBody').scrollTop;
+      const next=structuredClone(ctx.plan),q=next.bays[i];
+      q.route=rows.map(row=>row.k);q.finishing=rows.map(row=>row.f);
+      if(!hasQC(q))q.force=false;
+      change(next,q.id);
+      el.querySelector('.scrollBody').scrollTop=scroll;
+      if(focus)$(focus)?.focus({preventScroll:true})
+    }
+    click('addStep',()=>{
+      const k=$('step').value;
+      rows.push({k,f:finishDefaults(k)});applyRoute();
+      el.querySelector('.routeStep:last-child').scrollIntoView({block:'nearest'})
+    });
+    all('[data-finish-mode]').forEach(button=>button.onclick=()=>{
+      const idx=+button.dataset.finishMode,f=rows[idx].f,staffed=button.value==='staffed';
+      if(f.staffed===staffed)return;
+      f.staffed=staffed;applyRoute();
+      el.querySelector(`[data-finish-mode="${idx}"][aria-pressed=true]`).focus({preventScroll:true});
+      el.querySelectorAll('.routeStep')[idx].scrollIntoView({block:'nearest'})
+    });
+    rows.forEach(({f},j)=>{
+      if(!f?.staffed)return;
+      const assign='finishAssign'+j,rate='finishRate'+j;
+      $(assign).onchange=()=>{f.assigned=$(assign).checked;applyRoute(assign)};
+      $(rate).oninput=()=>{$(rate+'Out').textContent=money(field(rate))+'/hr'};
+      $(rate).onchange=()=>{f.wage=field(rate);applyRoute(rate)}
+    });
+    live();
     if($('editRunway'))click('editRunway',()=>panel('shipping'));
     $('destination').onchange=()=>set('outside',!!field('destination'));
     for(const k of ['up','down','delete','watch'])all('[data-'+k+']').forEach(el=>el.onclick=()=>{
       const idx=+el.dataset[k];
       if(k==='watch'){ctx.watch(m,idx);return}
-      if(k==='delete')route.splice(idx,1);else{const to=idx+(k==='up'?-1:1);[route[to],route[idx]]=[route[idx],route[to]]}
-      set('route',route)
+      if(k==='delete')rows.splice(idx,1);else{const to=idx+(k==='up'?-1:1);[rows[to],rows[idx]]=[rows[idx],rows[to]]}
+      applyRoute()
     });
     if($('fail'))click('fail',()=>{set('force',true);toast(active(s,m)?'Next piece will divert at the first QC station.':'Queued for the next shift.')})
    }
    if(tab==='setup'){
-    const read=()=>({...m,amps:field('amps'),phase:field('phase'),price:field('price'),auto:!!field('tending'),lights:$('lights').checked,oil:!!field('oil'),wage:field('wage'),flow:field('flow'),extra:field('extra'),finish:field('finish'),fluid:field('fluid')});
+    const read=()=>({...m,amps:field('amps'),phase:field('phase'),price:field('price'),auto:!!field('tending'),stock:{...m.stock,operator:$('machineOperator').checked},lights:$('lights').checked,oil:!!field('oil'),wage:field('wage'),flow:field('flow'),extra:field('extra'),finish:field('finish'),fluid:field('fluid')});
     function preview(){
       const q=read();$('guardsNote').hidden=!robotCell(q);$('lightsRow').hidden=!q.auto;$('wageRow').hidden=q.auto;$('wageOut').textContent=money(q.wage)+'/hr';
       $('kit').textContent=(q.auto?c.kit:c.manual)+' · Rear chip conveyor';
-      $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+title('Daily operator cost',money(q.auto?0:q.wage*hours(s)))
+      $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0))+title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0)))+title('Line schedule',runHours(s,q)+' h/day')
     }
     $('cellForm').oninput=preview;preview();
     $('cellForm').onsubmit=e=>{e.preventDefault();const n=structuredClone(ctx.plan),q=n.bays[i]=structuredClone(read());if(q.oil!==m.oil){n.shop.fluids.drained+=volume(m.tank);commission(n.shop,q)}change(n,m.id);toast('Cell setup applied')}
@@ -265,7 +322,11 @@ export function controls(ctx){
      next.line={...s.line,side:!!field('fourWay'),sideCost:field('sideCost'),driver:$('driverHere').checked,packer:$('packHere').checked,attendant:$('sawHere').checked};
      return next
     };
-    const assign=q=>({...p,shop:q,bays:p.bays.map(m=>m.auto?m:{...m,stock:{...m.stock,operator:$('staff'+m.id).checked}})});
+    const assign=q=>({...p,shop:q,bays:p.bays.map(m=>({
+      ...m,
+      stock:m.auto?m.stock:{...m.stock,operator:$('staff'+m.id).checked},
+      finishing:m.finishing.map((f,j)=>f?.staffed?{...f,assigned:$('staffFinish'+m.id+'_'+j).checked}:f)
+    }))});
     stagePanel('Shifts, staffing & costs',staffing,
      `<p>Empty positions show a red marker on the floor. Each checked station adds one person per shift.</p>
      ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
@@ -276,14 +337,16 @@ export function controls(ctx){
      ${check('packHere','Packing bench',s.line.packer)}
      <div ${s.line.saw?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
      <div id="staffFork">${check('driverHere','Forklift driver',s.line.driver)}</div>
-     ${p.bays.filter(m=>!m.auto).map(m=>check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator)).join('')}
+     ${p.bays.map(m=>(m.auto?'':check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator))+
+       m.finishing.map((f,j)=>f?.staffed?check('staffFinish'+m.id+'_'+j,tag(m)+' · '+(j+1)+' '+steps[m.route[j]].name+' · '+money(f.wage)+'/hr',f.assigned):'').join('')).join('')}
+     <p>Set machine tending in Setup. Choose Automated or Staffed and the hourly rate for each finishing step in Route.</p>
      </section>
      ${pair(ints('support','Support crew / shift',s.support,100)+ints('staffLimit','People per restroom',s.staffLimit,100,1))}
      ${check('autoWC','Scale restrooms with peak headcount',s.autoWC)}
      <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
      ${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div>
      ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
-     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Machine prices, chip handling, $28,000 per automatic tending package, inline stations and one shared forklift form the equipment total. Labor is straight-time. Taxes, utilities, overtime and premises are excluded. Room ratios are gameplay settings.</p></details>`,
+     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations and one shared forklift form the equipment total. Labor is straight-time. Taxes, utilities, overtime and premises are excluded. Room ratios are gameplay settings.</p></details>`,
      q=>{
       const c=capacity(assign(q));
       $('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;

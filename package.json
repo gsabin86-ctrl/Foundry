@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "test": "node checks/milling.mjs && node checks/turning.mjs && node checks/robot.mjs && node checks/probing.mjs && node checks/receiving.mjs && node checks/shops.mjs && node checks/model.mjs"
+    "test": "node checks/milling.mjs && node checks/turning.mjs && node checks/robot.mjs && node checks/transfer.mjs && node checks/finishing.mjs && node checks/probing.mjs && node checks/receiving.mjs && node checks/shops.mjs && node checks/model.mjs"
   },
   "dependencies": {
     "esbuild": "^0.25.11",

@@ -1,3 +1,4 @@
+import {seated} from './people.js';
 import {Parts,worker} from './models.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
@@ -81,13 +82,8 @@ export function driver(fork){
  const b=new Parts();
  for(const z of [-.482,.482])for(const x of [-.481,.329])b.box(x,1.456,z,.056,1.433,.053,ink);
  b.soft(-.083,2.205,0,1.009,.094,1.094,yellow);
- b.soft(-.234,1.206,.062,.364,.593,.535,ink);
- b.soft(-.094,1.409,.06,.341,.533,.399,yellow);
- b.part('ball',-.082,1.812,.06,.335,.39,.311,0xc68b5c);
- b.tube(-.06,1.933,.06,.369,.149,yellow);b.tube(-.017,1.891,.06,.424,.044,yellow);
- for(const z of [-.139,.245]){
-   b.beam([-.088,1.573,z],[.326,1.40,z],.103,.11,ink);
-   b.box(.148,1.078,z,.416,.211,.191,ink)
- }
- const person=b.done();fork.add(person);return person
+ fork.add(b.done());
+ const driver=seated(3);
+ driver.position.set(-.165,1.066,.016);driver.rotation.y=-Math.PI/2;
+ fork.add(driver);return driver
 }

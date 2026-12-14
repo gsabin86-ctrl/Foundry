@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {Parts} from './models.js';
 import {steps} from './ops.mjs';
 
 const black=0x10161c,seal=0x1a242d,graphite=0x303d4a,iron=0x4c5b69,steel=0x98a5af,
@@ -56,15 +57,19 @@ function grind(b){
  const x=-.063,y=1.532;
  b.fold(x,1.793,-.291,.377,.392,.212,graphite);
  b.tube(x,y,-.221,.294,.327,steel,'z');
- b.tube(x,y,.008,.421,.152,0xccc3ae,'z');
- b.tube(x,y,.096,.224,.042,steel,'z');
- b.tube(x,y,.124,.158,.033,iron,'z');
- b.tube(x,y,.15,.085,.025,silver,'z');
+ const wheel=new Parts();
+ wheel.tube(0,0,.008,.421,.152,0xccc3ae,'z');
+ wheel.tube(0,0,.096,.224,.042,steel,'z');
+ wheel.tube(0,0,.124,.158,.033,iron,'z');
+ wheel.tube(0,0,.15,.085,.025,silver,'z');
  for(let j=0;j<6;j++){
    const a=j*Math.PI/3;
-   b.tube(x+.091*Math.cos(a),y+.091*Math.sin(a),.124,.018,.012,black,'z')
+   wheel.tube(.091*Math.cos(a),.091*Math.sin(a),.124,.018,.012,black,'z')
  }
- const shape=new T.Shape();
+ const hub=wheel.done();hub.position.set(x,y,0);
+ hub.traverse(o=>o.castShadow=false);b.root.add(hub);
+ b.root.spin=t=>hub.rotation.z=-t*143;
+  const shape=new T.Shape();
  shape.absarc(0,0,.249,-.19,Math.PI+.19,false);
  shape.absarc(0,0,.222,Math.PI+.19,-.19,true);
  shape.closePath();
@@ -100,6 +105,7 @@ function coat(b){
 }
 
 function deburr(b){
+ const rotary=[];
  // Overlapping brush envelopes on staggered spindles.
  for(const side of sides){
    const x=-.054+side*.183,z=side*.082;
@@ -107,14 +113,18 @@ function deburr(b){
    b.tube(x,1.717,z,.199,.064,steel);
    b.tube(x,1.64,z,.064,.147,silver);
    b.tube(x,1.564,z,.113,.058,iron);
-   b.tube(x,1.517,z,.332,.058,steel);
-   b.tube(x,1.427,z,.294,.135,graphite);
+   const brush=new Parts();
+   brush.tube(0,1.517,0,.332,.058,steel);
+   brush.tube(0,1.427,0,.294,.135,graphite);
    for(let i=0;i<38;i++){
      const a=i*Math.PI/19;
-     b.box(x+.151*Math.sin(a),1.421,z+.151*Math.cos(a),.021,.14,.024,i%2?iron:0x967857,-.096,a,0)
+     brush.box(.151*Math.sin(a),1.421,.151*Math.cos(a),.021,.14,.024,i%2?iron:0x967857,-.096,a,0)
    }
+   const roll=brush.done();roll.position.set(x,0,z);
+   roll.traverse(o=>o.castShadow=false);b.root.add(roll);rotary.push(roll);
    motor(b,x,2.154,z)
  }
+ b.root.spin=t=>rotary.forEach((roll,i)=>roll.rotation.y=t*(i?-88:88))
 }
 
 function wash(b){
@@ -145,7 +155,7 @@ function wash(b){
 }
 
 const processes={blast,grind,coat,deburr,wash};
-export function finishingStation(b,k,x,z,idx){
+export function finishingStation(b,k,x,z,idx,staff,add){
  const {abbr,color}=steps[k],skin=k==='wash'?steel:ivory;
  b.at(x,z);b.shadow(0,0,1.637,1.993);
  // Keep the full 600 mm carrier and its load clear between the roller
@@ -169,6 +179,9 @@ export function finishingStation(b,k,x,z,idx){
  }
  for(let j=0;j<6;j++)b.box(.292,.285+.04*j,.565,.321,.018,.007,iron);
  b.fold(0,1.426,-.491,.838,1.145,.091,steel);
+ // The lower gate rises with the window to uncover the transfer slide.
+ const frame=b,window=new Parts();
+ b=window;
  b.fold(0,1.125,.518,1.082,.383,.082,skin);
  b.box(0,.962,.562,1.065,.029,.014,color);
  if(k!=='blast'){
@@ -184,6 +197,7 @@ export function finishingStation(b,k,x,z,idx){
      b.tube(-.218,1.141,.617,.037,.341,seal,'x')
    }
  }
+ b=frame;
  b.fold(0,2.043,0,1.099,.143,1.1,skin);
  b.fold(0,2.133,0,1.118,.04,1.12,graphite);
  b.fold(0,2.039,.553,1.102,.127,.027,graphite);
@@ -194,6 +208,7 @@ export function finishingStation(b,k,x,z,idx){
  b.glow(-.086,1.956,.338,.668,.021,.058,0xe3f6ff);
  b.fold(-.501,1.641,.515,.081,.671,.091,skin);
  b.fold(.408,1.641,.515,.254,.671,.091,skin);
+ b=window;
  pane(b,-.088,1.639,.517,.775,.675);
  for(const side of sides){
    b.box(-.088+side*.369,1.642,.535,.032,.674,.045,seal);
@@ -203,6 +218,7 @@ export function finishingStation(b,k,x,z,idx){
    b.soft(.298,1.641+side*.174,.583,.043,.059,.089,seal)
  }
  b.tube(.298,1.641,.623,.029,.371,silver);
+ b=frame;
  // Flush control fascia with a status strip, buttons and mushroom stop.
  b.fold(.416,1.642,.568,.187,.544,.039,graphite);
  b.box(.416,1.786,.59,.154,.154,.013,black);
@@ -212,5 +228,29 @@ export function finishingStation(b,k,x,z,idx){
  b.tube(.416,1.477,.594,.093,.021,0xe8b01e,'z');
  b.tube(.416,1.477,.618,.059,.045,0xd52b32,'z');
  b.glow(.414,2.036,.571,.119,.023,.01,0x41c9a6);
- processes[k](b)
+ const leaf=window.done();leaf.position.set(x,0,z);add(leaf);
+ const tool=new Parts();processes[k](tool);
+ const head=tool.done();head.position.set(x,0,z);add(head);
+ const nozzle=['wash','blast','coat'].includes(k);
+ const mist=new Parts();
+ if(nozzle)for(let i=0;i<113;i++){
+    const a=i*2.39996,r=(i%13)*.014;
+    mist.part('ball',Math.sin(a)*r,1.274+(i%21)*.008,Math.cos(a)*r*.59,.005,.015,.005,k==='coat'?0xe2bdf7:k==='wash'?0xd3eefe:0xe4c396)
+ }
+ const effect=mist.done();add(effect);effect.visible=false;
+ if(staff){
+   b.sign('OPERATOR',.276,2.039,.573,.316,.072,'#182432','#ffb22e');
+   for(const side of sides){
+     b.box(.283*side,.855,.666,.053,.089,.461,iron);
+     b.box(.283*side,.904,.666,.041,.009,.461,silver);
+     b.box(.284*side,.444,.802,.063,.839,.055,graphite)
+   }
+ }
+ return {leaf,head,update(open,lift,phase){
+    leaf.position.y=1.022*open;
+    head.position.y=-lift;
+    if(head.spin)head.spin(phase);
+    effect.visible=nozzle&&lift>.005;
+    effect.position.set(x+.021*Math.sin(phase*274),.012*Math.cos(phase*112),z)
+ }}
 }

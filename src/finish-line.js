@@ -1,0 +1,61 @@
+import {finishReady,finishStaffed,steps} from './ops.mjs';
+import {person} from './people.js';
+import {Parts} from './models.js';
+import {finishingStation} from './finishing.js';
+import {ease,interpolate} from './transfer.mjs';
+
+// Manual handling is by the pallet handles. The same locating fixture
+// remains with the part through inspection and all secondary operations.
+export function finishStage(shop,m,j,x,z,b,add,wall,flag){
+ const k=m.route[j],staff=finishStaffed(m,j);
+ const tool=finishingStation(b,k,x,z,j,staff,add);
+ const staffer=staff?person(m.id+j+1):null;
+ const item=new Parts();
+ if(staff){
+   add(staffer.root);
+   for(const d of [-1,1]){
+     item.box(.211*d,.112,.306,.036,.044,.101,0x293341);
+     item.tube(.211*d,.146,.35,.026,.137,0xc6cfd6);
+     item.tube(.211*d,.168,.35,.034,.079,0x262e32)
+   }
+   wall(x,z+1.197,.625,.554,1.79,m.id);
+   flag(x,2.59,z+.74,steps[k].abbr+' operator','crew',()=>!finishReady(shop,m,j))
+ }
+ const handles=item.done();add(handles);
+ const length=staff?8.2:4.2;
+ return {length,objects:[tool.leaf,tool.head,...(staff?[staffer.root,handles]:[])],
+   update(u,preview,pallet){
+     const active=u!=null,t=active?u:0,e=(a,b)=>ease(t,a,b);
+     const open=staff?e(0,.082)-e(.282,.354)+e(.643,.73)-e(.932,1):0;
+     const press=staff?e(.368,.446)-e(.563,.628):e(.093,.274)-e(.713,.92);
+     const distance=staff?.466*(e(.079,.172)-e(.189,.28)+e(.732,.827)-e(.848,.93)):0;
+     const lift=press*(k==='grind'?.055:k==='deburr'?.087:.031);
+     tool.update(open,lift,staff?e(.347,.65):e(0,1));
+     handles.visible=staff&&active;
+     handles.position.set(x,.908,z+distance);
+     if(active){
+       pallet.position.z=z+distance;
+       if(k==='grind'||k==='deburr')pallet.position.x=x+.061*press*Math.sin((t-.5)*Math.PI*(staff?10:4))
+     }
+     if(staff){
+       const operator=staffer.root;operator.visible=preview||finishReady(shop,m,j);
+       const grasp=e(.045,.087)-e(.28,.31)+e(.698,.735)-e(.93,.964);
+       const start=e(.327,.375)-e(.405,.456);
+       const reach=.679-distance*.26;
+       operator.position.set(x,0,z+1.066+distance*.74+.106*(1-grasp));
+       const hand=side=>{
+         const hold=side>0?start:0;
+         if(!grasp&&!hold)return;
+         const target=grasp?[side*.211,1.076,-reach]:[.382,1.62,-.555];
+         return [side*.261,.843,-.096].map((a,i)=>interpolate(a,target[i],grasp||hold))
+       };
+       staffer.pose({left:hand(-1),right:hand(1),bend:grasp*(.629-distance*.684),walk:distance/.97,
+         stride:Math.sin(Math.PI*distance/.466)*.58,stepZ:1,look:.24+.217*grasp,time:t*length})
+     }
+     const caption=staff?'Staffed':'Automated';
+     const stage=!staff?steps[k].name:t<.08?'Open station':t<.185?'Draw pallet forward':t<.31?'Load fixture':
+       t<.36?'Close station':t<.652?steps[k].name:t<.733?'Open station':t<.84?'Withdraw pallet':'Release to rollers';
+     return {stage,caption,contact:press>.87,axes:{}}
+   }
+ }
+}

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {person} from './people.js';
 import {cabinet,magazine} from './cabinetry.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {catalog,mx,out} from './shop.mjs';
@@ -128,26 +129,21 @@ export function belt(b,x1,x2,z){
   for(let i=0;i<Math.ceil(w/1.72);i++)b.box(x1+(i+.5)*w/Math.ceil(w/1.72),.333,z+.308*s,.124,.671,.088,steel)
  }
 }
-export function worker(){
- const b=new Parts();b.shadow(0,0,1,.827);
- for(const x of [-.124,.124]){
-  b.soft(x,.434,0,.176,.693,.191,nav);b.soft(x,.086,-.035,.189,.151,.282,rubber);
-  b.soft(x*2.14,1.099,-.048,.13,.419,.157,nav,-.273);
-  b.beam([x*2.14,.951,-.104],[x*2.11,1.199,-.295],.121,.121,0xc98e66)
- }
- b.soft(0,1.044,0,.416,.614,.314,nav);b.soft(0,1.113,0,.43,.453,.326,orange);
- b.box(0,1.007,0,.435,.064,.33,0xffeb72);
- for(const x of [-.116,.116])b.box(x,1.195,.163,.046,.282,.019,0xffeb72);
- b.part('ball',0,1.5,0,.32,.393,.339,0xd69264);b.tube(0,1.618,0,.363,.146,gold);b.tube(0,1.583,-.047,.406,.036,gold);
- return b.done()
-}
+export function worker(variant=0){return person(variant).root}
 export function cell(b,m){
  const {w}=catalog[m.kind],cover=body(b,m);chips(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{
   b.shadow(-3.438,0,3.511,1.864);
   b.soft(-3.69,.421,0,1.624,.812,1.203,nav);b.box(-3.69,.866,0,1.703,.081,1.273,alu);
-  if(m.auto){b.tube(-2.226,.403,0,.721,.768,dark);b.tube(-2.226,.785,0,.757,.076,0x242930);b.tube(-2.226,.068,0,.84,.085,0x353c44);b.tube(-2.226,.696,0,.732,.037,0xe0a017)}
+  // Perpendicular infeed rollers let the transfer nest meet the gripper.
+  const landing=w/2+.36;
+  b.fold(landing,.76,.651,.704,.165,.553,dark);
+  for(let i=0;i<5;i++)b.tube(landing,.853,.47+i*.093,.094,.648,steel,'x');
+  for(const s of [-1,1]){
+    b.box(landing+s*.333,.835,.66,.029,.098,.51,alu);
+    b.box(landing+s*.297,.373,.83,.073,.74,.073,steel)
+  }
  }
  belt(b,w/2,out-mx-.383,0);
  return cover

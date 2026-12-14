@@ -210,8 +210,18 @@ export function serve(p,seconds){
  }
  serveDock(p.shop,seconds);
 }
-export const operatorCount=(p,s=p.shop)=>Number(s.line.packer)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+p.bays.filter(m=>!m.auto&&m.stock.operator).length;
-export const wages=(p,s=p.shop)=>s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage:0)+p.bays.reduce((v,m)=>v+(!m.auto&&m.stock.operator?m.wage:0),0);
+// Wage and headcount use assigned positions, including staffed operations
+// on otherwise automated lines. The crew works the shop's normal shifts.
+function positions(p,pay){
+ let total=0;
+ for(const m of p.bays){
+   if(!m.auto&&m.stock.operator)total+=pay?m.wage:1;
+   for(const f of m.finishing||[])if(f?.staffed&&f.assigned)total+=pay?f.wage:1
+ }
+ return total
+}
+export const operatorCount=(p,s=p.shop)=>Number(s.line.packer)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false);
+export const wages=(p,s=p.shop)=>s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage:0)+positions(p,true);
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[];
  const left=p.bays.filter(m=>m.done<m.target);

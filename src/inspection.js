@@ -7,7 +7,7 @@ import {features,seat,land,top,ruby,park} from './probing.mjs';
 
 const white=0xe6ebee,trim=0x39414c,black=0x141b24,rail=0xb7c3ce,gray=0x647587,blue=0x1f66af;
 const tau=2*Math.PI;
-function machinedPlate(b,color){
+function machinedPlate(b,color,payload){
  // Match the same channel, shoulder and centre island as the mill view.
  const depth=channelDepth*.001;
  function loop(path,offset){
@@ -22,9 +22,9 @@ function machinedPlate(b,color){
  rim.holes.push(loop(new T.Path(),cutterRadius));
  const island=loop(new T.Shape(),-cutterRadius);
  const finish={color,metalness:.79,roughness:.248};
- surface(b.root,new T.BoxGeometry(.36,.08-depth,.248),{...finish,color:new T.Color(color).multiplyScalar(.83)},0,top-(depth+.08)/2);
+ surface(payload,new T.BoxGeometry(.36,.08-depth,.248),{...finish,color:new T.Color(color).multiplyScalar(.83)},0,top-(depth+.08)/2);
  const cut=new T.ExtrudeGeometry([rim,island],{depth,bevelEnabled:false});
- surface(b.root,cut,finish,0,top-depth).rotation.x=-Math.PI/2;
+ surface(payload,cut,finish,0,top-depth).rotation.x=-Math.PI/2;
  // Dowel-located raised fixture leaves the side faces accessible.
  b.soft(0,.186,0,.45,.072,.429,0x4f606f);
  b.soft(0,.234,0,.374,.024,.281,0x25303a);
@@ -59,7 +59,7 @@ function turned(b,profile,color){
 // Illustrative turned and prismatic parts. Hole and face locations are shared
 // with the probe motion, including a genuine open bore on the turned part.
 export function workpiece(m){
- const b=new Parts(),metal=metals[m.material].metal,{round,x,bore}=features(m);
+ const b=new Parts(),payload=new T.Group(),metal=metals[m.material].metal,{round,x,bore}=features(m);
  b.soft(0,.046,0,.59,.082,.597,0x18515b);
  b.box(0,.092,0,.56,.018,.565,0x89a2b0);
  b.soft(0,.117,0,.546,.034,.545,trim);
@@ -87,8 +87,8 @@ export function workpiece(m){
      b.tube(h*Math.cos(a),land+.0005,h*Math.sin(a),.025,.0017,gray);
      b.tube(h*Math.cos(a),land+.0016,h*Math.sin(a),.019,.0011,black)
    }
- }else machinedPlate(b,metal);
- const part=b.done();
+ }else machinedPlate(b,metal,payload);
+ const part=b.done();part.add(payload);part.payload=payload;
  // Dynamic elements do not cast a stale silhouette into the static shop map.
  part.traverse(o=>o.castShadow=false);
  return part

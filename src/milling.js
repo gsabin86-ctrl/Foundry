@@ -1,3 +1,4 @@
+import {sites} from './transfer.mjs';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
@@ -169,7 +170,7 @@ function cradle(){
  return b.done()
 }
 function fixture(five){
- const b=new Parts();
+ const b=new Parts(),jaws=[new Parts(),new Parts()];
  if(five){
    turned(b.root,[[0,-8],[198,-8],[200,-6],[200,4],[199,5],[199,6],[200,7],[200,12],[199,13],[0,13]]);
    // Exposed platter lands, clipped to a 400 mm circular face.
@@ -195,11 +196,12 @@ function fixture(five){
      b.soft(s*.084,.046,0,.1,.044,.291,graphite);
      b.soft(s*.084,.073,0,.091,.01,.289,steel);
      for(const k of [-1,1]){
-       b.box(s*.084,.092,k*.135,.096,.048,.022,rail);
-       b.box(s*.084,.115,k*.135,.096,.003,.022,steel);
-       b.box(s*.084,.114,k*.125,.095,.007,.002,ink);
-       for(let j=0;j<15;j++)b.box(s*.084+(j-7)*.006,.117,k*.126,.003,.003,.004,bright);
-       for(const x of [-1,1])socket(b,s*.084+x*.031,.098,k*.146,.014,'z')
+       const jaw=jaws[k>0?1:0];
+       jaw.box(s*.084,.092,k*.135,.096,.048,.022,rail);
+       jaw.box(s*.084,.115,k*.135,.096,.003,.022,steel);
+       jaw.box(s*.084,.114,k*.125,.095,.007,.002,ink);
+       for(let j=0;j<15;j++)jaw.box(s*.084+(j-7)*.006,.117,k*.126,.003,.003,.004,bright);
+       for(const x of [-1,1])socket(jaw,s*.084+x*.031,.098,k*.146,.014,'z')
      }
      b.tube(s*.084,.05,.15,.046,.036,rail,'z');
      b.tube(s*.084,.05,.165,.038,.015,bright,'z');
@@ -218,16 +220,17 @@ function fixture(five){
        b.tube(.233*s,.04,.125*k,.029,.014,graphite);
        socket(b,.233*s,.047,.125*k,.02)
      }
-     b.soft(0,.072,s*.168,.382,.071,.053,0x253d55);
-     b.box(0,.108,s*.168,.381,.005,.051,rail);
-     b.box(0,.091,s*.133,.38,.043,.018,steel);
-     b.box(0,.113,s*.13,.38,.001,.011,bright);
+     const jaw=jaws[s>0?1:0];
+     jaw.soft(0,.072,s*.168,.382,.071,.053,0x253d55);
+     jaw.box(0,.108,s*.168,.381,.005,.051,rail);
+     jaw.box(0,.091,s*.133,.38,.043,.018,steel);
+     jaw.box(0,.113,s*.13,.38,.001,.011,bright);
      for(const k of [-1,1]){
-       b.tube(k*.142,.073,s*.195,.031,.008,graphite,'z');
-       socket(b,k*.142,.073,s*.198,.021,'z');
-       socket(b,k*.135,.11,s*.169,.022)
+       jaw.tube(k*.142,.073,s*.195,.031,.008,graphite,'z');
+       socket(jaw,k*.142,.073,s*.198,.021,'z');
+       socket(jaw,k*.135,.11,s*.169,.022)
      }
-     for(let j=0;j<50;j++)b.box((j-24.5)*.0074,.111,s*.126,.002,.005,.004,rail)
+     for(let j=0;j<50;j++)jaw.box((j-24.5)*.0074,.111,s*.126,.002,.005,.004,rail)
    }
    const screw=turned(b.root,[[0,188],[38,188],[38,203],[36,205],[27,205],[27,211],[31,212],[31,218],[28,221],[0,221]]);
    screw.rotation.x=Math.PI/2;screw.position.y=.045;
@@ -237,7 +240,10 @@ function fixture(five){
    b.sign('0    10    20    30    40',-.087,.055,.195,.075,.013,'#d1d9df','#253d55');
    for(let j=0;j<21;j++)b.box(-.12+j*.00325,.065,.195,.0007,j%5?.003:.007,.001,bright)
  }
- return b.done()
+ const assembly=b.done(),halves=jaws.map(j=>j.done());
+ assembly.add(...halves);
+ assembly.clamp=value=>halves.forEach((o,i)=>o.position.z=(i?1:-1)*.024*(1-value));
+ return assembly
 }
 // The outside shoulder and central island are permanent. The stock band
 // between them is progressively removed as the tool sweeps the contour.
@@ -470,7 +476,8 @@ export function milling(m){
  const color=metals[m.material].metal;
  const [frame,saddle,table,extend]=mount(five,color);
  root.add(station);station.position.set(-.133,0,.024);station.add(frame,saddle);saddle.add(table);table.add(pivot);pivot.add(rotor);
- pivot.position.y=base;rotor.add(fixture(five));
+ const vise=fixture(five),dock=sites(m.kind).vise;
+ pivot.position.y=base;rotor.add(vise);
  const blank=new T.Group();blank.position.y=.158;rotor.add(blank);
  if(five)pivot.add(cradle());
  const stock=billet(blank,color);
@@ -478,9 +485,19 @@ export function milling(m){
  const liquid=new T.Group();station.add(liquid);liquid.position.y=base+.158;
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
- return {root,update(phase,seconds,running){
+ return {root,update(phase,seconds,running,a=null){
    const pose=millPose(phase,five);
-   saddle.position.z=pose.table[2];table.position.x=pose.table[0];
+   // Use the same swept solid in the gripper, on the parallels and
+   // during cutting. Change parent only at coincident docking poses.
+   const inVise=!a||a.loaded;
+   const parent=inVise?rotor:root;
+   if(blank.parent!==parent)parent.add(blank);
+   if(inVise)blank.position.set(0,.158,0);
+   else blank.position.set(a.tcp[0],a.tcp[1]+.04,a.tcp[2]);
+   blank.visible=inVise||a.held;
+   blank.rotation.y=inVise?0:a.yaw||0;
+   vise.clamp(a?a.clamped:1);
+   saddle.position.z=pose.table[2]+(a?a.table*(dock[2]-.024):0);table.position.x=pose.table[0];
    pivot.rotation.z=pose.tilt;rotor.rotation.y=pose.rotate;
    head.position.y=base+.158+pose.tip;extend(pose.tip);
    tool.rotation.y=seconds*39;stock(pose);

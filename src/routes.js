@@ -1,4 +1,7 @@
-import {finishingStation as station} from './finishing.js';
+import {finishStage} from './finish-line.js';
+import {loadTime,beltTime,sites,ease,depositTime} from './transfer.mjs';
+import {hasOperator} from './materials.mjs';
+import {roundStock} from './drive.mjs';
 import {inspectionMachine,workpiece} from './inspection.js';
 import {inspectionProgram,seat} from './probing.mjs';
 export {workpiece} from './inspection.js';
@@ -11,7 +14,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 export {yardWidth as outer} from './handling.mjs';
 export {waste} from './yard.js';
 export const vendor=3.55;
-export const stageX=(i,n)=>3.409+(i-(n-1)*.5)*1.218;
+export const stageX=(i,n)=>(n===5?3.79:3.409)+(i-(n-1)*.5)*1.218;
 function rejectBox(b,x,z){
  b.at(x,z);b.soft(0,.422,-1.032,.926,.825,.713,red);
  b.box(0,.859,-1.032,.891,.075,.713,ink);
@@ -20,18 +23,19 @@ function rejectBox(b,x,z){
  b.sign('HOLD',0,.666,-1.391,.619,.141,'white','#9b2739',Math.PI);
  b.sign('HOLD',0,.902,-1.329,.454,.105,'white','#9b2739',0,true)
 }
-export function routeLine(p,m,i,b,scene,moving,add,wall){
+export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  const z=center(p,i),back=-p.depth*ft/2+pitch/2+(m.outside?vendor:0),W=p.width*ft,n=m.route.length;
- const first=m.route.findIndex(isQC),start=mx+catalog[m.kind].w/2+.305;
+ const mill=!roundStock(m),offset=mill?beltTime:0;
+ const first=m.route.findIndex(isQC),start=mx+catalog[m.kind].w/2+(mill?.36:.305);
  const times=[];let cursor=0,prev=start;
  m.route.forEach((k,j)=>{
   const x=stageX(j,n),program=isQC(k)?inspectionProgram(m,k):null;
-  const hold=program?program.duration:1.27;
+  const finish=program?null:finishStage(p.shop,m,j,x,z,b,add,wall,flag);
+  const hold=program?program.duration:finish.length;
   const update=program?inspectionMachine(x,z,k,(j+1)+'  '+steps[k].abbr,add):null;
   cursor+=(x-prev)/1.72;
-  times.push({x,begin:cursor,stop:cursor+hold,program,update});
+  times.push({x,begin:cursor,stop:cursor+hold,program,update,finish});
   cursor+=hold;prev=x;
-  if(!program)station(b,k,x,z,j);
   wall(x,z,program?1.15:1.083,program?1.34:1.147,program?2.39:2.27,m.id);
   if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
  });
@@ -45,22 +49,35 @@ export function routeLine(p,m,i,b,scene,moving,add,wall){
  const shared=!m.outside?scene.gateQC:null;
  const travel=(out-prev)/1.72+cursor,atGate=travel+(z-back-1.59)/1.72,toDoor=travel+(z-back)/1.72+dwell,period=(gate&&m.assembly?atGate+dwell+2.61/1.72:toDoor+(m.outside?W/2-out:1.56)/1.72)+1.1;
  const lead=.355;
+ const total=Math.max(mill?loadTime:0,offset+cursor+1.03);
  const sample=scene.samples[m.id]={
-    time:n?times[0].begin*.5:0,showHold:false,probe:null,
-    inspection:j=>[piece,times[j].update.bridge],
+    time:mill?(scene.armPhases.get(m.id)??0)*(period+offset)-offset:n?times[0].begin*.5:0,
+    showHold:false,probe:null,times,total,offset,
+    inspection(j){
+      const objects=[piece];
+      for(const [i,step] of times.entries())if(j===-3||i===j)objects.push(...(step.finish?step.finish.objects:[step.update.bridge]));
+      return objects
+    },
     seek(j){this.time=Math.max(0,times[j].begin-.24);this.showHold=false},
-    duration(j){const v=times[j];return v.stop-v.begin+lead+Math.min(v.begin,lead)},
+    duration(j){if(j===-3)return total;const v=times[j];return v.stop-v.begin+lead+Math.min(v.begin,lead)},
     preview(j,phase){
-      this.time=Math.max(0,times[j].begin-lead)+clamp(phase)*this.duration(j);
-      this.demo=true;this.showHold=false
+      this.time=j===-3?phase*total-offset:Math.max(0,times[j].begin-lead)+clamp(phase)*this.duration(j);
+      this.demo=true;this.showHold=false;render(piece)
     }
  };
  let last=m.held;
- moving(piece,(o,t)=>{
+ add(piece);
+ scene.sim.push(()=>{if(!scene.study)render(piece)});
+ function render(o){
   if(last<m.held&&first>=0){sample.showHold=true;sample.time=Math.min(sample.time,times[first].begin-.082);last=m.held}
   if(scene.delta>0&&(active(p.shop,m)||sample.showHold||sample.demo))sample.time+=scene.delta;
-  if(sample.time>=period){sample.time%=period;sample.demo=false;sample.showHold=false}
-  const live=scene.layers.flow&&(active(p.shop,m)||sample.demo||sample.showHold);
+  if(sample.time>=period&&!scene.study){sample.time=(sample.time+offset)%(period+offset)-offset;sample.demo=false;sample.showHold=false}
+  const enabled=active(p.shop,m),live=scene.layers.flow&&(enabled||sample.demo||sample.showHold);
+  if(mill){
+    const now=sample.time+offset;
+    if(!scene.study)scene.armPhases.set(m.id,Math.min(1,now/(period+offset)));
+    sample.tending=scene.engines.get(m.id).run(now,enabled||sample.demo,!!scene.study||hasOperator(p.shop,m),!!scene.study)
+  }
   // Hold the incoming transfer clear until the shared bridge is unoccupied.
   if(shared&&!scene.study){
     const q=shared.queue,slot=q.indexOf(m.id);
@@ -94,6 +111,13 @@ export function routeLine(p,m,i,b,scene,moving,add,wall){
   if(a>=cursor)x=Math.min(out,prev+(a-cursor)*1.72);
   o.visible=live&&(m.outside?a<toDoor:a<period-1.1);pack.visible=m.outside&&live&&a>=toDoor&&a<period-1.1;
   o.position.set(x+Math.max(0,a-toDoor)*1.72,seat,Math.max(back,a<travel?z:z-(a-travel)*1.72));
+  if(mill){
+    o.payload.visible=a+offset>=depositTime;
+    if(a<0){
+      o.position.z=z+sites(m.kind).belt[2]*(1-ease(a+offset,33.22,offset));
+      o.visible=live
+    }
+  }
   if(gate&&a>=atGate){
    const next=Math.max(0,a-atGate-dwell)*1.72;
    if(m.assembly)o.position.set(out-next,seat,back+1.59);
@@ -110,11 +134,15 @@ export function routeLine(p,m,i,b,scene,moving,add,wall){
     const state=live&&!reject&&a>=v.begin&&a<v.stop?v.program.at(a-v.begin):null;
     if(state)sample.probe=state;
     v.update(v.program.kind,state)
+  }else{
+    const u=live&&!reject&&a>=v.begin&&a<v.stop?(a-v.begin)/(v.stop-v.begin):null;
+    const r=v.finish.update(u,!!scene.study,o);
+    if(u!==null)sample.probe=r
   }
   if(shared?.owner===m.id&&final&&!scene.study){
     const state=a>=atGate&&a<atGate+dwell?final.at(a-atGate):null;
     if(state)sample.probe=state;
     shared.pose(final.kind,state)
   }
- });
+ }
 }
