@@ -7,6 +7,9 @@ checks/*
 !checks/climate.mjs
 !checks/receiving.mjs
 !checks/blank-flow.mjs
+!checks/saw-path.mjs
+!checks/saw-feed.mjs
+!checks/infeed.mjs
 !checks/round-flow.mjs
 !checks/round-path.mjs
 !checks/model.mjs

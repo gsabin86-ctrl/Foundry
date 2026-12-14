@@ -232,7 +232,7 @@ export class View{
   }
   if(this.blankShot){
     const {x,z,mill,bar}=this.blankShot;
-    c.near=188-(bar?4.17:mill?3.36:3.28);
+    c.near=188-(this.blankShot.infeed?this.blankShot.vise?1.398:5.12:bar?4.17:mill?3.36:3.28);
     this.taskLight.position.set(x+(mill?-.9:.96),2.14,z+.2);this.taskLight.intensity=1.26
   }
   if(this.toolShot&&this.span<Math.max(7,4.3*q)){
@@ -391,7 +391,7 @@ export class View{
    add(b.done());
    this.tooling=placeTools(p,add,wall);
    // Rebind surviving close-ups to the rebuilt meshes without framing them again.
-   if(blanks&&p.bays.some(m=>m.id===blanks.m.id))watchBlanks(this,blanks.m.id,blanks.mill?'mill':'rack',blanks.open,true);
+   if(blanks&&p.bays.some(m=>m.id===blanks.m.id))watchBlanks(this,blanks.m.id,blanks.infeed?blanks.vise?'vise':'infeed':blanks.mill?'mill':'rack',blanks.open,true);
    if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit,true);
    this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
@@ -706,7 +706,7 @@ export class View{
      const where=h.placed?(h.source==='round'?'on cart':'received'):h.picked?'on forks':h.source==='round'?'at pickup':'on flatbed';
      const qty=h.qty+(h.qty===1?' bar ':' bars ')+where;
      status=tag(source)+' · '+metals[source.material].short+' · Ø'+source.stock.diameter+'″ × 12 ft\n'+pose.label+' · '+qty
-   }else if(h)status+=' · '+tag(source)+' · '+(h.placed?'Empty':(h.picked?'':'Awaiting ')+h.qty+(round?' bars':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks'));
+   }else if(h)status+=' · '+tag(source)+' · '+(h.placed?'Empty':(h.picked?'':'Awaiting ')+h.qty+(round?' bars':h.source==='feed'?' length':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks'));
    const el=document.getElementById('tripState');if(el.textContent!==status)el.textContent=status
   }
   const yardInfo=document.getElementById('yardReadout');

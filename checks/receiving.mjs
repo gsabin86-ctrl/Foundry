@@ -5,7 +5,7 @@ import {advance,active,freshJob,getJob} from '../src/ops.mjs';
 import {barLoadSeconds,orderMaterial,requestStock,freeStock,dispatch,switchLot,magazine,limit} from '../src/materials.mjs';
 import {volume,consume,fill,concentration,dry,need} from '../src/fluids.mjs';
 import {stockPath} from '../src/drive.mjs';
-import {sawCycle,sawDemand,sawMotion} from '../src/saw.mjs';
+import {sawCycle,sawDemand,sawMotion,setupSeconds} from '../src/saw.mjs';
 import {shortages} from '../src/materials.mjs';
 const eq=(a,b)=>assert(Math.abs(a-b)<1e-6, a+' != '+b);
 const setup=(...kinds)=>{
@@ -54,8 +54,9 @@ const setup=(...kinds)=>{
  eq(a.stock.square,5);eq(b.stock.bought,55);eq(a.stock.cut,0);assert.throws(()=>requestStock(p,a,1));
  assert.throws(()=>orderMaterial(p,b,15,'buy'));
  s.line.attendant=true;advance(p,35);
- eq(a.stock.cut,61);eq(a.stock.square,1);eq(a.stock.remnant,15);
- advance(p,20);eq(a.stock.cut,95);eq(a.stock.square,0);eq(a.stock.remnant,0);
+ // Four separate rack transfers take 15 seconds each.
+ eq(a.stock.cut,60);eq(a.stock.square,1);eq(a.stock.remnant,16);
+ advance(p,(95*34+5*setupSeconds)/60-35);eq(a.stock.cut,95);eq(a.stock.square,0);eq(a.stock.remnant,0);
  requestStock(p,a,17);requestStock(p,b,17);advance(p,25);
  for(const v of [a,b]){
    assert(v.done>0);eq(v.stock.local+v.stock.staged+v.stock.used,17);
@@ -85,7 +86,9 @@ const setup=(...kinds)=>{
  const h=l.haul,path=stockPath(p,h);advance(p,path.drop-.001);
  assert(h.picked&&!h.placed);eq(l.sawId,0);eq(m.stock.remnant,0);
  advance(p,.001);assert(h.placed);eq(m.stock.square,1);eq(l.cutCount,0);
- advance(p,(cycle-.2)/60);
+ advance(p,path.duration-h.time);
+ eq(l.sawId,0);eq(m.stock.square,1);eq(m.stock.remnant,0);
+ advance(p,(setupSeconds+cycle-.2)/60);
  eq(l.sawId,m.id);eq(m.stock.square,0);eq(m.stock.remnant,19);eq(m.stock.cut,0);
  assert.throws(()=>requestStock(p,m,1));
  const copy=readPlan(JSON.parse(JSON.stringify(p)));

@@ -2,11 +2,11 @@ import {fromLot,storageTrip} from './warehouse.mjs';
 import {rackCode} from './warehouse-layout.mjs';
 import {barShelves} from './bar-rack.js';
 import {handBar,seatedBar} from './bar-stage.js';
-import {barStand,stockPath} from './drive.mjs';
+import {barStand,stockPath,sawLayout} from './drive.mjs';
 import {sawing,sawStation,millDock,roundStock,rackX,rackZ} from './drive.mjs';
 import {center,tag} from './shop.mjs';
 import {work,metals} from './ops.mjs';
-import {blankFlow,sawCapacity,sawCycle} from './saw.mjs';
+import {blankFlow,sawCapacity,sawCycle,feedState} from './saw.mjs';
 import {ease,interpolate as mix} from './transfer.mjs';
 import {inCycle} from './transfer.mjs';
 import {staffed,barLoaders,barLoadSeconds,cartCrew,perBar,magazine,onShift} from './materials.mjs';
@@ -22,13 +22,19 @@ export function closeBlanks(view){
 export function watchBlanks(view,id,mode,open,keepView=false){
  const p=view.plan;
  const bar=p.bays.some(m=>m.id===id&&roundStock(m));
- const machines=p.bays.filter(m=>roundStock(m)===bar);
+ const vise=mode==='vise',infeed=(vise||mode==='infeed')&&p.bays.some(m=>sawing(p,m));
+ const machines=p.bays.filter(m=>infeed?sawing(p,m):roundStock(m)===bar);
  const m=machines.find(m=>m.id===id)||machines.find(m=>sawing(p,m))||machines[0];
  if(!m)return;
  const i=p.bays.indexOf(m),pos=sawStation(p,m),mill=mode==='mill';
  const aspect=view.width/view.height;
  let x,y,z,span,yaw,angle;
- if(bar){
+ if(infeed){
+   const station=sawLayout(p);
+   x=station.x+(vise?0:.57);z=station.z-(vise?.15:1.96);
+   span=vise?1.41:6.27;y=vise?.743:.42;
+   yaw=vise?2.58:1.103;angle=vise?.573:.706
+ }else if(bar){
    x=mill?barStand.x:rackX(p)+.28;z=mill?center(p,i)+.864:rackZ(p,i);
    span=mill?4.585:5.746;y=mill?.587:1.295;
    yaw=mill?-.306:1.054;angle=mill?.694:.421
@@ -38,8 +44,8 @@ export function watchBlanks(view,id,mode,open,keepView=false){
    span=mill?4.95:pos?4.64:5.32;y=mill?.59:pos?.726:.858;
    yaw=mill?-.799:pos?.806:1.091;angle=mill?.686:pos?.432:.498
  }
- if(!keepView)view.frameArea(x,y,z,Math.max(bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
- const shot=view.blankShot={x,z,m,mill,open,bar};
+ if(!keepView)view.frameArea(x,y,z,Math.max(infeed?vise?1.69:6.53:bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
+ const shot=view.blankShot={x,z,m,mill,open,bar,infeed,vise};
  if(mill&&view.tenders.has(m.id)){
    // A cutaway only for this camera. Restore every panel on exit.
    shot.guards=view.tenders.get(m.id).dockGuards.map(o=>[o,o.visible]);
@@ -51,7 +57,15 @@ export function watchBlanks(view,id,mode,open,keepView=false){
  jobs.onchange=()=>watchBlanks(view,+jobs.value,mode,open);
  $('watchDock').textContent=bar?'Bar feeder':'Mill dock';
  $('watchOrigin').textContent=bar?'Receiving':pos?'Saw pallets':'Stock rack';
- $('watchOrigin').setAttribute('aria-pressed',!mill);
+ $('watchSaw').hidden=!pos;
+ $('watchVise').hidden=!infeed;
+ $('watchRequest').hidden=infeed;
+ $('watchDock').hidden=infeed;
+ $('watchSaw').onclick=()=>watchBlanks(view,m.id,'infeed',open);
+ $('watchVise').onclick=()=>watchBlanks(view,m.id,'vise',open);
+ $('watchSaw').setAttribute('aria-pressed',infeed&&!vise);
+ $('watchVise').setAttribute('aria-pressed',vise);
+ $('watchOrigin').setAttribute('aria-pressed',!mill&&!infeed);
  $('watchDock').setAttribute('aria-pressed',mill);
  $('watchOrigin').onclick=()=>watchBlanks(view,m.id,'rack',open);
  $('watchDock').onclick=()=>watchBlanks(view,m.id,'mill',open);
@@ -67,6 +81,17 @@ export function updateBlanks(view){
  if(shot.guards)for(const [o] of shot.guards)o.visible=false;
  if(view.walk||view.following||view.selection!=null||Math.hypot(view.target.x-x,view.target.z-z)>1.62||view.span>Math.max(13,9*view.width/view.height)){
    closeBlanks(view);return
+ }
+ if(shot.infeed){
+   const a=m.stock,h=l.haul,delivery=(h?.source==='inbound'||h?.source==='feed')&&h.id===m.id;
+   const trip=delivery?stockPath(p,h).at(h.time):null;
+   const forks=delivery&&h.picked&&!h.placed?h.qty:0,active=l.sawId===m.id;
+   const running=p.bays.find(v=>v.id===l.sawId);
+   const status=!staffed(s,'attendant')?'Operator needed':active?feedState(l,m).stage+' · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s':
+     running?'Saw on '+tag(running):a.cut>=sawCapacity?'Pallet full':a.remnant||a.square?'Ready':a.ordered?'Awaiting delivery':'Waiting for stock';
+   display(shot,[['Ordered',a.ordered-(h?.source==='feed'?0:forks)],['Forks',forks],['Rack',a.square-(h?.source==='feed'?forks:0)],['Infeed',Number(active||l.parkedSaw===m.id&&a.remnant>0)],['Cuts left',a.remnant],['Cut',a.cut],['At mill',a.local+a.staged]],
+     trip&&!active?trip.label:status);
+   return
  }
  if(shot.bar){
    const a=m.stock,h=l.haul,{vendor,reserve,pickup,transit}=barShelves(p,m);

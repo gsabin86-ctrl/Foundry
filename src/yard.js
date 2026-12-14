@@ -1,4 +1,5 @@
 import {barBundle} from './round-bar.js';
+import {flatBundle} from './flat-stock.js';
 import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
 import {deck} from './transport.js';
@@ -239,16 +240,11 @@ export function waste(p,scene,add,moving,wall){
  const long=extensions.done();carriage.add(long);
  const loadPallet=blankPallet();
  loadPallet.position.x=gap;carriage.add(loadPallet);
- const bars=new Parts(),blank=new Parts();
- const bundle=barBundle(),squares=[];
+ const blank=new Parts(),bundle=barBundle(),flats=flatBundle();
  bundle.name='Forks round stock';bundle.position.x=gap;bundle.rotation.y=pi/2;
  carriage.add(bundle);scene.forkBars=bundle;
- for(let i=0;i<6;i++){
-   const b=new Parts(),x=gap+(i-2.5)*.155;
-   b.box(x,.128,0,.141,.046,3.658,silver);
-   squares.push(b.done());bars.root.add(squares[i])
- }
- for(const j of [-1,1])bars.box(gap,.054,j*1.46,1.073,.101,.158,0xc1874c);
+ flats.name='Forks flat stock';flats.position.x=gap;
+ carriage.add(flats);scene.forkFlats=flats;
  blank.box(gap,.074,0,.939,.071,.865,0xc1874c);
  for(const side of [-1,1]){
   blank.box(gap,.219,side*.434,.946,.322,.041,0xba8148);
@@ -259,7 +255,7 @@ export function waste(p,scene,add,moving,wall){
   const part=new Parts();part.soft(gap+.214*(i%4-1.5),.136,.251*(Math.floor(i/4)-1),.165,.053,.239,light);
   const o=part.done();pieces.push(o);blank.root.add(o)
  }
- const stock=bars.done(),block=blank.done();carriage.add(stock,block);
+ const block=blank.done();carriage.add(block);
  const spills=metals.map((_,j)=>{
    const grp=new T.Group();
    for(let k=0;k<9;k++){const chips=new Parts();swarf(chips,j,8,.096,.14,.05);grp.add(chips.done())}
@@ -275,11 +271,11 @@ export function waste(p,scene,add,moving,wall){
    else if(s.line.haul){
     const h=s.line.haul;
     pose=stockPath(p,h).at(h.time);
-    const m=p.bays.find(m=>m.id===h.id),square=h.source==='inbound'&&m.stock.method==='saw';
+    const m=p.bays.find(m=>m.id===h.id),square=h.source==='feed'||h.source==='inbound'&&m.stock.method==='saw';
     bar=square||h.source==='round'||h.source==='inbound'&&['turn','swiss'].includes(m.kind);load=h.picked&&!h.placed;
     round=bar&&!square;
     if(round&&load)bundle.update(m,h.qty);
-    if(square)squares.forEach((o,i)=>o.visible=i<h.qty);
+    if(square&&load)flats.update(m,h.qty);
     if(!bar&&load&&h.source!=='inbound')loadPallet.update(m,h.qty);
     else if(!bar)pieces.forEach((o,i)=>o.visible=i<h.qty)
    }else if(!driveOK(s))pose.label='Driver needed';
@@ -291,7 +287,7 @@ export function waste(p,scene,add,moving,wall){
    long.visible=!!s.freight.rig&&pose.reach>1.7;
    o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length);
    bundle.visible=round&&load;
-   stock.visible=bar&&!round&&load;
+   flats.visible=bar&&!round&&load;
    loadPallet.visible=!bar&&load&&s.line.haul?.source!=='inbound';
    block.visible=!bar&&load&&!loadPallet.visible;
    const withLift=(box,ratio)=>{

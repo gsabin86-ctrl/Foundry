@@ -1,4 +1,5 @@
 import {barBundle} from './round-bar.js';
+import {flatBundle} from './flat-stock.js';
 import {stockPath,roundStock,receivingInset} from './drive.mjs';
 import {makeDock} from './dock.js';
 import * as T from 'three';
@@ -163,23 +164,16 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  round.name='Vendor round stock';
  round.rotation.y=-pi/2;round.position.set(0,1.248,5.53);
  rig.add(round);scene.vendorBars=round;
- const incoming=[round];
- for(const kind of ['square','crate']){
-   const load=new Parts();
-   if(kind==='crate'){
-     load.box(0,deckY+.07,0,1.16,.14,1.06,wood);
-     for(let i=0;i<12;i++)load.soft(.234*(i%4-1.5),deckY+.17,.28*(Math.floor(i/4)-1),.184,.059,.267,alloy);
-     for(const j of [-1,1])load.box(j*.547,deckY+.291,0,.044,.338,1.036,wood)
-   }else{
-     for(const j of [-1,1])load.box(0,deckY+.051,j*1.46,1.073,.102,.158,wood);
-     for(let j=0;j<6;j++){
-       const x=(j-2.5)*.155;
-       load.box(x,deckY+.125,0,.141,.046,3.658,steel)
-     }
-     for(const j of [-1,1])load.box(0,deckY+.159,j*1.46,1.011,.022,.078,nav)
-   }
-   const o=load.done();rig.add(o);o.position.z=5.53;incoming.push(o)
- }
+ const flats=flatBundle();
+ flats.name='Vendor flat stock';
+ flats.rotation.y=pi;flats.position.copy(round.position);
+ rig.add(flats);scene.vendorFlats=flats;
+ const load=new Parts();
+ load.box(0,deckY+.07,0,1.16,.14,1.06,wood);
+ for(let i=0;i<12;i++)load.soft(.234*(i%4-1.5),deckY+.17,.28*(Math.floor(i/4)-1),.184,.059,.267,alloy);
+ for(const j of [-1,1])load.box(j*.547,deckY+.291,0,.044,.338,1.036,wood);
+ const crate=load.done();crate.position.z=5.53;rig.add(crate);
+ const incoming=[round,flats,crate];
  const entrance=carrierLane(e,d,1),exit=carrierLane(e,d,-1);
  root.add(entrance,exit);
  const straps=[];
@@ -210,6 +204,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   const h=p.shop.line.haul,vendor=h?.source==='inbound',machine=vendor&&p.bays.find(m=>m.id===h.id);
   incoming.forEach((o,i)=>o.visible=!!machine&&!h.picked&&i===(roundStock(machine)?0:machine.stock.method==='saw'?1:2));
   if(round.visible)round.update(machine,h.qty);
+  if(flats.visible)flats.update(machine,h.qty);
   if(vendor){
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;

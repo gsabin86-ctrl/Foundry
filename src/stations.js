@@ -4,14 +4,16 @@ import {barAttendant} from './bar-attendant.js';
 import {placeMillStock} from './mill-dock.js';
 import {sawRacks,sawPlacement} from './saw-rack.js';
 import {blankPallet} from './blank-pallet.js';
-import {lengthYield,drawing} from './workpieces.mjs';
+import {rearInfeed} from './saw-infeed.js';
+import {flatBundle} from './flat-stock.js';
+import {drawing} from './workpieces.mjs';
 import {packingStations} from './packing-station.js';
-import {sawMotion,blankFlow} from './saw.mjs';
+import {blankFlow} from './saw.mjs';
 import * as T from 'three';
 import {work} from './ops.mjs';
 import {Parts} from './models.js';
 import {person} from './people.js';
-import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX} from './drive.mjs';
+import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX,sawLayout,sawOrders,flatPickupY} from './drive.mjs';
 import {staffed,driveOK,hasOperator,sourceOf} from './materials.mjs';
 import {ft,mx,center,tag,catalog} from './shop.mjs';
 import {metals} from './ops.mjs';
@@ -60,15 +62,18 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
    b.box(-.5,.714,k*1.742,.127,1.355,.149,steel)
   }
   b.box(-.516,2.235,0,.08,.168,3.674,nav);
-  for(let h=0;h<3;h++){
-   const y=.384+.646*h;
-   for(const dz of [-1.614,-.824,.824,1.614])b.box(0,y,dz,1.017,.123,.118,amber);
-   for(let j=0;j<4;j++){
-    const item=new Parts();
-    item.soft(0,0,0,.171,.055,3.658,metal.metal);
-    const part=item.done();part.position.set(x+.288-.197*j,y+.09,z);
-    moving(part,o=>o.visible=a.square>h*4+j)
-   }
+  // Separate one length for pickup above the balance of the bundle.
+  for(const pickup of [false,true]){
+    const flats=flatBundle();flats.rotation.y=pi;
+    flats.position.set(x,pickup?flatPickupY:.461,z);
+    moving(flats,o=>{
+      const l=p.shop.line,h=l.haul;
+      const assigned=h?.id===m.id&&h.source==='feed';
+      const reserved=assigned||l.sawReady===m.id;
+      const count=pickup?Number(assigned&&!h.picked):a.square-Number(reserved);
+      o.update(m,count,pickup?1:a.flatPack||a.square)
+    });
+    for(const dz of [-1.34,1.34])b.box(0,flats.position.y-.061,dz,1.017,.122,.15,pickup?mint:amber)
   }
   staffedSign(b,0,2.203,1.893,tag(m)+'  •  FLAT BAR','#253c50');
   b.sign(metal.short,.031,1.84,1.891,1.11,.26,'white',metal.color);
@@ -98,25 +103,10 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
 }
 function bandsaw(p,i,b,scene,moving,wall,flag){
  const x=sawX(p),z=rackZ(p,i),s=p.shop,l=s.line,head=sawHead(i);
+ const S=sawLayout(p),motion=rearInfeed(p,scene,b,moving,wall);
  const job=()=>p.bays.find(m=>m.id===l.sawId),busy=()=>!!l.sawId&&staffed(s,'attendant');
- b.at(x,z);b.shadow(0,-.383,2.921,5.71);
- // One magazine alongside the roller infeed, with a short take-off table.
- for(const dz of [-2.18,-.45,.942]){
-  b.box(-.591,.152,dz,i?.991:.655,.246,.203,dark);
-  b.box(i?-1.038:-.848,.63,dz,.097,1.109,.111,nav);
-  b.box(-.686,.745,dz,.439,.138,.142,amber)
- }
- for(let j=0;j<3;j++){
-   const bundle=new Parts();bundle.soft(0,0,0,.124,.04,3.658,j===2?steel:silver);
-   const obj=bundle.done();obj.position.set(x-.746,.834+.041*j,z-.369);
-   moving(obj,o=>o.visible=p.bays[i].stock.square>j)
- }
- for(const a of [-1,1]){
-   b.box(.356*a,.657,-.983,.084,.178,3.503,nav);
-   for(const dz of [-2.422,-1,.2,.804])b.box(.355*a,.325,dz,.114,.65,.125,steel);
- }
- for(let k=0;k<19;k++)b.tube(0,.759,-2.581+.18*k,.123,.662,steel,'x');
- b.at(x,z+head-.442);
+ b.at(x,z+head);b.shadow(0,-.251,1.967,1.426);
+ b.at(x,z+head-.746);
  b.fold(0,.398,.32,1.276,.724,1.008,0x263440);
  b.fold(0,.653,.32,1.297,.164,1.041,white);
  b.box(0,.712,.32,1.301,.043,1.056,blue);
@@ -137,66 +127,84 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  }
  b.sign('SAW   /   SETUP TOOLS',.669,.524,.321,.578,.063,'white','#5b1424',pi/2);
  b.sign('CNC   /   BANDSAW',0,.368,.861,.822,.143,'white','#203448');
+ b.at(x,z+head-.442);
  b.box(-.532,1.278,.392,.152,1.249,.208,dark);
  for(const side of [-1,1]){
-  b.soft(.119*side,.847,.192,.112,.148,.34,nav);
-  b.tube(.282*side,.847,.192,.091,.214,silver,'x')
+  // Opposed moving jaws grip the 124 mm faces. Leave the blade
+  // slot open and support the offcut on the other side of the kerf.
+  const jaw=new Parts();
+  jaw.fold(side*.058,.856,0,.099,.117,.192,nav);
+  jaw.box(side*.005,.856,0,.01,.087,.188,steel);
+  for(const end of [-1,1])jaw.tube(side*.059,.919,end*.063,.019,.008,silver);
+  const block=jaw.done();block.name='Saw jaw '+side;
+  moving(block,o=>{
+    const grip=motion()?.clamp??0;
+    o.position.set(x+side*(.062+.056*(1-grip)),0,S.z-.133)
+  });
+  b.tube(.295*side,.842,.309,.069,.229,silver,'x');
+  b.fold(.382*side,.849,.309,.088,.121,.19,blue)
  }
- b.box(.623,1.082,-.122,.091,1.119,.09,dark);
- b.soft(.659,1.551,-.121,.167,.491,.453,nav);
- b.box(.747,1.619,-.121,.016,.249,.394,0x111b21);
- b.glow(.756,1.623,-.122,.006,.211,.354,0x254663);
+ b.box(0,.795,.317,.795,.05,.214,steel);
+ b.at(x,z+head-.442);
+ // The controls face the operator's protected side of the station.
+ const C=new Parts();
+ C.box(0,1.083,0,.073,1.044,.076,dark);
+ C.fold(0,1.456,0,.406,.437,.122,nav);
+ C.box(0,1.509,.063,.361,.229,.015,0x111b21);
+ C.glow(0,1.509,.073,.328,.201,.008,0x254663);
  for(let k=0;k<4;k++){
-   b.glow(.761,1.69-.042*k,-.227,.006,.012,.068,0xabcfe2);
-   b.glow(.761,1.69-.042*k,-.047,.006,.012,.132,k===1?0x48dbbc:0x839daa);
-   b.box(.755,1.409,-.144+k*.049,.026,.032,.037,silver)
+   C.glow(-.084,1.574-.039*k,.08,.06,.01,.005,0xabcfe2);
+   C.glow(.054,1.574-.039*k,.08,.126,.01,.005,k===1?0x48dbbc:0x839daa);
+   C.box(-.119+k*.049,1.321,.077,.036,.032,.026,silver)
  }
- b.tube(.757,1.402,-.249,.102,.019,amber,'x');b.tube(.78,1.402,-.249,.064,.052,0xd0231a,'x');
- b.box(.621,1.938,-.12,.068,.341,.068,dark);
- b.tube(.62,2.11,-.12,.128,.201,mint);
+ C.tube(.13,1.32,.071,.092,.021,amber,'z');C.tube(.13,1.32,.097,.058,.045,0xd0231a,'z');
+ C.box(0,1.76,0,.062,.251,.063,dark);C.tube(0,1.957,0,.113,.184,mint);
+ const controls=C.done();controls.position.set(x+(i?-.776:.76),0,S.z+(i?-.221:-.155));
+ controls.rotation.y=i?-pi/2:-.652;b.root.add(controls);
  b.at(x,z);
  // The takeoff stop supports the parted blank until the operator lifts it.
- b.fold(.059,.749,head+.307,.539,.087,.389,nav);
- for(let j=0;j<5;j++)b.tube(.048,.795,head+.163+j*.073,.05,.476,steel,'x');
+ b.fold(0,.75,head+.208,.293,.087,.372,nav);
+ for(let j=0;j<6;j++)b.tube(0,.795,head+.043+j*.061,.05,.277,steel,'x');
  staffedSign(b,0,2.194,head-.059,'CNC BANDSAW','#1756b7');
  const saw=new Parts();
- saw.fold(0,.174,0,1.432,.423,.436,white);
- saw.fold(0,.201,.215,1.221,.197,.049,0x273341);
- saw.box(0,.072,.225,1.26,.038,.037,blue);
- saw.sign('F O U N D R Y',0,.207,.242,.55,.087,'white','');
- saw.box(0,-.121,0,1.121,.042,.009,silver);
- for(let j=-11;j<=11;j++)saw.box(.018*j,-.143,0,.009,.009,.009,steel,0,0,pi*.25);
+ // A raised bridge, with the band exposed only between its two guides.
+ saw.fold(0,.284,0,1.432,.198,.316,white);
+ saw.fold(0,.283,.159,1.221,.156,.029,0x273341);
+ saw.box(0,.194,.168,1.26,.027,.02,blue);
+ saw.sign('F O U N D R Y',0,.287,.178,.55,.087,'white','');
+ saw.fold(0,.286,-.163,1.083,.104,.019,nav);
+ saw.sign('F O U N D R Y',0,.283,-.175,.463,.069,'white','',pi);
+ saw.box(0,.168,0,.821,.024,.171,nav);
+ saw.box(0,-.121,0,1.121,.042,.0032,silver);
+ const teeth=new Parts();
+ for(let j=-19;j<=19;j++)teeth.box(.012*j,-.143,0,.006,.006,.0032,steel,0,0,pi*.25);
+ const band=teeth.done();
  for(const side of [-1,1]){
-  saw.soft(side*.542,-.007,0,.321,.451,.393,0x354452);
-  saw.fold(side*.254,-.055,0,.069,.201,.122,steel);
-  saw.tube(side*.254,-.087,.066,.048,.028,dark,'z');
-  saw.tube(side*.254,-.087,.083,.022,.015,silver,'z');
-  saw.box(side*.374,.096,.247,.025,.362,.028,silver);
-  saw.tube(side*.536,.139,.247,.279,.036,dark,'z');
-  saw.tube(side*.536,.139,.268,.226,.034,steel,'z');
-  saw.tube(side*.536,.139,.295,.131,.028,silver,'z');
-  for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.139+.092*Math.sin(j*pi/3),.289,.013,.01,dark,'z')
+  saw.fold(side*.536,.175,0,.361,.424,.362,white);
+  saw.soft(side*.54,-.012,0,.334,.229,.307,0x354452);
+  saw.fold(side*.25,.087,0,.08,.179,.099,nav);
+  saw.fold(side*.25,-.058,0,.062,.129,.083,steel);
+  saw.tube(side*.254,-.087,.051,.047,.027,dark,'z');
+  saw.tube(side*.254,-.087,.072,.022,.015,silver,'z');
+  saw.box(side*.374,.096,.188,.025,.362,.019,silver);
+  saw.tube(side*.536,.136,.192,.281,.028,dark,'z');
+  saw.tube(side*.536,.136,.209,.226,.026,steel,'z');
+  saw.tube(side*.536,.136,.231,.131,.023,silver,'z');
+  for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.136+.092*Math.sin(j*pi/3),.226,.013,.01,dark,'z')
  }
- const feed=new Parts();feed.soft(0,0,0,.124,.04,1,silver);
- const motion=()=>sawMotion(l,job());
+ scene.sawPose=motion;
  const target=()=>sawPlacement(p,job(),motion().outfeed,x,z+head);
- moving(saw.done(),o=>{
+ const cuttingHead=saw.done();cuttingHead.add(band);cuttingHead.name='Bandsaw head';
+ moving(cuttingHead,o=>{
    let y=1.524;
    if(job()){
      const {approach,plunge,retract}=motion();
      // Tooth tips approach the top of the 40 mm bar, then cut at a
      // constant feed before the head retracts for outfeed.
-     y-=.512*approach+.05*plunge-.562*retract
+     band.position.x=approach>0&&retract<1?-.012*((l.cutTime*6.7)%1):0;
+     y-=.5165*approach+.043*plunge-.5595*retract
    }
    o.position.set(x,y,z+head)
- });
- moving(feed.done(),o=>{
-   const m=job();o.visible=!!m;
-   if(!m)return;
-   const {plunge,feed}=motion(),pitch=m.stock.legacyYield?3.658/lengthYield(m):.1832;
-   const d=3.658-pitch*(lengthYield(m)-m.stock.remnant);
-   const cut=plunge>=1?pitch:0;
-   o.scale.z=Math.max(.001,d-cut);o.position.set(x,.841,z+head-(d+cut)/2+.18*feed)
  });
  // Each outfeed blank uses its own drawing and alloy, and shares
  // its last pose with the first occupied seat on the correct skid.
@@ -211,47 +219,44 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
      o.position.set(v.x,v.y,v.z);o.rotation.y=v.yaw
    })
  }
- const sawOperator=person(1);
+ const sawOperator=person(1);sawOperator.root.name='Saw operator';
  moving(sawOperator.root,(o,t)=>{
    o.visible=staffed(s,'attendant');
    if(!o.visible)return;
    const a=job()?motion():null,u=a?.outfeed||0;
    const v=u?target():null;
    const contact=ease(u,.045,.18),carry=ease(u,.22,.67);
-   const homeX=x+1.278,homeZ=z+head-.545;
-   const atRack=i?x+.84:x+1.283,front=i?z+.75:z+.572;
-   const fromX=i?x+.817:x+.721,fromZ=i?z+head+.274:z+head-.098;
-   const come=ease(a?.retract||0,.17,.94),back=a?1-ease(a.feed,0,.48):0;
-   const px=interpolate(interpolate(homeX,fromX,come),atRack,carry);
-   const pz=interpolate(interpolate(homeZ,fromZ,come),front,carry);
-   o.position.set(interpolate(px,atRack,back),0,interpolate(pz,front,back));
-   const yaw=pi/2+(i?.72:pi/2)*Math.max(carry,back);
+   // The end bay faces the short transverse takeoff. For an inline
+   // outfeed the operator stays on the wall side for the whole stroke.
+   const swing=a?Math.max(0,a.retract-ease(u,.77,1)):0;
+   o.position.set(S.operatorX+(i?.308:0)*swing,0,S.operatorZ+(i?(.448+.402*carry)*swing:0));
+   const yaw=i?-pi/2-.782*swing:-.673+1.464*contact-2.292*carry;
    o.rotation.y=yaw;
    const press=busy()?Math.sin(a.feed*pi)**12:0;
    const reach=side=>{
-     if(!contact)return side>0?[.134,1.409,-.42-.137*press]:undefined;
+     if(!contact)return side>0?[i?.143:.095,1.321,i?-.213:-.351-.131*press]:undefined;
      const dx=v.x-o.position.x,dz=v.z-o.position.z;
-     return [dx*Math.cos(yaw)-dz*Math.sin(yaw)+side*.07,v.y,-Math.max(.236,dx*-Math.sin(yaw)-dz*Math.cos(yaw))]
+     return [dx*Math.cos(yaw)-dz*Math.sin(yaw)+side*.058,v.y,-Math.max(.181,dx*-Math.sin(yaw)-dz*Math.cos(yaw))]
    };
-   sawOperator.pose({time:t,turn:.09,look:.26,bend:contact*(v&&v.y<1?.52:.14),left:reach(-1),right:reach(1),
-     walk:come+carry-back,stride:Math.sin(pi*carry)*.64,stepX:-1,stepZ:0})
+   sawOperator.pose({time:t,turn:.069,look:.24,bend:contact*(v&&v.y<1?.42:.11),left:reach(-1),right:reach(1),
+     walk:swing,stride:i?Math.sin(pi*swing)*.52:0,stepX:-1,stepZ:0})
  });
- wall(x-.212,z-.369,1.849,4.665,2.186,'stock');
+ wall(x,S.z-.209,1.521,1.21,2.186,'saw');
  flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
 }
 export function stations(p,scene,add,moving,wall,flag){
- const b=new Parts(),s=p.shop,j=sawBay(p);
+ const b=new Parts(),s=p.shop,j=sawBay(p),rear=sawOrders(p).slice(0,2);
  scene.trays=new Map();scene.barStages=new Map();scene.barRacks=new Map();
  if(j>=0)bandsaw(p,j,b,scene,moving,wall,flag);
  sawRacks(p,scene,add,moving,wall);
  p.bays.forEach((m,i)=>{
    const z=center(p,i),bar=roundStock(m);
-   shelfDisplay(p,m,i,moving);
+   if(!rear.includes(m))shelfDisplay(p,m,i,moving);
    if(bar){
      placeBarRack(p,m,i,scene,add,moving,wall);
      placeBarStage(p,m,i,scene,add,moving,wall)
    }else{
-     if(i!==j)rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
+     if(!rear.includes(m))rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
      placeMillStock(p,m,i,scene,add)
    }
    const h=catalog[m.kind].h;

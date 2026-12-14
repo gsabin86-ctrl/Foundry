@@ -25,7 +25,7 @@ export function sawRacks(p,scene,add,moving,wall){
      }
      b.box(0,top-.036,side*.482,1.028,.076,.062,blue);
      // Keep the saw-facing end open for the operator.
-     if(side>0||i>0)b.beam([-.49,.224,side*.483],[.49,top-.084,side*.483],.026,.028,zinc)
+     if((spot.shelf!==0&&side>0)||i>0)b.beam([-.49,.224,side*.483],[.49,top-.084,side*.483],.026,.028,zinc)
    }
    function tier(y,label,color){
      for(let j=-3;j<=3;j++)b.tube(.14*j,y-.024,0,.048,.922,zinc,'z');
@@ -73,13 +73,17 @@ export function sawPlacement(p,m,u,x,z){
  const remote=spot.shelf!==sawBay(p);
  const seat=remote?[x+.39,.846,z+.502]:[spot.x-dx,spot.y+dy,spot.z-dz];
  // Approach from the saw end. Leave the fork opening clear.
- const pass=spot.shelf===0?x+.52:seat[0];
  const y=seat[1]+.044;
+ const start=z+(m.stock.legacyYield?.1524:.0916);
  const path=remote?[
-   [0,x,.841,z+.09],[.34,x,.841,z+.375],[.7,x+.29,.934,z+.48],[1,...seat]
+   [0,x,.84,start],[.34,x,.84,z+.336],[.7,x+.29,.934,z+.48],[1,...seat]
+ ]:spot.shelf===0?[
+   [0,x,.84,start],[.19,x,.84,z+.287],[.3,x,.98,z+.285],
+   [.55,x+.358,y,z+.148],[.76,spot.x-.585,y,z+.09],
+   [.94,seat[0],y,seat[2]],[1,...seat]
  ]:[
-   [0,x,.841,z+.09],[.17,x,.841,z+.375],[.27,x+.124,.897,z+.377],
-   [.49,pass,y,z+.369],[.68,seat[0],y,spot.z-.62],
+   [0,x,.84,start],[.17,x,.84,z+.334],[.27,x-.074,.915,z+.348],
+   [.49,seat[0],y,z+.375],[.68,seat[0],y,spot.z-.62],
    [.93,seat[0],y,seat[2]],[1,...seat]
  ];
  let j=1;

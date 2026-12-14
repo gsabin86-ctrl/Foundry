@@ -1,7 +1,7 @@
 import {cribBay,cribSpots,receivingCounter} from './tool-layout.mjs';
 import {packingCount} from './shipping.mjs';
 import {packZ,packingSpot,packingBelts} from './pack-layout.mjs';
-import {roundStock,sawing,sawBay,rackZ,rackX} from './drive.mjs';
+import {roundStock,sawing,sawBay,rackZ,rackX,sawOrders,sawStation,sawLayout} from './drive.mjs';
 import {shell,doorway} from './hall.js';
 import {airX,airZ,drums} from './amenities.js';
 export {walkRoof} from './hall.js';
@@ -162,20 +162,22 @@ export function slab(p,layers,chosen,hover){
  rect(raw,0,2.283,D-.331,'#afbcc5');rect(out,0,1.992,D-.336,'#b3c6cb');
  rect((raw-W/2)/2,Z,W/2+raw,2.282,'#afbcc5');rect((out+W/2)/2,Z,W/2-out,1.992,'#b3c6cb');
  if(layers.flow){
-   const j=sawBay(p);
+   const j=sawBay(p),orders=sawOrders(p);
    for(let i=0;i<p.bays.length;i++){
      const m=p.bays[i],z=rackZ(p,i),x=rackX(p),saw=i===j,bar=roundStock(m),sqr=sawing(p,m);
-     const d=saw?5.31:bar||sqr?4.27:2.735,w=saw?2.63:1.85;
+     if(m===orders[1])continue;
+     const d=saw?j?6.12:4.64:bar||sqr?4.27:2.735,w=saw?j?2.42:2.92:1.85;
+     const mid=saw?sawLayout(p).rackZ+(j?1.14:.55):z;
      const color=saw?'#1759b4':bar?'#38516a':sqr?'#396e90':'#a96725';
-     const l=x+w/2-.71;
-     rect(l,z-(saw?.396:0),w,d,saw?'#cfdef0':bar||sqr?'#c8d3de':'#f1e0c8');
-     border(l,z-(saw?.396:0),w,d,color,.046);
+     const l=x+w/2-(saw?.91:.71);
+     rect(l,mid,w,d,saw?'#cfdef0':bar||sqr?'#c8d3de':'#f1e0c8');
+     border(l,mid,w,d,color,.046);
      const name=saw?'CNC SAW':bar?'ROUND BAR':sqr?'FLAT BAR':'BLANKS';
      const labelX=x+w-.346;
      if(labelX<raw-1.26){
-       rect(labelX,z,.541,d,color);text(name,labelX,z,.293,'white',-Math.PI/2,d-.12)
+       rect(labelX,mid,.541,d,color);text(name,labelX,mid,.293,'white',-Math.PI/2,d-.12)
      }
-     const pickup=i===j?z+1.38:z;
+     const pickup=saw?sawStation(p,m).z:z;
      if(!sqr||i===j)for(let ax=x+w+.481;ax<raw-1.32;ax+=.871)chevron(ax,pickup,0,'#be821c',.26);
    }
  }

@@ -13,7 +13,7 @@ const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=
 export function cameraState(state={}){
  const {target,angle,yaw,scale,layers={},speed,running,fixture}=state;
  return {
-   fixture:['box','cart','table','crib','receiving','pallets','dock'].includes(fixture?.type)?{
+   fixture:['box','cart','table','crib','receiving','infeed','vise','pallets','dock'].includes(fixture?.type)?{
      type:fixture.type,id:Number.isSafeInteger(fixture.id)?fixture.id:null,
      unit:Number.isSafeInteger(fixture.unit)?fixture.unit:0
    }:null,
@@ -42,6 +42,15 @@ export function barDeliveryFloor(){
  requestStock(p,sleeve,2);advance(p,22);
  pin.stock.autoStage=true;
  orderMaterial(p,pin,16);advance(p,2.42);
+ return p
+}
+export function sawLoadingFloor(){
+ const p=emptyFloor(initial());p.shop.line.saw=true;p.name='Saw loading';
+ insert(p,unit('mill',p.next));
+ const [mill]=p.bays;mill.target=57;
+ orderMaterial(p,mill,3,'saw');
+ // Stop at dispatch so the player can see the whole delivery.
+ advance(p,2);dispatch(p);
  return p
 }
 export function sawPickupFloor(){

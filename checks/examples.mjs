@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from '../src/shops.mjs';
+import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -13,6 +13,7 @@ function example(p,name){
  const q=readPlan(p);advance(q,400);readPlan(q)
 }
 example(warehouseFloor(),'Blank reserve');
+example(sawLoadingFloor(),'Saw loading');
 example(workpieceFloor(),'Workpiece library');
 {
  // A real delivery supplies the 100th sleeve. Open the station to see the

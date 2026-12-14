@@ -1,10 +1,20 @@
-# Foundry · Revision O
+# Foundry · Revision P
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![The shop forklift returning a pallet of titanium blanks to the Receiving rack](Workshop%20preview.png)
+![The forklift depositing flat stock behind the saw, followed by the transfer, roller feed and clamped cut](Workshop%20preview.png)
+
+## Load a 12-foot length into the bandsaw
+
+Choose **My shops → New shop → Creative → Saw loading · 12 ft stock**. Enter 200 A and press **Play**. The demo starts at dispatch. Watch the delivery status while the forklift collects three lengths of 6061 aluminum from the vendor. Choose **Jaws** for a close-up or **Infeed** for the full rack. To open this view in an existing shop, choose **Receiving → CNC bandsaw → View CNC bandsaw**.
+
+1. The forklift approaches from the side and lowers the entire bundle onto the rack behind the saw. The driver withdraws the forks straight back. In the end bay, the loading arms slide back from the chip aisle after the forks clear.
+2. Once the forklift clears the station, the rack presents one length to the lifting heads. The tray retracts. The heads lower the bar onto the powered rollers and release it. The game allows 15 simulated seconds to load and register a fresh length.
+3. The rollers advance the stock through the open vise. The jaws close, the blade descends, and the remaining length stays stationary until the cut finishes. A 183.2 mm advance gives a 180 mm blank and a 3.2 mm kerf. After takeoff, one blank posts to the assigned pallet. The three demo lengths yield 57 blanks.
+
+The first two saw orders have separate tiers. Later orders use their own storage shelves. The forklift retrieves one length at a time for a shared transfer tier. Separating a length at a remote shelf is simplified. The game limits a vendor bundle to 20 lengths or the vehicle weight allowance, whichever is lower. The next bundle waits until the previous one leaves its rack. The powered transfer and timings are illustrative game choices.
 
 ## Store and reuse extra blanks
 
@@ -247,7 +257,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise the camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 
