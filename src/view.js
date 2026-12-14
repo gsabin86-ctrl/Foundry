@@ -1,3 +1,11 @@
+import {qcActive} from './qc.mjs';
+import {gateZ} from './quality.js';
+import {stagingPads,packingCount} from './shipping.mjs';
+import {fleet,sackYard} from './freight.mjs';
+function footprint(p){
+ const f=p.shop.freight;
+ return [f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p)].join('|')
+}
 import {attendants} from './attend.js';
 import {track} from './tracking.js';
 import {finishStaffed,isQC} from './ops.mjs';
@@ -73,7 +81,7 @@ export class View{
    }
    if(!this.walk&&e.button>2)return;
    if(this.study){this.study.drag=[e.clientX,e.clientY,e.shiftKey||e.button>0];this.canvas.setPointerCapture(e.pointerId);return}
-   this.following=false;
+   this.rounds=false;this.following=false;
    this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
    this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
   });
@@ -173,10 +181,10 @@ export class View{
   this.target.z=clamp(this.target.z,-this.D/2,this.D/2)
  }
  fit(top=false){
-  this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
+  this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
  zoom(k,x,y){
-   this.following=false;
+   this.rounds=false;this.following=false;
    const before=x!=null?this.floorPoint(x,y):null;
    this.scale=clamp(this.scale*k,.64,Math.max(3.6,this.D/6));
    if(before){this.camera();const after=this.floorPoint(x,y);if(after)this.target.add(before.sub(after));this.confine()}
@@ -236,7 +244,7 @@ export class View{
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
-   this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
+   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -340,6 +348,14 @@ export class View{
    this.frameArea(rackX(this.plan)+.85,1,rackZ(this.plan,i)-.26,Math.max(8.6,this.width/this.height*(saw?6.59:5.99)),.614,1.031)
  }
  dockView(){this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)}
+ qualityView(){
+   this.frameArea(qcActive(this.plan)?4.58:5.52,1.15,packZ(this.plan)+2.19,Math.max(6.35,4.61*this.width/this.height),.764,-.275)
+ }
+ roundView(m){
+   const z=this.gateQC.walkers[0]?.position.z??center(this.plan,this.plan.bays.indexOf(m));
+   this.frameArea(7.876,1.07,z,Math.max(4.44,3.46*this.width/this.height),.49,.62);
+   this.rounds=true
+ }
  runwayView(){this.frameArea(7.04,1.12,-this.D/2+4.584,Math.max(9.88,7.27*this.width/this.height),.697,.257)}
  packView(){this.frameArea(packX+.36,1.27,packZ(this.plan)+.48,Math.max(7.68,5.2*this.width/this.height),.578,-.421)}
  yardView(){this.frameArea(-this.W/2-11.6,.8,-this.D/2+7.54,Math.max(33,25.4*this.width/this.height),.678,.72)}
@@ -397,13 +413,19 @@ export class View{
   this.endStudy();
   const machine=j===-1,enclosure=j===-2,robot=j===-3,tender=this.tenders.get(m.id),bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
   const {d}=catalog[m.kind],z=center(this.plan,i);
-  const [x,y,cz,frameHeight,angle,yaw]=lens(m,j,z),target=new V(x,y,cz);
-  const v=this.study={m,j,z,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot?0:.035,speed:1,playing:true,
-    duration:robot||j>=0?sample.duration(j):14,saved:{...sample},layers:this.layers};
+  const final=j===-4;
+  const [x,y,cz,frameHeight,angle,yaw]=final?[out,m.inspection==='optical'?1.52:1.275,packZ(this.plan)+gateZ+.125,m.inspection==='direct'?1.72:2.14,.563,m.inspection==='optical'?-.72:-.88]:lens(m,j,z);
+  const target=new V(x,y,cz);
+  const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot?0:.035,speed:1,playing:true,
+    duration:robot||final||j>=0?sample.duration(j):14,saved:{...sample},layers:this.layers};
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   if(machine)engine.cover.visible=false;
-  this.roof.visible=enclosure||robot||j>=0;
+  this.roof.visible=enclosure||robot||final||j>=0;
+  if(final){
+    v.hidden=Object.values(this.samples).filter(s=>s!==sample).map(s=>s.inspection(-4)[0]).filter(o=>o?.visible);
+    for(const o of v.hidden)o.visible=false
+  }
   this.roof.endWall.visible=false;
   if(machine||enclosure){
     engine.cover.open(0);
@@ -417,7 +439,7 @@ export class View{
   this.layers={...this.layers,flow:true};
   const sun=this.sun,cam=sun.shadow.camera;
   v.lighting={pos:sun.position.clone(),dir:sun.target.position.clone(),bounds:[cam.left,cam.top,cam.near,cam.far],bias:sun.shadow.bias,normal:sun.shadow.normalBias};
-  const scale=enclosure?2.25:robot?1.87:j>=0&&!isQC(m.route[j])?1.54:1;
+  const scale=final?1.67:enclosure?2.25:robot?1.87:j>=0&&!isQC(m.route[j])?1.54:1;
   sun.position.copy(target).add(new V(-1.375,2.155,1.234).multiplyScalar(scale));
   sun.target.position.copy(target);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:-1.73*scale,right:1.73*scale,top:1.73*scale,bottom:-1.73*scale,near:.3,far:4.65*scale});cam.updateProjectionMatrix();
@@ -426,7 +448,7 @@ export class View{
   this.delta=0;this.taskLight.intensity=enclosure?2.55:robot?1.91:machine?1.38:1.14;
   this.sky.intensity=.36;this.fill.intensity=.54;this.sun.intensity=1.72;this.scene.environmentIntensity=machine?.72:.62;
   this.scene.background=new T.Color(0x243240);this.scene.fog=new T.Fog(0x253645,2,3);
-  v.casters=robot?[engine.attendant.root,engine.cut.root,...sample.inspection(j)]:j<0?[engine.cut.root]:sample.inspection(j);
+  v.casters=final?sample.inspection(-4):robot?[engine.attendant.root,engine.cut.root,...sample.inspection(j)]:j<0?[engine.cut.root]:sample.inspection(j);
   for(const root of v.casters)root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=true}});
   this.taskLight.position.copy(target).add(enclosure?new V(.55,bar?.314:.584,d*.24):robot?new V(-.56,1.06,1.24):new V(.424,.596,.54));
   return v
@@ -446,6 +468,7 @@ export class View{
   sun.shadow.normalBias=normal;sun.shadow.bias=bias;
   for(const root of v.casters)root.traverse(o=>{if(o.isMesh)o.castShadow=false});
   this.scene.background=null;this.scene.fog=null;this.theme();
+  if(v.final)this.gateQC.pose();
   v.engine.drawn=false;this.sim.forEach(fn=>fn(this.time));this.renderer.shadowMap.needsUpdate=true
  }
  renderStudy(dt){
@@ -460,6 +483,12 @@ export class View{
   else{
     v.sample.preview(v.j,phase);
     result=v.sample.probe;
+    if(v.final&&result){
+      target.x=out+result.dx;
+      this.sun.position.copy(target).add(new V(-2.29,3.57,1.88));
+      this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true);
+      this.taskLight.position.copy(target).add(new V(-.632,.847,.513))
+    }
     if(v.robot){
       const time=phase*v.duration;
       if(time<v.sample.offset)result=v.sample.tending;
@@ -497,7 +526,10 @@ export class View{
     this.time+=this.delta;
     const s=this.plan.shop;
     const changed=advance(this.plan,this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:driveOK(s)&&(s.run||s.line.haul||s.freight.move)?pickupRate:1));
-    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));this.update?.(t,changed)
+    const resized=footprint(this.plan)!==this.modules;
+    if(resized)this.reset(this.plan,this.selection);
+    else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}
+    this.update?.(t,changed||resized)
   }
   const cargo=this.plan.shop.freight,rig=cargo.rig;
   const pose=this.truckPose||this.haulerPose,follow=this.following&&pose&&!this.walk;
@@ -520,6 +552,11 @@ export class View{
    this.camera();const q=this.width/this.height;
    this.scale=this.scale*this.span/Math.max(8.06-compact*.96,q*(5.71+pose.l*.21))
   }
+  if(this.rounds){
+   const walker=this.gateQC.walkers?.[0];
+   if(!walker?.visible||this.walk||this.following)this.rounds=false;
+   else this.target.z=walker.position.z
+  }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
   hud.classList.toggle('tracking',!!follow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
   const label=follow?'End follow':'Follow forklift',button=document.getElementById('followText');
@@ -531,7 +568,8 @@ export class View{
   }
   const yardInfo=document.getElementById('yardReadout');
   yardInfo.hidden=this.walk||!this.layers.chips||this.width<760||this.selection!=null||!cargo;
-  const message=rig?'On deck · '+onDeck(rig).toLocaleString('en-US',{maximumFractionDigits:2})+' / '+available(rig.limits).toLocaleString('en-US',{maximumFractionDigits:2})+' lb':countSacks(cargo)+' / '+maxSacks(cargo)+' sacks';
+  const bins=fleet(this.plan).installed.length;
+  const message=rig?'On deck · '+onDeck(rig).toLocaleString('en-US',{maximumFractionDigits:2})+' / '+available(rig.limits).toLocaleString('en-US',{maximumFractionDigits:2})+' lb':sackYard(this.plan)?countSacks(cargo)+' / '+maxSacks(cargo)+' sacks':bins+(bins===1?' yard bin':' yard bins');
   if(yardInfo.textContent!==message)yardInfo.textContent=message;
   for(const {x,y,z,el,missing,truck} of this.flags){
     const v=(truck&&this.truckPose?new V(this.truckPose.x,this.truckPose.l+2.56,this.truckPose.z):new V(x,y,z)).project(cam),left=(v.x+1)*this.width/2,top=(1-v.y)*this.height/2;

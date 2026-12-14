@@ -29,7 +29,7 @@ export function initial(){
  bays[3].finishing[0].staffed=true;
  // The example opens at changeover with chips carried over from a previous lot.
  bays.forEach((m,i)=>{m.hopper=[58,19,34,41][i];m.age=[480,140,255,328][i]});
- const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
+ const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,minDepth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
  // Prior shift inventory puts the first sack one cut from pickup.
  const s=p.shop,f=s.freight;
  s.truck='staffed';bays.forEach(m=>commission(s,m,true));
@@ -38,6 +38,7 @@ export function initial(){
    s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count};
    s.line.packed+=count;s.processed+=count
  });
+ s.qc.people=2;bays[3].inspection='optical';
  bays[2].inspection='cmm';s.shipping.request=true;s.shipping.turn=1;
  Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.02,seconds:72});
  s.line.haul=null;bays[0].stock.local=48;bays[0].stock.received+=48;
@@ -59,6 +60,7 @@ export function removeBay(p,all=false){
  const count=all?free:1;
  const trim=p.grow?Math.min(count,Math.floor((p.depth-40)/20)):0;
  p.depth-=trim*20;
+ if(p.minDepth)p.minDepth=Math.min(p.minDepth,p.depth);
  p.retired=(p.retired||0)+count-trim;
  return count
 }
@@ -93,6 +95,7 @@ export function readPlan(data){
  const flag=v=>{if(typeof v!=='boolean')bad();return v};
  if(!data||![1,2,3,4,5,6,7].includes(data.version)||typeof data.name!=='string'||!data.name.trim()||!Array.isArray(data.bays))bad();
  const plan={version:1,name:data.name.trim().slice(0,40),width:n(data.width,80,200,true),depth:n(data.depth,40,420,true),grow:flag(data.grow),hp:n(data.hp,0,2000),supply:n(data.supply,0,9999),other:n(data.other,0,9999),next:n(data.next,1,99999999,true),bays:[]};
+ plan.minDepth=Math.min(plan.depth,n(data.minDepth??plan.depth,40,420,true));
  plan.retired=n(data.retired??0,0,Math.floor(plan.depth/20)-1,true);
  if(data.bays.length>report(plan).slots)bad();
  const clean=(v,len)=>{if(typeof v!=='string'||!v.trim()||v.length>len)bad();return v.trim()};

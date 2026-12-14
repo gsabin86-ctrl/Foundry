@@ -1,3 +1,4 @@
+import {packingCount,packingPitch,packingStart} from './shipping.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX} from './drive.mjs';
 import {shell,doorway} from './hall.js';
 export {walkRoof} from './hall.js';
@@ -174,9 +175,12 @@ export function slab(p,layers,chosen,hover){
      const pickup=i===j?z+1.38:z;
      if(!sqr||i===j)for(let ax=x+w+.481;ax<raw-1.32;ax+=.871)chevron(ax,pickup,0,'#be821c',.26);
    }
-   const px=out+2.38;
-   rect(px+.434,Z+1.38,3.57,1.442,'#cae6dd');border(px+.434,Z+1.38,3.57,1.442,'#0a8a7b',.054);
-   text('PACKING',px-.466,Z+1.799,.326,'#0e7964',0,1.609);
+   const benches=packingCount(p);
+   for(let i=0;i<benches;i++){
+     const px=packingStart+i*packingPitch;
+     rect(px+.51,Z+1.38,3.36,1.442,'#cae6dd');border(px+.51,Z+1.38,3.36,1.442,'#0a8a7b',.054);
+     text(benches>1?'PACK  0'+(i+1):'PACKING',px-.31,Z+1.799,.326,'#0e7964',0,1.609)
+   }
  }
  const a=layers.flow?'#f6ae1c':'#eef3f4',b=layers.flow?'#09af92':'#eef3f4';
  for(const t of [-1,1]){

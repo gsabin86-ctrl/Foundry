@@ -7,6 +7,7 @@ const orientation={
   swiss:'Sliding headstock   ·   Guide bushing',
   turn:'Fixed headstock   ·   X / Z turret'
 };
+const instruments={direct:'Hand gauges',optical:'Optical comparator',cmm:'Bridge CMM'};
 const fmt=n=>(Math.abs(n)<.005?0:n).toFixed(2);
 export function cycles(ctx){
  const {icon,click,view}=ctx;
@@ -34,8 +35,8 @@ export function cycles(ctx){
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
    const probe=r.point?('Point '+r.point+' of '+r.total):'';
-   el('cyclePass').textContent=r.caption||(v.j>=0||v.robot?probe:(r.contact?'Cutting':'Positioning'));
-   const axes=r.axes||(result?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
+   el('cyclePass').textContent=r.caption||(v.j>=0||v.robot||v.final?probe:(r.contact?'Cutting':'Positioning'));
+   const axes=r.axes||(Number.isFinite(result?.x)?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
    const keys=Object.keys(axes);
    if(v.robot){
      const t=v.duration*v.phase;
@@ -86,7 +87,7 @@ export function cycles(ctx){
      })
    }
    el('cycleSelect').value=idx;last=null;
-   el('cycleInfo').textContent=v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+catalog[m.kind].title:j<0?orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
+   el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+catalog[m.kind].title:j<0?orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
    el('cyclePart').textContent=job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
@@ -103,6 +104,7 @@ export function cycles(ctx){
        list.push({m,j:n,name:steps[k].name,label:label+(m.route.filter(x=>x===k).length>1?' '+(n+1):'')})
      })
    }
+   for(const m of view.plan.bays)if(!m.outside)list.push({m,j:-4,name:'Final QC · '+instruments[m.inspection],label:'Final QC'});
    el('cycleSelect').innerHTML=list.map(({m,j,name},n)=>`<option value="${n}">${tag(m)}   ·   ${name}${j>=0?'   /   '+(j+1):''}</option>`).join('');
    el('cycleNext').disabled=el('cyclePrev').disabled=list.length===1;
    document.body.classList.add('studying');el('cycleUI').hidden=false;

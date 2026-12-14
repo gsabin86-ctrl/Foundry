@@ -1,4 +1,5 @@
-import {staged,sumLots,nextPack} from './shipping.mjs';
+import {materialPrice,salePrice} from './career.mjs';
+import {staged,sumLots,nextPack,packingCount} from './shipping.mjs';
 import {roundStock,sawing,sawBay} from './drive.mjs';
 import {batch,perBar,sourceOf,staffed,unitSize,freeStock,limit,requestStock,orderMaterial,magazine,stockLabel,driveOK} from './materials.mjs';
 import {tag,fmt} from './shop.mjs';
@@ -10,20 +11,22 @@ export function logistics(ctx,type,widgets,chosen){
  const zoom=f=>{document.getElementById('modal').close();ctx.select(null);ctx.view.following=false;f()};
  const btn=(id,label)=>`<button id="${id}" type="button" class="lightBtn">${icon('Focus')} ${label}</button>`;
  if(type==='pack'){
-   pop('Packing & shipping',`<p>Customer orders go to the packing bench. Purple outsourcing totes bypass it. One carton holds one finished part in this example.</p>
-    <div class="summary">${title('Bench',!staffed(s,'packer')?'Operator needed':!l.cartons?'No cartons':nextPack(s)?'Packing':sumLots(s.shipping,'ready')?'Staging full':'Ready')}
+   const benches=packingCount(p),lanes=p.bays.filter(m=>!m.outside).length;
+   const limit=Math.ceil(lanes/4)>benches;
+   pop('Packing & shipping',`<p>One bench handles up to four customer lanes. Additional benches share the outbound conveyor. ${limit?'Widen the shop for more benches.':!benches?'Add a customer lane to open packing.':'Each finished part uses one carton.'}</p>
+    <div class="summary">${title('Packing benches',benches)+title('Packers per shift',l.packer?benches:0)+title('Bench status',!benches?'Inactive':!staffed(s,'packer')?'Operator needed':!l.cartons?'No cartons':nextPack(s)?'Packing':sumLots(s.shipping,'ready')?'Staging full':'Ready')}
     ${title('Waiting for packing',fmt(sumLots(s.shipping,'ready')))+title('In final QC or assembly',fmt(l.queue-sumLots(s.shipping,'ready')))}${title('Empty cartons',fmt(l.cartons))}${title('Staged or loading',fmt(staged(s.shipping)))+title('Shipped to customers',fmt(s.shipping.sent))}
     ${title('Sent for outside processing',fmt(s.vendor))}</div>
-    ${btn('viewBench','View packing bench')}
-    ${check('packer','Assign one packer per shift',l.packer)}
-    ${pair(ints('packSec','Seconds / carton',l.packSec,3600,1)+ints('orderCartons','Receive cartons',0,1e6))}
-    ${range('packWage','Packer rate',l.packWage)}
+    ${benches?btn('viewBench','View packing bench'):''}
+    ${check('packer','Assign one packer per bench on each shift',l.packer)}
+    ${pair(ints('packSec','Seconds / carton per bench',l.packSec,3600,1)+ints('orderCartons','Receive cartons',0,1e6))}
+    ${range('packWage','Hourly rate per packer',l.packWage)}
     <p>Unpacked pieces wait when the bench is unstaffed or cartons run out. Receive cartons to refill the supply. Shift hours come from Staff & costs.</p>`,'Apply packing',()=>{
      const n=structuredClone(p);
      Object.assign(n.shop.line,{packer:$('packer').checked,packSec:val('packSec'),packWage:val('packWage'),cartons:l.cartons+val('orderCartons')});
-     change(n,ctx.id);toast('Packing updated')
+     if(!change(n,ctx.id))return false;toast('Packing updated')
    });
-   click('viewBench',()=>zoom(()=>ctx.view.packView()));
+   if(benches)click('viewBench',()=>zoom(()=>ctx.view.packView()));
    $('packWage').oninput=()=>$('packWageOut').textContent=money(val('packWage'))+'/hr';
    return
  }
@@ -76,7 +79,7 @@ export function logistics(ctx,type,widgets,chosen){
       }
       Object.assign(u,{saw,attendant:$('attendant').checked,sawCost:val('sawCost'),sawAmps:val('sawAmps'),cutSec:val('cutSec'),sawWage:val('sawWage')});
       u.cutTime=l.cutTime/l.cutSec*u.cutSec;
-      change(n,ctx.id);intake(m?.id);return false
+      if(!change(n,ctx.id))return false;intake(m?.id);return false
    });
    if($('viewSaw'))click('viewSaw',()=>zoom(()=>ctx.view.stockView()))
  }
@@ -100,7 +103,7 @@ export function logistics(ctx,type,widgets,chosen){
     const n=structuredClone(p),v=n.bays[selected];
     try{orderMaterial(n,v,val('poQty'),bar?'buy':$('formChoice').value,bar?val('diameter'):a.diameter)}
     catch(e){$('poInfo').textContent=e.message;return false}
-    change(n,ctx.id);ctx.follow(m.id,true);toast('Vendor order sent · '+work(s,m)+' · shelf R'+(selected+1))
+    if(!change(n,ctx.id))return false;ctx.follow(m.id,true);toast('Vendor order sent · '+work(s,m)+' · shelf R'+(selected+1))
  });
  $('poJob').onchange=()=>intake(val('poJob'));
  const field=$(bar?'diameter':'formChoice');field.disabled=locked;
@@ -111,6 +114,7 @@ export function logistics(ctx,type,widgets,chosen){
     const qty=a.ordered||val('poQty'),max=limit(p,q,true),needSaw=!bar&&q.stock.method==='saw'&&!l.saw;
     if($('poQty'))$('poQty').previousElementSibling.textContent='Order quantity · '+stockLabel(q);
     $('poInfo').textContent=needSaw?'Install the CNC bandsaw below to receive long stock.':!max?'Check vehicle limits. One unit exceeds capacity.':fmt(qty)+' '+(qty===1?stockLabel(q).slice(0,-1):stockLabel(q))+'  →  '+fmt(qty*size)+' pieces · '+(bar?magazine(q)+' bars per magazine · ':'')+Math.ceil(qty/max)+(Math.ceil(qty/max)===1?' flatbed trip. ':' flatbed trips. ')+(driveOK(s)?'One bundle per visit. Stock posts after put-away.':'Assign a forklift driver.');
+    if(!a.ordered&&s.career?.mode!=='creative'&&s.career)$('poInfo').textContent+=' Order total '+money(materialPrice(q,qty))+(m.outside?' · Outside processing':' · Customer price '+money(salePrice(q))+' / piece');
     $('modalActions').querySelector('.primary').disabled=!a.ordered&&(needSaw||!max)
  }
  field.oninput=()=>sync(!bar);

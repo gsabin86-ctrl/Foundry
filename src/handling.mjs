@@ -6,7 +6,7 @@ export const pickupRate=.1;
 export const bagX=pickup-1.74,stackPitch=1.155,stackZ=i=>8.38+i*1.613;
 const half=Math.PI/2;
 export function newFreight(){
- return {pads:4,trigger:80,stacks:Array.from({length:6},()=>[]),jobs:[],move:null,request:false,rig:null,visits:0,shippedBags:0,lastBags:0,lastKg:0}
+ return {binSlots:[null,null,null,null],returned:0,pads:4,autoPads:true,trigger:80,stacks:Array.from({length:6},()=>[]),jobs:[],move:null,request:false,rig:null,visits:0,shippedBags:0,lastBags:0,lastKg:0}
 }
 export function queueBag(s,m,kg){
  if(!(kg>0))return;
@@ -17,7 +17,8 @@ export const pendingBag=(s,m)=>s.freight?.jobs.some(q=>q.id===m.id)||(s.freight?
 
 export const bayZ=(p,i)=>-p.depth*.1524+pitchM*(i+1.5);
 export const doorZ=p=>bayZ(p,0)-2.41;
-export const yardZ=(p,j)=>doorZ(p)+[-5.86,-2.68,2.68,5.86][j];
+export const binZ=(grade,slots)=>[-5.86,-2.68,2.68,5.86][slots?.[grade]??grade];
+export const yardZ=(p,j)=>doorZ(p)+binZ(j,p.shop.freight?.binSlots);
 export const mass=n=>Math.round(n*1000)/1000;
 export const defaultBin=()=>({kg:0,shipped:0,cap:750,loads:0,sealed:0,bagSales:0,oilL:0,mixL:0,trips:0});
 export const truckState=()=>({run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
@@ -100,7 +101,7 @@ const cache=new Map();
 // The lift reverses along the open rear pickup strip, through two rounded corners to
 // the door, then backs around on the exterior apron before approaching the skip.
 function route(p,id,grade,bag=null){
- const i=bag?bag.index:p.bays.findIndex(m=>m.id===id),key=[p.width,p.depth,i,grade,bag?.pad,bag?.level].join('/');
+ const i=bag?bag.index:p.bays.findIndex(m=>m.id===id),key=[p.width,p.depth,i,grade,bag?.pad,bag?.level,yardZ(p,grade)].join('/');
  if(cache.has(key))return cache.get(key);
  const edge=-p.width*.1524,door=doorZ(p),z=i<0?door:bayZ(p,i)-2.41;
  const x=i<0?-5.1:bag?bagX:pickup,end=x-gap,bz=yardZ(p,grade),r=1.68;

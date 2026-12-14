@@ -1,5 +1,5 @@
 import {occupied,staged,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg} from './shipping.mjs';
-import {schedule,onDeck,dueOrders,dueScrap} from './freight.mjs';
+import {schedule,onDeck,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {driveOK,wantsStock} from './materials.mjs';
 import {callDue} from './handling.mjs';
 import {roundStock} from './drive.mjs';
@@ -28,8 +28,8 @@ export function dockPanel(ctx,type,ui){
    const loaded=r?.kind==='customer';
    const busy=loaded||c.request||!pick.any;
    pop('Shipping & staging',`<div class="summary dockSummary">
-   ${title('Pickup cells',occupied(c)+' / 6 occupied')}
-   <div class="cellGrid">${c.slots.map((a,i)=>{
+   ${title('Pickup cells',occupied(c)+' / '+(c.pads??6)+' occupied')}
+   <div class="cellGrid">${c.slots.slice(0,c.pads??6).map((a,i)=>{
      const locked=r?.pallets.some(v=>v.index===i),it=locked&&schedule(r).items.find(v=>v.index===i);
      return `<div class="shippingSlot ${a?'filled':''}"><b>${cellName(i)}</b><em>${locked?(r.time>=it.place?'On deck':r.time>=it.pick?'On forks':'Reserved'):a?a.count+'/12':'Open'}</em>
      ${a?`<strong>${lotName(a)}</strong><span>${a.count} boxed · ${lb(grossPallet(a,r?.pallets.some(v=>v.index===i)?r.limits:l))}</span>`:'<strong>Available</strong><span>12 cartons</span>'}</div>`
@@ -38,7 +38,8 @@ export function dockPanel(ctx,type,ui){
    ${pick.blocked&&!loaded?`<p class="loadWarning">${pick.blocked}. See Truck loads.</p>`:''}</div>
    <div class="yardActions">${button('viewDock',icon('Focus')+' View staging')+button('callOrders',icon('Truck')+(loaded?' Loading':c.request?' Queued':' Call flatbed'),true,busy)}</div>
    <div class="between">${check('autoPick','Auto pickup',c.auto)}<button type="button" class="subtle" id="goWeights">Truck loads ${icon('ChevronRight')}</button></div>
-   ${ints('shipTrigger','Call at occupied cells (1–6)',c.trigger,6,1)}
+   ${ints('shipTrigger','Preferred pickup threshold (1–6 cells)',c.trigger,6,1)}
+   <p>Two cells per customer lane, up to six. Auto pickup calls earlier if every available cell is occupied.</p>
    <div class="between"><h3>Shipping runway</h3><button type="button" class="subtle" id="viewGate">${icon('Focus')} View line</button></div>
    <div class="runwaySteps">${sumLots(c,'check')} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} to pack</div>
    ${held.map((v,i)=>`<div class="between binCard"><b>${lotName(v)} · ${c.lots.filter(x=>x.id===v.id&&x.batch===v.batch).reduce((n,x)=>n+x.hold,0)} held</b>${button('release'+i,'Release to pack')}</div>`).join('')}
@@ -60,7 +61,7 @@ export function dockPanel(ctx,type,ui){
     const el=$('release'+i);el.dataset.ok=el.dataset.ok?'':'1';el.textContent=el.dataset.ok?'✓ Release on apply':'Release to pack'
    }));return
  }
- const pending=[];
+ const pending=[],retire=fleet(p).retire;
  const stock=p.bays.filter(m=>m.id!==s.line.haul?.id&&(wantsStock(p,m)||m.stock.ordered));
  if(stock.length)pending.push('stock × '+stock.length);
  const bins=s.parked.length+p.bays.filter(m=>m.id!==s.run?.id&&callDue(p,m)).length;
@@ -73,7 +74,7 @@ export function dockPanel(ctx,type,ui){
  const label=driveOK(s)?r?schedule(r).at(r.time).label:f.move?'Sealed sack':s.run?'Chip hopper':s.line.haul?'Material delivery':'Available':'Driver needed';
  function manifest(trip,ratings){
    const a=payload(trip,ratings),limit=available(ratings);
-   const left=trip.kind==='customer'?occupied(c)-trip.pallets.length:f.stacks.flat().length+schedule(trip).items.filter(it=>it.type==='bag'&&trip.time>=it.pick).length-trip.bags.length+s.bins.filter((b,i)=>b.kg&&!trip.grades.includes(i)).length;
+   const left=trip.kind==='customer'?occupied(c)-trip.pallets.length:f.stacks.flat().length+schedule(trip).items.filter(it=>it.type==='bag'&&trip.time>=it.pick).length-trip.bags.length+s.bins.filter((b,i)=>(b.kg||retire.includes(i))&&!trip.grades.includes(i)).length;
    return `<div class="summary dockSummary">${title(name(trip)+' · planned payload',lb(a.load)+' / '+lb(limit))}
    ${bar(a.peak,limit)}
    ${title('On deck now',lb(onDeck(trip)))}
@@ -83,7 +84,7 @@ export function dockPanel(ctx,type,ui){
    ${left>0?`<div class="loadWarning">${left} ${trip.kind==='customer'?'pallets':'containers'} left for another trip</div>`:''}
    <details><summary>Load manifest</summary>
    ${trip.pallets.map(a=>title(cellName(a.index)+' · '+lotName(a)+' × '+a.count,lb(grossPallet(a,ratings)))).join('')}
-   ${trip.grades.map(i=>title(metals[i].short+' · bin',lb(pounds(trip.weights[i])+ratings.bin))).join('')}
+   ${trip.grades.map(i=>title(metals[i].short+(trip.returns.includes(i)?' · return':' · exchange'),lb(pounds(trip.weights[i])+ratings.bin))).join('')}
    ${trip.bags.map(a=>title(metals[a.grade].short+' · sack '+(a.col+1)+' / tier '+(a.tier+1),lb(pounds(a.kg)+ratings.bag))).join('')}
    </details></div>`
  }
@@ -96,7 +97,7 @@ export function dockPanel(ctx,type,ui){
  <h3>Next dispatch · lb</h3>
  <div id="capacityPreview" class="summary"></div>
  <div class="loadFields">${Object.entries(names).map(([k,text])=>numField('wt_'+k,text,l[k],1e6,k==='fill'?1:0,.001)).join('')}</div>
- <p>Payload is the lower of trailer capacity and gross limit less tractor and trailer tare. Outgoing bins must fit before their replacements come off. Remaining freight waits for the next trip.</p>
+ <p>Payload is the lower of trailer capacity and gross limit less tractor and trailer tare. Exchanges include incoming empties. Returned bins leave without replacements. Remaining freight waits for the next trip.</p>
  <p>Settings apply to future trips. Sealed sacks retain their net weight. Edit finished weight on a machine’s work order. All ratings are illustrative. Axle loads, balance and securement are outside this simulation.</p>`,'Apply weights',()=>{
     const n=structuredClone(p),limits=n.shop.shipping.limits;
     for(const k in names)limits[k]=value('wt_'+k);
@@ -111,7 +112,7 @@ export function dockPanel(ctx,type,ui){
    const demo={...s,shipping:{...c,limits:input}};
    $('capacityPreview').innerHTML=title('Usable payload',lb(cap))+title('Full sack with skid',lb(full))+title('Sacks by weight alone',count)+
     ['scrap','customer'].filter(k=>k!==r?.kind).map(k=>{
-      const {r:trip,left,blocked}=planLoad(demo,k),n=k==='scrap'?trip.bags.length+' sacks + '+trip.grades.length+' bins':trip.pallets.length+' pallets';
+      const {r:trip,left,blocked}=planLoad(demo,k,retire),n=k==='scrap'?trip.bags.length+' sacks + '+trip.grades.length+' bins':trip.pallets.length+' pallets';
       return title(name(trip)+' · '+n,lb(payload(trip,input).load))+(blocked?`<div class="loadWarning">${left} deferred · ${blocked}</div>`:'')
     }).join('')+(full>input.forks?'<div class="loadWarning">Full sack exceeds lift rating</div>':'')
  };

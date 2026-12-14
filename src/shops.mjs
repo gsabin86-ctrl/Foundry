@@ -1,3 +1,4 @@
+import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial} from './shop.mjs';
 import {newShipping} from './shipping.mjs';
@@ -21,7 +22,7 @@ export function cameraState(state={}){
 }
 export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
- Object.assign(p.shop,{fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
+ Object.assign(p.shop,{qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
  return p
 }

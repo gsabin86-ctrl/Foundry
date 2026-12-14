@@ -1,10 +1,43 @@
-# Foundry · Revision C
+# Foundry · Revision D
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A six-axis tending robot seating a billet in the vise of a five-axis mill in the Foundry cycle viewer](Workshop%20preview.png)
+![A Foundry inspector checking a machined sleeve with calipers at the final QC bench](Workshop%20preview.png)
+
+## Start a career or build freely
+
+**Creative** has unlimited funds. Existing saves keep their shops in Creative. Choose **Start career** above the machine library or **My shops → New shop** to create a separate shop. The opening screen shows the cost of the floor, service, shared inspection kit and forklift before you commit. Run multiple shops independently.
+
+| Mode | Starting funds | What happens next |
+| --- | ---: | --- |
+| Creative | Unlimited | Set your own equipment estimates and experiment with layouts. |
+| Easy | $10,000,000 | A billionaire contributes another $10 million every 365 shop days. |
+| Medium | $3,000,000 | One contribution. Grow the business with customer shipments. |
+| Hard | $750,000 borrowed | Every 30 days, pay $12,500 of principal plus 0.5% of the outstanding balance. Early repayments are available. |
+
+Careers start paused with one eight-hour shift. Try a vertical mill and order 120 pre-cut blanks at Receiving. Follow the delivery or advance an hour, then stage stock at the mill. Use **Shipping** to call a flatbed for a partial load. Shipping posts revenue when the truck leaves. Outside processing sends parts to a vendor and earns no customer revenue.
+
+Click the balance above the library to review cash, payroll, shipments, supplies, overhead and any loan. The goal is $1 million in operating profit with no debt and nonnegative cash. Owner funding and equipment sales do not count toward profit. If cash goes negative, finish existing orders or sell equipment at 60% of list price. New purchases must fit the budget. Prices, terms and the billionaire scenario are fictional game rules. No tax accounting is simulated.
+
+## Inspect customer work
+
+Open **Final QC** in Shop utilities to view the department, set a final inspection for each lane or watch a cycle with the play button. A gauge table is always present. The first customer lane brings in the comparator and CMM. The department uses one shared queue. Assembly holds and packing come after release. Previously packed lots keep their shipping status. Older direct-to-pack lanes now send new work through the hand bench.
+
+| Final check | Simulated time | What to look for |
+| --- | ---: | --- |
+| Hand gauges | 25 s | An inspector measures the part with calipers. The micrometers are bench props. |
+| Optical comparator | 20 s | The operator reviews a projected profile. |
+| Bridge CMM | 75 s | A ruby stylus touches the part and retracts between contacts. |
+
+One inspector per shift stays in final QC. Production can continue overnight, with parts waiting for release until the next shift. Each additional inspector covers a group of bays. The first part completed during each ten-minute visit is sampled. **View rounds** follows a walking inspector. The inspection log records recent samples and holds. Rounds add coverage and payroll, without multiplying the capacity of the final inspection bench. The simulation uses work-order defect settings. Displayed dimensions illustrate the enlarged 3D part.
+
+## Scale departments
+
+**Departments** summarizes the current floor. Receiving adds a shelf per machine. **Auto-size floor** grows in 20-foot bays and contracts back to the depth you chose as machines leave. A fixed floor keeps its original shell. The shop assigns one packing bench per four customer lanes where width permits. Each active staffed bench has its own packer. Customer staging uses two cells per lane, up to six. A reserved space and occupied pallets remain until dispatch.
+
+Machines sharing an alloy can share a scrap bin. Conventional hoppers use one bin per needed grade. Briquetting presses use sack pads. A new bin appears when a grade is needed. After a changeover the scrap company collects unused bins, including partially filled bins, on a weight-limited flatbed. The one shop forklift clears any remaining loose chips first. The yard retains occupied sack pads until pickup. Use **Chip yard** to adjust storage.
 
 ## Look inside the equipment
 
@@ -18,7 +51,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
 - The Swiss lathe feeds a sliding headstock through a guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
-- A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. The milled plate keeps the same channel dimensions at inspection. The displayed contacts illustrate motion and do not calculate actual dimensional errors.
+- A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. The milled plate keeps the same channel dimensions at inspection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
 The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
@@ -33,6 +66,8 @@ The enclosures and mechanisms are original, generic 3D models. The shop uses a s
 6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order square stock. The example saw yields 12 blanks per 12-foot length. Stage cut blanks at the machine. Robot pallets hold 12 blanks, and surplus waits beside the cell.
 
 ## Try a saved scenario
+
+The offline bundle includes **First shift.foundry.json**, a Hard career two hours into a vertical mill job with a walking inspector and optical final QC. Open it with the folder button and review the balance, inspection log and pickup cells.
 
 From the offline bundle, open **Bar delivery.foundry.json** with the folder button and choose **Follow forklift** to see a load on its way to the rack. **Mixer check.foundry.json** starts with a low mill tank after about 49 hours of cutting at an accelerated loss rate. Open **Coolant**, take a reading and check the top-up recipe.
 

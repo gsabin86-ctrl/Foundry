@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {orderMaterial} from '../src/materials.mjs';
@@ -47,4 +48,18 @@ function example(p,name){
  orderMaterial(p,m,1200,'machined');
  advance(p,50*60);
  example(p,'Mixer check')
+}
+{
+ const p=emptyFloor(initial());
+ Object.assign(p.shop,{shifts:1,shiftHours:8,support:1,truck:'staffed'});
+ if(!startCareer(p,'hard').ok)throw Error('Check the starter shop budget');
+ const next=structuredClone(p);
+ insert(next,unit('mill',1),0);
+ const m=next.bays[0];
+ next.shop.qc.people=2;
+ m.stock.autoStage=true;m.inspection='optical';
+ orderMaterial(next,m,120,'buy');
+ if(!bookChange(p,next).ok)throw Error('Check the machine and material budget');
+ advance(next,120);
+ example(next,'First shift')
 }

@@ -13,5 +13,9 @@ checks/*
 !checks/finishing.mjs
 !checks/transfer.mjs
 !checks/examples.mjs
+!checks/fleet.mjs
+!checks/career.mjs
+!checks/quality.mjs
+!checks/packing.mjs
 .DS_Store
 Thumbs.db

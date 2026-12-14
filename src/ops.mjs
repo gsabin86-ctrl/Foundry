@@ -1,3 +1,5 @@
+import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
+import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
@@ -39,7 +41,7 @@ export const round=v=>Math.round(v*100)/100;
 export const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 export const binState=defaultBin;
 export function baseShop(){
- return {fluids:reserves(),minutes:0,shifts:2,shiftHours:12,support:2,supervisor:32,truck:'auto',driver:25,autoPrice:88000,manualPrice:32000,
+ return {qc:qcDefaults(),fluids:reserves(),minutes:0,shifts:2,shiftHours:12,support:2,supervisor:32,truck:'auto',driver:25,autoPrice:88000,manualPrice:32000,
  staffLimit:8,autoWC:true,wc:1,phase3:280,phase1:65,drops:12,base3:20,base1:8,airAmps:23,water:true,oil:2,concentrate:1,waterGal:300,upgrade:0,
  ...truckState(),enroute:[],bins:metals.map(binState),laborSpent:0,processed:0,hold:0,vendor:0}
 }
@@ -100,6 +102,7 @@ export function withOps(raw,target,n,flag){
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
  });
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
+ readQC(src,target,n);readCareer(raw,target);
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
  return target
 }
@@ -129,7 +132,7 @@ export function capacity(p){
   if(m.phase===3)a3+=m.amps;else{a1+=m.amps;ports++}
   for(const k of m.route){
    if(steps[k].one){a1+=steps[k].amps;ports++}else a3+=steps[k].amps;
-   equipment+=({cmm:68000,optical:19000,coat:46000,grind:39000,blast:17000,deburr:12500,wash:8700})[k]
+   equipment+=stationPrices[k]
   }
 
   const {wet,net}=rates(m,getJob(m)[4]),hrs=runHours(s,m);
@@ -137,8 +140,10 @@ export function capacity(p){
   if(m.tank.auto)equipment+=350;
   equipment+=m.price+(m.auto?28000:0);
  }
- const gates=new Set([...p.bays.filter(m=>!m.outside),...s.shipping.lots.filter(v=>v.check)].map(v=>v.inspection));
- for(const k of ['optical','cmm'])if(gates.has(k)){a1+=steps[k].amps;ports++;equipment+=k==='cmm'?68000:19000}
+ // The shared metrology kit is reserved once, with the instruments
+ // connected when the first customer lane needs a final release.
+ equipment+=costs.qc;
+ if(qcActive(p)){a1+=steps.optical.amps+steps.cmm.amps;ports+=2}
  const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit)),maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.56)/1.96)),wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
  const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
@@ -188,6 +193,7 @@ export function advance(p,mins){
    if(runningTruck){s.shipping.clock+=step;if(s.run||l.haul||s.freight.move||s.freight.rig)s.shipping.busy+=step}
    advanceCells(p,step);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
  }
+ settleCareer(p);
  return old!==check()
 }
 function advanceCells(p,mins){
@@ -212,14 +218,21 @@ function advanceCells(p,mins){
    m.stock.local-=count;m.stock.used+=count;
    m.seconds=!m.stock.local||m.done+count===m.target?0:Math.max(0,sec-count*m.cycle);
    if(!count)continue;
-   const inspect=m.route.some(isQC)||!m.outside&&m.inspection!=='direct';
+   const sample=staffed>0&&samplePart(p,m,end);
+   const inspect=m.route.some(isQC)||!m.outside;
    let held=inspect&&m.every?Math.floor((m.done+count)/m.every)-Math.floor(m.done/m.every):0;
    if(inspect&&m.force){if(!m.every||(m.done+1)%m.every)held++;m.force=false}
+   // A sampled defect is held once even if the lane also has final QC.
+   if(!inspect&&sample?.fail){held++;m.force=false}
    m.done+=count;m.held+=held;
    addChips(s,m,count*getJob(m)[4]);
-   s.processed+=count;s.hold+=held;if(m.outside)s.vendor+=count-held;else accept(s,m,count-held);
+   s.processed+=count;s.hold+=held;if(m.outside)s.vendor+=count-held;else{
+     accept(s,m,count-held);
+     if(s.career&&s.career.mode!=='creative')noteSale(s,m,count-held)
+   }
  }
  if(Math.floor(start/1440)!==Math.floor(end/1440))s.fluids.waterToday=0;
+ s.qc.elapsed+=staffed;
  s.minutes=end;
 }
 export function clock(s){

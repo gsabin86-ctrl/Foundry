@@ -1,0 +1,160 @@
+import {startCareer,careerStatus,setupPrice,repay,machinePrice,salePrice} from './career.mjs';
+import {hours,money,capacity} from './ops.mjs';
+import {fmt,tag,unit,report} from './shop.mjs';
+import {onShift} from './materials.mjs';
+import {laneTypes,lotName,stagingPads,packingCount,sumLots,occupied} from './shipping.mjs';
+import {assigned,qcActive} from './qc.mjs';
+import {fleet,sackYard} from './freight.mjs';
+const $=id=>document.getElementById(id);
+const row=(name,value)=>`<div class="between reportLine"><span>${name}</span><strong>${value}</strong></div>`;
+const action=(id,text)=>`<button type="button" class="lightBtn" id="${id}">${text}</button>`;
+const amount=n=>Math.abs(n)<.005?'$0':(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:2});
+const modes={
+ creative:['Creative','Unlimited','Design and test a shop with unlimited funds.'],
+ easy:['Easy','$10M / year','A billionaire bankrolls your shop with $10M now and another $10M every 365 days.'],
+ medium:['Medium','$3M once','Start with $3M in cash. Customer shipments fund the next expansion.'],
+ hard:['Hard','$750K loan','Build with borrowed money. Pay down the loan over 60 installments, with 6% annual interest on the remaining balance.']
+};
+export const modeOf=p=>p.shop.career?.mode||'creative';
+export const isCareer=p=>modeOf(p)!=='creative';
+export const modeName=p=>modes[modeOf(p)][0];
+export function difficulty(){
+ return `<div class="modeLabel">Game mode</div><div id="difficulty" role="group" aria-label="Game mode">
+  ${Object.entries(modes).map(([id,[name,tip]])=>`<button type="button" data-mode="${id}" aria-pressed="false"><b>${name}</b><small>${tip}</small></button>`).join('')}
+ </div><div class="modeNote" id="modeNote"></div>`
+}
+export function setupMode(p,mode){
+ if(mode==='creative')return {ok:true};
+ const s=p.shop;
+ Object.assign(s,{shifts:1,shiftHours:8,support:1,truck:'staffed'});
+ Object.assign(s.line,{saw:false,driver:true,packer:true});
+ return startCareer(p,mode)
+}
+export function previewMode(mode,p){
+ const career=mode!=='creative';
+ document.querySelectorAll('#difficulty button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ $('modeNote').textContent=modes[mode][2];
+ $('startFloor').hidden=career;
+ $('startWith').disabled=career;
+ if(!career)return '';
+ const budget=mode==='easy'?1e7:mode==='medium'?3e6:75e4;
+ const cost=setupPrice(p);
+ return row('Startup · floor, QC, lift & service',money(cost))+row('Cash after opening',amount(budget-cost))+(budget<cost?'<p class="budgetWarn">Reduce the footprint or service to fit this budget.</p>':'')
+}
+export function costsUI(p,root){
+ if(!isCareer(p))return;
+ for(const field of root.querySelectorAll('input')){
+   if(['price','boxPrice','pressPrice','sawCost','autoPrice','manualPrice','sideCost','cycle','cutSec','packSec'].includes(field.id)){
+     field.readOnly=true;field.title='Fixed in Career'
+   }
+   if(field.type==='range'&&/wage|rate|supervisor|driver/i.test(field.id))field.min='15'
+ }
+}
+export function refreshLibrary(p){
+ const career=isCareer(p);
+ for(const b of document.querySelectorAll('[data-add]')){
+  const m=unit(b.dataset.add,1),q=b.querySelector('.sub');
+  if(!q.dataset.details)q.dataset.details=q.textContent;
+  q.textContent=career?money(machinePrice(m))+' · '+(m.auto?'Auto':'Staffed'):q.dataset.details
+ }
+}
+export function balance(p){
+ const career=isCareer(p),btn=$('bank');
+ btn.classList.toggle('funded',career);
+ const q=career?careerStatus(p):null;
+ btn.classList.toggle('distress',!!q?.distress);
+ btn.title=career?'View accounts and operating profit':'Start a new career and keep this Creative shop';
+ const label=career?q.won?'Goal reached':q.distress?'Shortfall':modeName(p)+' · Career':'Creative';
+ const value=career?amount(Math.round(q.cash)):'Start career';
+ if($('bankMode').textContent!==label)$('bankMode').textContent=label;
+ if($('bankCash').textContent!==value)$('bankCash').textContent=value;
+ if($('qcNum'))$('qcNum').textContent=onShift(p.shop)?p.shop.qc.people+' staff · '+fmt(sumLots(p.shop.shipping,'check'))+' queued':'Off shift';
+ if($('shipNum'))$('shipNum').textContent=sumLots(p.shop.shipping,'hold')?sumLots(p.shop.shipping,'hold')+' on hold':occupied(p.shop.shipping)+' / '+stagingPads(p)+' cells'
+}
+export function budgetNotice(text){
+ const el=$('budgetNotice');
+ if(el&&$('modal').open){
+  el.textContent=text;el.hidden=false;el.scrollIntoView({block:'nearest'})
+ }
+}
+export function finance(ctx){
+ const {plan:p,pop,click,icon,change,toast}=ctx,s=p.shop;
+ const b=careerStatus(p),r=capacity(p),hard=b.mode==='hard';
+ const ratio=Math.max(0,Math.min(1,b.progress));
+ const msg=b.won?'Goal reached · profitable and debt-free':b.distress?'Cash shortfall · Sell equipment or dispatch orders to recover.':!p.bays.length?'Buy a machine, then order stock at Receiving.':s.shipping.sent===0?'Stage the material and send your first customer flatbed.':'Keep shipping customer lots to grow your operating profit.';
+ pop('Career · '+modeName(p),`<section class="bankHero">
+    <div class="between"><span class="eyebrow">AVAILABLE CASH</span><span>Year ${b.year} · Day ${b.day}</span></div>
+    <b class="bigCash ${b.distress?'budgetWarn':''}">${amount(b.cash)}</b>
+    <div class="between"><b>${amount(b.net)} operating profit</b><span>${money(b.goal)}</span></div>
+    <div class="goalMeter"><i style="width:${ratio*100}%"></i></div>
+    <p>${msg}</p></section>
+    <p>Earn ${money(b.goal)} in operating profit and clear any debt while keeping cash above zero. You can keep building after reaching the goal.</p>
+    <div class="yardActions">${action('cashTime',icon('Timer')+' Advance time')+action('cashShip',icon('Truck')+' Shipping')}</div>
+    ${hard?`<h3>Loan</h3>${row('Outstanding principal',amount(b.debt))}
+       ${b.debt?row('Next payment in '+b.daysToPayment+' days',amount(b.payment))+`<p>6% annual interest. Every 30 days you pay down $12,500 plus interest. Early repayments reduce the balance.</p>
+       <div class="between repayRow"><input aria-label="Extra principal" type="number" id="extraPrincipal" value="${Math.max(0,Math.floor(Math.min(b.debt,b.cash,12500)))}" min="0" max="${Math.max(0,Math.min(b.debt,b.cash))}" step=".01"><button type="button" id="payEarly" class="primary" ${b.cash<=0?'disabled':''}>Pay principal</button></div>`:'<p>Loan repaid.</p>'}`:''}
+    <h3>Operating statement</h3>
+    ${row('Customer shipments',amount(b.revenue))+row('Wages',amount(-b.labor))+row('Material & supplies',amount(-b.supplies))+row('Operating overhead',amount(-b.overhead))+row('Interest',amount(-b.interest))}
+    <div class="summary">${row('Operating profit',amount(b.net))+row('Awaiting dispatch',amount(b.pending))}</div>
+    <h3>Funding & equipment</h3>
+    ${row(hard?'Loan proceeds':'Owner funding',amount(b.funding))+row('Startup & purchases',amount(-b.investment))+row('Equipment sold',amount(b.resale))+(hard?row('Principal paid',amount(-b.principal)):'')}
+    <details><summary>How the budget works</summary>
+    <p>${modes[b.mode][2]} The figures are game assumptions. You collect revenue when a customer truck leaves. Outside processing earns no sales revenue.</p>
+    ${row('Scheduled payroll / day',amount(r.labor))+row('Overhead / day',amount(b.dailyOverhead))}
+    <p>Startup includes fit-out at $6/ft², the QC kit and one staffed lift. Machinery sells for 60% of list. Purchases require available cash.</p>
+    ${p.bays.map(m=>row(tag(m)+' · sale / part','$'+salePrice(m).toFixed(2))).join('')}</details>`,'Back to shop');
+ click('cashTime',()=>ctx.panel('time'));click('cashShip',()=>ctx.panel('shipping'));
+ if($('payEarly'))click('payEarly',()=>{
+   const next=structuredClone(p);
+   if(!repay(next,+$('extraPrincipal').value)){budgetNotice('Enter an amount within your available cash and loan balance.');return}
+   if(change(next,ctx.id)===false)return;
+   $('modal').close();toast('Loan payment recorded')
+ })
+}
+export function qualityPanel(ctx,ui){
+ const {plan:p,pop,click,icon,change}=ctx,s=p.shop,c=s.shipping,q=s.qc;
+ const {opt,ints,pair}=ui,customers=p.bays.filter(m=>!m.outside);
+ const lanes=customers.map(m=>`<div class="qcLane"><b>${tag(m)}</b><div>${opt('qcGate'+m.id,lotName(m),Object.entries(laneTypes),m.inspection)}</div><button class="previewFinal" type="button" data-final="${m.id}" title="Watch current final inspection" aria-label="Watch final QC for ${tag(m)}">${icon('CirclePlay')}</button></div>`).join('');
+ const rows=q.history.slice(0,6).map(v=>row('WO-'+(6000+v.id)+' · L'+v.batch+' · #'+v.part,'D'+(1+Math.floor(v.minute/1440))+' · '+(v.fail?'Held':'Pass'))).join('');
+ pop('Final quality control',`<section class="bankHero qcHero">
+   <span class="eyebrow">PRODUCTION  →  FINAL QC  →  PACKING</span>
+   <div class="qcCounts"><div><b>${fmt(sumLots(c,'check'))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
+   <div class="yardActions">${action('qcFocus',icon('Focus')+' View department')+action('qcTour',icon('Footprints')+' View rounds')}</div>
+   </section>
+   <p>One inspector per shift stays at final QC. Additional inspectors split the bays and sample the first new piece on each 10-minute visit. Off shift, parts wait for final release.</p>
+   ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}
+   <div class="summary" id="qcRoster"></div>
+   <h3>Final check by customer lane</h3>
+   <p>Choose calipers and micrometers at the granite table, the optical comparator or the bridge CMM. Changes apply to new pieces. The play button applies your choices and previews one part. Outside jobs use their separate exit.</p>
+   ${lanes||'<p>Add a customer lane to bring in the comparator and CMM.</p>'}
+   <details><summary>In-process inspection log · ${q.findings} held</summary>${rows||'<p>No samples yet.</p>'}</details>`,'Apply QC',()=>{
+    const n=structuredClone(p);Object.assign(n.shop.qc,{people:+$('inspectors').value,wage:+$('qcWage').value});
+    for(const m of n.bays)if(!m.outside)m.inspection=$('qcGate'+m.id).value;
+    if(n.shop.qc.people===q.people&&n.shop.qc.wage===q.wage&&customers.every(m=>m.inspection===$('qcGate'+m.id).value))return true;
+    return change(n,ctx.id)
+   });
+ const update=()=>{
+  const count=+$('inspectors').value;
+  $('qcTour').disabled=count<2||!onShift(s);
+  $('qcTour').title=count<2?'Add a second inspector for floor rounds':!onShift(s)?'Inspectors are off shift':'Follow the first floor inspector';
+  $('qcRoster').innerHTML=row(onShift(s)?'On shift':'Off shift','1 final · '+Math.max(0,count-1)+' on rounds')+row('Daily QC payroll',money(count*hours(s)*+$('qcWage').value))
+ };
+ $('form').oninput=update;update();
+ function applyThen(fn){
+   if(!$('form').reportValidity())return;
+   $('form').requestSubmit();
+   if(!$('modal').open)fn()
+ }
+ for(const b of document.querySelectorAll('[data-final]'))b.onclick=()=>applyThen(()=>ctx.preview(+b.dataset.final,-4));
+ click('qcFocus',()=>applyThen(()=>ctx.quality()));
+ click('qcTour',()=>applyThen(()=>ctx.quality(assigned(ctx.plan,0))))
+}
+export function departments(ctx){
+ const {plan:p,pop,click}=ctx,s=p.shop,c=s.shipping,f=fleet(p),r=capacity(p);
+ const qc=qcActive(p);
+ pop('Shop departments',`<p>Each machine gets a shelf and a production lane. Active lots keep their staging space until pickup. Packing adds a bench for every four customer lanes when there’s room.</p>
+ <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC inspectors',s.qc.people+' per shift')+row('Packing benches',packingCount(p))+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
+ <p>Shipping allocates two cells per customer lane, up to six. The chip yard shares one bin per active alloy across conventional hoppers. The scrap company collects any surplus.</p>
+ <div class="yardActions">${action('depFloor','Resize floor')+action('depQC','Final QC')+action('depScrap','Chip yard')+action('depShip','Shipping')}</div>`,'Done');
+ click('depFloor',ctx.layout);click('depQC',()=>ctx.panel('qc'));click('depShip',()=>ctx.panel('shipping'));click('depScrap',()=>ctx.panel('reclaim'))
+}

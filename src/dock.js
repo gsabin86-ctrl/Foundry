@@ -1,8 +1,8 @@
-import {inspectionMachine} from './inspection.js';
+import {qualityDepartment,holdZ} from './quality.js';
 import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
 import {out} from './shop.mjs';
-import {lotName,cellName,padZ,sumLots} from './shipping.mjs';
+import {lotName,cellName,padZ,sumLots,stagingPads} from './shipping.mjs';
 
 const white=0xf7fafb,slate=0x243a51,steel=0x586f84,mint=0x008a78,orange=0xf5b832;
 const colors=['#2776da','#d88223','#009481','#8159c6','#d45568','#248497'];
@@ -60,9 +60,10 @@ export function makeDock(p,add,wall){
  b.sign('CUSTOMER PICKUP',11.4,.035,0,10.36,1.05,'#effaff','#245a70',Math.PI/2,true);
  for(let j=0;j<14;j++)b.box(6.8,.016,-8.42+1.836*j,.083,.024,.929,white);
  for(const x of [5.04,8.57])b.box(x,.009,2,.089,.026,23.97,0xf8ca51);
- b.box(2.483,.003,3.244,4.935,.029,12.114,0x405e71);
- b.sign('LOT STAGING',2.531,.034,10.047,4.649,.769,'#ffffff','#007f74',0,true);
- b.sign('6 CELLS  /  12 PER PALLET',2.531,.032,10.792,4.653,.515,'#ffffff','#405e71',0,true);
+ const count=stagingPads(p),last=padZ(count-1),length=last+4.053;
+ b.box(2.483,.003,last/2-.831,4.935,.029,last+3.962,0x405e71);
+ b.sign('LOT STAGING',2.531,.034,last+1.897,4.649,.769,'#ffffff','#007f74',0,true);
+ b.sign(count+' CELL'+(count===1?'':'S')+'  /  12 PER PALLET',2.531,.032,last+2.642,4.653,.515,'#ffffff','#405e71',0,true);
  const roller=(x,z,w,l)=>{
    b.box(x,.766,z,w,.185,l,slate);
    const vert=l>w;
@@ -71,10 +72,12 @@ export function makeDock(p,add,wall){
     else b.tube(x-w/2+k,.877,z,.121,l-.083,0xbfcbd4,'z')
    }
  };
- roller(.552,-3.686,1.105,.941);roller(1.082,2.202,.902,12.637);
- for(let j=0;j<=8;j++)b.box(1.08,.363,-3.648+j*1.452,.623,.72,.108,steel);
- wall(e+1.08,d+2.202,.902,12.637,1.2,'shipping');
- const pads=c.slots.map((a,i)=>{
+ roller(.552,-3.686,1.105,.941);
+ roller(1.082,-4.116+(length+.43)/2,.902,length+.43);
+ const legs=Math.ceil(length/1.54);
+ for(let j=0;j<=legs;j++)b.box(1.08,.363,-3.648+j*(length-.315)/legs,.623,.72,.108,steel);
+ wall(e+1.08,d-4.116+(length+.43)/2,.902,length+.43,1.2,'shipping');
+ const pads=c.slots.slice(0,count).map((a,i)=>{
    const z=padZ(i),x=2.86;
    b.box(x,.023,z,2.172,.025,1.84,0x557c88);
    for(const side of [-1,1]){
@@ -104,29 +107,18 @@ export function makeDock(p,add,wall){
 }
 
 export function finalGate(p,scene,add,moving,wall){
- const b=new Parts(),z=doorZ(p)-2.096,c=p.shop.shipping;
- const routes=p.bays.filter(m=>!m.outside);
- const qc=routes.some(m=>m.inspection!=='direct')||sumLots(c,'check'),spur=routes.some(m=>m.assembly)||sumLots(c,'hold');
- scene.gateQC=null;
- if(!qc&&!spur)return;
- b.at(out,z);
- if(qc){
-   const mode=routes.some(m=>m.inspection==='cmm')||c.lots.some(v=>v.inspection==='cmm'&&v.check)?'cmm':'optical';
-   const pose=inspectionMachine(out,z,mode,'FINAL QC',add,true);
-   // One transfer through the final bridge at a time, including bypass traffic.
-   scene.gateQC={owner:null,queue:[],pose};
-   wall(out,z,1.36,1.15,2.43,'shipping')
+ const z=doorZ(p)-3.686+holdZ,c=p.shop.shipping;
+ qualityDepartment(p,scene,add,moving,wall);
+ if(!p.bays.some(m=>!m.outside&&m.assembly)&&!sumLots(c,'hold'))return;
+ const b=new Parts().at(out,z);
+ b.box(-1.65,.768,0,2.346,.251,.909,steel);
+ b.box(-2.62,.416,0,1.048,.815,1.18,0xcd7621);
+ b.sign('ASSEMBLY',-2.32,1.105,.554,1.553,.32,'white','#a8530b');
+ b.sign('HOLD',-2.62,.876,0,1.026,.437,'white','#a8530b',0,true);
+ for(let i=0;i<3;i++){
+   const box=new Parts();box.box(0,0,0,.728,.201,.648,orange);
+   moving(box.done(),o=>{o.visible=sumLots(c,'hold')>i;o.position.set(out-2.61,1.01+i*.237,z)})
  }
- if(spur){
-   b.box(-1.65,.768,0,2.346,.251,.909,steel);
-   b.box(-2.62,.416,0,1.048,.815,1.18,0xcd7621);
-   b.sign('ASSEMBLY',-2.32,1.105,.554,1.553,.32,'white','#a8530b');
-   b.sign('HOLD',-2.62,.876,0,1.026,.437,'white','#a8530b',0,true);
-   for(let i=0;i<3;i++){
-    const box=new Parts();box.box(0,0,0,.728,.201,.648,orange);
-    moving(box.done(),o=>{o.visible=sumLots(c,'hold')>i;o.position.set(out-2.61,1.01+i*.237,z)})
-   }
-   wall(out-1.68,z,2.884,1.21,1.679,'shipping')
- }
+ wall(out-1.68,z,2.884,1.21,1.679,'shipping');
  add(b.done())
 }

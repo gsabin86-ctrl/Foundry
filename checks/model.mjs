@@ -26,7 +26,9 @@ function check(p){
 }
 function scrap(){
  const p=initial(),s=p.shop;
- p.bays=[];s.line.sawId=0;s.shipping.request=false;s.shipping.auto=false;s.freight.request=true;
+ // Keep all four grades assigned during the replacement-bin exchange.
+ for(const m of p.bays)Object.assign(m,{press:false,sack:0,hopper:0,done:m.target,seconds:0});
+ s.line.sawId=0;s.shipping.request=false;s.shipping.auto=false;s.freight.request=true;
  return p
 }
 function testPath(p){
@@ -116,7 +118,8 @@ function testPath(p){
 {
  const p=initial(),s=p.shop;
  const base=capacity(p);
- p.bays[0].inspection='optical';assert.equal(capacity(p).equipment,base.equipment+19000);
+ // Reassigning a lane uses the same shared final QC department.
+ p.bays[0].inspection='optical';assert.equal(capacity(p).equipment,base.equipment);
  p.bays[0].route=[];p.bays[0].force=true;
  advance(p,.5);assert.equal(p.bays[0].held,1);
 }

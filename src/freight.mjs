@@ -1,5 +1,7 @@
 import {deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
-import {home,binOffset,stackZ,stackPitch,newFreight,sackPath,gap,mass} from './handling.mjs';
+import {home,binOffset,binZ,stackZ,stackPitch,newFreight,sackPath,gap,mass} from './handling.mjs';
+import {shipSale} from './career.mjs';
+export {binZ};
 
 export const truckX=-18.48,deckY=1.235,deckSlot=j=>-6.33+2.49*j;
 export const palletZ=(r,i)=>.445+2.49*(i-(r.pallets.length-1)/2);
@@ -8,7 +10,35 @@ export function sackSlot(r,i){
  const z=(8.408+start)/2+1.15*(Math.floor(i/2)-(rows-1)/2);
  return [truckX+(i%2?.559:-.559),z,deckY]
 }
-export const binZ=j=>[-5.86,-2.68,2.68,5.86][j];
+// Balances keep their alloy history after the scrap carrier removes a bin.
+// A pending hopper retains its grade's slot until it has actually been tipped.
+export function fleet(p){
+ const s=p.shop,f=s.freight,required=[],installed=[],retire=[];
+ for(let i=0;i<s.bins.length;i++){
+   const needed=p.bays.some(m=>!m.press&&m.material===i)||
+     s.parked.some(q=>q.grade===i)||s.run?.grade===i;
+   if(needed)required.push(i);
+   if(!needed&&f.binSlots[i]==null&&!s.bins[i].kg&&!f.rig?.grades.includes(i))continue;
+   installed.push(i);
+   if(!needed)retire.push(i)
+ }
+ return {required,installed,retire}
+}
+export function sackYard(p){
+ const f=p.shop.freight;
+ return p.bays.some(m=>m.press)||!!(f.jobs.length||f.move||f.rig?.bags.length||countSacks(f))
+}
+function provision(p){
+ const f=p.shop.freight,yard=fleet(p);
+ // Reserve the two inner spots first. Never move a live bin during a pickup.
+ for(const i of yard.installed)if(f.binSlots[i]==null)f.binSlots[i]=[1,2,0,3].find(j=>!f.binSlots.includes(j));
+ if(f.autoPads&&!f.move&&!f.rig&&sackYard(p)){
+   const presses=p.bays.filter(m=>m.press).length;
+   const grades=new Set([...f.jobs,...f.stacks.flat()].map(a=>a.grade));
+   f.pads=Math.min(6,Math.max(1,presses,grades.size,...f.stacks.map((a,i)=>a.length?i+1:0)))
+ }
+ return yard
+}
 export const countSacks=f=>f.stacks.reduce((n,a)=>n+a.length,0);
 export const maxSacks=f=>3*f.pads;
 export const threshold=f=>Math.ceil(maxSacks(f)*f.trigger/100);
@@ -20,28 +50,33 @@ export function vacantPad(f,g){
 }
 export function freightState(s){
  const f=s.freight;
- return [!!f.move,f.request,!!f.rig,f.visits,f.jobs.length,countSacks(f)].join('/')
+ return [!!f.move,f.request,!!f.rig,f.visits,f.jobs.length,countSacks(f),f.pads,f.binSlots].join('/')
 }
 function liftable(s){
  const l=s.shipping.limits;
  return s.freight.jobs.find(v=>pounds(v.kg)+l.bag<=l.forks)
 }
-export function dueScrap(p){
+function collectionDue(p){
  const s=p.shop,f=s.freight,job=liftable(s),pad=job?vacantPad(f,job.grade):-1;
  const binFull=s.bins.some((b,i)=>b.kg>0&&(b.kg>=b.cap*.9||
    p.bays.some(m=>m.material===i&&!m.press&&m.hopper>0&&b.kg+m.hopper>b.cap&&m.hopper<=b.cap)||
    s.parked.some(v=>v.grade===i&&v.kg<=b.cap&&v.kg+b.kg>b.cap)));
- return f.request||countSacks(f)>=threshold(f)||binFull||job&&pad<0
+ // The last press may be removed with a partial stack still outside.
+ const sacks=countSacks(f),closeout=sacks>0&&!f.jobs.length&&!p.bays.some(m=>m.press);
+ return f.request||sacks>=threshold(f)||closeout||binFull||job&&pad<0
 }
-export const dueOrders=c=>c.request||c.auto&&occupied(c)>=c.trigger;
+export const dueScrap=p=>!!(collectionDue(p)||fleet(p).retire.length);
+export const dueOrders=c=>c.request||c.auto&&occupied(c)>=Math.min(c.trigger,c.pads??6);
 export function startRecovery(p,customer){
- const s=p.shop,f=s.freight,c=s.shipping,job=liftable(s),pad=job?vacantPad(f,job.grade):-1;
+ const s=p.shop,f=s.freight,c=s.shipping;
  if(f.rig||f.move||s.run||s.line.haul)return;
- if(customer?dueOrders(c):dueScrap(p)){
-   const {r,any,left}=planLoad(s,customer?'customer':'scrap');
+ const {retire}=provision(p),job=liftable(s),pad=job?vacantPad(f,job.grade):-1;
+ const ordinary=customer?dueOrders(c):collectionDue(p);
+ if(ordinary||!customer&&retire.length){
+   const {r,any,left}=planLoad(s,customer?'customer':'scrap',retire,!ordinary);
    if(any){
      f.rig={...r,width:p.width,limits:{...c.limits}};
-     (customer?c:f).request=!!left;
+     (customer?c:f).request=!!(ordinary&&left);
      return
    }
  }
@@ -116,9 +151,9 @@ export function schedule(rig){
    transfer({type:'order',index:a.index},[width+2.86,padZ(a.index),0],[width+11.4,palletZ(rig,i),deckY],'Load '+cellName(a.index)+' · WO-'+(6000+a.id))
  });
  rig.grades.forEach((grade,i)=>{
-  const pos=[-binOffset,binZ(grade),0];
-  transfer({type:'full',grade},pos,[truckX,deckSlot(i),deckY],'Load yard bin '+(grade+1));
-  transfer({type:'empty',grade},[truckX,deckSlot(i+1),deckY],pos,'Install empty bin '+(grade+1))
+  const pos=[-binOffset,binZ(grade,rig.binSlots),0],retire=rig.returns.includes(grade);
+  transfer({type:'full',grade},pos,[truckX,deckSlot(i),deckY],(retire?'Return spare bin ':'Load yard bin ')+(grade+1));
+  if(!retire)transfer({type:'empty',grade},[truckX,deckSlot(i+1),deckY],pos,'Install empty bin '+(grade+1))
  });
  rig.bags.forEach((bag,i)=>{
   transfer({type:'bag',grade:bag.grade,index:i},
@@ -144,7 +179,7 @@ export function schedule(rig){
 // The trailer arrives with replacement bins. Each leaves the deck at fork pickup.
 export function onDeck(r){
  const path=schedule(r),l=r.limits;
- let weight=l.bin*r.grades.length;
+ let weight=l.bin*(r.grades.length-r.returns.length);
  for(const it of path.items){
    if(it.type==='empty'){
      if(r.time>=it.pick)weight-=l.bin;
@@ -185,19 +220,27 @@ export function stepRecovery(p,dt,canDrive){
    const c=s.shipping;
    c.last={kind:r.kind,...payload(r,r.limits),cap:available(r.limits),units:r.kind==='customer'?r.pallets.reduce((n,a)=>n+a.count,0):r.grades.length+r.bags.length};
    if(r.kind==='customer'){
-     for(const a of r.pallets){c.slots[a.index]=null;c.sent+=a.count}
+     for(const a of r.pallets){shipSale(s,a);c.slots[a.index]=null;c.sent+=a.count}
      c.visits++;f.rig=null;return
    }
-   r.grades.forEach(i=>{const b=s.bins[i];b.shipped=mass(b.shipped+r.loaded[i]);b.loads++});
+   r.grades.forEach(i=>{
+     const b=s.bins[i];b.shipped=mass(b.shipped+r.loaded[i]);
+     if(r.loaded[i])b.loads++;
+     if(r.returns.includes(i)){f.binSlots[i]=null;f.returned++}
+   });
    for(const q of r.bags){
      const b=s.bins[q.grade];b.sealed=mass(b.sealed-q.kg);b.bagSales=mass(b.bagSales+q.kg)
    }
    f.visits++;f.lastBags=r.bags.length;f.shippedBags+=r.bags.length;
    f.lastKg=mass(r.bags.reduce((a,q)=>a+q.kg,0)+r.loaded.reduce((a,v)=>a+v,0));
-   f.rig=null
+   f.rig=null;provision(p)
  }
 }
 export function readFreight(raw,p,n,flag){
+ decodeFreight(raw,p,n,flag);
+ provision(p)
+}
+function decodeFreight(raw,p,n,flag){
  const s=p.shop,f=s.freight=newFreight();
  if(raw.version<5){
    s.bins.forEach((b,grade)=>{
@@ -213,6 +256,18 @@ export function readFreight(raw,p,n,flag){
  const bag=v=>({grade:n(v.grade,0,3,true),kg:check(v.kg,1e6)});
  for(const k of ['visits','shippedBags','lastBags','lastKg'])f[k]=check(q[k]);
  f.request=flag(q.request);f.pads=n(q.pads,1,6,true);f.trigger=n(q.trigger,50,100,true);
+ f.autoPads=q.autoPads===undefined?false:flag(q.autoPads);
+ f.returned=n(q.returned??0,0,1e12,true);
+ if(q.binSlots!==undefined){
+   if(!Array.isArray(q.binSlots)||q.binSlots.length!==4)bad();
+   f.binSlots=q.binSlots.map(j=>j===null?null:n(j,0,3,true));
+   const spots=f.binSlots.filter(i=>i!==null);
+   if(new Set(spots).size!==spots.length)bad()
+ }else{
+   // Old layouts had one fixed parking spot per grade. Keep any active
+   // transfer on its old path. Unused ledger entries need no physical bin.
+   f.binSlots=s.bins.map((b,i)=>b.kg||s.run?.grade===i||q.rig?.grades?.includes(i)?i:null)
+ }
  if(!Array.isArray(q.stacks)||q.stacks.length!==6||!Array.isArray(q.jobs)||q.jobs.length>9000)bad();
  f.stacks=q.stacks.map((a,i)=>{
   if(a.length>3||i>=f.pads&&a.length||a.some(v=>v.grade!==a[0].grade))bad();
@@ -240,6 +295,8 @@ export function readFreight(raw,p,n,flag){
   }
   if(s.line.haul||!['customer','scrap'].includes(r.kind))bad();
   const grades=r.grades.map(i=>n(i,0,3,true));
+  const returns=(r.returns??[]).map(i=>n(i,0,3,true));
+  if(new Set(returns).size!==returns.length||returns.some(i=>!grades.includes(i))||grades.some(i=>f.binSlots[i]==null))bad();
   const pallets=r.pallets.map(a=>{
     const index=n(a.index,0,5,true),x=s.shipping.slots[index];
     if(!x||a.id!==x.id||a.batch!==x.batch||a.count!==x.count||a.unitLb!==x.unitLb)bad();
@@ -247,7 +304,7 @@ export function readFreight(raw,p,n,flag){
   });
   if(new Set(grades).size!==grades.length||new Set(pallets.map(a=>a.index)).size!==pallets.length)bad();
   if(r.kind==='customer'?(grades.length||bags.length||!pallets.length):(pallets.length||!grades.length&&!bags.length))bad();
-  const v=f.rig={...rigBase(),kind:r.kind,width:n(r.width,80,200,true),time:check(r.time,1e5),weights:r.weights.map(v=>check(v)),loaded:r.loaded.map(v=>check(v)),bags,grades,pallets};
+  const v=f.rig={...rigBase(),kind:r.kind,width:n(r.width,80,200,true),time:check(r.time,1e5),weights:r.weights.map(v=>check(v)),loaded:r.loaded.map(v=>check(v)),bags,grades,returns,pallets,binSlots:f.binSlots.slice()};
   if(v.width!==p.width){
     const old=schedule(v);
     v.width=p.width;memo.delete(v);

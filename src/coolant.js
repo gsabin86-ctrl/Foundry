@@ -21,7 +21,7 @@ export function coolant(ctx,ui,id){
       q.water=$('water').checked;q.waterGal=+$('waterGal').value;
       q.fluids.oil+=55*+$('addOil').value;q.fluids.concentrate+=55*+$('addMix').value;
       q.bays.forEach(v=>{if((v.tank.auto&&low(v))||!volume(v.tank))fill(q,v)});
-      change(n,ctx.id);reopen();return false
+      if(!change(n,ctx.id))return false;reopen();return false
    })
  }
  if(!m){supplies();return}
@@ -42,7 +42,7 @@ export function coolant(ctx,ui,id){
    <p>Automatic fill starts at 90%. At 75%, production pauses. Manual fills need an operator or support worker on shift.</p></details>`,'Apply sensor',()=>{
     const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
     v.tank.auto=$('sensor').checked;if(v.tank.auto&&low(v))fill(n.shop,v);
-    change(n,ctx.id);toast(v.tank.auto?'Automatic top-up enabled':'Manual service enabled')
+    if(!change(n,ctx.id))return false;toast(v.tank.auto?'Automatic top-up enabled':'Manual service enabled')
  });
  let measured=false;
  function sync(){

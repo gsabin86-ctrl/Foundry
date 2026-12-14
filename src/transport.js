@@ -3,8 +3,8 @@ import {makeDock} from './dock.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {schedule,palletZ,sackSlot,truckX,deckY,binZ} from './freight.mjs';
-import {binOffset,stackZ,stackPitch,doorZ,sackPath,gap,bagX,bayZ} from './handling.mjs';
+import {schedule,palletZ,sackSlot,truckX,deckY,sackYard} from './freight.mjs';
+import {binOffset,binZ,stackZ,stackPitch,doorZ,sackPath,gap,bagX,bayZ} from './handling.mjs';
 
 const ink=0x152b41,nav=0x314a60,steel=0x778b9c,alloy=0xbacbda,white=0xf6f6ef,red=0xd33426,scarlet=0xed4832,dark=0x17212d,amber=0xffbe2e,wood=0xb7834d;
 const pi=Math.PI;
@@ -128,14 +128,19 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   for(let i=0;i<27;i++)base.box(x+(x<-18?.233:-.233),.029,-14.27+i*1.151,.339,.021,.112,amber,0,.346)
  }
  for(let i=0;i<16;i++)base.box(-13.86,.006,-12.45+1.872*i,.08,.018,.891,white);
+ const pads=[];
  for(let i=0;i<4;i++){
-  const z=binZ(i);
-  base.box(-binOffset,.008,z,2.966,.019,2.749,0x687d8f);
-  for(const a of [-1,1])base.box(-binOffset,.023,z+a*1.307,2.991,.028,.093,metals[i].color);
-  base.sign(metals[i].short,-11.343,.034,z,1.867,.487,'white',metals[i].color,pi/2,true)
+  if(!containers[i])continue;
+  const z=binZ(i,f.binSlots),pad=new Parts();pad.at(e,d);
+  pad.box(-binOffset,.008,z,2.966,.019,2.749,0x687d8f);
+  for(const a of [-1,1])pad.box(-binOffset,.023,z+a*1.307,2.991,.028,.093,metals[i].color);
+  for(let k=0;k<5;k++)pad.box(-5.117-k*.454,.013,z,.251,.034,.067,metals[i].color);
+  pad.sign(metals[i].short,-11.343,.034,z,1.867,.487,'white',metals[i].color,pi/2,true);
+  pads[i]=pad.done();root.add(pads[i])
  }
  base.sign('FLATBED EXCHANGE',truckX,.035,-1,10.482,1.037,'#d3e0e9','#3c5266',pi/2,true);
- for(let i=0;i<f.pads;i++){
+ const spots=sackYard(p)?f.pads:0;
+ for(let i=0;i<spots;i++){
   const z=stackZ(i);
   base.box(-binOffset,.014,z,1.747,.036,1.462,0x53697d);
   for(const t of [-1,1]){
@@ -145,8 +150,11 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   base.sign('S'+(i+1),-8.071,.048,z,.69,.469,'#ffdb79','#263a51',pi/2,true);
   wall(e-binOffset,d+z,1.122,1.11,3.43,'reclaim')
  }
- base.sign('SUPER SACKS',-6.878,.024,stackZ(0)+1.757,4.546,.64,'white','#344e64',pi/2,true);
- base.sign('3 HIGH MAX',-6.88,.024,stackZ(0)+5.692,3.08,.627,'white','#455e70',pi/2,true);
+ if(spots){
+   const z=(stackZ(0)+stackZ(spots-1))/2;
+   base.sign('SUPER SACKS',-6.878,.024,z,Math.min(4.546,spots*1.62),spots>1?.64:.32,'white','#344e64',pi/2,true);
+   base.sign('3 HIGH MAX',-6.28,.024,z,Math.min(3.08,spots*1.62),spots>1?.49:.32,'white','#455e70',pi/2,true)
+ }
  root.add(base.done());
  const rig=semi(),dock=makeDock(p,add,wall);
  root.add(rig);
@@ -207,7 +215,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
     const x=r.kind==='customer'?-2*e+11.4:truckX;
     local(rig,x,0,pos.truckZ);exit.position.x=entrance.position.x=x-truckX;
     const inbound=r.time<path.entry,depart=r.time>=path.departure;
-    straps.forEach((band,i)=>band.visible=(inbound&&i>0&&i<=r.grades.length)||(depart&&i<r.grades.length));
+    straps.forEach((band,i)=>band.visible=(inbound&&i>0&&i<=r.grades.length&&!r.returns.includes(r.grades[i-1]))||(depart&&i<r.grades.length));
     orderTies.forEach((tie,i)=>{
       tie.visible=depart&&i<r.pallets.length;
       tie.position.z=palletZ(r,i);
@@ -224,9 +232,11 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   dock(r,path,pos);
   f.stacks.forEach((list,i)=>list.forEach((v,k)=>getBag(v.grade,e-binOffset,.044+k*stackPitch,d+stackZ(i))));
   for(let j=0;j<4;j++){
+   if(!containers[j])continue;
    const scheduled=!!r&&r.grades.includes(j);
-   containers[j+4].visible=scheduled;
-   if(!scheduled)local(containers[j],-binOffset,0,binZ(j));
+   pads[j].visible=containers[j].visible=f.binSlots[j]!=null;
+   containers[j+4].visible=scheduled&&!r.returns.includes(j);
+   if(!scheduled)local(containers[j],-binOffset,0,binZ(j,f.binSlots));
    const b=p.shop.bins[j],kg=scheduled?r.weights[j]:b.kg;
    piles[j].position.y=.401+1.054*Math.min(1,kg/b.cap);piles[j].visible=kg>0
   }

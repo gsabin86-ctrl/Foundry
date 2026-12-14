@@ -58,10 +58,6 @@ function apron(b,p){
  b.box(0,3.277,0,.474,.411,3.466,ink);
  for(const s of [-1,1])b.sign('CHIP YARD',s*.243,3.266,0,2.47,.355,'#ffc04d','#1b3047',s*pi/2);
  for(let i=0;i<7;i++)b.box(-.044,.008,-1.275+i*.423,.244,.013,.188,yellow,0,.372);
- for(let i=0;i<4;i++){
-  const z=yardZ(p,i)-d;
-  for(let k=0;k<5;k++)b.box(-5.117-k*.454,.013,z,.251,.034,.067,metals[i].color)
- }
 }
 // The steel base and fork pockets stay level. Only the open skip rotates at its front trunnion.
 function hopper(j){
@@ -214,14 +210,16 @@ export function waste(p,scene,add,moving,wall){
  scene.binFills=[];
  const containers=[];
  for(let i=0;i<8;i++){
-   const j=i%4,obj=new Parts(),x=e-binOffset,z=yardZ(p,j);
+   const j=i%4;
+   if(s.freight.binSlots[j]==null)continue;
+   const obj=new Parts(),x=e-binOffset,z=yardZ(p,j);
    skip(obj,0,0,j);
    const base=dynamic(obj.done());base.scale.x=.843;
-   containers.push(base);add(base);
+   containers[i]=base;add(base);
    if(i<4){
      wall(x,z,2.399,2.327,1.826,'reclaim');
      const fill=new Parts();fill.box(0,.012,0,2.489,.084,2.069,metals[j].metal);
-     swarf(fill,j,118,1.146,.933,.089);const pile=dynamic(fill.done());base.add(pile);piles.push(pile)
+     swarf(fill,j,118,1.146,.933,.089);const pile=dynamic(fill.done());base.add(pile);piles[j]=pile
    }
  }
  deck(p,scene,add,moving,wall,containers,piles);
