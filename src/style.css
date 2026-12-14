@@ -623,3 +623,50 @@ input[readonly]{opacity:.72;cursor:default}
 .climateRead b:last-child{margin-left:auto}
 #modal .climatePanel p{margin:6px 0 0;font-size:12px}
 @media(max-width:400px){.climateRead b{font-size:16px}#modal .qcHero button.lightBtn svg{display:none}}
+/* Cell tooling and shared inventory */
+#systems [data-system=areas]{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+#systems [data-system=areas] small{margin-top:0}
+#cribModes,#fixtureButtons{display:flex;gap:6px;margin-top:12px}
+#cribModes button,#fixtureButtons button,.spareRow button,#cribCapacity button{
+ font-size:12px;padding:7px;gap:5px;background:var(--tile);color:var(--quiet);border:1px solid var(--bd)
+}
+#cribModes button,#fixtureButtons button{flex:1;line-height:1.26}
+#cribModes button[aria-pressed=true],.spareRow button:not(.checkedOut),#toolDetails:hover{background:var(--pale);color:var(--blue);border-color:var(--blue)}
+#cribModes svg,#fixtureButtons svg{flex-shrink:0;width:16px}
+#cribCapacity{padding:13px 14px;margin:12px 0 0}
+#cribCapacity .meter div{height:100%;background:var(--blue)}
+#cribCapacity .between{gap:6px;flex-wrap:wrap}
+.cribModules{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+#cribCapacity .cribModules button{display:flex;flex:1;justify-content:flex-start;gap:10px;padding:8px 10px}
+#cribCapacity .cribModules button:hover,#fixtureButtons button:hover{border-color:var(--blue);color:var(--blue)}
+.cribModules button>span:last-child{text-align:left;white-space:nowrap}
+.cribModules small,.spareRow small{display:block;font-size:11.5px;line-height:1.55;color:var(--muted);font-weight:500;margin-top:2px}
+.binMap{display:grid;width:49px;gap:2px}
+.binMap i{height:5px;border-radius:1px;background:var(--bd)}
+.binMap .chosen{background:var(--blue)}.binMap .used{background:#7695a9}.binMap .out{background:var(--amber)}
+#toolNotice:not(:empty){margin-top:8px;color:var(--amber)}
+.spareRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;padding:9px 0;border-bottom:1px solid var(--bd)}
+.spareRow b{color:var(--blue);font-size:12px}
+.spareRow button{min-width:68px;border-color:transparent}
+.spareRow button.checkedOut{color:var(--amber)}
+#cribIndex>div{padding:10px 0;border-bottom:1px solid var(--bd);font-size:12px}
+#cribIndex .between{align-items:baseline;gap:6px}
+#cribIndex small{white-space:nowrap;color:var(--muted);font-size:11.5px}
+#cribIndex button{display:inline-flex;padding:6px 8px;margin:6px 6px 0 0;font-size:12px;background:var(--pale);color:var(--blue)}
+#cribIndex button.atCell{color:var(--amber);background:var(--tile)}
+#cribIndex button:hover{box-shadow:inset 0 0 0 1px currentColor}
+#toolNav{position:absolute;bottom:78px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px;z-index:2;max-width:96%}
+#toolNav button{font-size:13px;padding:7px}
+#toolDetails{display:grid;gap:2px;text-align:left;min-width:174px;justify-content:start;line-height:1.2}
+#toolDetails span{font-size:11.5px;color:var(--blue)}
+#stage:has(#toolNav:not([hidden])) :is(#liftHUD,#legend,#hint,#yardReadout){display:none}
+#stage:has(#toolNav:not([hidden])) #toast{bottom:149px}
+@media(max-width:460px){
+ #toolNav{bottom:64px;gap:1px}#toolDetails{min-width:130px}
+ #toolNav button{font-size:12px;padding:6px}
+ #cribModes button,#fixtureButtons button{padding:6px 3px;gap:4px}
+ #fixtureButtons button{flex-direction:column}
+ #cribCapacity .cribModules button{min-width:106px}
+ #cribCapacity{padding:9px}
+ .binMap{width:39px}
+}

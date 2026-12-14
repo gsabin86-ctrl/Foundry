@@ -21,5 +21,7 @@ checks/*
 !checks/packing.mjs
 !checks/pack-layout.mjs
 !checks/fit.mjs
+!checks/tooling.mjs
+!checks/tool-layout.mjs
 .DS_Store
 Thumbs.db

@@ -119,9 +119,19 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  b.fold(0,.35,.825,1.204,.381,.036,nav);
  for(const s of [-1,1]){
    b.fold(.628*s,.351,.314,.045,.387,.901,0x36414c);
-   for(let j=0;j<8;j++)b.box(.654*s,.222+j*.029,.267,.011,.013,.521,dark);
+   if(s<0)for(let j=0;j<8;j++)b.box(.654*s,.222+j*.029,.267,.011,.013,.521,dark);
    b.box(.572*s,.347,.858,.018,.139,.024,silver)
  }
+ // Fit the saw's setup toolbox below the pendant, inside the existing base.
+ b.fold(.655,.355,.321,.023,.411,.842,0x8f1e26);
+ for(let j=0;j<3;j++){
+   const y=.221+j*.106;
+   b.fold(.669,y,.321,.017,.097,.804,0xcd2530);
+   b.box(.679,y+.012,.321,.008,.024,.711,dark);
+   b.box(.685,y+.029,.321,.012,.017,.721,silver);
+   b.box(.681,y-.024,.606,.006,.031,.11,white)
+ }
+ b.sign('SAW   /   SETUP TOOLS',.669,.524,.321,.578,.063,'white','#5b1424',pi/2);
  b.sign('CNC   /   BANDSAW',0,.368,.861,.822,.143,'white','#203448');
  b.box(-.532,1.278,.392,.152,1.249,.208,dark);
  for(const side of [-1,1]){

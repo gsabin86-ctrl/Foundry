@@ -1,3 +1,4 @@
+import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
 import {qcActive} from './qc.mjs';
 import {gateZ} from './quality.js';
 import {stagingPads,packingCount} from './shipping.mjs';
@@ -183,6 +184,7 @@ export class View{
   this.target.z=clamp(this.target.z,-this.D/2,this.D/2)
  }
  fit(top=false){
+  closeTools(this);
   this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
  zoom(k,x,y){
@@ -212,6 +214,13 @@ export class View{
       }
     }
   }
+  if(this.toolShot&&this.span<Math.max(7,4.3*q)){
+   const {x,z,yaw,type}=this.toolShot.spot;
+   const crib=type==='crib';
+   c.near=188-(crib?1.33:1.16);
+   this.taskLight.position.set(x+Math.sin(yaw)*.67,crib?2.45:1.96,z+Math.cos(yaw)*.67);
+   this.taskLight.intensity=crib?1.27:.91
+  }
   c.left=-this.span/2;c.right=this.span/2;
   const offset=(!this.walk&&this.angle<1.56&&this.scale<1.1)?.019:0;
   c.top=this.span*(.5+offset)/q;c.bottom=this.span*(offset-.5)/q;c.updateProjectionMatrix();
@@ -231,6 +240,8 @@ export class View{
  }
  pick(x,y){
    const ray=this.screen(x,y);let closest=null,min=Infinity;
+   // Skip walls and machines cut away by the close-up camera.
+   if(this.toolShot)ray.recast(this.buildCamera.near);
    for(const box of this.hits){const p=ray.intersectBox(box,new V());if(p&&p.distanceTo(ray.origin)<min){min=p.distanceTo(ray.origin);closest=box.id}}
    return closest
  }
@@ -252,11 +263,14 @@ export class View{
   this.floor=slab(this.plan,this.layers,this.selection);this.world.add(this.floor)
  }
  select(id){
+  if(id!=null)closeTools(this);
   if(id===this.selection)return;
   this.selection=id;this.highlight(null);this.surface()
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
+   const shot=!fit&&selected==null&&this.toolShot;
+   closeTools(this);
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
@@ -344,6 +358,8 @@ export class View{
      area.id='removeBay';this.hits.push(area)
    }
    add(b.done());
+   this.tooling=placeTools(p,add,wall);
+   if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit);
    this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
@@ -437,6 +453,7 @@ export class View{
   this.target.set(mx,.627,center(this.plan,i));this.confine()
  }
  mode(walk,id){
+   if(walk)closeTools(this);
    this.walk=walk;this.held={};
   if(this.selection!==null){const saved=this.selection;this.selection=walk?null:saved;this.surface();this.selection=saved}
   this.roof.visible=walk;this.highlight(null);this.guide.visible=false;
@@ -576,6 +593,7 @@ export class View{
   if(!this.world)return;
   if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
   this.packSample?.(dt);
+  toolMotion(this,dt);
   if(this.walk){this.taskLight.intensity=0;this.move(dt)}
   this.gateQC?.room?.step(dt);
   this.delta=dt*this.speed;

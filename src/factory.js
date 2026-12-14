@@ -137,8 +137,8 @@ export function slab(p,layers,chosen,hover){
     for(let x=raw+.844;x<-3.73;x+=1.148)chevron(x,z,0,'#dd8b00',.31);
     for(let x=1.26;x<out-.31;x+=1.45)chevron(x,z+.982,0,'#0f9c85',.243);
     line(.64,z+1.386,out-.74,z+1.386,'#23aa90',.056);
-    text(m.outside?'OUTSIDE PROCESSING':'CUSTOMER SHIPPING',3.294,z+1.88,.359,m.outside?'#7142ba':'#247769');
-    if(!layers.access)text(m.route.map(k=>steps[k].abbr).join('  ›  ')||'DIRECT',3.294,z+2.393,.277,'#455969',6.283185,5.943);
+    text(m.outside?'OUTSIDE PROCESSING':'CUSTOMER SHIPPING',3.294,z+1.638,.288,m.outside?'#7142ba':'#247769');
+    if(!layers.access)text(m.route.map(k=>steps[k].abbr).join('  ›  ')||'DIRECT',3.294,z+1.991,.221,'#455969',6.283185,5.943);
    }
    if(layers.access){
     const space=(x,z,w,d,color,title)=>{

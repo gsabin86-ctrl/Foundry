@@ -84,7 +84,7 @@ export function insert(p,m,i){
  if(p.retired&&p.bays.length>=report(p).slots)p.retired--;
  const stock=stockFor(m,p.shop.line.saw);
  if(m.stock)stock.operator=m.stock.operator;
- const fresh={...m,route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
+ const fresh={...m,spares:[],route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
   guard:'run',id:p.next++,stock,hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);return true
 }

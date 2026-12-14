@@ -10,8 +10,12 @@ const seed=()=>({flow:true,chips:true,access:false,air:false});
 const entry=(plan,state={})=>({plan,state,history:[],future:[]});
 const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=hi?value:base;
 export function cameraState(state={}){
- const {target,angle,yaw,scale,layers={},speed,running,following}=state;
+ const {target,angle,yaw,scale,layers={},speed,running,following,fixture}=state;
  return {
+   fixture:['box','cart','table','crib'].includes(fixture?.type)?{
+     type:fixture.type,id:Number.isSafeInteger(fixture.id)?fixture.id:null,
+     unit:Number.isSafeInteger(fixture.unit)?fixture.unit:0
+   }:null,
    target:Array.isArray(target)&&target.length===3&&target.every(v=>Number.isFinite(v)&&Math.abs(v)<500)?target.slice():null,
    angle:cameraValue(angle,.15,1.571,.792),yaw:cameraValue(yaw,-10000,10000,.308),scale:cameraValue(scale,.1,150,1),
    tour:Number.isSafeInteger(state.tour)?state.tour:null,
@@ -22,7 +26,7 @@ export function cameraState(state={}){
 }
 export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
- Object.assign(p.shop,{qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
+ Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
  return p
 }

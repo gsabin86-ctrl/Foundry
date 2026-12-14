@@ -1,3 +1,4 @@
+import {cribLoad} from './tooling.mjs';
 import {robotPacking,packRobotPrice} from './shipping.mjs';
 import {lengthYield,drawing} from './workpieces.mjs';
 // Scenario prices in dollars. All deadlines use the active shop's production
@@ -39,6 +40,7 @@ function equipment(p){
  const s=p.shop,l=s.line,items=new Map();
  const add=(key,value)=>items.set(key,(items.get(key)||0)+value);
  add(s.truck,s.truck==='staffed'?32000:88000);
+ add('toolVending',cribLoad(p).cost);
  if(l.side)add('fourWay',38000);
  if(l.saw)add('saw',46500);
  add('air',Math.max(0,(p.hp-10)*360,(p.supply-38)*90));

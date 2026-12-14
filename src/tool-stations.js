@@ -1,0 +1,75 @@
+import {toolbox,holderCart,gaugeTable} from './tool-furniture.js';
+import {cribModule} from './crib-models.js';
+import {cellSpots,cribSpots} from './tool-layout.mjs';
+import {toolPlan,cribName,storageTypes} from './tooling.mjs';
+import {tag} from './shop.mjs';
+
+const models={box:toolbox,cart:holderCart,table:gaugeTable};
+export const fixtureNames={box:'Toolbox',cart:'Holder cart',table:'Inspection table'};
+
+export function placeTools(p,add,wall){
+ const plan=toolPlan(p),vending=p.shop.toolCrib==='vending';
+ function place(o,spot,id){
+   const {x,z,w,h,d,yaw}=spot;
+   o.position.set(x,0,z);o.rotation.y=yaw;add(o);
+   wall(x,z,w,d,h,id);
+   return {...spot,root:o}
+ }
+ const cabinets=cribSpots(p).map((spot,i)=>{
+   const items=plan.entries.filter(t=>t.unit===i);
+   const root=cribModule(vending,i,plan.count,items.length,plan.size,items);
+   return {...place(root,spot,'crib:'+i),title:cribName(i)+' · '+storageTypes[p.shop.toolCrib].title,type:'crib',unit:i}
+ });
+ const machines=new Map();
+ p.bays.forEach((m,i)=>{
+   const fixtures=cellSpots(p,i).map(spot=>({
+     ...place(models[spot.type](m),spot,'tools:'+m.id),title:tag(m)+' · '+fixtureNames[spot.type]
+   }));
+   machines.set(m.id,fixtures)
+ });
+ return {cabinets,machines}
+}
+
+// One camera for each physical position. Focus and drawer motion are
+// independent of the production clock, including a paused career.
+export function showTools(view,id,type='crib',unit=0,slot=-1){
+ const {machines,cabinets}=view.tooling;
+ const list=[...cabinets,...(machines.get(id)||[])];
+ const spot=list.find(a=>a.type===type&&(type!=='crib'||a.unit===unit))||list[0];
+ const crib=spot.type==='crib',table=spot.type==='table',cart=spot.type==='cart';
+ const height=crib?.984:table?.909:cart?.663:.614;
+ const angle=crib?(view.plan.shop.toolCrib==='vending'?.24:.473):table?.996:cart?.605:.56;
+ const span=crib?3.31:table?1.26:cart?1.52:1.59;
+ const turn=crib?.22:table?.156:cart?-.462:.375;
+ view.frameArea(spot.x,height,spot.z,Math.max(crib?2.37:1.44,span*view.width/view.height),angle,spot.yaw+turn);
+ view.toolShot={spot,id,slot,time:0};
+ const ui=document.getElementById('toolNav');
+ ui.hidden=false;document.getElementById('toolPlace').textContent=spot.title;
+ for(const [name,step] of [['toolPrev',-1],['toolNext',1]]){
+   const button=document.getElementById(name);button.disabled=list.length<2;
+   button.onclick=()=>{
+     const next=list[(list.indexOf(spot)+step+list.length)%list.length];
+     showTools(view,id,next.type,next.unit)
+   }
+ }
+ if(slot>=0)spot.root.userData.issue(0,slot);
+ view.renderer.shadowMap.needsUpdate=true
+}
+export function closeTools(view){
+ const shot=view.toolShot;
+ if(!shot)return;
+ if(shot.slot>=0)shot.spot.root.userData.issue(1,shot.slot);
+ view.toolShot=null;document.getElementById('toolNav').hidden=true
+}
+export function toolMotion(view,dt){
+ const shot=view.toolShot;
+ if(!shot)return;
+ const {spot,slot}=shot;
+ if(view.following||view.walk||Math.hypot(view.target.x-spot.x,view.target.z-spot.z)>1.18){
+   closeTools(view);return
+ }
+ if(slot<0||shot.time>=4)return;
+ shot.time=Math.min(4,shot.time+dt);
+ spot.root.userData.issue(shot.time/4,slot);
+ view.renderer.shadowMap.needsUpdate=true
+}

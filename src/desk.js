@@ -1,3 +1,5 @@
+import {inventory} from './tool-panel.js';
+import {cribLoad} from './tooling.mjs';
 import {printView} from './drawing.js';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
@@ -117,7 +119,8 @@ export function controls(ctx){
  }
  function cards(){
    const p=ctx.plan,s=p.shop,r=capacity(p);
-   const rows=[['stock','Warehouse','Receiving',''],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
+   const crib=cribLoad(p);
+   const rows=[['stock','Warehouse','Receiving',''],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
    $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id||id==='stock'&&q[0]==='intake')?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
    all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
  }
@@ -144,6 +147,7 @@ export function controls(ctx){
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
        <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+(m.outside?'':itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit'))}</div>
+       <button class="lightBtn" id="toolStorage">${icon('Wrench')} Tool storage ${icon('ChevronRight')}</button>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
        `
    }else if(tab==='chips'){
@@ -206,7 +210,7 @@ export function controls(ctx){
    if($('seeGuard')){
      click('seeGuard',()=>ctx.cell(m.id));click('changeGate',()=>ctx.gate(m.id))
    }
-   if(tab==='job'){live();click('showProcess',()=>ctx.preview(m.id));click('matFocus',()=>panel(m.stock.ordered&&!freeStock(p,m)?'intake':'stock',m.id));click('tankFocus',()=>panel('fluid',m.id));click('editJob',()=>editJob(m,i))}
+   if(tab==='job'){live();click('toolStorage',()=>panel('crib',m.id));click('showProcess',()=>ctx.preview(m.id));click('matFocus',()=>panel(m.stock.ordered&&!freeStock(p,m)?'intake':'stock',m.id));click('tankFocus',()=>panel('fluid',m.id));click('editJob',()=>editJob(m,i))}
    if(tab==='chips'){
      const render=()=>{
       const press=!!field('handling');$('pressFields').hidden=!press;$('hopperFields').hidden=press;
@@ -326,7 +330,8 @@ export function controls(ctx){
    const refresh=()=>{$('result').innerHTML=preview(source())};
    $('form').oninput=refresh;refresh()
  }
- function panel(type,chosen){
+ function panel(type,chosen,unit){
+  if(type==='crib')return inventory(ctx,chosen,unit);
   if(type==='career')return finance(ctx);
   if(type==='qc')return qualityPanel(ctx,{opt,ints,pair});
   if(type==='areas')return departments(ctx);
@@ -337,11 +342,12 @@ export function controls(ctx){
   const from=(keys,other={})=>Object.assign({...s},Object.fromEntries(keys.map(k=>[k,field(k)])),other);
   const resources=rows=>rows.map(([label,load,max,unit])=>`<div class="${load>max?'problem':''}">${title(label,fmt(load)+' / '+fmt(max)+' '+unit)}${bar(load,max)}${load>max?'<b>Short by '+fmt(load-max)+' '+unit+'</b>':''}</div>`).join('');
   if(type==='power'){
-    const keys=['phase3','phase1','drops','base3','base1','airAmps'];
+    const crib=cribLoad(p);
+   const keys=['phase3','phase1','drops','base3','base1','airAmps'];
     stagePanel('Electrical service',()=>from(keys),
      `<p>Independent game budgets for each supply. Cells, inline stations and the compressor all count toward the totals.</p>
      ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
-     <details><summary>Loads by machine and station</summary>${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
+     <details><summary>Loads by machine and station</summary>${crib.drops?itm('Tool vending',crib.amps+' A · 1φ · '+crib.drops+' drop'+(crib.drops>1?'s':'')):''}${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
      <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
      q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
      q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades')
@@ -380,7 +386,7 @@ export function controls(ctx){
      <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
      ${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div>
      ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
-     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
+     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
      q=>{
       const c=capacity(assign(q));
       $('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;

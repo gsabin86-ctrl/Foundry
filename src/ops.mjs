@@ -1,3 +1,4 @@
+import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
 export {jobs,getJob} from './workpieces.mjs';
@@ -38,7 +39,7 @@ export const round=v=>Math.round(v*100)/100;
 export const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 export const binState=defaultBin;
 export function baseShop(){
- return {qc:qcDefaults(),fluids:reserves(),minutes:0,shifts:2,shiftHours:12,support:2,supervisor:32,truck:'auto',driver:25,autoPrice:88000,manualPrice:32000,
+ return {toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),minutes:0,shifts:2,shiftHours:12,support:2,supervisor:32,truck:'auto',driver:25,autoPrice:88000,manualPrice:32000,
  staffLimit:8,autoWC:true,wc:1,phase3:280,phase1:65,drops:12,base3:20,base1:8,airAmps:23,water:true,oil:2,concentrate:1,waterGal:300,upgrade:0,
  ...truckState(),enroute:[],bins:metals.map(binState),laborSpent:0,processed:0,hold:0,vendor:0}
 }
@@ -47,7 +48,7 @@ export const machineTypes={
 };
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],k=machineTypes[kind];
- return {guard:'run',...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 export function withOps(raw,target,n,flag){
@@ -98,6 +99,7 @@ export function withOps(raw,target,n,flag){
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
  });
+ readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
  readQC(src,target,n);readCareer(raw,target);
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
@@ -117,10 +119,12 @@ export function runHours(s,m){
 }
 export const active=(s,m)=>stockFits(m)&&hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
-export function freshJob(m){m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
+export function freshJob(m){m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
  const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
  let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,crew=s.support+operatorCount(p),pay=wages(p),equipment=driver?s.manualPrice:s.autoPrice;
+ const crib=cribLoad(p);
+ equipment+=crib.cost;a1+=crib.amps;ports+=crib.drops;
  if(s.line.saw){equipment+=s.line.sawCost;a3+=s.line.sawAmps}
  if(s.line.side)equipment+=s.line.sideCost;
  for(const m of p.bays){
