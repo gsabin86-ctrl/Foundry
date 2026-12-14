@@ -1,20 +1,34 @@
-# Foundry · Revision E
+# Foundry · Revision F
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Foundry cutaways and inspection views for the Swiss lathe, turning center, two mills and the climate-controlled lab](Workshop%20preview.png)
+![Swiss drilling, turning, cutoff and subspindle backworking on the AS-121 bushing](Workshop%20preview.png)
+
+## Follow the Swiss bushing
+
+Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open **Cycles** and select **SL-03 · Swiss lathe · Cabin latch bushing**. Use the five chapter buttons or pause and scrub the cycle.
+
+| Chapter | What moves |
+| --- | --- |
+| Drill | X2 lines up the carbide drill on the opposite post. The sliding headstock feeds the rotating bar in Z1. The drill stays fixed in Z. |
+| Ream | The bar clears the drill before X2 indexes the reamer. Z1 feeds the same bore onto the reamer, then retracts. |
+| Turn | Stock advances from the guide bushing while the gang insert follows the outside profile. |
+| Part off | The subspindle grips the nose at matching speed before the blade separates the bushing from the bar. |
+| Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
+
+The layout follows the [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3). The opposite post rides on the subspindle carriage. The two banks of four tools face it from a separate rear slide. The model uses simplified mounts and enlarged cutting geometry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
 
 ## Follow a drawing
 
-To see all 12 jobs in one shop, choose **New shop → Creative → Workpiece library** and enter **600 A**. The preset uses a 100 × 260 ft floor and starts with stock and coolant in every cell. Open **Cycles** to pick a part by name. The offline package also includes **Workpiece library.foundry.json**.
+The **Workpiece library** preset uses a 100 × 260 ft floor and starts with stock and coolant in every cell. Open **Cycles** to pick a part by name. The offline package also includes **Workpiece library.foundry.json**.
 
 Select a machine, then open **Work order → Edit or start work order**. The picker lists only programs for that machine family. Changing the drawing selects its stock, tools, default alloy and cycle. Selecting another alloy updates chip yield and the estimated shipped weight. You can enter a measured weight to override the shipping estimate. **Watch cycle → Cutaway** shows the active tool and work coordinates.
 
 | Machine | Work orders | Tooling and features |
 | --- | --- | --- |
-| Swiss lathe | AS-102 sensor sleeve, AS-118 instrument pin, AS-121 cabin latch bushing | A small profiling insert and parting blade work from round bar. Sleeve and bushing use a drill and reamer. The stepped pin is solid. |
+| Swiss lathe | AS-102 sensor sleeve, AS-118 instrument pin, AS-121 cabin latch bushing | A small profiling insert and parting blade work from round bar. Sleeve and bushing use a drill and reamer. The bushing also uses a rear countersink. The stepped pin is solid. |
 | Turning center | AT-214 bearing collar, AT-227 instrument bezel, AT-254 cable guide roller | The turret pilots, drills and bores the large IDs. The roller has a reamed bore and a round insert forms its groove. |
 | Vertical mill | AM-304 avionics cover plate, AM-326 sensor mounting plate, AM-369 hinge mounting block | End mills cut a channel, parallel slots or paired pockets. A 140° twist drill produces blind holes. |
 | Five-axis mill | AF-405 gimbal seat block, AF-451 instrument saddle, AF-478 optical baseplate | An end mill cuts the seat, pocket or concentric recesses. The trunnion indexes for flat-bottom drilling at 22°, 18° or 15°. |
@@ -71,7 +85,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - Drag to orbit, right-drag to pan, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
-- The Swiss lathe feeds a sliding headstock through a guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
+- The Swiss sliding headstock feeds bar stock through a fixed guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
@@ -125,7 +139,7 @@ The build bundles Three.js, the simulation, UI and notices into **Foundry.html**
 
 ## Equipment references
 
-The generic layouts draw on the [Haas VF-2 layout drawing](https://legacy-aem.haascnc.com/content/dam/haascnc/pdp_feed/mld/vf-2_mld__1_2023.pdf), [Haas UMC-500](https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html), [Star SR-20RIV](https://star-m.jp/eng/products/lathe/swiss_type/sr-20r_iv.html) and [Haas ST-20](https://www.haascnc.com/machines/lathes/st-series/models/standard/st-20.html). The six-axis tender takes visual cues from the [FANUC M-20iD/25](https://www.fanuc.eu/eu-en/product/robot/m-20id25). The inspection examples follow the bridge arrangement of the [Mitutoyo CRYSTA-Apex](https://www.mitutoyo.com/products/coordinate-measuring-machines/standard-coordinate-measuring-machines/crysta-apex/) and [Renishaw touch-probe principles](https://www.renishaw.com/cmmsupport/knowledgebase/en/probe-product-overview--27686). The models were built for this simulator. No manufacturer affiliation is implied.
+The generic layouts draw on the [Haas VF-2 layout drawing](https://legacy-aem.haascnc.com/content/dam/haascnc/pdp_feed/mld/vf-2_mld__1_2023.pdf), [Haas UMC-500](https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html), [Citizen Cincom L32](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) and [Haas ST-20](https://www.haascnc.com/machines/lathes/st-series/models/standard/st-20.html). The six-axis tender takes visual cues from the [FANUC M-20iD/25](https://www.fanuc.eu/eu-en/product/robot/m-20id25). The inspection examples follow the bridge arrangement of the [Mitutoyo CRYSTA-Apex](https://www.mitutoyo.com/products/coordinate-measuring-machines/standard-coordinate-measuring-machines/crysta-apex/) and [Renishaw touch-probe principles](https://www.renishaw.com/cmmsupport/knowledgebase/en/probe-product-overview--27686). The models were built for this simulator. No manufacturer affiliation is implied.
 
 ## Simulation limits
 

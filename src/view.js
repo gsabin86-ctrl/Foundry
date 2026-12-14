@@ -34,7 +34,7 @@ const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
 // Lens presets share a focal point with the work envelope. Use the same
 // framing on a phone by fitting the width when it is the limiting axis.
 const inside={
- swiss:[-.1,1.238,0,.8,.138,.49],
+ swiss:[-.19,1.247,0,.934,.407,.414],
  turn:[-.16,1.238,0,1.02,.138,.305],
  mill:[-.133,1.18,.024,1.063,.372,.34],
  five:[-.133,1.238,.024,1.09,.421,.61]
@@ -300,7 +300,7 @@ export class View{
       // Interior motion is most useful on approach, in Walk and in the cutaway.
       const close=this.walk||this.scale>1.65||this.selection===m.id;
       if(!engine.drawn||run!==engine.live||close&&run){
-        cut.update((engine.seconds%14)/14,engine.seconds,run);
+        cut.update((engine.seconds%cut.duration)/cut.duration,engine.seconds,run);
         engine.drawn=true;engine.live=run
       }
     });
@@ -424,7 +424,7 @@ export class View{
   const [x,y,cz,frameHeight,angle,yaw]=final?[out,m.inspection==='optical'?1.52:1.275,packZ(this.plan)+gateZ+.125,m.inspection==='direct'?1.72:2.14,.563,m.inspection==='optical'?-.72:-.88]:lens(m,j,z);
   const target=new V(x,y,cz);
   const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot?0:.035,speed:1,playing:true,
-    duration:robot||final||j>=0?sample.duration(j):14,saved:{...sample},layers:this.layers};
+    duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   if(machine)engine.cover.visible=false;
@@ -506,7 +506,9 @@ export class View{
   this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const shot=v.robot?track(v,phase*v.duration):null,inside=machine||shot?.inside;
+  const swiss=machine?engine.cut.camera?.(phase):null;
+  if(swiss)target.set(mx+swiss.x,1.247,v.z+swiss.z);
+  const shot=v.robot?track(v,phase*v.duration):swiss,inside=machine||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;

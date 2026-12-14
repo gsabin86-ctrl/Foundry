@@ -30,13 +30,15 @@ function make(kind,job,grade){
      const [s,a]=form[j-1],[t,b]=form[j];
      volume+=area*L*(t-s)*(a*a+a*b+b*b)/3
    }
-   net=volume-Math.PI*bore*bore*L/4;
+   // A 45° internal edge break removes a frustum minus its through bore.
+   const c=geometry.edge/geometry.scale;
+   net=volume-Math.PI*bore*bore*L/4-Math.PI*c*c*(bore/2+c/3);
    const pitch=L+(kind==='swiss'?2.5:4);
    blank=area*pitch;
    yieldCount=Math.floor((stockLength-150)/pitch);
    barIn=Number((mm/inch).toFixed(4));
    stock='Ø'+mm+' mm · '+barIn+'″ round bar';
-   size='Ø'+od+' × '+L+' mm'+(bore?' · Ø'+bore+' thru':' · solid')
+   size='Ø'+od+' × '+L+' mm'+(bore?' · Ø'+bore+' thru':' · solid')+(c?' · C'+c+' rear':'')
  }else{
    const {width,height,thickness,removed}=geometry;
    blank=width*height*thickness;net=blank-removed;

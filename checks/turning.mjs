@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {turning} from '../src/turning.js';
 import {turningSpec,turningTools,turnSection,profile,pathAt,spindleAngle} from '../src/turning-path.mjs';
 const close=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' vs '+y);
 const shapes=new Set();
 for(const [kind,job,bar,od,length,bore,sequence] of [
  ['swiss',0,12.7,12,25,6,'drill ream od cutoff'],
  ['swiss',1,6.35,6,24,0,'od cutoff'],
- ['swiss',2,12.7,12,16,6,'drill ream od cutoff'],
+ ['swiss',2,12.7,12,16,6,'drill ream od cutoff chamfer'],
  ['turn',0,38.1,37,24,20,'pilot drill bore od cutoff'],
  ['turn',1,38.1,37,10,27,'pilot drill bore od cutoff'],
  ['turn',2,38.1,37,28,10,'drill ream od cutoff']
@@ -23,13 +24,24 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  }
  const start=pathAt(q,0),end=pathAt(q,1);
  const finished=turnSection(q);
- assert.deepEqual(turnSection(q,pathAt(q,.85)),finished);
+ const chamfer=kind==='swiss'&&job===2;
+ const cutoff=turnSection(q,pathAt(q,.85/q.period));
+ if(chamfer){
+   close(q.edge/q.scale,.4);
+   assert.notDeepEqual(cutoff,finished);
+   assert.deepEqual(turnSection(q,end),finished)
+ }else assert.deepEqual(cutoff,finished);
  close(finished[0][1],q.bore);
  close(turnSection(q,start)[0][1],0);
  for(const k of ['x','z','head','pickup','shift','index','chuck','end','catchZ','open','grip','axialY','axialZ'])close(start[k],end[k]);
  close(Math.cos(spindleAngle(q,1)),1);
  close(spindleAngle(q,0),0);
- const active=new Set(),steps=4000;
+ if(q.swiss){
+   close(start.subY,end.subY);
+   if(q.axials)assert(q.pitch>q.radius+q.bore)
+ }
+ const active=new Set(),steps=4000*q.period;
+ const strokes=Array.from({length:q.axials},()=>({through:false,clear:false}));
  let last=start;
  for(let i=1;i<=steps;i++){
    const a=pathAt(q,i/steps);
@@ -41,21 +53,85 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    assert(Math.abs(a.z-last.z)<.005);
    assert(Math.abs(a.axialZ-last.axialZ)<.004);
    assert(Math.abs(a.axialY-last.axialY)<.005);
+   assert(Math.abs(a.head-last.head)<.004);
+   assert(Math.abs(a.xTip-last.xTip)<.004);
    assert(Math.abs(a.index-last.index)<.022);
    assert.equal(q.tools[a.toolIndex],a.tool);
-   if(a.contact){
-     assert(rotation>0);
-     active.add(a.tool);
+   if(q.swiss){
+     // Follow the face in machine coordinates. A moving tool and a
+     // stationary bar could give the same relative drilling depth.
+     if(!a.detached)close(a.xTip,q.base+a.head);
+     if(q.axials){
+       // The front drill bank stays bolted to the opposite carriage,
+       // including the transfer out to the rear tool block.
+       close(a.axialY-a.subY,q.oppositeOffset);
+       close(a.axialZ-a.chuck,start.axialZ-start.chuck)
+     }
      if(a.axial){
+       close(a.axialZ,q.drillZ);
+       close(a.chuck,start.chuck);
+       close(a.axes.Z,-a.head/q.scale);
+       if(a.xTip>=a.axialZ)close(a.axialY,-q.pitch*a.toolIndex);
+       if(Math.abs(a.axialY-last.axialY)>1e-8){
+         assert(!a.contact&&a.xTip<a.axialZ);
+         close(a.head,0)
+       }
+     }
+   }else{
+     close(a.head,0);
+     close(a.xTip,q.front)
+   }
+   if(a.axial){
+     const stroke=strokes[a.toolIndex];
+     const penetration=a.xTip-a.axialZ;
+     assert(penetration<=a.depth+1e-8);
+     if(penetration-a.point>=q.length)stroke.through=true;
+     if(stroke.through){
+       // The cut persists as the bar or tool backs out of the hole.
+       const section=turnSection(q,a);
+       close(section[0][1],a.width);
+       assert(section.some(([x,r])=>x===-q.length&&r===a.width));
+       if(penetration<0)stroke.clear=true
+     }
+   }
+   if(chamfer){
+     assert(a.backDepth>=last.backDepth&&a.backDepth<=q.edge);
+     assert(Math.abs(a.subAngle-last.subAngle)<.075);
+     if(a.detached&&a.subY!==last.subY){
+       // Clear the station along Z2 before traversing in X2.
+       assert(a.xTip-q.length>q.rearTip);
+       close(a.grip,1)
+     }
+     if(a.backDepth>0){
+       // A 90° included cone cuts the ID at 45° to the rear face.
+       const section=turnSection(q,a);
+       const at=(x,r)=>section.some(([s,t])=>Math.hypot(s-x,t-r)<1e-8);
+       assert(at(-q.length,q.bore+a.backDepth));
+       assert(at(-q.length+a.backDepth,q.bore))
+     }
+   }
+   if(a.contact){
+     active.add(a.tool);
+     if(!a.back)assert(rotation>0);
+     if(a.back){
+       assert(chamfer&&a.detached&&!a.axial);
+       assert.equal(q.ops[a.toolIndex].type,'chamfer');
+       close(a.grip,1);close(a.backLift,1);
+       close(a.subY,-q.oppositeOffset);
+       close(a.xTip-q.length,q.rearTip-q.bore-a.backDepth);
+       close(rotation,0);
+       assert(Math.abs(a.subAngle-last.subAngle)>0)
+     }else if(a.axial){
        const op=q.ops[a.toolIndex];
        close(a.width,op.size*q.scale/2);
-       close(a.axialZ,(q.swiss?q.base:q.front)-a.depth);
+       close(a.xTip-a.axialZ,a.depth);
        assert(a.width>a.prior&&a.width<=q.bore);
        close(a.feed,0);
        const [[,lip]]=turnSection(q,a);
        close(lip,a.point?Math.min(1,a.depth/a.point)*a.width:a.depth>0?a.width:a.prior);
-       if(q.swiss)close(a.axialY,.107*a.toolIndex);
-       else{
+       if(q.swiss){
+         assert(a.head>0&&a.head>=last.head)
+       }else{
          close(a.index,-(q.axials-a.toolIndex)*Math.PI/3);
          close(a.x,0);close(a.z,a.axialZ)
        }
@@ -68,14 +144,13 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      }else{
        assert.equal(q.ops[a.toolIndex].type,'cutoff');
        close(a.z,q.cut);close(a.x,a.neck);assert(a.neck>=q.bore);
-       if(q.swiss){close(a.pickup,1);close(a.grip,1)}else close(a.catchZ,1)
+       if(q.swiss){close(a.pickup,1);close(a.grip,1);close(a.subY,0)}else close(a.catchZ,1)
      }
    }
    if(Math.abs(a.index-last.index)>1e-6){
      // At most a fractional sample into radial approach after indexing.
      assert(Math.abs(a.x-q.safe)<.001);close(a.z,q.front+.05)
    }
-   if(!q.swiss)close(a.head,0);
    if(q.swiss&&a.grip>0)close(a.xTip-a.chuck,q.noseGrip);
    if(q.swiss&&a.fall>0){
      close(a.grip,0);
@@ -83,7 +158,44 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    }
    last=a
  }
- assert.deepEqual([...active],q.tools)
+ assert.deepEqual([...active],q.tools);
+ assert(strokes.every(s=>s.through&&s.clear),'Each axial tool must cut through and clear the bar')
 }
 assert.equal(shapes.size,6);
-console.log('PASS · six turned profiles, drill/ream/bore engagement, OD and parting, transfer and indexing clearance')
+// Check the assembled scene graph too. A correct relative depth alone
+// would also pass if the drill slid into a stationary bar.
+for(const job of [0,1,2]){
+ const m={kind:'swiss',job,material:1},q=turningSpec(m),scene=turning(m);
+ const find=name=>scene.root.getObjectByName(name);
+ const xyz=o=>o.matrixWorld.elements.slice(12,15);
+ const front=find('Opposite post'),work=find('Workpiece'),main=find('Headstock');
+ const rear=find('Rear countersink'),slide=find('Y2 tool slide');
+ assert.equal(front.parent,find('X2 carriage'));
+ assert.equal(front.parent.parent,find('Subspindle'));
+ assert.equal(rear.parent,slide);assert.equal(slide.parent,find('Backworking post'));
+ const tools=[find('Front drill'),find('Front reamer')].filter(Boolean);
+ assert.equal(tools.length,q.axials);
+ for(const tool of tools)assert.equal(tool.parent,front);
+ const tip=rear.geometry.attributes.position;
+ let apex=-Infinity;for(let k=0;k<tip.count;k++)apex=Math.max(apex,tip.getX(k));
+ for(let i=0;i<=1000;i++){
+   const phase=i/1000,a=pathAt(q,phase),result=scene.update(phase,phase*scene.duration,true);
+   scene.root.updateMatrixWorld(true);
+   const [face,y,z]=xyz(work);
+   close(face,a.xTip);close(z,a.detached?a.subY+a.fall*.033+.24*Math.max(0,(a.fall-.63)/.37)**2:0);
+   close(xyz(main)[0]+.06,a.head);
+   close(result.axes.Z1,-a.head/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
+   if(a.axial&&a.contact){
+     const tool=xyz(tools[a.toolIndex]);
+     close(tool[0],q.drillZ);close(tool[1],y);close(tool[2],z);
+     close(face-tool[0],a.depth);close(result.axes.Z2,0)
+   }
+   if(a.back){
+     const tool=xyz(rear);
+     close(tool[1],y);close(tool[2],z);
+     assert(Math.abs(tool[0]+apex-(face-q.length)-q.bore-a.backDepth)<1e-7);
+     close(work.rotation.x,a.subAngle)
+   }
+ }
+}
+console.log('PASS · 6 turning paths and 3,003 Swiss model poses, bar feed, tool mounts, transfer and rear chamfer')

@@ -4,7 +4,7 @@ const el=id=>document.getElementById(id);
 const orientation={
   mill:'X / Y table   ·   Z spindle',
   five:'X / Y slides   ·   Z spindle   ·   B / C trunnion',
-  swiss:'Sliding headstock   ·   Guide bushing',
+  swiss:'Z1 sliding headstock   ·   X2 / Z2 subspindle',
   turn:'Fixed headstock   ·   X / Z turret'
 };
 const instruments={direct:'Hand gauges',optical:'Optical comparator',cmm:'Bridge CMM'};
@@ -41,7 +41,7 @@ export function cycles(ctx){
    el('cyclePass').textContent=r.caption||(v.j>=0||v.robot||v.final?probe:(r.contact?'Cutting':'Positioning'));
    const axes=r.axes||(Number.isFinite(result?.x)?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
    const keys=Object.keys(axes);
-   if(v.robot){
+   if(!el('cycleChapters').hidden){
      const t=v.duration*v.phase;
      for(const b of el('cycleChapters').children)b.setAttribute('aria-current',t>=+b.dataset.start&&t<+b.dataset.end)
    }
@@ -78,10 +78,14 @@ export function cycles(ctx){
      button.onclick=()=>{if(n!==idx)load(n)};
      modes.append(button)
    });
-   const row=el('cycleChapters');row.replaceChildren();row.hidden=!v.robot;
+   const row=el('cycleChapters');row.replaceChildren();
+   let chapters=v.machine?v.engine.cut.chapters:null;
    if(v.robot){
-     const chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],['Conveyor',30.39,31.42]];
+     chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],['Conveyor',30.39,31.42]];
      if(m.route.length)chapters.push(['Route',v.sample.offset,v.sample.offset+v.sample.times[0].begin+.46]);
+   }
+   row.hidden=!chapters;
+   if(chapters){
      chapters.forEach(([title,start,seek],i)=>{
        const b=document.createElement('button');b.textContent=title;
        b.dataset.start=start;b.dataset.end=chapters[i+1]?.[1]??v.duration;

@@ -7,9 +7,10 @@ const center=(x,y,a,b)=>`<path d="M${x} ${y}H${a}M${(x+a)/2} ${2*y-b}V${b}" stro
 function turning(g){
  const s=Math.min(133/g.lengthMM,81/g.diameterMM),w=s*g.lengthMM,l=88-w/2,r=s*g.diameterMM/2;
  const points=g.form.map(([x,f])=>[l+x*w,62-f*s*g.mm/2]);
- const hole=s*g.boreMM/2;
+ const hole=s*g.boreMM/2,c=s*g.edge/g.scale;
  let body=`<path d="${path([...points,...points.slice().reverse().map(([x,y])=>[x,124-y])])}" fill="#224660" stroke="#ceecff"/>`;
- if(hole)body+=`<path d="M${l} ${62-hole}h${w}M${l} ${62+hole}h${w}" stroke="#65decc" stroke-dasharray="3 2"/>`;
+ if(hole)body+=`<path d="M${l} ${62-hole}h${w-c}l${c} ${-c}M${l} ${62+hole}h${w-c}l${c} ${c}" stroke="#65decc" stroke-dasharray="3 2"/>`;
+ if(c)body+=`<path d="M${l+w} ${62-hole-c}l8 -18h28" stroke="#65decc"/><text x="${l+w+24}" y="${39-hole-c}">C${n(g.edge/g.scale)}</text>`;
  for(let i=1;i<points.length-1;i++){
    const [x,y]=points[i];
    if(g.form[i][1]===g.form[i+1][1])body+=`<path d="M${x} ${y}V${124-y}" stroke="#80b4ce"/>`

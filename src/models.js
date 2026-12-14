@@ -44,10 +44,15 @@ export function textPlane(str,w,h,fg='#fff',bg='',size=55){
  const plane=new T.Mesh(new T.PlaneGeometry(w,h),labels.get(key));return plane
 }
 export function clearLabels(){labels.forEach(m=>{m.map.dispose();m.dispose()});labels.clear()}
-const cc=document.createElement('canvas');cc.width=cc.height=128;
-const gc=cc.getContext('2d'),grad=gc.createRadialGradient(64,64,5,64,64,64);
-grad.addColorStop(0,'rgba(22,36,53,.56)');grad.addColorStop(.68,'rgba(22,36,53,.24)');grad.addColorStop(1,'rgba(22,36,53,0)');gc.fillStyle=grad;gc.fillRect(0,0,128,128);
-const ao=new T.MeshBasicMaterial({map:new T.CanvasTexture(cc),transparent:true,depthWrite:false});
+let ao;
+function floorShadow(){
+ if(ao)return ao;
+ const cc=document.createElement('canvas');cc.width=cc.height=128;
+ const gc=cc.getContext('2d'),grad=gc.createRadialGradient(64,64,5,64,64,64);
+ grad.addColorStop(0,'rgba(22,36,53,.56)');grad.addColorStop(.68,'rgba(22,36,53,.24)');grad.addColorStop(1,'rgba(22,36,53,0)');gc.fillStyle=grad;gc.fillRect(0,0,128,128);
+ ao=new T.MeshBasicMaterial({map:new T.CanvasTexture(cc),transparent:true,depthWrite:false});
+ return ao
+}
 const planeGeo=new T.PlaneGeometry();
 // Neutral finishes change with the room lighting. Routes and machine colors
 // keep their own fixed hues so operators can recognize them in either mode.
@@ -84,12 +89,12 @@ export class Parts{
    const mesh=textPlane(str,w,h,fg,bg,65);mesh.position.set(x+this.dx,y,z+this.dz);mesh.rotation.set(flat?-half:0,turn,0,flat?'YXZ':'XYZ');this.root.add(mesh)
  }
  shadow(x,z,w,d){
-  const m=new T.Mesh(planeGeo,ao);m.scale.set(w,d,1);m.position.set(x+this.dx,.018,z+this.dz);m.rotation.x=-half;this.root.add(m)
+  const m=new T.Mesh(planeGeo,floorShadow());m.scale.set(w,d,1);m.position.set(x+this.dx,.018,z+this.dz);m.rotation.x=-half;this.root.add(m)
  }
  done(){
   for(const [key,items] of this.groups){
    const lit=!key.endsWith('!'),m=new T.InstancedMesh(shapes[key.replace('!','')],lit?mat:paint,items.length);
-   const dark=document.documentElement.dataset.theme==='dark';
+   const dark=globalThis.document?.documentElement.dataset.theme==='dark';
    items.forEach(([matrix,col],i)=>{
      m.setMatrixAt(i,matrix);
      if(finishes.has(col)){

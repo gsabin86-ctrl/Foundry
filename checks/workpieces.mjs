@@ -27,7 +27,8 @@ for(const kind of Object.keys(yields)){
        assert(d.barIn*25.4>=g.diameterMM);
        assert(!d.tools.some(t=>/end mill/i.test(t)));
        assert.equal(d.tools.some(t=>/drill/i.test(t)),!!g.boreMM);
-       assert.match(d.tools.at(-1),/Parting/);
+       assert.match(d.tools.at(g.edge?-2:-1),/Parting/);
+       if(g.edge)assert.match(d.tools.at(-1),/Rear chamfer/);
        m.stock.diameter+=.25;assert(!stockFits(m))
      }else{
        assert.match(d.tools[0],/end mill/);
