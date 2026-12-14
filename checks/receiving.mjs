@@ -5,6 +5,8 @@ import {advance,active,freshJob,getJob} from '../src/ops.mjs';
 import {orderMaterial,requestStock,freeStock,dispatch,switchLot,magazine,limit} from '../src/materials.mjs';
 import {volume,consume,fill,concentration,dry,need} from '../src/fluids.mjs';
 import {stockPath} from '../src/drive.mjs';
+import {sawCycle,sawDemand,sawMotion} from '../src/saw.mjs';
+import {shortages} from '../src/materials.mjs';
 const eq=(a,b)=>assert(Math.abs(a-b)<1e-6, a+' != '+b);
 const setup=(...kinds)=>{
  const p=emptyFloor(initial());
@@ -46,7 +48,9 @@ const setup=(...kinds)=>{
  s.line.attendant=false;advance(p,60);
  eq(a.stock.square,5);eq(b.stock.bought,55);eq(a.stock.cut,0);assert.throws(()=>requestStock(p,a,1));
  assert.throws(()=>orderMaterial(p,b,15,'buy'));
- s.line.attendant=true;advance(p,35);eq(a.stock.cut,95);eq(a.stock.square,0);
+ s.line.attendant=true;advance(p,35);
+ eq(a.stock.cut,61);eq(a.stock.square,1);eq(a.stock.remnant,15);
+ advance(p,20);eq(a.stock.cut,95);eq(a.stock.square,0);eq(a.stock.remnant,0);
  requestStock(p,a,17);requestStock(p,b,17);advance(p,25);
  for(const v of [a,b]){
    assert(v.done>0);eq(v.stock.local+v.stock.staged+v.stock.used,17);
@@ -55,6 +59,59 @@ const setup=(...kinds)=>{
    eq(volume(v.tank),v.tank.size)
  }
  readPlan(p)
+}
+{
+ // Require actual put-away, a reserved length and a complete cut before
+ // releasing a single blank. Short orders stop until another truck arrives.
+ const p=setup('mill','five'),s=p.shop,l=s.line,[m,other]=p.bays;
+ l.saw=true;m.target=22;l.cutSec=1;
+ const cycle=sawCycle(l,m);
+ eq(cycle,34);
+ assert.deepEqual([0,1,2,3].map(material=>sawCycle(l,{...m,material})),[34,65,37,249]);
+ eq(sawCycle({...l,cutSec:90},m),90);
+ assert.deepEqual(sawMotion({...l,cutTime:0},m),{feed:0,approach:0,plunge:0,retract:0,outfeed:0});
+ eq(sawMotion({...l,cutTime:17},m).plunge,.5);
+ eq(sawMotion({...l,cutTime:cycle-5},m).outfeed,0);
+ eq(sawMotion({...l,cutTime:cycle},m).outfeed,1);
+ orderMaterial(p,m,1,'saw');eq(sawDemand(p,m).order,1);
+ assert(shortages(p).some(([key,msg,id])=>key==='intake'&&msg.includes('1 more')&&id===m.id));
+ l.driver=false;advance(p,20);eq(m.stock.square,0);eq(l.sawId,0);eq(l.cutCount,0);
+ l.driver=true;dispatch(p);
+ const h=l.haul,path=stockPath(p,h);advance(p,path.drop-.001);
+ assert(h.picked&&!h.placed);eq(l.sawId,0);eq(m.stock.remnant,0);
+ advance(p,.001);assert(h.placed);eq(m.stock.square,1);eq(l.cutCount,0);
+ advance(p,(cycle-.2)/60);
+ eq(l.sawId,m.id);eq(m.stock.square,0);eq(m.stock.remnant,19);eq(m.stock.cut,0);
+ assert.throws(()=>requestStock(p,m,1));
+ const copy=readPlan(JSON.parse(JSON.stringify(p)));
+ advance(copy,.2/60);advance(p,.2/60);eq(m.stock.cut,1);eq(l.cutCount,1);
+ assert.deepEqual(copy.bays[0].stock,m.stock);assert.throws(()=>requestStock(p,other,1));
+ advance(p,120);eq(l.cutCount,19);eq(m.stock.cut,19);eq(m.stock.remnant,0);
+ eq(l.sawId,0);eq(m.done,0);assert.throws(()=>requestStock(p,m,20));
+ requestStock(p,m,19);dispatch(p);
+ const trip=l.haul;advance(p,stockPath(p,trip).pick+.01);
+ assert(trip.picked&&!trip.placed);eq(sawDemand(p,m).blanks,3);
+ advance(p,190);eq(m.done,19);eq(l.cutCount,19);eq(sawDemand(p,m).order,1);
+ orderMaterial(p,m,1,'saw');eq(sawDemand(p,m).order,0);
+ advance(p,50);eq(l.cutCount,22);eq(m.stock.cut,3);eq(m.stock.remnant,16);
+ eq(m.stock.received,m.stock.used+m.stock.cut+m.stock.remnant);
+ requestStock(p,m,3);advance(p,80);eq(m.done,22);eq(l.cutCount,22);
+ m.target=26;advance(p,8);eq(m.stock.remnant,12);eq(m.stock.cut,4);
+ eq(readPlan(p).bays[0].stock.remnant,12)
+}
+{
+ // Import an old whole-bar cycle halfway through its fourth cut exactly once.
+ const p=setup('mill'),m=p.bays[0],l=p.shop.line;
+ l.saw=true;l.sawId=m.id;l.cutTime=3.5*l.cutSec;
+ m.stock.method='saw';m.stock.received=19;delete m.stock.remnant;
+ const q=readPlan(p),a=q.bays[0].stock;
+ eq(a.remnant,16);eq(a.cut,3);eq(q.shop.line.cutTime,17);eq(q.shop.line.cutCount,3);
+ const r=readPlan(q);eq(r.bays[0].stock.cut,3);eq(r.shop.line.cutTime,17);
+ r.shop.line.attendant=false;advance(r,5);eq(r.shop.line.cutTime,17);
+ r.shop.line.attendant=true;advance(r,17/60);eq(r.bays[0].stock.cut,4);
+ eq(r.bays[0].stock.remnant,15);
+ r.shop.shifts=1;r.shop.shiftHours=8;r.shop.minutes=480;
+ advance(r,100);eq(r.bays[0].stock.cut,4);eq(r.shop.line.cutTime,0)
 }
 {
  const p=setup('swiss'),m=p.bays[0],s=p.shop;

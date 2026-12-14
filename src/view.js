@@ -20,10 +20,10 @@ import {available} from './shipping.mjs';
 import {onDeck,yardSpeed,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations,packX,packZ} from './stations.js';
 import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
-import {driveOK,hasOperator} from './materials.mjs';
+import {driveOK,hasOperator,staffed} from './materials.mjs';
 import {robotCell,pickupRate} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
-import {services} from './amenities.js';
+import {services,airX,airZ,drums} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
 import {retint,Parts,release,body,cell,worker,clearLabels} from './models.js';
@@ -272,7 +272,8 @@ export class View{
    const guide=new Parts();
    guide.box(0,.041,0,12.65,.036,.143,0x0069ff);for(const x of [-6.18,6.18])guide.tube(x,.066,0,.467,.092,0x0069ff);
    this.guide=add(guide.done());this.guide.visible=false;
-   wall(-3.357,back-.33,4.294,1.659,2.28,'air');add(services(p,wall));waste(p,this,add,moving,wall);
+   wall(airX+.03,-D/2+airZ,4.294,1.659,2.33,'air');
+   add(services(p,wall,moving));waste(p,this,add,moving,wall);
    const end=p.bays.length?center(p,p.bays.length-1)+.466:back+3.993;
    wall(out,(back+end)/2,.932,end-back);wall((out+W/2)/2,back,W/2-out+.8,.964);
    wall((out+W/2)/2,back+vendor,W/2-out,.93);
@@ -342,11 +343,19 @@ export class View{
    const shift=side*this.span/this.width*.5;
    this.target.set(x+Math.cos(yaw)*shift,y,z-Math.sin(yaw)*shift)
  }
+ watchingSaw(){
+   const p=this.plan,s=p.shop;
+   if(!s.line.sawId||!staffed(s,'attendant')||this.following)return false;
+   if(!this.walk&&this.span>Math.max(10,7*this.width/this.height))return false;
+   const i=sawBay(p),focus=this.walk?this.player.position:this.target;
+   return i>=0&&Math.hypot(focus.x-rackX(p)-.46,focus.z-rackZ(p,i))<3.2
+ }
  stockView(i=sawBay(this.plan)){
    if(i<0)i=0;
    const saw=i===sawBay(this.plan);
    this.frameArea(rackX(this.plan)+.85,1,rackZ(this.plan,i)-.26,Math.max(8.6,this.width/this.height*(saw?6.59:5.99)),.614,1.031)
  }
+ drumView(){this.frameArea(drums.x-.72,1.049,-this.D/2+pitch/2,Math.max(5.88,4.93*this.width/this.height),.616,-1.019)}
  dockView(){this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)}
  qualityView(){
    const full=qcActive(this.plan);
@@ -536,7 +545,11 @@ export class View{
   if(this.speed){
     this.time+=this.delta;
     const s=this.plan.shop;
-    const changed=advance(this.plan,this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:driveOK(s)&&(s.run||s.line.haul||s.freight.move)?pickupRate:1));
+    // The saw shares the floor clock. Slow the whole shop when a player
+    // is watching a cut up close, as for an active forklift pickup.
+    this.sawSlow=this.watchingSaw();
+    const slow=this.sawSlow||driveOK(s)&&(s.run||s.line.haul||s.freight.move);
+    const changed=advance(this.plan,this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1));
     const resized=footprint(this.plan)!==this.modules;
     if(resized)this.reset(this.plan,this.selection);
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}

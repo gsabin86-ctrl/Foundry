@@ -93,7 +93,10 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
    orderMaterial(q,m,100)
  },materialPrice(p.bays[0],100));
  const rate=salePrice(p.bays[0]);
- for(let i=0;i<180&&!p.shop.freight.rig;i++)advance(p,1);
+ // At four parts per carton the second pickup cell opens on carton 13.
+ for(let i=0;i<360&&!p.shop.freight.rig;i++)advance(p,1);
+ assert.equal(p.shop.freight.rig?.pallets[0]?.boxes.length,12);
+ assert.equal(p.shop.freight.rig?.pallets[0]?.count,48);
  assert.equal(p.shop.freight.rig?.kind,'customer');
  assert.equal(status(p).revenue,0);
  assert(status(p).pending>0);

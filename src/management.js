@@ -5,6 +5,7 @@ import {fmt,tag,unit,report} from './shop.mjs';
 import {onShift} from './materials.mjs';
 import {laneTypes,lotName,stagingPads,packingCount,sumLots,occupied} from './shipping.mjs';
 import {assigned,qcActive} from './qc.mjs';
+import {floorPlan} from './quality-rounds.mjs';
 import {fleet,sackYard} from './freight.mjs';
 const $=id=>document.getElementById(id);
 const row=(name,value)=>`<div class="between reportLine"><span>${name}</span><strong>${value}</strong></div>`;
@@ -117,6 +118,17 @@ export function qualityPanel(ctx,ui){
  const {opt,ints,pair}=ui,customers=p.bays.filter(m=>!m.outside);
  const lanes=customers.map(m=>`<div class="qcLane"><b>${tag(m)}</b><div>${opt('qcGate'+m.id,lotName(m),Object.entries(laneTypes),m.inspection)}</div><button class="previewFinal" type="button" data-final="${m.id}" title="Watch current final inspection" aria-label="Watch final QC for ${tag(m)}">${icon('CirclePlay')}</button></div>`).join('');
  const rows=q.history.slice(0,6).map(v=>row('WO-'+(6000+v.id)+' · L'+v.batch+' · #'+v.part,'D'+(1+Math.floor(v.minute/1440))+' · '+(v.fail?'Held':'Pass'))).join('');
+ const plans=p.bays.map(m=>floorPlan(p,m));
+ const review=plans.filter(r=>r.findings>=r.review).length;
+ const behind=plans.reduce((sum,r)=>sum+Math.max(0,r.due-r.checked),0);
+ const rounds=p.bays.map((m,i)=>{
+   const r=plans[i],missed=Math.max(0,r.due-r.checked);
+   const status=missed?missed+' short':r.next?'Next #'+fmt(r.next):'Complete';
+   return `<div class="summary">${row(tag(m)+' · L'+m.batch,fmt(r.checked)+' / '+fmt(r.samples)+' checked')}
+    ${row('At '+fmt(3600/m.cycle)+' parts/h',fmt(r.perHour)+' checks/h')}
+    ${row(fmt(m.done)+' / '+fmt(m.target)+' made',status)}
+    ${row(fmt(r.findings)+' held',r.findings>=r.review?'Review lot':'Review at '+r.review)}</div>`
+ }).join('');
  pop('Final quality control',`<section class="bankHero qcHero">
    <span class="eyebrow">PRODUCTION  →  FINAL QC  →  PACKING</span>
    <div class="qcCounts"><div><b>${fmt(sumLots(c,'check'))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
@@ -128,9 +140,13 @@ export function qualityPanel(ctx,ui){
     <label class="check"><input type="checkbox" id="qcHvac" ${q.hvac?'checked':''}>Climate control · ${lab.amps} A / 3φ</label>
     <p>Release requires ${lab.stable} minutes at ${lab.temp} ± ${lab.spread} °C and ${lab.low}–${lab.high}% RH. Parts queue while the room recovers. These limits are simulation settings.</p>
    </section>
-   <p>One inspector per shift stays at final QC. Additional inspectors split the bays and sample the first new piece on each 10-minute visit. Off shift, parts wait for final release.</p>
+   <p>One inspector per shift stays at final QC. Additional inspectors sample production across the bays. Off shift, parts wait for final release.</p>
    ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}
    <div class="summary" id="qcRoster"></div>
+   ${rounds?`<details ${review?'open':''}><summary>Floor sampling · AQL 1.0${review?' · '+review+' for review':''}${behind?' · '+behind+' short':''}</summary>
+    <p>Each work order has a sample target based on lot size and general level II normal inspection. The first piece starts the checks. Later picks vary across the lot as parts finish. The hourly estimate assumes continuous production.</p>
+    <p>These are simulation settings. A review flags the lot for attention. Only individual defects are held. Final QC still checks every customer part.</p>
+    ${rounds}</details>`:''}
    <h3>Final check by customer lane</h3>
    <p>Choose calipers and micrometers at the granite table, the optical comparator or the bridge CMM. Changes apply to new pieces. The play button applies your choices and previews one part. Outside jobs use their separate exit.</p>
    ${lanes||'<p>Add a customer lane to bring in the comparator and CMM.</p>'}

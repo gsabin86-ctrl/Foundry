@@ -1,4 +1,4 @@
-import {deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
+import {grossPallet,deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
 import {home,binOffset,binZ,stackZ,stackPitch,newFreight,sackPath,gap,mass} from './handling.mjs';
 import {shipSale} from './career.mjs';
 export {binZ};
@@ -66,7 +66,7 @@ function collectionDue(p){
  return f.request||sacks>=threshold(f)||closeout||binFull||job&&pad<0
 }
 export const dueScrap=p=>!!(collectionDue(p)||fleet(p).retire.length);
-export const dueOrders=c=>c.request||c.auto&&occupied(c)>=Math.min(c.trigger,c.pads??6);
+export const dueOrders=c=>c.request||c.auto&&(occupied(c)>=Math.min(c.trigger,c.pads??6)||c.slots.some(a=>a?.final));
 export function startRecovery(p,customer){
  const s=p.shop,f=s.freight,c=s.shipping;
  if(f.rig||f.move||s.run||s.line.haul)return;
@@ -188,7 +188,7 @@ export function onDeck(r){
      if(it.type==='full')weight+=pounds(r.weights[it.grade])+l.bin;
      if(it.type==='order'){
        const a=r.pallets.find(v=>v.index===it.index);
-       weight+=a.count*(a.unitLb+l.carton)+l.pallet
+       weight+=grossPallet(a,l)
      }
    }
  }
@@ -299,7 +299,7 @@ function decodeFreight(raw,p,n,flag){
   if(new Set(returns).size!==returns.length||returns.some(i=>!grades.includes(i))||grades.some(i=>f.binSlots[i]==null))bad();
   const pallets=r.pallets.map(a=>{
     const index=n(a.index,0,5,true),x=s.shipping.slots[index];
-    if(!x||a.id!==x.id||a.batch!==x.batch||a.count!==x.count||a.unitLb!==x.unitLb)bad();
+    if(!x||a.id!==x.id||a.batch!==x.batch||a.count!==x.count||a.unitLb!==x.unitLb||a.boxes&&JSON.stringify(a.boxes)!==JSON.stringify(x.boxes))bad();
     return {...x,index}
   });
   if(new Set(grades).size!==grades.length||new Set(pallets.map(a=>a.index)).size!==pallets.length)bad();
@@ -321,7 +321,7 @@ function decodeFreight(raw,p,n,flag){
     const picked=v.time>=path.items.find(it=>it.type==='full'&&it.grade===i).pick;
     if(pounds(v.weights[i])+l.bin>l.forks||v.loaded[i]!== (picked?v.weights[i]:0)||s.bins[i].kg!==(picked?0:v.weights[i]))bad()
   }
-  for(const a of pallets)if(a.count*(a.unitLb+l.carton)+l.pallet>l.forks)bad();
+  for(const a of pallets)if(grossPallet(a,l)>l.forks)bad();
   const stacks=f.stacks.map(a=>a.slice());
   for(const [i,a] of bags.entries()){
     if(pounds(a.kg)+l.bag>l.forks)bad();

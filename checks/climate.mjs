@@ -12,6 +12,7 @@ assert(climateReady(s));
 for(const [temperature,humidity,ok] of [[19,35,true],[21,55,true],[18.99,45,false],[20,55.01,false],[20,34,false]]){
  assert.equal(inBand({temperature,humidity}),ok)
 }
+c.carton.pieces=1; // Check an individual release during an environmental hold.
 m.inspection='cmm';accept(s,m,3);s.processed+=3;
 serveDock(s,90);assert.equal(c.inspected,1);assert.equal(c.time,15);
 q.hvac=false;assert(!climateReady(s));

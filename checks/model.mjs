@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {airX,drums} from '../src/amenities.js';
+import {gap,road} from '../src/handling.mjs';
 
 import {initial,readPlan} from '../src/shop.mjs';
 import {advance,getJob,capacity} from '../src/ops.mjs';
@@ -13,7 +15,7 @@ function check(p){
  eq(l.packed,c.sent+staged(c));
  eq(l.queue,sumLots(c,'hold')+sumLots(c,'ready')+sumLots(c,'check'));
  eq(s.processed,s.hold+s.vendor+l.packed+l.queue);
- assert(c.slots.every(a=>!a||a.count>0&&a.count<=12));
+ assert(c.slots.every(a=>!a||a.count>0&&a.boxes.length<=12&&a.boxes.reduce((n,q)=>n+q,0)===a.count));
  for(const stack of s.freight.stacks)assert(stack.length<=3&&stack.every(v=>v.grade===stack[0].grade));
  if(r){
   const a=payload(r,r.limits);
@@ -46,11 +48,11 @@ function testPath(p){
  const p=initial(),s=p.shop,c=s.shipping;
  dispatch(p);check(p);assert.equal(s.freight.rig.kind,'customer');testPath(p);
  const a=payload(s.freight.rig,c.limits);
- eq(a.net,91.388);eq(a.tare,191);eq(a.load,282.388);
+ eq(a.net,91.388);eq(a.tare,170);eq(a.load,261.388);
  s.line.driver=false;advance(p,5);eq(s.freight.rig.time,0);assert(!s.line.haul);
  s.line.driver=true;advance(p,7);check(p);assert.equal(c.sent,0);
- eq(occupied(c),6);assert.equal(c.slots[0].count,12);
- assert(c.slots[3].batch===2);assert(c.slots[0].batch===1);
+ eq(occupied(c),3);assert.deepEqual(c.slots[0].boxes,[12]);
+ assert(c.lots.some(v=>v.batch===2&&v.ready));assert(c.slots[0].batch===1);
  const next=readPlan({...p,width:200});check(next);advance(next,30);check(next);
  advance(p,6);assert.equal(c.sent,26);check(p);
 }
@@ -104,6 +106,7 @@ function testPath(p){
 {
  const p=initial(),s=p.shop,c=s.shipping=newShipping(),l=s.line;
  l.packed=0;s.processed=0;c.auto=false;l.packSec=1;
+ c.carton.pieces=1; // Exercise staging backpressure with individual packs.
  const m=p.bays[0];m.inspection='cmm';m.assembly=true;
  accept(s,m,1);s.processed++;serveDock(s,74);eq(c.lots[0].check,1);serveDock(s,1);
  eq(sumLots(c,'hold'),1);eq(l.packed,0);release(c,m.id,m.batch);serveDock(s,1);eq(l.packed,1);
@@ -137,6 +140,20 @@ function testPath(p){
  }
  for(const k of ['stock','hopper','sack','customer','scrap'])assert(observed.has(k),k);
  console.log('24h, one lift, pallets, mass balanced.',s.shipping.sent,'shipped,',s.freight.visits,'scrap trips')
+}
+// Both coolant skids take a straight approach through Receiving. Compare
+// the scene's loaded width with the door bollards and the open slots with
+// the standard tines in yard.js. The compressor sits behind both landings.
+{
+ const {x,width,length,rail,railWidth,deck,bays}=drums;
+ assert.deepEqual(bays.map(b=>b.key),['oil','concentrate']);
+ const loaded=Math.max(.628,width/2);
+ for(const b of bays)assert(Math.abs(b.offset)+loaded<1.84-.298-.089);
+ assert(bays[1].offset-bays[0].offset>2*loaded);
+ assert(.291-.06>railWidth/2&&.291+.06<rail-railWidth/2);
+ assert(.06+.048+.055/2<deck);
+ assert(gap-length/2>.652+.127/2&&gap+length/2>1.306+1.187/2);
+ assert(x-gap-1.255>road+1.11&&x+length/2<airX-2.117)
 }
 // Resume representative saved layouts without depending on neighboring projects.
 for(const empty of [true,false]){

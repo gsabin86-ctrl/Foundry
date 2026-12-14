@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {initial,insert,readPlan,unit,removeBay} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
-import {capacity,advance} from '../src/ops.mjs';
-import {qcActive,assigned} from '../src/qc.mjs';
+import {capacity,advance,freshJob} from '../src/ops.mjs';
+import {qcActive,assigned,currentSample} from '../src/qc.mjs';
+import {floorPlan} from '../src/quality-rounds.mjs';
 import {accept,serveDock,release,stagingPads,sumLots} from '../src/shipping.mjs';
 import {dispatch} from '../src/materials.mjs';
 
@@ -18,6 +19,7 @@ for(const [method,cycle] of [['direct',25],['optical',20],['cmm',75]]){
  assert.equal(s.qc.people,1);
  assert.equal(stagingPads(p),2);
  assert.equal(qcActive(p),true);
+ c.carton.pieces=1; // Isolate release timing from carton accumulation.
  m.inspection=method;m.assembly=true;
  accept(s,m,1);s.processed++;
  m.inspection='optical';
@@ -32,6 +34,7 @@ for(const [method,cycle] of [['direct',25],['optical',20],['cmm',75]]){
 }
 {
  const p=setup(),s=p.shop,m=p.bays[0];
+ s.shipping.carton.pieces=1;
  s.shifts=1;s.shiftHours=8;s.minutes=480;
  accept(s,m,1);s.processed++;advance(p,960);
  assert.equal(s.shipping.inspected,0);assert.equal(s.qc.elapsed,0);
@@ -48,14 +51,73 @@ for(const [method,cycle] of [['direct',25],['optical',20],['cmm',75]]){
  assert.deepEqual([assigned(p,0).id,assigned(p,1).id],[1,3]);
  for(const m of p.bays){m.stock.local=m.stock.received=12;m.cycle=119;m.every=0}
  p.bays[0].force=true;
- advance(p,4);
+ advance(p,2);
  assert.equal(q.samples,2);assert.equal(q.findings,1);assert.equal(s.hold,1);
- const loaded=readPlan(p);advance(loaded,5);assert.equal(loaded.shop.qc.samples,2);
+ // Each floor inspector takes one of two simultaneously completed parts.
+ // The adjacent bay gets a check on its next available piece.
+ const loaded=readPlan(p);advance(loaded,2);assert.equal(loaded.shop.qc.samples,4);
+ assert.deepEqual([assigned(loaded,0).id,assigned(loaded,1).id],[2,4]);
+ assert.equal(currentSample(loaded,0).part,2);
  advance(p,10);assert.equal(q.samples,4);
  assert.deepEqual(q.history.map(v=>v.id),[4,2,3,1]);
  assert.equal(s.hold,1);
  assert.equal(stagingPads(p),6);
  const u=readPlan(p);u.shop.qc.history[0].person=0;assert.throws(()=>readPlan(u))
+}
+// Simulated AQL 1.0, normal II. Sample demand follows output, including
+// pauses and cycle changes. Unstaffed checks never count as completed.
+for(const cycle of [60,30]){
+ const p=setup(),s=p.shop,m=p.bays[0],q=s.qc;
+ q.people=2;m.cycle=cycle;m.every=0;m.stock.received=m.stock.local=120;
+ const rate=3600/cycle/15;
+ assert.equal(floorPlan(p,m).samples,80);assert.equal(floorPlan(p,m).review,3);
+ assert.equal(floorPlan(p,m).perHour,rate);
+ advance(p,60);assert.equal(q.samples,rate);assert.equal(m.done,3600/cycle);
+ advance(p,120);assert.equal(q.samples,8);assert.equal(floorPlan(p,m).due,8);
+ assert.equal(currentSample(p,0),null);
+ const legacy=structuredClone(p);delete legacy.shop.qc.lanes;
+ for(const row of legacy.shop.qc.history)delete row.stamp;
+ assert.equal(readPlan(legacy).shop.qc.lanes[0].checked,8);
+ const invalid=structuredClone(p);invalid.shop.qc.lanes[0].checked=9;assert.throws(()=>readPlan(invalid));
+ freshJob(m);assert.equal(floorPlan(p,m).checked,0);assert.equal(floorPlan(p,m).next,1)
+}
+{
+ const p=setup(),s=p.shop,m=p.bays[0];
+ m.cycle=30;m.target=10;m.every=2;m.outside=true;m.stock.received=m.stock.local=10;
+ s.qc.people=2;advance(p,5);
+ assert.equal(s.qc.samples,10);assert.equal(s.qc.findings,5);
+ assert.equal(s.vendor,5);assert.equal(s.hold,5);assert.equal(m.held,5);
+ assert.equal(floorPlan(p,m).findings,5)
+}
+{
+ const p=setup(),s=p.shop,m=p.bays[0];
+ m.cycle=1;m.target=120;m.every=0;m.stock.received=m.stock.local=120;
+ s.qc.people=2;advance(p,2);
+ assert.equal(floorPlan(p,m).due,13);
+ assert.deepEqual(s.qc.history.map(v=>v.part),[101,76,51,26,1]);
+ // A check selected inside a multi-piece tick keeps its production number.
+ assert.equal(s.qc.samples,5);
+ assert.deepEqual(readPlan(p).shop.qc.lanes,s.qc.lanes)
+}
+{
+ const p=setup(),s=p.shop,m=p.bays[0];
+ m.cycle=60;m.stock.received=m.stock.local=120;
+ advance(p,60);assert.equal(s.qc.samples,0);assert.equal(floorPlan(p,m).due,4);
+ s.qc.people=2;advance(p,60);assert.equal(s.qc.samples,8);
+ assert(s.qc.history.every(log=>log.part>60));
+}
+// Automatic production outside staffed hours earns no samples. The total
+// current-lot count must outlive the 20 history entries and survive reload.
+{
+ const p=setup(),s=p.shop,m=p.bays[0];
+ m.auto=true;m.lights=true;m.outside=true;m.cycle=5;m.every=0;
+ m.stock.local=m.stock.received=1200;
+ s.qc.people=2;s.shifts=1;s.shiftHours=8;s.minutes=480;
+ advance(p,1);assert.equal(m.done,12);assert.equal(s.qc.samples,0);
+ s.minutes=1440;advance(p,50);
+ const loaded=readPlan(p);assert.equal(loaded.shop.qc.history.length,20);
+ assert(floorPlan(loaded,loaded.bays[0]).checked>20);
+ advance(loaded,65);assert.equal(loaded.bays[0].done,1200);assert.equal(loaded.shop.qc.samples,80)
 }
 {
  const p=setup(4),s=p.shop,c=s.shipping;

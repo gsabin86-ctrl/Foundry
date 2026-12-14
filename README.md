@@ -1,10 +1,38 @@
-# Foundry · Revision G
+# Foundry · Revision H
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Gang-mounted Swiss tools, turning, cutoff and subspindle backworking on the AS-121 bushing](Workshop%20preview.png)
+![A multi-piece carton, the automatic saw, a floor inspection and the coolant bay](Workshop%20preview.png)
+
+## Pack by work order
+
+Open **Packing** to see released pieces by lot. Under **Carton size & limits**, adjust usable space, net weight and piece count. Defaults are 360 × 260 × 180 mm, 25 lb net and 100 pieces. Foundry tries six orientations of the finished part envelope, allowing 6 mm separation per piece. Round parts use maximum OD and finished length. The tightest limit wins. Oversize parts wait for a carton that fits.
+
+| Workpiece with default alloy | Pieces per carton |
+| --- | ---: |
+| AS-102 Swiss sleeve | 100 |
+| AM-304 vertical mill part | 4 |
+| AF-405 five-axis part | 3 |
+| AF-478 five-axis part | 1 |
+
+Each bench packs a released batch from one lot tote. A 237-piece sleeve order with no rejects uses three cartons of 100, 100 and 37. **Seal partial cartons** sends the current released quantities to the benches early. Held pieces wait for release. The last short carton closes after the lot clears QC and assembly. Bench time is per carton. The scene shows one representative layer and the counter displays the quantity.
+
+**Shipping** tracks up to 12 cartons per pallet. The payload includes parts, one tare per carton and one pallet tare. Sales use piece counts. Auto pickup responds to the staging threshold, a full staging area or a finished lot. Earlier saves keep their sealed cartons. Loose pieces use the new settings.
+
+## Feed the shared saw
+
+**Receiving** shows missing 12-foot lengths after accounting for the rack, outstanding orders, reserved remnants, cut blanks, forklift transfers and stock at the machine. Order missing lengths there. Sawing waits for put-away. Each completed cut adds one blank to the outfeed. A remnant stays with its work order.
+
+| Material | Estimated seconds per blank |
+| --- | ---: |
+| 6061 aluminum | 34 |
+| 303 stainless | 65 |
+| C360 brass | 37 |
+| Ti-6Al-4V | 249 |
+
+These game estimates use a 124 × 40 mm rectangular section, illustrative material rates informed by the [Starrett band saw guide, pages 2–3](https://www.starrett.com/docs/default-source/user-guides/band-saw-blades/starrett-band-saw-blade-reference-guide_bulletin-1037.pdf#page=2), and 18 seconds for handling. A higher minimum cycle adds time. The saw close-up slows the whole shop to six simulated seconds per second at 1×.
 
 ## Follow the Swiss bushing
 
@@ -20,7 +48,7 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 
 The drill and reamer point toward the main spindle from a vertically stacked pair of holders on the X1/Y1 gang. They share the slide with the OD insert and parting blade. The subspindle stays parked during front work. Two banks of four tools face the subspindle from a separate rear slide.
 
-This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting in this revision is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
+This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
 
 ## Follow a drawing
 
@@ -68,7 +96,9 @@ Open **Final QC** in Shop utilities to view the department, set a final inspecti
 | Optical comparator | 20 s | The operator reviews a projected profile. |
 | Bridge CMM | 75 s | A ruby stylus touches the part and retracts between contacts. |
 
-One inspector per shift stays in final QC. Production can continue overnight, with parts waiting for release until the next shift. Each additional inspector covers a group of bays. The first part completed during each ten-minute visit is sampled. **Rounds** follows a walking inspector. The inspection log records recent samples and holds. Rounds add coverage and payroll, without multiplying the capacity of the final inspection bench. The simulation uses work-order defect settings. The calipers report nominal nose OD or plate width. CMM coordinates track the ruby center in drawing millimeters.
+One inspector per shift stays in final QC. Additional inspectors cover groups of bays. **Final QC → Floor sampling** shows the target, planned checks per hour, next pick and any shortfall. **Rounds** follows the inspector. A 1,200-piece order targets 80 checks, averaging four per hour at 60 parts per hour. The first piece starts the plan. Later picks vary within successive production intervals. Off-shift production, travel and gauge time can leave the inspector behind.
+
+Sample sizes and review thresholds use the [AQL 1.0 general level II normal sampling table](https://qmbench.com/reference/aql/1/). For the example lot, the third sampled defect flags a review. Foundry holds individual defects. Floor checks are spread over production and do not constitute a formal [lot acceptance decision](https://www.itl.nist.gov/div898/handbook/pmc/section2/pmc21.htm). Every customer piece still needs final release.
 
 ## Scale departments
 
@@ -104,13 +134,15 @@ The enclosures and mechanisms are original, generic 3D models. The shop uses a s
 
 ## Try a saved scenario
 
+Load **First full carton.foundry.json** and open **Packing → View packing bench**. There are 99 sleeves ready. Resume to see the first 100-piece carton close. **One length short.foundry.json** starts at 19 of 22 blanks. Use **Receiving** to order the remaining length for the final three blanks.
+
 The offline bundle includes **First shift.foundry.json**, a Hard career two hours into a vertical mill job with a walking inspector and optical final QC. Open it with the folder button and review the balance, inspection log and pickup cells.
 
 From the offline bundle, open **Bar delivery.foundry.json** with the folder button and choose **Follow forklift** to see a load on its way to the rack. **Mixer check.foundry.json** starts with a low mill tank after about 49 hours of cutting at an accelerated loss rate. Open **Coolant**, take a reading and check the top-up recipe.
 
 ## Manage fluid
 
-**Coolant** shows machine tanks, oil and concentrate reserves, remaining mixing water, chip losses, evaporation and press recovery. The empty shop starts with two 55-gallon drums of oil and one drum of concentrate. **Drums & water** adds stock directly. The vendor flow handles job material.
+**Coolant** shows machine tanks, oil and concentrate reserves, remaining mixing water, chip losses, evaporation and press recovery. The empty shop starts with two 55-gallon drums of oil and one drum of concentrate. **Show drum bay** focuses on the oil and concentrate pallets facing Receiving. Both have fork pockets and a marked approach. The floor shows up to four drums of oil and two of concentrate. **Drums & water** adds stock directly. The vendor flow handles job material.
 
 - The example Swiss tank draws 32 gallons of straight oil. Other machine types start with a 10% concentrate mixture. If a full first charge is unavailable the machine waits. Replenish supplies to fill empty tanks.
 - Each tank loses fluid only while its machine is cutting. **Setup** edits the base loss. **Chips** adds an optional press. Recovery is limited by chip production and carryout, with recovered fluid going back into that tank. A fully recovering press leaves a modeled five gallons of residual loss per 8,760 oil-machine running hours at the default settings.

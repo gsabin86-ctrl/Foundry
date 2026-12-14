@@ -10,10 +10,15 @@ export function coolant(ctx,ui,id){
  const link=(id,name)=>`<button type="button" class="lightBtn" id="${id}">${name}</button>`;
  const stock=`<div class="summary">${title('Straight oil',gal(f.oil))+title('Concentrate',gal(f.concentrate))+title('Water left today',gal(availableWater(s)))}</div>`;
  const reopen=()=>coolant(ctx,ui,m?.id);
+ const locate=ctx.view.walk?'':link('findDrums','Show drum bay');
+ function bindLocation(){
+   if(locate)click('findDrums',()=>{$('modal').close();ctx.select(null);ctx.view.drumView()})
+ }
  function supplies(){
    pop('Drums & water',stock+`
     ${pair(ints('addOil','Add oil drums',0,100)+ints('addMix','Add concentrate drums',0,100))}
-    <p>Each drum adds 55 gallons to the shop supply. The proportioner on the concentrate drum connects to the water line.</p>
+    <p>Each drum adds 55 gallons. Oil and concentrate have separate pallets facing Receiving. Keep both marked approaches open for the forklift. The water line feeds the drum-mounted mixer.</p>
+    ${locate}
     ${check('water','Connect water to mixer and mop sink',s.water)}
     ${numField('waterGal','Daily mixing water (gal)',s.waterGal)}
     <div class="summary">${title('Oil dispensed',gal(f.oilUsed))+title('Concentrate dispensed',gal(f.concentrateUsed))+title('Water dispensed',gal(f.waterUsed))+title('Drained at changeover',gal(f.drained))}</div>`,'Update supply',()=>{
@@ -22,7 +27,8 @@ export function coolant(ctx,ui,id){
       q.fluids.oil+=55*+$('addOil').value;q.fluids.concentrate+=55*+$('addMix').value;
       q.bays.forEach(v=>{if((v.tank.auto&&low(v))||!volume(v.tank))fill(q,v)});
       if(!change(n,ctx.id))return false;reopen();return false
-   })
+   });
+   bindLocation()
  }
  if(!m){supplies();return}
  const t=m.tank,v=volume(t),d=need(s,m),r=rates(m,getJob(m)[4]);
@@ -36,7 +42,7 @@ export function coolant(ctx,ui,id){
    ${check('sensor','Automatic level & concentration sensor · $350',t.auto)}
    <div class="chipNote" id="reading"></div>
    <div id="mixControls" class="supplyActions">${reading?link('readMix','Read refractometer'):''}${link('fillTank',v?'Top off':'Initial fill')}</div>
-   ${stock}${link('supplies','Restock drums & set water supply')}
+   ${stock}<div class="supplyActions">${link('supplies','Restock drums & set water supply')}${locate}</div>
    <details><summary>Loss assumptions & schedule</summary>
    <p>At ${runHours(s,m)} running hours per day, this setup loses ${gal(r.net*runHours(s,m))} per day. ${m.oil?'In addition to unrecovered drag-out, a running oil machine loses 5 gal per 8,760 hours.':'75% of the base loss is water evaporation. The mixer replaces the missing water and concentrate to restore 10%.'} Adjust rates in Setup and recovery in Chips.</p>
    <p>Automatic fill starts at 90%. At 75%, production pauses. Manual fills need an operator or support worker on shift.</p></details>`,'Apply sensor',()=>{
@@ -58,5 +64,5 @@ export function coolant(ctx,ui,id){
    q.tank.auto=$('sensor').checked;
    if(fill(n.shop,q)){change(n,ctx.id);$('modal').close();toast(tag(q)+' filled · '+gal(d.oil+d.water))}
  });
- $('sensor').onchange=sync;$('tankId').onchange=()=>coolant(ctx,ui,+$('tankId').value);click('supplies',supplies);sync()
+ $('sensor').onchange=sync;$('tankId').onchange=()=>coolant(ctx,ui,+$('tankId').value);click('supplies',supplies);bindLocation();sync()
 }

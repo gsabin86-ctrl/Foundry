@@ -1,6 +1,7 @@
 import {packingCount,packingPitch,packingStart} from './shipping.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX} from './drive.mjs';
 import {shell,doorway} from './hall.js';
+import {airX,airZ,drums} from './amenities.js';
 export {walkRoof} from './hall.js';
 import {steps} from './ops.mjs';
 import * as T from 'three';
@@ -210,7 +211,18 @@ export function slab(p,layers,chosen,hover){
      c.beginPath();c.fillStyle='#eff8ec';c.arc(walk,z-.135,.082,0,Math.PI*2);c.fill()
    }
  }
- text('UTILITIES',-3.151,Z+1.204,.532,'#546879');text('COOLANT',1.717,Z+1.187,.489,'#546879');
+ // Independent straight-in pallet approaches from the receiving aisle.
+ const face=drums.x-drums.length/2,entry=raw+1.18;
+ for(const {key,offset} of drums.bays){
+   const z=Z+offset,mid=(entry+face)/2,color=key==='oil'?'#aa6200':'#0e7964';
+   rect(drums.x,z,drums.length+.114,drums.width+.068,color+'36');
+   border(drums.x,z,drums.length+.114,drums.width+.068,color,.047);
+   for(const d of [-1,1])line(entry,z+d*.655,face-.056,z+d*.655,color,.047,[.23,.124]);
+   chevron(face-.365,z,0,color,.249);
+   text(key==='oil'?'OIL':'MIX',mid-.196,z,.328,color);
+   if(layers.access)text('KEEP CLEAR',mid-.183,z+.372,.183,'#546879',0,1.35)
+ }
+ text('UTILITIES',airX,Z+.72,.485,'#546879');text('COOLANT',drums.x,Z+1.713,.452,'#546879');
  text('POWER',4.678,Z+1.187,.476,'#546879');
  rect((out+W/2)/2,Z+3.55,W/2-out,1.683,'#c7bbda');
  for(const t of [-1,1])line(out+.583,Z+3.55+t*.8,W/2,Z+3.55+t*.8,'#7244bd',.115);
@@ -235,7 +247,7 @@ export function slab(p,layers,chosen,hover){
 function airPlant(b,p,over){
  const tube=0x8fa2a9,black=0x172634,paint=0x247e9a,brass=0xbf8a46;
  const status=over?0xff6732:0x42e6b7;
- b.at(-3.387,-p.depth*ft/2+2.737);b.shadow(0,0,6,3.143);
+ b.at(airX,-p.depth*ft/2+airZ);b.shadow(0,0,6,3.143);
  // Cabinet on a skid, with a service hatch, hinged grille and two fork pockets.
  b.soft(-.381,1.092,0,2.319,1.751,1.476,nav);
  b.soft(-.945,1.09,0,1.13,1.696,1.507,blue);
@@ -305,10 +317,11 @@ export function factory(p,over){
  return b.done()
 }
 export function lines(p,over){
- const b=new Parts(),c=over?0xef5524:0x1e80ff,z=-p.depth*ft/2+2.737;
+ const b=new Parts(),c=over?0xef5524:0x1e80ff,z=-p.depth*ft/2+airZ;
  const stop=p.bays.length?center(p,p.bays.length-1)-.332:z+.788;
  const run=(a,b1)=>b.beam(a,b1,.124,.124,c);
- run([-1.822,2.32,z],[-1.822,4.356,z]);run([-1.822,4.356,z],[-3.41,4.356,z]);run([-3.41,4.356,z],[-3.41,4.356,stop]);
+ const tankX=airX+1.565;
+ run([tankX,2.32,z],[tankX,4.356,z]);run([tankX,4.356,z],[-3.41,4.356,z]);run([-3.41,4.356,z],[-3.41,4.356,stop]);
  for(let i=0;i<p.bays.length;i++){
    const z=center(p,i)-.332;
    run([-3.41,4.356,z],[mx-.54,4.356,z]);run([mx-.54,4.356,z],[mx-.54,catalog[p.bays[i].kind].h,z]);

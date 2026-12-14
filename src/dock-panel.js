@@ -1,4 +1,4 @@
-import {occupied,staged,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg} from './shipping.mjs';
+import {occupied,staged,boxCount,stagedBoxes,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg} from './shipping.mjs';
 import {schedule,onDeck,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {driveOK,wantsStock} from './materials.mjs';
 import {callDue} from './handling.mjs';
@@ -31,15 +31,15 @@ export function dockPanel(ctx,type,ui){
    ${title('Pickup cells',occupied(c)+' / '+(c.pads??6)+' occupied')}
    <div class="cellGrid">${c.slots.slice(0,c.pads??6).map((a,i)=>{
      const locked=r?.pallets.some(v=>v.index===i),it=locked&&schedule(r).items.find(v=>v.index===i);
-     return `<div class="shippingSlot ${a?'filled':''}"><b>${cellName(i)}</b><em>${locked?(r.time>=it.place?'On deck':r.time>=it.pick?'On forks':'Reserved'):a?a.count+'/12':'Open'}</em>
-     ${a?`<strong>${lotName(a)}</strong><span>${a.count} boxed · ${lb(grossPallet(a,r?.pallets.some(v=>v.index===i)?r.limits:l))}</span>`:'<strong>Available</strong><span>12 cartons</span>'}</div>`
+     return `<div class="shippingSlot ${a?'filled':''}"><b>${cellName(i)}</b><em>${locked?(r.time>=it.place?'On deck':r.time>=it.pick?'On forks':'Reserved'):a?boxCount(a)+'/12':'Open'}</em>
+     ${a?`<strong>${lotName(a)}</strong><span>${fmt(a.count)} pcs · ${lb(grossPallet(a,r?.pallets.some(v=>v.index===i)?r.limits:l))}</span>`:'<strong>Available</strong><span>12 cartons</span>'}</div>`
    }).join('')}</div>
-   ${title(staged(c)+' boxed · '+fmt(c.sent)+' shipped',c.visits+' pickups')}
+   ${title(fmt(staged(c))+' pcs in '+stagedBoxes(c)+' cartons · '+fmt(c.sent)+' pcs shipped',c.visits+' pickups')}
    ${pick.blocked&&!loaded?`<p class="loadWarning">${pick.blocked}. See Truck loads.</p>`:''}</div>
    <div class="yardActions">${button('viewDock',icon('Focus')+' View staging')+button('callOrders',icon('Truck')+(loaded?' Loading':c.request?' Queued':' Call flatbed'),true,busy)}</div>
    <div class="between">${check('autoPick','Auto pickup',c.auto)}<button type="button" class="subtle" id="goWeights">Truck loads ${icon('ChevronRight')}</button></div>
    ${ints('shipTrigger','Preferred pickup threshold (1–6 cells)',c.trigger,6,1)}
-   <p>Two cells per customer lane, up to six. Auto pickup calls earlier if every available cell is occupied.</p>
+   <p>Two cells per customer lane, up to six. Auto pickup also calls when all cells are occupied or a lot finishes packing.</p>
    <div class="between"><h3>Shipping runway</h3><button type="button" class="subtle" id="viewGate">${icon('Focus')} View line</button></div>
    <div class="runwaySteps">${sumLots(c,'check')} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} to pack</div>
    ${held.map((v,i)=>`<div class="between binCard"><b>${lotName(v)} · ${c.lots.filter(x=>x.id===v.id&&x.batch===v.batch).reduce((n,x)=>n+x.hold,0)} held</b>${button('release'+i,'Release to pack')}</div>`).join('')}
@@ -83,7 +83,7 @@ export function dockPanel(ctx,type,ui){
    ${title('Departure gross',lb(a.gross)+' / '+lb(ratings.gross))}
    ${left>0?`<div class="loadWarning">${left} ${trip.kind==='customer'?'pallets':'containers'} left for another trip</div>`:''}
    <details><summary>Load manifest</summary>
-   ${trip.pallets.map(a=>title(cellName(a.index)+' · '+lotName(a)+' × '+a.count,lb(grossPallet(a,ratings)))).join('')}
+   ${trip.pallets.map(a=>title(cellName(a.index)+' · '+lotName(a)+' · '+fmt(a.count)+' pcs / '+boxCount(a)+' ctn',lb(grossPallet(a,ratings)))).join('')}
    ${trip.grades.map(i=>title(metals[i].short+(trip.returns.includes(i)?' · return':' · exchange'),lb(pounds(trip.weights[i])+ratings.bin))).join('')}
    ${trip.bags.map(a=>title(metals[a.grade].short+' · sack '+(a.col+1)+' / tier '+(a.tier+1),lb(pounds(a.kg)+ratings.bag))).join('')}
    </details></div>`

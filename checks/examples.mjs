@@ -14,6 +14,26 @@ function example(p,name){
 }
 example(workpieceFloor(),'Workpiece library');
 {
+ // A real delivery supplies the 100th sleeve. Open the bench to see the
+ // last piece trigger sealing, then watch the second tote start to fill.
+ const p=emptyFloor(initial());insert(p,unit('swiss',1));
+ const m=p.bays[0];m.every=0;m.stock.autoStage=true;p.shop.qc.people=2;
+ orderMaterial(p,m,2,'buy');
+ while(m.done<99&&p.shop.minutes<360)advance(p,.25);
+ advance(p,.6);
+ if(p.shop.shipping.lots[0]?.ready!==99)throw Error('Check packing demonstration');
+ example(p,'First full carton')
+}
+{
+ const p=emptyFloor(initial());p.shop.line.saw=true;
+ insert(p,unit('mill',1));const m=p.bays[0];
+ m.target=22;m.stock.autoStage=true;m.every=0;
+ orderMaterial(p,m,1,'saw');
+ advance(p,95);
+ if(m.done!==19||m.stock.square||m.stock.remnant)throw Error('Check saw stock demonstration');
+ example(p,'One length short')
+}
+{
  const p=initial();
  p.shop.shipping.request=false;p.shop.shipping.auto=false;
  p.bays[0].inspection='optical';p.bays[2].assembly=true;

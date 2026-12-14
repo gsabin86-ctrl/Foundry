@@ -2,7 +2,7 @@ import {qualityDepartment,holdZ} from './quality.js';
 import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
 import {out} from './shop.mjs';
-import {lotName,cellName,padZ,sumLots,stagingPads} from './shipping.mjs';
+import {boxCount,lotName,cellName,padZ,sumLots,stagingPads} from './shipping.mjs';
 
 const white=0xf7fafb,slate=0x243a51,steel=0x586f84,mint=0x008a78,orange=0xf5b832;
 const colors=['#2776da','#d88223','#009481','#8159c6','#d45568','#248497'];
@@ -28,7 +28,7 @@ function pallet(){
  return {root,update(a){
   root.visible=!!a;
   if(!a)return;
-  boxes.forEach((box,i)=>box.visible=i<a.count);
+  boxes.forEach((box,i)=>box.visible=i<boxCount(a));
   const code=lotName(a);
   if(code!==key){
     if(label)release(label);
@@ -38,7 +38,7 @@ function pallet(){
     b.sign(code,0,.01,0,1.21,.362,'#ffffff',color,0,true);
     label=b.done();root.add(label);key=code
   }
-  label.children.at(-1).position.y=a.count>6?1.18:.699
+  label.children.at(-1).position.y=boxCount(a)>6?1.18:.699
  }}
 }
 export function makeDock(p,add,wall){

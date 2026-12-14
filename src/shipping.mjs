@@ -21,9 +21,32 @@ export function stagingPads(p){
 export const padZ=i=>-1.65+1.96*i;
 export const cellName=i=>'S'+String(i+1).padStart(2,'0');
 export const lotName=v=>(v.id?'WO-'+(6000+v.id):'Prior')+' · L'+String(v.batch).padStart(3,'0');
+// Dimensions in mm, net product mass in lb. Usable space excludes outer
+// padding. Allow 6 mm for separation per piece and try all axis alignments.
+export const cartonDefaults=()=>({length:360,width:260,height:180,net:25,pieces:100});
 export const palletMax=12;
+export const boxCount=a=>a?.boxes?.length??a?.count??0;
+export const stagedBoxes=c=>c.slots.reduce((n,a)=>n+boxCount(a),0);
+export function envelope(m){
+ const {round,geometry:g}=drawing(m);
+ return round?[g.lengthMM,g.diameterMM,g.diameterMM]:[g.width,g.height,g.thickness]
+}
+export function cartonCapacity(settings,dims,unitLb){
+ const {length,width,height,net,pieces}=settings;
+ let fit=0;
+ for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!==j){
+   const count=Math.floor(length/(dims[i]+6))*Math.floor(width/(dims[j]+6))*Math.floor(height/(dims[3-i-j]+6));
+   fit=Math.max(fit,count)
+ }
+ return Math.min(fit,pieces,Math.floor((net+1e-8)/unitLb))
+}
+export const perCarton=(c,m)=>cartonCapacity(c.carton,envelope(m),m.unitLb||parts(m));
+// A legacy queue can outlive its machine. Preserve one-piece packing if
+// there is no drawing to recover. Existing sealed boxes never change.
+export const lotCapacity=(c,v)=>v.dims?cartonCapacity(c.carton,v.dims,v.unitLb):1;
+export const splitCartons=(n,capacity)=>Array.from({length:Math.ceil(n/capacity)},(_,i)=>Math.min(capacity,n-i*capacity));
 export const newShipping=()=>({
- limits:limits(),slots:Array(6).fill(null),lots:[],trigger:4,auto:true,request:false,
+ limits:limits(),carton:cartonDefaults(),slots:Array(6).fill(null),lots:[],trigger:4,auto:true,request:false,
  lastCell:-1,time:0,visits:0,sent:0,last:null,turn:0,busy:0,clock:0,inspected:0,released:0
 });
 export const staged=c=>c.slots.reduce((sum,a)=>sum+(a?.count||0),0);
@@ -34,27 +57,59 @@ export function accept(s,m,count){
  const c=s.shipping,unitLb=m.unitLb||parts(m);
  let v=c.lots.find(a=>a.id===m.id&&a.batch===m.batch&&a.unitLb===unitLb&&a.inspection===m.inspection&&a.assembly===m.assembly);
  if(!v){
-   v={id:m.id,batch:m.batch,unitLb,inspection:m.inspection,assembly:m.assembly,check:0,hold:0,ready:0};
+   v={id:m.id,batch:m.batch,unitLb,dims:envelope(m),closed:false,seal:0,inspection:m.inspection,assembly:m.assembly,check:0,hold:0,ready:0};
    c.lots.push(v)
  }
  s.line.queue+=count;
+ v.closed=m.done>=m.target;
  v.check+=count
 }
 export function release(c,id,batch){
  for(const v of c.lots)if(v.id===id&&v.batch===batch){c.released+=v.hold;v.ready+=v.hold;v.hold=0}
 }
-function place(s,v){
- const lock=s.freight.rig?.pallets||[],slots=s.shipping.slots;
- const pad=slots.findIndex((a,i)=>a&&a.id===v.id&&a.batch===v.batch&&a.unitLb===v.unitLb&&a.count<palletMax&&!lock.some(t=>t.index===i));
- const dest=pad<0?slots.indexOf(null):pad;
- return dest<(s.shipping.pads??6)?dest:-1
+// A closed lot can ship a short final carton after QC and assembly. The
+// operator can also close the released quantity on a still-running lot.
+function packQuantity(c,v,ready=v.ready,seal=v.seal||0){
+ const cap=lotCapacity(c,v);
+ const available=seal?Math.min(seal,ready):ready;
+ if(available>=cap)return cap;
+ return seal||v.closed&&!v.check&&!v.hold?available:0
 }
-export function nextPack(s){
+export function packingIssue(s){
+ let waiting=false;
  for(const v of s.shipping.lots)if(v.ready){
-   const pad=place(s,v);
-   if(pad>=0)return {v,pad}
+   if(!lotCapacity(s.shipping,v))return 'Part exceeds carton limits';
+   if(packQuantity(s.shipping,v))waiting=true
  }
+ if(!waiting)return '';
+ if(!s.line.cartons)return 'Out of shipping cartons';
+ return nextPack(s)?'':'Staging full · waiting for pickup'
 }
+// Reserve capacity on a scratch copy for every bench. Two benches may
+// work on the same lot, but never on the same pieces or the same last slot.
+export function packJobs(s,limit){
+ const c=s.shipping,jobs=[],lock=s.freight.rig?.pallets||[];
+ const slots=c.slots.map(a=>a&&{...a,total:boxCount(a)});
+ const maxLoad=Math.min(c.limits.forks,available(c.limits));
+ for(const v of c.lots){
+   let ready=v.ready,seal=v.seal||0;
+   while(ready&&jobs.length<limit){
+     const qty=packQuantity(c,v,ready,seal);if(!qty)break;
+     const compatible=(a,i)=>a&&a.id===v.id&&a.batch===v.batch&&a.unitLb===v.unitLb&&
+       a.total<palletMax&&!lock.some(t=>t.index===i)&&
+       (a.count+qty)*a.unitLb+(a.total+1)*c.limits.carton+c.limits.pallet<=maxLoad;
+     let pad=slots.findIndex(compatible);
+     if(pad<0)pad=slots.indexOf(null);
+     if(pad<0||pad>=(c.pads??6))break;
+     const dest=slots[pad]??={id:v.id,batch:v.batch,unitLb:v.unitLb,count:0,total:0};
+     dest.total++;dest.count+=qty;ready-=qty;seal=Math.max(0,seal-qty);
+     jobs.push({v,pad,qty})
+   }
+   if(jobs.length>=limit)break
+ }
+ return jobs
+}
+export function nextPack(s){return packJobs(s,1)[0]}
 // 9.18 m to the first bench center, 2.22 m to its carton rack and
 // another 0.35 m to clear the wall beside the outbound door.
 export const packingPitch=3.48,packingStart=9.18;
@@ -67,37 +122,46 @@ export function packingCount(p){
 }
 const completions=new WeakMap();
 export const cartonEvent=(line,index)=>completions.get(line)?.[index];
-export function serveDock(s,seconds,benches=1){
+export function serveDock(s,seconds,benches=1,bays){
  const c=s.shipping,l=s.line;
- // Each bench needs its own complete cycle on a released piece. Split
- // service at each QC release so nobody can work on stock still in QC.
+ // A final reject, deleted cell or job change can close a previously
+ // staged pallet even if no more accepted pieces reach the bench.
+ if(bays)for(const a of c.slots)if(a&&!a.final&&
+   !bays.some(m=>m.id===a.id&&m.batch===a.batch&&!m.outside&&m.done<m.target)&&
+   !c.lots.some(v=>v.id===a.id&&v.batch===a.batch))a.final=true;
+ // Include lot changes, deleted machines and lots ending on a reject.
+ if(bays)for(const v of c.lots){
+   const m=bays.find(m=>m.id===v.id&&m.batch===v.batch);
+   v.closed=!m||m.outside||m.done>=m.target||(m.unitLb||parts(m))!==v.unitLb||m.inspection!==v.inspection||m.assembly!==v.assembly
+ }
+ // Loose pieces stay in the lot tote. Each bench spends one complete
+ // packing cycle per physical carton. Never include uninspected pieces.
  function pack(interval){
    if(!benches||!l.packer||!l.cartons||!l.queue||interval<=0)return;
-   const progress=[l.packTime,...(l.packExtras||[])];
+   const progress=[l.packTime,...(l.packExtras||[])].slice(0,benches);
    while(progress.length<benches)progress.push(0);
    while(interval>1e-8){
-     const active=Math.min(benches,l.cartons,sumLots(c,'ready'));
-     if(!active||!nextPack(s))break;
-     // Finish cartons already in progress before assigning a newly free bench.
-     const busy=progress.map((_,i)=>i).sort((a,b)=>progress[b]-progress[a]).slice(0,active);
-     let dt=interval;
-     for(const i of busy)dt=Math.min(dt,Math.max(0,l.packSec-progress[i]));
+     const jobs=packJobs(s,Math.min(benches,l.cartons));
+     if(!jobs.length){progress.fill(0);break}
+     const order=progress.map((_,i)=>i).sort((a,b)=>progress[b]-progress[a]);
+     for(const i of order.slice(jobs.length))progress[i]=0;
+     const dt=Math.min(interval,Math.max(0,l.packSec-progress[order[0]]));
      interval-=dt;
-     for(const i of busy){
-       progress[i]+=dt;
+     for(const [j,{v,pad,qty}] of jobs.entries()){
+       const i=order[j];progress[i]+=dt;
        if(progress[i]+1e-8<l.packSec)continue;
-       const next=nextPack(s);if(!next)break;
-       const {v,pad}=next;
-       const a=c.slots[pad]??={id:v.id,batch:v.batch,unitLb:v.unitLb,count:0};
-       a.count++;v.ready--;c.lastCell=pad;
-       l.cartons--;l.packed++;l.queue--;progress[i]=0;
+       const a=c.slots[pad]??={id:v.id,batch:v.batch,unitLb:v.unitLb,count:0,boxes:[]};
+       a.boxes??=Array(a.count).fill(1);
+       a.boxes.push(qty);a.count+=qty;v.ready-=qty;
+       v.seal=Math.max(0,(v.seal||0)-qty);
+       if(v.closed&&!v.check&&!v.ready&&!v.hold)a.final=true;
+       c.lastCell=pad;
+       l.cartons--;l.packed+=qty;l.queue-=qty;progress[i]=0;
        if(!completions.has(l))completions.set(l,[]);
-       completions.get(l)[i]={pad}
+       completions.get(l)[i]={pad,qty,dims:v.dims}
      }
    }
-   const keep=Math.min(benches,l.cartons,sumLots(c,'ready'));
-   l.packTime=keep?progress[0]:0;
-   l.packExtras=keep?progress.slice(1,benches):[]
+   l.packTime=progress[0];l.packExtras=progress.slice(1)
  }
  let left=seconds;
  // Keep packing previously cleared work. A lab hold freezes the check clock.
@@ -115,7 +179,7 @@ export function serveDock(s,seconds,benches=1){
  pack(left);
  c.lots=c.lots.filter(v=>v.check||v.hold||v.ready)
 }
-export const grossPallet=(a,l)=>a.count*(a.unitLb+l.carton)+l.pallet;
+export const grossPallet=(a,l)=>a.count*a.unitLb+boxCount(a)*l.carton+l.pallet;
 export const rigBase=()=>({weights:[0,0,0,0],loaded:[0,0,0,0],grades:[],returns:[],bags:[],pallets:[],time:0});
 export function payload(r,l){
  let net=0,tare=0,deck=(r.grades.length-r.returns.length)*l.bin,peak=deck;
@@ -127,7 +191,7 @@ export function payload(r,l){
    if(!r.returns.includes(i))deck-=l.bin
  }
  for(const a of r.bags){net+=pounds(a.kg);tare+=l.bag}
- for(const a of r.pallets){net+=a.count*a.unitLb;tare+=a.count*l.carton+l.pallet}
+ for(const a of r.pallets){net+=a.count*a.unitLb;tare+=boxCount(a)*l.carton+l.pallet}
  const load=net+tare;
  return {net,tare,load,peak:Math.max(load,peak),gross:l.tractor+l.trailer+load}
 }
@@ -189,14 +253,30 @@ export function readShipping(raw,p,validate,flag){
   return
  }
  const q=raw.shop.shipping;
+ if(q.carton)for(const key of Object.keys(c.carton)){
+   const weight=key==='net';
+   c.carton[key]=n(q.carton[key],weight?.001:1,key==='pieces'?1e5:weight?1e5:3000,!weight)
+ }
  for(const k in c.limits)c.limits[k]=n(q.limits[k],k==='fill'?1:0,1e6);
  for(const k of ['auto','request'])c[k]=flag(q[k]);
  for(const k of ['visits','sent','inspected','released','busy','clock','time'])c[k]=n(q[k],0,1e12);
  c.trigger=n(q.trigger,1,6,true);c.lastCell=n(q.lastCell,-1,5,true);c.turn=n(q.turn,0,3,true);
  const lot=a=>({id:n(a.id,0,1e8,true),batch:n(a.batch,0,1e9,true),unitLb:n(a.unitLb,.001,1e5)});
  if(q.slots.length!==6||q.lots.length>100000)bad();
- c.slots=q.slots.map(a=>a?{...lot(a),count:n(a.count,1,palletMax,true)}:null);
- c.lots=q.lots.map(a=>({...lane(a),...lot(a),check:n(a.check,0,1e12,true),hold:n(a.hold,0,1e12,true),ready:n(a.ready,0,1e12,true)}));
+ c.slots=q.slots.map(a=>{
+   if(!a)return null;
+   const count=n(a.count,1,a.boxes?palletMax*1e5:palletMax,true);
+   const boxes=a.boxes??Array(count).fill(1);
+   if(!Array.isArray(boxes)||boxes.length>palletMax||boxes.reduce((k,x)=>k+n(x,1,1e5,true),0)!==count)bad();
+   return {...lot(a),count,boxes:boxes.slice(),final:flag(a.final??false)}
+ });
+ c.lots=q.lots.map(a=>{
+   const m=p.bays.find(m=>m.id===a.id&&m.batch===a.batch);
+   const dims=a.dims??(m?envelope(m):null);
+   if(dims&&(!Array.isArray(dims)||dims.length!==3))bad();
+   return {...lane(a),...lot(a),check:n(a.check,0,1e12,true),hold:n(a.hold,0,1e12,true),ready:n(a.ready,0,1e12,true),
+      dims:dims?.map(x=>n(x,.001,1e5))??null,closed:flag(a.closed??(!m||m.outside||m.done>=m.target)),seal:n(a.seal??0,0,a.ready,true)}
+ });
  if(l.queue!==sumLots(c,'check')+sumLots(c,'ready')+sumLots(c,'hold')||l.packed!==staged(c)+c.sent)bad();
  c.pads=stagingPads(p);
  if(q.last){

@@ -1,5 +1,5 @@
 import {commission} from './fluids.mjs';
-import {sackSize,parts} from './shipping.mjs';
+import {sackSize,parts,splitCartons,perCarton} from './shipping.mjs';
 import {startup,stockFor,perBar} from './materials.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
@@ -35,7 +35,7 @@ export function initial(){
  s.phase3=300;s.truck='staffed';bays.forEach(m=>commission(s,m,true));
  [bays[0],bays[2],bays[3]].forEach((m,i)=>{
    const count=[12,8,6][i];
-   s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count};
+   s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count,boxes:splitCartons(count,perCarton(s.shipping,m))};
    s.line.packed+=count;s.processed+=count
  });
  s.qc.people=2;bays[3].inspection='optical';

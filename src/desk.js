@@ -1,5 +1,6 @@
 import {printView} from './drawing.js';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
+import {sawCycle,sawDemand} from './saw.mjs';
 import {lab} from './climate.mjs';
 import {finance,balance,qualityPanel,departments,isCareer,costsUI} from './management.js';
 import {machinePrice,salePrice,stationPrices} from './career.mjs';
@@ -7,7 +8,7 @@ import {coolant} from './coolant.js';
 import {dry,volume,rates,commission} from './fluids.mjs';
 import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
 import {dockPanel} from './dock-panel.js';
-import {parts,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
+import {parts,perCarton,lotCapacity,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
 import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.mjs';
 import {robotCell,gateHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
@@ -57,7 +58,7 @@ export function controls(ctx){
  const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
-  $('shopClock').textContent=clock(s)+((s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
+  $('shopClock').textContent=clock(s)+((ctx.view.sawSlow||s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
   $('partCount').textContent=fmt(s.processed-s.hold)+' good';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
@@ -65,13 +66,24 @@ export function controls(ctx){
   balance(p);
   if($('loadsNum'))$('loadsNum').textContent=s.freight.rig?(s.freight.rig.kind==='customer'?'Shipping':'Scrap')+' · '+Math.floor(s.freight.rig.time/schedule(s.freight.rig).duration*100)+'%':fmt(available(s.shipping.limits))+' lb';
   const incoming=p.bays.filter(v=>v.stock.ordered).length;
-  if($('stockNum'))$('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!staffed(s,'attendant')?'No operator':L.sawId?'Saw · '+Math.floor(L.cutTime/L.cutSec)+' of '+lengthYield(p.bays.find(m=>m.id===L.sawId)):'Saw ready';
+  if($('stockNum')){
+    const job=p.bays.find(v=>v.id===L.sawId);
+    $('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!staffed(s,'attendant')?'No operator':job?'Saw '+(lengthYield(job)-job.stock.remnant+1)+'/'+lengthYield(job)+' · '+Math.ceil(sawCycle(L,job)-L.cutTime)+'s':'Saw ready'
+  }
   if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
-  if($('packNum'))$('packNum').textContent=!packingCount(p)?'Inactive':!staffed(s,'packer')?'No packer':sumLots(s.shipping,'ready')?fmt(sumLots(s.shipping,'ready'))+' waiting':fmt(L.packed)+' boxed';
+  if($('packNum')){
+    const c=s.shipping,tote=c.lots.find(v=>v.ready);
+    $('packNum').textContent=!packingCount(p)?'Inactive':!staffed(s,'packer')?'No packer':!L.cartons?'No cartons':
+      tote?fmt(tote.ready)+' / '+fmt(lotCapacity(c,tote))+' pcs':fmt(L.cartons)+' cartons'
+  }
   if(m&&$('stockSummary')){
     const a=m.stock,k=sourceOf(p,m);
     const bar=k==='round',qty=freeStock(p,m);
-    $('stockSummary').innerHTML=title(bar?'Bar magazine':m.auto?'Robot pallet':'Blank cart',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':a.local+' / 12')+itm('Staged at base',fmt(a.staged)+(bar?' bars':' blanks'))+itm('Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    $('stockSummary').innerHTML=title(bar?'Bar magazine':m.auto?'Robot pallet':'Blank cart',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':a.local+' / 12')+itm('Staged at base',fmt(a.staged)+(bar?' bars':' blanks'))+itm(k==='cut'?'Saw outfeed':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    if(k==='cut'){
+      const {order}=sawDemand(p,m);
+      $('stockSummary').innerHTML+=itm('Flat bar on rack',fmt(a.square)+' lengths')+(order?itm('Order at Receiving',fmt(order)+' more length'+(order===1?'':'s')):'')
+    }
     $('matFocus').innerHTML=icon('Warehouse')+' '+(qty?'Stage material':a.ordered?'Track delivery':'Material supply')+' '+icon('ChevronRight');
     $('tankFocus').innerHTML=icon('Fan')+' '+(dry(m)?'Fill tank':m.oil?'Oil':'Coolant')+' · '+fmt(volume(m.tank))+' / '+m.tank.size+' gal '+icon('ChevronRight')
   }
@@ -106,7 +118,7 @@ export function controls(ctx){
  function cards(){
    const p=ctx.plan,s=p.shop,r=capacity(p);
    const rows=[['stock','Warehouse','Receiving',''],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
-   $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id)?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
+   $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id||id==='stock'&&q[0]==='intake')?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
    all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
  }
  function set(k,v){
@@ -131,7 +143,7 @@ export function controls(ctx){
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
-       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')}</div>
+       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+(m.outside?'':itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit'))}</div>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
        `
    }else if(tab==='chips'){
@@ -301,7 +313,8 @@ export function controls(ctx){
       $('jobPrint').innerHTML=printView(next);$('jobPrint').dataset.job=job[1]
     }
     $('target').min=fresh||$('restart').checked?1:Math.max(1,m.done);
-    $('orderPreview').innerHTML=(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
+    const pack=perCarton(ctx.plan.shop.shipping,{...next,unitLb:field('unitLb')});
+    $('orderPreview').innerHTML=(m.outside?'':title('Customer packing',pack?fmt(pack)+' pcs / carton · '+fmt(Math.ceil(field('target')/pack))+' cartons at full yield':'Check carton limits'))+(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
    };
    const weigh=()=>{$('unitLb').value=parts({...m,job:field('part'),material:field('metal')});preview()};
    $('metal').onchange=weigh;

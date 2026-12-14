@@ -4,8 +4,8 @@ import {person} from './people.js';
 import {inspectionMachine,workpiece} from './inspection.js';
 import {features,inspectionProgram,seat} from './probing.mjs';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
-import {roundBay} from './quality-rounds.mjs';
-import {qcActive,roundMinutes} from './qc.mjs';
+import {roundBay,floorWalker} from './quality-rounds.mjs';
+import {qcActive,assigned,currentSample} from './qc.mjs';
 import {onShift} from './materials.mjs';
 import {isQC} from './ops.mjs';
 import {ft,center,out,tag,pitch} from './shop.mjs';
@@ -144,30 +144,37 @@ function patrols(p,scene,add,moving,wall,b){
  // The sample nests sit outside the guards on the pedestrian side of
  // each line. A sample represents a check on the current lot, not a
  // second produced part. Only rostered rounds need these extensions.
- const s=p.shop,x=out+.829;
+ const s=p.shop,x=out+.829,checking=[];
  p.bays.forEach((m,i)=>{
    const z=center(p,i);
    sampleBench(b,m,x,z);
    const piece=workpiece(m);piece.position.set(x,seat,z);
    piece.rotation.y=Math.PI/2;
-   moving(piece,o=>{o.visible=scene.layers.flow&&!!m.done});
+   moving(piece,o=>{o.visible=scene.layers.flow&&onShift(s)&&checking[floorWalker(p,m)]?.id===m.id});
    wall(x,z,.759,.882,1.295,'qc')
  });
  const walkers=Math.min(p.bays.length,s.qc.people-1);
  for(let j=0;j<walkers;j++){
    const who=person(j+1),gage=handGage();
    who.root.add(gage.tool);scene.gateQC.walkers.push(who.root);
-   const initial=roundBay(p,j,Math.floor(s.qc.elapsed/roundMinutes));
+   const initial=p.bays.indexOf(assigned(p,j));
    const first=roundBay(p,j,0),last=Math.floor(p.bays.length*(j+1)/walkers)-1;
    let pos=center(p,initial)-1.01,az=Math.PI,walk=0,elapsed=0;
-   let dest=center(p,initial),patrol=false,bay=initial;
+   let dest=center(p,initial),patrol=false,bay=initial,seen=null;
    moving(who.root,o=>{
-     o.visible=onShift(s);if(!o.visible)return;
-     const index=roundBay(p,j,Math.floor(s.qc.elapsed/roundMinutes));
-     const z=center(p,index),m=p.bays[index];
-     // Monitor the rest of this section between scheduled samples.
-     if(index!==bay||elapsed>(patrol?1.6:8.8)){
-       patrol=index===bay&&!patrol;bay=index;elapsed=0;
+     o.visible=onShift(s);if(!o.visible){checking[j]=null;return}
+     // Finish walking to the nest and gauging one piece before turning
+     // towards another. A slow shop clock mustn't repeat the same check.
+     const latest=currentSample(p,j);
+     if(checking[j]&&elapsed>=5.4)checking[j]=null;
+     const start=!checking[j]&&latest&&latest!==seen;
+     if(start)seen=checking[j]=latest;
+     const sample=checking[j];
+     const m=sample?p.bays.find(b=>b.id===sample.id):assigned(p,j),index=p.bays.indexOf(m);
+     const z=center(p,index);
+     // New picks override the idle patrol, even on the same machine.
+     if(start||index!==bay||elapsed>(patrol?1.6:8.8)){
+       patrol=!sample&&index===bay&&!patrol;bay=index;elapsed=0;
        const far=index-first>last-index?center(p,first)-1.26:center(p,last)+1.26;
        dest=patrol?far:z
      }
@@ -180,7 +187,7 @@ function patrols(p,scene,add,moving,wall,b){
      const desired=interpolate(Math.PI/2,diff>0?Math.PI:0,stride);
      az+=Math.max(-dt*4.5,Math.min(dt*4.5,desired-az));
      o.rotation.y=az;o.position.set(x+.704+.23*stride,0,pos);
-     const u=!patrol&&m.done&&scene.layers.flow?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
+     const u=sample&&scene.layers.flow?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
      const shape=features(m);gage.pose(who,shape.measure*shape.scale,u,scene.time,{walk,stride,jawDepth:shape.depth})
    })
  }

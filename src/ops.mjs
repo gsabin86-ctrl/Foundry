@@ -1,4 +1,5 @@
-import {stockFits,jobs,getJob,lengthYield} from './workpieces.mjs';
+import {stockFits,jobs,getJob} from './workpieces.mjs';
+import {sawCycle} from './saw.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
@@ -170,7 +171,7 @@ function covered(t,minutes){return Math.floor(t/1440)*minutes+Math.min(t%1440,mi
 export function advance(p,mins){
  const s=p.shop;
  const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
- const old=check();
+ const old=check(),end=s.minutes+Math.max(0,mins);
  while(mins>1e-9){
    dispatch(p);
    let step=Math.min(mins,.25);
@@ -188,12 +189,15 @@ export function advance(p,mins){
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
    if(today<shift&&l.attendant&&l.sawId){
-     const left=l.cutSec*lengthYield(p.bays.find(m=>m.id===l.sawId))-l.cutTime;
+     const left=sawCycle(l,p.bays.find(m=>m.id===l.sawId))-l.cutTime;
      if(left>1e-7)step=Math.min(step,left/60)
    }
    if(runningTruck){s.shipping.clock+=step;if(s.run||l.haul||s.freight.move||s.freight.rig)s.shipping.busy+=step}
    advanceCells(p,step);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
  }
+ // Cut and lift boundaries split the interval into fractional minutes.
+ // Keep their accumulated rounding error out of the saved shop clock.
+ s.minutes=end;
  settleCareer(p);
  return old!==check()
 }
@@ -217,10 +221,11 @@ function advanceCells(p,mins){
    consume(s,m,seconds/3600,kg);
    const sec=m.seconds+seconds;
    const count=Math.min(m.stock.local,m.target-m.done,Math.floor((sec+1e-8)/m.cycle));
+   const first=start+(m.cycle-m.seconds)/60;
    m.stock.local-=count;m.stock.used+=count;
    m.seconds=!m.stock.local||m.done+count===m.target?0:Math.max(0,sec-count*m.cycle);
    if(!count)continue;
-   const sample=staffed>0&&samplePart(p,m,end);
+   const sample=staffed>0&&samplePart(p,m,first,count);
    const inspect=m.route.some(isQC)||!m.outside;
    let held=inspect&&m.every?Math.floor((m.done+count)/m.every)-Math.floor(m.done/m.every):0;
    if(inspect&&m.force){if(!m.every||(m.done+1)%m.every)held++;m.force=false}

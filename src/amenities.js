@@ -1,5 +1,6 @@
 import {seated} from './people.js';
-import {Parts,worker} from './models.js';
+import {CylinderGeometry} from 'three';
+import {Parts,textPlane} from './models.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
 const ink=0x203455,white=0xf0f6fb,pipe=0x78899b,water=0x0a9ed5,green=0x11816b,yellow=0xf7b335;
@@ -41,41 +42,82 @@ function rooms(b,p,wall){
    }
  }
 }
-export function services(p,wall){
+// Both pallet faces line up with the receiving doorway. Offsets are from
+// its centreline, in metres. The mixer and hose reel stay behind the loads.
+export const airX=.051,airZ=2.322;
+export const drums={x:-4.31,length:1.18,width:1.224,rail:.542,railWidth:.092,deck:.157,
+  bays:[{key:'oil',offset:-.681,count:4},{key:'concentrate',offset:.681,count:2}]};
+
+function drumBay(b,s,back,wall,moving){
+ const {x,length,width,rail,railWidth,deck,bays}=drums;
+ for(const {key,offset,count} of bays){
+   const mix=key==='concentrate',c=mix?green:0xcf7f12,z=back+offset;
+   b.at(x,z);b.shadow(0,0,1.98,1.998);
+   // Stringers run in the direction of entry, leaving open slots for
+   // the two tines at travel height. Neither pallet blocks the other.
+   for(const dz of [-rail,0,rail]){
+     b.box(0,deck/2,dz,length,deck,railWidth,0xaf763c);
+     b.box(-length/2,.082,dz+.001,.006,.062,.085,yellow)
+   }
+   for(let k=-3;k<=3;k++)b.box(k*.169,deck+.022,0,.158,.044,width,0xe2ad69);
+   for(let i=0;i<count;i++){
+     const d=new Parts(),label=mix?'MIX':'OIL';
+     d.tube(0,.65,0,.56,.9,c);
+     for(const y of [.219,.464,.83,1.086])d.tube(0,y,0,.579,.031,ink);
+     d.tube(0,1.102,0,.53,.009,c);
+     d.tube(.114,1.122,0,.085,.038,pipe);d.tube(-.171,1.115,0,.049,.02,ink);
+     for(const angle of [-Math.PI/2,0]){
+       const decal=textPlane(label,.389,.11,'white','#182d41',73);
+       decal.geometry.dispose();
+       decal.geometry=new CylinderGeometry(.282,.282,.11,16,1,true,-.673,1.346);
+       decal.position.y=.648;decal.rotation.y=angle;d.root.add(decal)
+     }
+     const drum=d.done();
+     // Dispense from the drum closest to the mixer. Additional reserves
+     // beyond the displayed pallet capacity stay in inventory.
+     const rear=mix?i===0:i>=2;
+     drum.position.set(x+(rear?.291:-.291),0,z+(mix?0:i%2?-.304:.304));
+     moving(drum,o=>o.visible=s.fluids[key]>i*55)
+   }
+   wall(x,z,length,width,1.152,'fluid')
+ }
+ const post=x+1.134,mixZ=back+bays[1].offset;
+ b.at(post,back);
+ b.box(0,1.013,0,.15,2.026,1.979,ink);
+ b.box(-.086,1.445,0,.047,1.078,1.924,pipe);
+ b.sign('COOLANT',-.114,1.816,0,1.808,.286,'white','#193753',-Math.PI/2);
+ b.tube(-.129,.77,-.192,.755,.141,ink,'x');
+ for(let k=0;k<54;k++){
+   const point=t=>[-.22-t*.009,.77+.298*Math.cos(t),-.192+.298*Math.sin(t)];
+   b.beam(point(k*.34),point((k+1)*.34),.047,.047,green)
+ }
+ // Mount the proportioner on a concentrate drum and disconnect the
+ // short water line when the pallet is empty.
+ const pump=new Parts();
+ pump.tube(0,1.219,0,.088,.178,pipe);
+ pump.soft(0,1.354,0,.173,.158,.269,ink);
+ pump.glow(-.091,1.355,0,.013,.068,.176,s.water?0x29e7c7:0xff4d2c);
+ pump.tube(.12,1.354,0,.072,.093,water,'x');
+ pump.tube(.159,1.354,0,.079,.036,0xd7a451,'x');
+ pump.tube(.627,1.354,0,.081,.046,0xd7a451,'x');
+ for(let k=0;k<14;k++){
+   const point=t=>[.163+.466*t,1.354+.084*Math.sin(Math.PI*t),0];
+   pump.beam(point(k/14),point((k+1)/14),.041,.041,water)
+ }
+ const mixer=pump.done();mixer.position.set(x+.405,0,mixZ);
+ moving(mixer,o=>o.visible=s.fluids.concentrate>0);
+ wall(post-.158,back,.502,1.99,2.034,'fluid')
+}
+export function services(p,wall,moving){
  const b=new Parts(),s=p.shop,back=-p.depth*ft/2+pitch/2;
  rooms(b,p,wall);
+ drumBay(b,s,back,wall,moving);
  b.at(0,back);
- b.shadow(.444,-.214,3.04,2.57);
- // Oil and concentrate stores beside the metered proportioner.
- b.box(.606,.12,-.304,2.093,.226,1.456,0xb78544);
- for(let k=0;k<9;k++)b.box(-.352+k*.239,.244,-.304,.184,.05,1.466,0xe2ad69);
- const drum=(x,z,c,caption)=>{
-   b.tube(x,.768,z,.607,1.01,c);
-   for(const h of [.298,.519,1.032,1.251])b.tube(x,h,z,.624,.036,ink);
-   b.tube(x+.127,1.284,z,.106,.034,pipe);b.sign(caption,x,.792,z+.312,.502,.166,'white','#182d41')
- };
- for(let i=0;i<Math.min(4,Math.ceil(s.fluids.oil/55));i++)drum(-.062+.666*(i%2),.039-.714*Math.floor(i/2),0xcf7f12,'OIL');
- for(let i=0;i<Math.min(2,Math.max(1,Math.ceil(s.fluids.concentrate/55)));i++)drum(1.285,.039-.714*i,green,'MIX');
- b.tube(1.412,1.413,.039,.1,.264,pipe);
- b.soft(1.412,1.561,.039,.37,.186,.212,ink);
- b.glow(1.413,1.561,.153,.19,.082,.017,s.water?0x29e7c7:0xff4d2c);
- b.tube(1.138,1.56,.039,.091,.209,water,'x');
- b.tube(2.962,1.116,-.438,.114,2.232,pipe);
- b.sign('WATER',2.964,1.778,-.369,.809,.235,'white','#18546d');
- b.tube(2.961,1.415,-.272,.104,.389,water,'z');
- for(let k=0;k<20;k++){
-    const pt=i=>[1.57+1.39*i,1.562-.15*i-.85*Math.sin(Math.PI*i),.048-.15*i];
-    b.beam(pt(k/20),pt((k+1)/20),.05,.05,water)
- }
- for(let k=0;k<54;k++){
-    const pt=i=>[2.485+.414*Math.sin(i),.782+.414*Math.cos(i),-.162+i*.009];
-    b.beam(pt(k*.34),pt((k+1)*.34),.052,.052,green)
- }
  b.soft(4.697,1.047,-.648,1.413,2.056,.861,pipe);
  b.box(4.697,1.022,-.2,1.189,1.872,.075,ink);
  for(let i=0;i<2;i++)for(let j=0;j<6;j++)b.box(4.406+.562*i,.489+.199*j,-.142,.351,.109,.048,white);
  b.sign('POWER',4.697,1.808,-.153,1.137,.241,ink,'#ffb621');
- wall(1.414,back-.412,4.273,1.675,2.21,'fluid');wall(4.697,back-.638,1.457,.863,2.065,'power');
+ wall(4.697,back-.638,1.457,.863,2.065,'power');
  return b.done()
 }
 export function driver(fork){
