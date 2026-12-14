@@ -7,6 +7,8 @@ checks/*
 !checks/climate.mjs
 !checks/receiving.mjs
 !checks/blank-flow.mjs
+!checks/round-flow.mjs
+!checks/round-path.mjs
 !checks/model.mjs
 !checks/shops.mjs
 !checks/milling.mjs

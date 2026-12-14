@@ -1,3 +1,6 @@
+import {placeBarRack} from './bar-rack.js';
+import {placeBarStage} from './bar-stage.js';
+import {barAttendant} from './bar-attendant.js';
 import {placeMillStock} from './mill-dock.js';
 import {sawRacks,sawPlacement} from './saw-rack.js';
 import {blankPallet} from './blank-pallet.js';
@@ -9,7 +12,7 @@ import {work} from './ops.mjs';
 import {Parts} from './models.js';
 import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX} from './drive.mjs';
-import {staffed,driveOK,perBar,hasOperator,sourceOf} from './materials.mjs';
+import {staffed,driveOK,hasOperator,sourceOf} from './materials.mjs';
 import {ft,mx,center,tag,catalog} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
@@ -31,11 +34,11 @@ function shelfDisplay(p,m,i,moving){
  const ctx=canvas.getContext('2d'),tex=new T.CanvasTexture(canvas);
  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  const face=new T.Mesh(new T.PlaneGeometry(2.47,.51),new T.MeshBasicMaterial({map:tex}));
- face.userData.own=true;face.position.set(rackX(p)-.355,i===sawBay(p)?2.84:2.49,rackZ(p,i));
+ face.userData.own=true;face.position.set(rackX(p)-.355,roundStock(m)?3.31:i===sawBay(p)?2.84:2.49,rackZ(p,i));
  face.rotation.set(-.39,Math.PI/2,0,'YXZ');
  let last;
  moving(face,()=>{
-   const a=m.stock,qty=roundStock(m)?a.round+' BARS':a.method==='saw'?a.square+' LONG / '+a.cut+' CUT':a.bought+' BLANKS';
+   const a=m.stock,qty=roundStock(m)?'Ø'+a.diameter+'″   /   '+a.round+' BARS':a.method==='saw'?a.square+' LONG / '+a.cut+' CUT':a.bought+' BLANKS';
    if(qty===last)return;last=qty;
    ctx.fillStyle='#132636';ctx.fillRect(0,0,640,132);
    ctx.fillStyle=metals[m.material].color;ctx.fillRect(0,0,12,132);
@@ -47,10 +50,10 @@ function shelfDisplay(p,m,i,moving){
  })
 }
 function rack(p,m,i,b,x,z,moving,wall,flag){
- const bar=roundStock(m),raw=sawing(p,m),a=m.stock;
+ const raw=sawing(p,m),a=m.stock;
  const metal=metals[m.material];
- b.at(x,z);b.shadow(0,0,2.35,bar||raw?5.248:2.873);
- if(bar||raw){
+ b.at(x,z);b.shadow(0,0,2.35,raw?5.248:2.873);
+ if(raw){
   for(const k of [-1,1]){
    b.box(-.506,1.213,k*1.742,.116,2.426,.138,nav);
    b.box(0,.106,k*1.742,1.281,.144,.19,dark);
@@ -62,14 +65,12 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
    for(const dz of [-1.614,-.824,.824,1.614])b.box(0,y,dz,1.017,.123,.118,amber);
    for(let j=0;j<4;j++){
     const item=new Parts();
-    const dia=Math.min(.114,.028+.059*a.diameter);
-    if(bar)item.tube(0,0,0,dia,3.658,j===0?silver:metal.metal,'z');
-    else item.soft(0,0,0,.171,.055,3.658,metal.metal);
-    const part=item.done();part.position.set(x+.288-.197*j,y+(bar?.062+dia/2:.09),z);
-    moving(part,o=>o.visible=a[bar?'round':'square']>h*4+j)
+    item.soft(0,0,0,.171,.055,3.658,metal.metal);
+    const part=item.done();part.position.set(x+.288-.197*j,y+.09,z);
+    moving(part,o=>o.visible=a.square>h*4+j)
    }
   }
-  staffedSign(b,0,2.203,1.893,tag(m)+(bar?'  •  BAR':'  •  FLAT BAR'),'#253c50');
+  staffedSign(b,0,2.203,1.893,tag(m)+'  •  FLAT BAR','#253c50');
   b.sign(metal.short,.031,1.84,1.891,1.11,.26,'white',metal.color);
   wall(x,z,1.11,3.848,2.349,'rack:'+m.id)
  }else{
@@ -240,38 +241,24 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
 }
 export function stations(p,scene,add,moving,wall,flag){
  const b=new Parts(),s=p.shop,j=sawBay(p);
- scene.trays=new Map();
+ scene.trays=new Map();scene.barStages=new Map();scene.barRacks=new Map();
  if(j>=0)bandsaw(p,j,b,scene,moving,wall,flag);
  sawRacks(p,scene,add,moving,wall);
  p.bays.forEach((m,i)=>{
    const z=center(p,i),bar=roundStock(m);
    shelfDisplay(p,m,i,moving);
-   if(i!==j)rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
    if(bar){
-     const dia=Math.min(.102,.024+.052*m.stock.diameter);
-     const crate=new Parts();
-     crate.box(0,.1,0,3.846,.126,.84,wood);
-     for(const j of [-1,1]){
-       crate.box(0,.22,j*.405,3.846,.214,.062,card);
-       crate.box(j*1.898,.224,0,.06,.214,.859,card)
-     }
-     moving(crate.done(),o=>{o.visible=m.stock.staged>0;o.position.set(-4.64,0,z+1.24)});
-     for(let k=0;k<12;k++){
-       const item=new Parts();item.tube(0,0,0,dia,3.658,metals[m.material].metal,'x');
-       moving(item.done(),o=>{o.visible=k<m.stock.staged;o.position.set(-4.64,.165+dia*(.5+Math.floor(k/6)),z+1.24+(k%6-2.5)*.119)})
-     }
-     for(let n=0;n<10;n++){
-      const bars=new Parts();bars.tube(0,0,0,Math.min(.058,dia),3.658,n?metals[m.material].metal:silver,'x');
-      moving(bars.done(),o=>{const a=m.stock.local,full=perBar(m);
-        o.visible=a>n*full;
-        o.scale.y=1;o.scale.x=n===0&&a?((a-1)%full+1)/full:1;
-        o.position.set(-2.811-1.829*o.scale.x,1.305,z-.121+n*.062)})
-     }
-   }else placeMillStock(p,m,i,scene,add);
+     placeBarRack(p,m,i,scene,add,moving,wall);
+     placeBarStage(p,m,i,scene,add,moving,wall)
+   }else{
+     if(i!==j)rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
+     placeMillStock(p,m,i,scene,add)
+   }
    const h=catalog[m.kind].h;
    flag(mx,h+.674,z,tag(m)+' operator','crew',()=>!hasOperator(s,m)&&m.done<m.target);
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });
+ if(scene.barStages.size)barAttendant(p,scene);
  flag(home,2.578,doorZ(p),'Driver','crew',()=>!driveOK(s)&&p.bays.length);
  packingStations(p,scene,moving,wall,flag);
  add(b.done())

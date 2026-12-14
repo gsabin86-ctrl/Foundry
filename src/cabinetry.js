@@ -262,10 +262,19 @@ export function cabinet(b,m,Parts){
  return cover
 }
 
+// Feeder coordinates in the machine's frame. The first channel is
+// coaxial with the spindle. The open reserve bed slopes toward it.
+export function magazineBed(m){
+ const r=m.stock.diameter*.0254/2;
+ const x=m.kind==='turn'?-3.48:-3.27;
+ const spindle=1.247,slope=.092,low=spindle-r;
+ return {x,spindle,slope,low}
+}
+
 export function magazine(b,m){
- const c=catalog[m.kind].color;
- b.shadow(-3.175,0,5.62,1.53);
- for(const x of [-1.734,-3.2,-4.811]){
+ const c=catalog[m.kind].color,{x:mid,spindle,slope,low}=magazineBed(m);
+ b.shadow(mid,0,5.25,1.49);
+ for(const x of [mid-1.532,mid,mid+1.532]){
    b.fold(x,.094,0,.464,.113,.916,carbon);b.fold(x,.538,0,.272,.833,.489,iron);
    for(const d of sides){
      b.tube(x,.054,d*.364,.123,.092,rubber);b.tube(x,.155,d*.364,.056,.023,steel);
@@ -273,18 +282,34 @@ export function magazine(b,m){
    }
    b.fold(x,.537,.253,.245,.698,.024,white);slot(b,x,.279,.269,.172,5)
  }
- b.fold(-3.12,1.067,0,3.92,.322,.86,carbon);
- b.tube(-1.352,1.247,0,.186,.732,steel,'x');
- b.fold(-3.191,1.162,.421,3.879,.487,.141,white);
- b.box(-3.191,1.012,.495,3.872,.074,.013,c);
- b.fold(-3.15,1.331,-.403,3.915,.356,.121,white);
- b.box(-3.201,1.401,.389,3.853,.03,.155,carbon);
- for(const x of [-4.88,-3.165,-1.541]){
-   b.fold(x,1.402,0,.067,.048,.733,steel);
-   b.tube(x,1.417,.359,.063,.11,iron,'x');
-   fastener(b,x,1.346,.495)
+ b.fold(mid,1.054,0,3.79,.291,.86,carbon);
+ const end=mid+1.855,spout=-catalog[m.kind].w/2+.018;
+ b.tube((spout+end)/2,spindle,0,.147,spout-end,steel,'x');
+ b.tube(end+.016,spindle,0,.187,.032,iron,'x');
+ b.fold(mid,1.087,.417,3.79,.378,.118,white);
+ b.box(mid,.985,.479,3.78,.057,.009,c);
+ b.fold(mid,1.223,-.303,3.79,.218,.258,white);
+ b.box(mid,1.339,-.319,3.691,.014,.171,c);
+ b.fold(mid,low-.014,0,3.751,.028,.073,steel);
+ b.fold(mid,1.192,0,3.751,.051,.064,iron);
+ b.fold(mid,low+.024,-.057,3.733,.096,.029,iron);
+ b.fold(mid,1.282,.436,3.78,.029,.081,carbon);
+ for(const k of [-1,1]){
+   b.fold(mid+k*1.871,1.237,.061,.031,.155,.661,iron);
+   b.fold(mid+k*1.871,1.314,.232,.043,.012,.317,amber)
  }
- for(const x of [-4.303,-2.064])slot(b,x,1.123,.498,.478,6);
- b.sign('BAR   /   12 FT',-3.154,1.233,.497,.941,.134,'white','#273341');
- decal(b,-1.727,1.247,.497)
+ // Individual support fingers leave space around the operator's
+ // grip. No dummy stock or cross-braces over the magazine opening.
+ for(const offset of [-1.688,-1.181,-.697,0,.697,1.181,1.688]){
+   const x=mid+offset,rot=-Math.atan(slope);
+   b.fold(x,1.2,.219,.066,.071,.249,carbon,rot);
+   b.fold(x,low+.223*slope-.022,.223,.096,.032,.35,iron,rot);
+   b.box(x,low+.223*slope-.003,.223,.085,.006,.35,steel,rot);
+   b.fold(x,low+.019,.051,.054,.057,.022,rubber);
+   b.tube(x,low+.031,.051,.023,.059,silver,'x');
+   fastener(b,x,1.231,.476)
+ }
+ for(const x of [mid-1.129,mid+1.129])slot(b,x,1.061,.481,.478,5);
+ b.sign('MAGAZINE   /   12 FT',mid,1.127,.481,1.037,.134,'white','#273341');
+ decal(b,mid+1.554,1.132,.482)
 }

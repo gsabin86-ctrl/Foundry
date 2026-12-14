@@ -8,8 +8,8 @@ import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
-import {canTransfer,shuttleSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
-import {stockPath} from './drive.mjs';
+import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
+import {roundStock,stockPath} from './drive.mjs';
 import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
 export const metals=[
@@ -193,11 +193,19 @@ export function advance(p,mins){
    const today=s.minutes%1440,shift=hours(s)*60;
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
+   const loaders=barLoaders(p);
+   for(const m of loaders){
+     const left=(1-m.stock.transfer)*barLoadSeconds;
+     if(left>1e-7)step=Math.min(step,left/60)
+   }
    for(const m of p.bays)if(canTransfer(s,m)){
      const left=(1-m.stock.transfer)*shuttleSeconds;
      if(left>1e-7)step=Math.min(step,left/60)
-   }else if(m.stock.staged&&m.kind!=='swiss'&&m.kind!=='turn'&&active(s,m)){
-     const left=Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds;
+   }else if(m.stock.staged&&active(s,m)){
+     // The next magazine slot opens only when the current bar is
+     // consumed. A pallet shuttle waits for the entire working tray.
+     const pieces=roundStock(m)?(m.stock.local-1)%perBar(m)+1:m.stock.local;
+     const left=Math.min(pieces,m.target-m.done)*m.cycle-m.seconds;
      if(left>1e-7)step=Math.min(step,left/60)
    }
    if(today<shift&&l.attendant&&l.sawId){
@@ -205,7 +213,7 @@ export function advance(p,mins){
      if(left>1e-7)step=Math.min(step,left/60)
    }
    if(runningTruck){s.shipping.clock+=step;if(s.run||l.haul||s.freight.move||s.freight.rig)s.shipping.busy+=step}
-   advanceCells(p,step);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
+   advanceCells(p,step,loaders);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
  }
  // Cut and lift boundaries split the interval into fractional minutes.
  // Keep their accumulated rounding error out of the saved shop clock.
@@ -213,7 +221,7 @@ export function advance(p,mins){
  settleCareer(p);
  return old!==check()
 }
-function advanceCells(p,mins){
+function advanceCells(p,mins,loaders){
  const s=p.shop,end=s.minutes+mins,start=s.minutes;
  const worked=h=>covered(end,h*60)-covered(start,h*60);
  const staffed=worked(hours(s));
@@ -255,6 +263,13 @@ function advanceCells(p,mins){
      accept(s,m,count-held);
      if(s.career&&s.career.mode!=='creative')noteSale(s,m,count-held)
    }
+ }
+ // Continue cutting any bar already in the spindle during a top-off.
+ // A newly seated bar can feed production only on the next interval.
+ for(const m of loaders){
+   const a=m.stock;
+   a.transfer=Math.min(1,a.transfer+mins*60/barLoadSeconds);
+   if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
  }
  if(Math.floor(start/1440)!==Math.floor(end/1440))s.fluids.waterToday=0;
  s.qc.elapsed+=staffed;

@@ -1,9 +1,13 @@
+import {barShelves} from './bar-rack.js';
+import {handBar,seatedBar} from './bar-stage.js';
+import {barStand,stockPath} from './drive.mjs';
 import {sawing,sawStation,millDock,roundStock,rackX,rackZ} from './drive.mjs';
 import {center,tag} from './shop.mjs';
 import {work,metals} from './ops.mjs';
 import {blankFlow,sawCapacity,sawCycle} from './saw.mjs';
+import {ease,interpolate as mix} from './transfer.mjs';
 import {inCycle} from './transfer.mjs';
-import {staffed} from './materials.mjs';
+import {staffed,barLoaders,barLoadSeconds,cartCrew,perBar,magazine,onShift} from './materials.mjs';
 
 const $=id=>document.getElementById(id);
 export function closeBlanks(view){
@@ -15,28 +19,36 @@ export function closeBlanks(view){
 }
 export function watchBlanks(view,id,mode,open){
  const p=view.plan;
- const mills=p.bays.filter(m=>!roundStock(m));
- const m=mills.find(m=>m.id===id)||mills.find(m=>sawing(p,m))||mills[0];
+ const bar=p.bays.some(m=>m.id===id&&roundStock(m));
+ const machines=p.bays.filter(m=>roundStock(m)===bar);
+ const m=machines.find(m=>m.id===id)||machines.find(m=>sawing(p,m))||machines[0];
  if(!m)return;
  const i=p.bays.indexOf(m),pos=sawStation(p,m),mill=mode==='mill';
  const aspect=view.width/view.height;
- const x=mill?millDock.x-.39:(pos?.x??rackX(p))+.41;
- const z=mill?center(p,i)-.64:pos?.z??rackZ(p,i);
- const span=mill?4.95:pos?4.64:5.32;
- const y=mill?.59:pos?.726:.858;
- const yaw=mill?-.799:pos?.806:1.091;
- view.frameArea(x,y,z,Math.max(mill?3.8:3.55,aspect*span),mill?.686:pos?.432:.498,yaw);
- const shot=view.blankShot={x,z,m,mill,open};
+ let x,y,z,span,yaw,angle;
+ if(bar){
+   x=mill?barStand.x:rackX(p)+.28;z=mill?center(p,i)+.864:rackZ(p,i);
+   span=mill?4.585:5.746;y=mill?.587:1.295;
+   yaw=mill?-.306:1.054;angle=mill?.694:.421
+ }else{
+   x=mill?millDock.x-.39:(pos?.x??rackX(p))+.41;
+   z=mill?center(p,i)-.64:pos?.z??rackZ(p,i);
+   span=mill?4.95:pos?4.64:5.32;y=mill?.59:pos?.726:.858;
+   yaw=mill?-.799:pos?.806:1.091;angle=mill?.686:pos?.432:.498
+ }
+ view.frameArea(x,y,z,Math.max(bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
+ const shot=view.blankShot={x,z,m,mill,open,bar};
  if(mill&&view.tenders.has(m.id)){
    // A cutaway only for this camera. Restore every panel on exit.
    shot.guards=view.tenders.get(m.id).dockGuards.map(o=>[o,o.visible]);
    for(const [o] of shot.guards)o.visible=false
  }
  const jobs=$('blankJob');
- jobs.innerHTML=mills.map(v=>`<option value="${v.id}">${tag(v)} · ${work(p.shop,v)} · ${metals[v.material].short}</option>`).join('');
+ jobs.innerHTML=machines.map(v=>`<option value="${v.id}">${tag(v)} · ${work(p.shop,v)} · ${metals[v.material].short}${bar?` · Ø${v.stock.diameter}″ × 12 ft`:''}</option>`).join('');
  jobs.value=m.id;
  jobs.onchange=()=>watchBlanks(view,+jobs.value,mode,open);
- $('watchOrigin').textContent=pos?'Saw pallets':'Stock rack';
+ $('watchDock').textContent=bar?'Bar feeder':'Mill dock';
+ $('watchOrigin').textContent=bar?'Receiving':pos?'Saw pallets':'Stock rack';
  $('watchOrigin').setAttribute('aria-pressed',!mill);
  $('watchDock').setAttribute('aria-pressed',mill);
  $('watchOrigin').onclick=()=>watchBlanks(view,m.id,'rack',open);
@@ -54,6 +66,20 @@ export function updateBlanks(view){
  if(view.walk||view.following||view.selection!=null||Math.hypot(view.target.x-x,view.target.z-z)>1.62||view.span>Math.max(13,9*view.width/view.height)){
    closeBlanks(view);return
  }
+ if(shot.bar){
+   const a=m.stock,h=l.haul,{vendor,reserve,pickup,transit}=barShelves(p,m);
+   const inHand=Number(handBar(m)),seated=Number(seatedBar(m));
+   const ready=a.staged-inHand-seated,loaded=Math.ceil(a.local/perBar(m))+seated;
+   const path=h?.id===m.id?stockPath(p,h).at(h.time):null;
+   const handling=path?.label+(path?.cartMove!=null&&cartCrew(s,m)==='powered'?' · power assist':'');
+   const status=path?handling:!a.staged?loaded?'Feeding':reserve?'Ready to stage':'Waiting for stock':
+      m.done+a.local>=m.target?'Lot covered':loaded>=magazine(m)?'Magazine full':
+      !onShift(s)?'Off shift':!barLoaders(p).includes(m)?'Waiting for loader':
+      seated?'Seated':(inHand?'Hand loading':'Collecting bar')+' · '+Math.ceil(barLoadSeconds*(1-a.transfer))+' s';
+   const fields=[['Vendor',vendor],['Reserve',reserve],['Pickup',pickup],['Forks',transit],['Cart',ready],['In hand',inHand],['Feeder',loaded]];
+   display(shot,fields,status+(a.want?' · '+a.want+' queued':''));
+   return
+ }
  const {stack,pickup,forks,dock,local,queued}=blankFlow(p,m);
  const picked=inCycle(m);
  const saw=sawing(p,m);
@@ -61,9 +87,38 @@ export function updateBlanks(view){
    saw&&m.stock.cut>=sawCapacity?'Pallet full':saw&&l.sawId===m.id?(staffed(s,'attendant')?Math.ceil(sawCycle(l,m)-l.cutTime)+' s to next blank':'Saw paused'):
    queued?'Queued':local?'At mill':stack?'Ready':'Waiting for stock';
  const fields=[[saw?'Stack':'Rack',stack],['Pickup',pickup],['Forks',forks],['Dock',dock],['Tray',local-picked],['Cycle',picked],['Used',m.stock.used]];
- const key=phase+'/'+fields.map(a=>a[1]).join('/')+'/'+queued;
+ display(shot,fields,phase+(queued?' · '+queued+' queued':''))
+}
+function display(shot,fields,phase){
+ const key=phase+'/'+fields.map(a=>a[1]).join('/');
  if(shot.key===key)return;
  shot.key=key;
  $('blankCounts').innerHTML=fields.map(([title,n])=>`<span><b>${n.toLocaleString('en-US')}</b>${title}</span>`).join('');
- $('blankPhase').textContent=phase+(queued?' · '+queued+' queued':'')
+ $('blankPhase').textContent=phase
+}
+
+// Follow the work order after the forks clear the rack. Keep the
+// material in frame as the cart returns, even as the lift heads home.
+export function frameBarTrip(v,h,pose){
+ const p=v.plan,track=stockPath(p,h),i=p.bays.findIndex(m=>m.id===h.id);
+ const inbound=h.source==='inbound',aspect=v.width/v.height;
+ const bed=inbound?1-ease(h.time,track.pick,track.pick+.412):0;
+ let x=pose.x+.852*Math.cos(pose.a),z=pose.z+.852*Math.sin(pose.a);
+ let y=.864+.264*pose.l,angle=.757,yaw=.428,width=6.25,span=5.48;
+ if(bed){
+   x=mix(x,-v.W/2-4.42,bed);z=mix(z,-v.D/2+3.048,bed);
+   y=mix(y,1.07,bed);angle=mix(angle,.677,bed);
+   yaw=mix(yaw,.82,bed);span=mix(span,5.966,bed)
+ }
+ if(!inbound){
+   const cart=ease(h.time,track.drop-1.26,track.drop-.81);
+   const parked=ease(h.time,track.drop+.32,track.drop+.926);
+   x=mix(x,pose.cartX+.355*(1-parked),cart);
+   z=mix(z,center(p,i)+.864,cart);
+   y=mix(y,.587,parked);angle=mix(angle,.694,parked);
+   yaw=mix(yaw,-.306,cart);
+   width=mix(width,5.21,parked);span=mix(span,4.585,parked)
+ }
+ v.yaw=yaw;v.angle=angle;v.target.set(x,y,z);
+ v.camera();v.scale=v.scale*v.span/Math.max(width,aspect*span)
 }

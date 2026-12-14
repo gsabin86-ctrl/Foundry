@@ -7,7 +7,13 @@ export function sawBay(p){
  const assigned=p.bays.findIndex(m=>sawing(p,m));
  return assigned
 }
-export const rackZ=(p,i)=>bayZ(p,i)+(i===0?(sawBay(p)===0?1:.68):0);
+export function rackZ(p,i){
+ const z=bayZ(p,i);
+ if(i!==0)return z;
+ // Clear the end-wall posts on the long-stock turn in a 40 ft room.
+ if(p.depth===40&&p.bays[0]&&roundStock(p.bays[0]))return z+.5;
+ return z+(sawBay(p)===0?1:.68)
+}
 // Keep a full infeed clear of the chip door in a one-bay shop.
 export const sawHead=i=>i===0?.987:.442;
 export const rackX=p=>-p.width*.1524+1.04;
@@ -26,6 +32,18 @@ export function sawStation(p,m){
  return {x,z,shelf,tier,index,y:.659+tier*.761,pick:.157}
 }
 export const millDock={x:-5.06,z:-1.47,y:.95};
+// The waist rack rolls to the truck. A truck at the feeder itself
+// would back into the next mill or through the last bay's end wall.
+export const barStand={x:-4.64,z:1.68,y:.92},barDockX=-8.56;
+export const barReserveY=1.52,barLength=12*.3048;
+// Compare the left end of a 12 ft bar on the inbound aisle with the
+// takeoff rack and the attendant's position at the preceding bandsaw.
+export function tightBarRoute(p,m){
+ const hub=sawBay(p);
+ if(!roundStock(m)||hub<0||hub>=p.bays.indexOf(m))return false;
+ const edge=Math.max(sawStation(p,p.bays[hub]).x+.54,sawX(p)+1.57);
+ return barDockX-barLength/2-edge<.1
+}
 const half=Math.PI/2;
 const cache=new Map();
 // All positions are integrated along the heading. Turning reverses curvature
@@ -40,15 +58,15 @@ export function stockPath(p,h){
  const r=1.22,Z=doorZ(p),z=bayZ(p,i)+(bar||inbound?0:millDock.z);
  const sourceZ=stage?.z??(rackZ(p,j)+(j===hub?-.37:0));
  const shelf=stage?.x??(j===hub?sawX(p)-.746:rackX(p)),tray=shelf+gap;
- const height=stage?.pick??(bar?.461:j===hub?.826:m.stock.method==='saw'?.461:.209);
- const target=bar?-4.64:millDock.x,end=target-gap;
+ const height=stage?.pick??(bar?(inbound?barReserveY:barStand.y):j===hub?.826:m.stock.method==='saw'?.461:.209);
+ const end=millDock.x-gap;
  // Clear the full tine length (1.90 m) and a half skid before turning.
  // The short first bay needs a tighter pickup than the mill approach.
  const pallet=!inbound&&!bar,clearance=1.11;
  const atRack=Math.max(lane(p)-r,tray+clearance);
  // At 80 ft the tail almost touches the mill fence as it swings around.
  const rackRadius=pallet?Math.min(r,-7.30-atRack):r;
- const x=pallet?atRack+rackRadius:lane(p);
+ const x=bar?barDockX:pallet?atRack+rackRadius:lane(p);
  const delivery=pallet?Math.min(end-clearance-.47,x-(h.side?.54:0)):x;
  // Fit both reverse turns between the first dock and the home aisle.
  const dockRadius=pallet?Math.min(r,end-clearance-delivery,(z-Z)/2):r;
@@ -73,10 +91,24 @@ export function stockPath(p,h){
     return {x:v.x+dx*f,z:v.z+dz*f}
    })
  }
- function arc(sign,reverse,label,radius=r,sweep=half){
+ function arc(sign,reverse,label,radius=r,sweep=half,axle=0){
   const da=sweep*sign,q=sign*(reverse?-radius:radius);
   const seconds=sweep===half?1.57:sweep*Math.max(1,radius/1.5);
-  step(seconds,label,(u,v)=>({x:v.x+q*(Math.sin(v.a+da*u)-Math.sin(v.a)),z:v.z+q*(Math.cos(v.a)-Math.cos(v.a+da*u)),a:v.a+da*u}))
+  step(seconds,label,(u,v)=>{
+    const a=v.a+da*u,ds=Math.sin(a)-Math.sin(v.a),dc=Math.cos(a)-Math.cos(v.a);
+    return {x:v.x+q*ds-axle*dc,z:v.z-q*dc-axle*ds,a}
+  })
+ }
+ // Keep the full 12-foot sweep in the aisle. Steer about the fixed
+ // front axle, changing direction once to tuck the long end in.
+ const axle=.275,angle=54*Math.PI/180,tight=.875,wide=1.63;
+ const turnX=x+axle-tight*Math.sin(angle)+wide*(1-Math.sin(angle));
+ const turnZ=wide*Math.cos(angle)-tight*(1-Math.cos(angle))-axle;
+ const emptyRadius=.794,emptyX=turnX+emptyRadius;
+ function rollCart(to,seconds,label){
+   const from=k.cartX;
+   step(seconds,label,u=>({cartX:from+(to-from)*u*u*(3-2*u),cartMove:u}));
+   delete k.cartMove
  }
  if(inbound){
   const door=Z-3.686,bed=-p.width*.1524-5.25;
@@ -91,8 +123,28 @@ export function stockPath(p,h){
   roll(bed+3.62,door,'Clearing flatbed',1.19);
   const clear=t;
   adjust(1.22,'Lowering for travel',{l:.313});
-  roll(x-r,door,'Through Receiving',1.27);
-  arc(1,true,'Backing into stock aisle');
+  // Clear the inside bollards before swinging the ends of a full bar.
+  const entryRadius=bar?1.15:r;
+  roll(x-entryRadius,door,'Through Receiving',1.27);
+  arc(1,true,'Backing into stock aisle',entryRadius);
+  if(bar){
+    roll(x,sourceZ-turnZ,'To assigned bar rack',1.38);
+    arc(-1,true,'Turning long stock',wide,half-angle,axle);
+    adjust(.51,'Changing direction',{});
+    arc(-1,false,'Squaring to rack',tight,angle,axle);
+    roll(tray+1.14,sourceZ,'Approaching reserve',1.29);
+    adjust(1.89,'Raising to upper reserve',{l:height+.15});
+    roll(tray,sourceZ,'Putting away bars',.72);
+    adjust(.79,'Setting bars on reserve',{l:height});
+    const drop=t;
+    roll(tray+1.14,sourceZ,'Clearing reserve',.83);
+    adjust(1.86,'Lowering forks',{l:.06});
+    roll(turnX,sourceZ,'Backing into aisle',1.47);
+    arc(-1,true,'Returning to aisle',emptyRadius);
+    roll(emptyX,Z+r,'Returning empty');arc(-1,true,'Leaving stock aisle');
+    roll(home,Z,'Ready');adjust(.35,'Ready',{});
+    return complete(pick,drop,clear)
+  }
   roll(x,sourceZ-r,'To assigned shelf',1.46);
   arc(-1,true,'Aligning with rack');
   adjust(.84,'Setting rack height',{l:height+.201});
@@ -106,7 +158,37 @@ export function stockPath(p,h){
   roll(home,Z,'Ready');adjust(.35,'Ready',{});
   return complete(pick,drop,clear)
  }
- const source=saw?'Lot pallet':bar?'Round bar rack':'Blank crates';
+ if(bar){
+  k.cartX=barStand.x;
+  roll(emptyX-r,Z,'Aligning with aisle');arc(1,false,'Turning into aisle');
+  roll(emptyX,sourceZ-emptyRadius,'Round bar rack');
+  arc(1,false,'Facing round bar rack',emptyRadius);
+  roll(tray+1.14,sourceZ,'Approaching pickup',1.39);
+  adjust(1.21,'Aligning forks',{l:height});
+  roll(tray,sourceZ,'Entering pickup',.73);
+  const pick=t;
+  adjust(.81,'Lifting bars',{l:height+.15});
+  roll(tray+1.14,sourceZ,'Clearing rack',.85);
+  adjust(1.13,'Lowering for travel',{l:.306});
+  roll(turnX,sourceZ,'Backing out',1.45);
+  arc(-1,true,'Turning long stock',tight,angle,axle);
+  adjust(.51,'Changing direction',{});
+  arc(-1,false,'Squaring to aisle',wide,half-angle,axle);
+  const stop=z+barStand.z-gap,wait=stop-1.19;
+  roll(x,wait,'Making room for cart',.92);
+  rollCart(x,4.4,'Rolling out waist rack');
+  adjust(1.15,'Raising to waist height',{l:barStand.y+.109});
+  roll(x,stop,'Approaching waist rack',.63);
+  adjust(.75,'Setting bars on rack',{l:barStand.y});
+  const drop=t;
+  roll(x,wait,'Withdrawing forks',.71);
+  adjust(1.18,'Lowering forks',{l:.06});
+  rollCart(barStand.x,5.2,'Returning loaded rack');
+  roll(x,Z+r,'Returning empty');arc(-1,true,'Leaving stock aisle');
+  roll(home,Z,'Ready');adjust(.35,'Ready',{});
+  return complete(pick,drop)
+ }
+ const source=saw?'Lot pallet':'Blank crates';
  roll(x-r,Z,'Aligning with aisle');arc(1,false,'Turning into aisle');
  roll(x,sourceZ-rackRadius,source);arc(1,false,'Facing '+source.toLowerCase(),rackRadius);
  adjust(.63,'Aligning forks',{l:height});
@@ -117,14 +199,7 @@ export function stockPath(p,h){
  roll(x-rackRadius,sourceZ,'Backing out',1.17);
  arc(-1,true,'Reversing into aisle',rackRadius);
  adjust(.64,'Travel height',{l:.306});
- if(bar){
-  const y=z+1.24+gap;
-  roll(x,y,'Approaching bar feeder',1.24);
-  arc(-1,false,'Turning toward feeder');
-  roll(target-r,y+r,'Aligning with base crate',1.12);
-  arc(-1,false,'Facing magazine');
-  adjust(.74,'Staging at feeder base',{l:.064})
- }else{
+ {
   const dz=z-dockRadius-k.z,shift=x-delivery;
   if(h.side){
    adjust(.68,'Indexing load wheels',{wheel:half});
@@ -146,15 +221,9 @@ export function stockPath(p,h){
   adjust(.75,'Setting down pallet',{l:millDock.y})
  }
  const drop=t;
- if(bar){
-   arc(1,true,'Backing from feeder');
-   roll(x+r,z+1.24+gap+r,'Backing into aisle');
-   arc(1,true,'Turning to return')
- }else{
-   roll(delivery+dockRadius,z,'Withdrawing forks',.9);
-   adjust(.83,'Lowering forks',{l:.09});
-   arc(1,true,'Reversing into aisle',dockRadius)
- }
+ roll(delivery+dockRadius,z,'Withdrawing forks',.9);
+ adjust(.83,'Lowering forks',{l:.09});
+ arc(1,true,'Reversing into aisle',dockRadius);
  roll(delivery,Z+exitRadius,'Returning empty');arc(-1,true,'Leaving stock aisle',exitRadius);
  roll(home,Z,'Ready');adjust(.35,'Ready',{l:.06});
  return complete(pick,drop);

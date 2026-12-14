@@ -3,11 +3,13 @@ import {sawCycle,sawDemand,blankBatch,sawCapacity} from './saw.mjs';
 import {newShipping,stagingPads,manualCount,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight} from './handling.mjs';
-import {roundStock,sawing,stockPath} from './drive.mjs';
+import {tightBarRoute,roundStock,sawing,stockPath} from './drive.mjs';
 import {releaseTruck,gateHold} from './handling.mjs';
 
 export const batch=blankBatch;
 export const shuttleSeconds=9;
+// Scenario limits for a single waist-height rack and a hand-loaded bar.
+export const barRackCapacity=36,barLoadSeconds=20;
 export const perBar=lengthYield;
 export const onShift=s=>s.minutes%1440<s.shiftHours*s.shifts*60;
 export const staffed=(s,key)=>s.line[key]&&onShift(s);
@@ -83,7 +85,7 @@ export function limit(p,m,inbound){
  const job=drawing(m);
  const lb=roundStock(m)||inbound&&m.stock.method==='saw'?job.lengthLb:job.blankLb;
  const room=Math.min(l.forks,inbound?available(l):Infinity)-l.pallet;
- return Math.max(0,Math.min(10000,Math.floor(room/lb)))
+ return Math.max(0,Math.min(roundStock(m)?barRackCapacity:10000,Math.floor(room/lb)))
 }
 export function orderMaterial(p,m,qty,method=m.stock.method,diameter=m.stock.diameter){
  const a=m.stock;
@@ -110,18 +112,62 @@ export function canTransfer(s,m){
  return !roundStock(m)&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
    !gateHold(m)&&hasOperator(s,m)&&!(h?.id===m.id&&h.source!=='inbound')
 }
+const ownLoader=m=>!m.auto&&m.stock.operator;
+const barSlots=m=>magazine(m)-Math.ceil(m.stock.local/perBar(m));
+const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(m)));
+// A cart keeps the same attendant until its return trip is complete.
+// If nobody is free at pickup, power the cart and leave the bars on
+// the low rack for the next available person to load by hand.
+function assignCart(p,m){
+ const s=p.shop;
+ if(!onShift(s))return 'powered';
+ if(ownLoader(m))return 'operator';
+ const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(v)&&v.stock.transfer>0).length;
+ return busy<s.support?'support':'powered'
+}
+export function cartCrew(s,m){
+ const h=s.line.haul;
+ if(h?.source!=='round'||!h.picked||h.id!==m.id)return null;
+ if(onShift(s)&&((h.crew==='operator'&&ownLoader(m))||(h.crew==='support'&&s.support)))return h.crew;
+ return 'powered'
+}
+const availableLoaders=s=>Math.max(0,s.support-Number(s.line.haul?.crew==='support'));
+// A partially used spindle bar still occupies its pocket. Top off only
+// empty pockets, after the lift has withdrawn from this particular rack.
+export function canLoadBar(s,m){
+ const a=m.stock,h=s.line.haul;
+ return roundStock(m)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
+   onShift(s)&&(ownLoader(m)||availableLoaders(s)>0)&&barSlots(m)>0&&!gateHold(m)&&
+   !(h?.id===m.id&&h.source==='round')
+}
+// Keep a support worker with the bar already in hand. As each worker
+// becomes available, give the next turn to the least supplied machine.
+export function barLoaders(p){
+ const s=p.shop,assigned=[],shared=[];
+ if(!onShift(s))return assigned;
+ for(const m of p.bays)if(canLoadBar(s,m)){
+   if(ownLoader(m))assigned.push(m);
+   else shared.push(m)
+ }
+ const n=availableLoaders(s);
+ if(shared.length>n)shared.sort((a,b)=>
+   Number(b.stock.transfer>0)-Number(a.stock.transfer>0)||
+   a.stock.local*a.cycle-a.seconds-(b.stock.local*b.cycle-b.seconds));
+ for(let i=0;i<shared.length&&i<n;i++)assigned.push(shared[i]);
+ return assigned
+}
 export function refill(s,m){
  const a=m.stock;
- if(!stockFits(m)||!a.staged||gateHold(m)||m.done>=m.target)return;
- const bar=roundStock(m);
- if(bar&&(!onShift(s)||!(s.support||(!m.auto&&a.operator))))return;
- if(!bar){
-   if(a.transfer<1||!canTransfer(s,m))return;
-   a.transfer=0
+ if(a.transfer!==1)return;
+ if(roundStock(m)){
+   if(!canLoadBar(s,m))return;
+   a.staged--;a.local+=perBar(m)
+ }else{
+   if(!canTransfer(s,m))return;
+   const take=Math.min(a.staged,batch,m.target-m.done);
+   a.staged-=take;a.local+=take
  }
- const size=bar?perBar(m):1,slots=bar?magazine(m)-Math.ceil(a.local/size):batch;
- const take=Math.min(a.staged,Math.max(0,slots),Math.max(0,Math.ceil((m.target-m.done-a.local)/size)));
- a.staged-=take;a.local+=take*size
+ a.transfer=0
 }
 export function readMaterials(raw,p,n,flag){
  const s=p.shop,modern=raw.version>=4,source=raw.shop?.line,l=s.line=lineDefaults();
@@ -141,6 +187,10 @@ export function readMaterials(raw,p,n,flag){
    if(!['round','cut','bought','inbound'].includes(v.source))throw Error('Unknown stock type');
    n(v.time,0,1e4);
    l.haul={id:n(v.id,1,1e8,true),source:v.source,qty:raw.version<7&&v.source==='round'?1:n(v.qty,1,10000,true),picked:flag(v.picked),placed:flag(v.placed),side:flag(v.side),time:v.time};
+   if(v.source==='round'&&v.picked){
+     if(v.crew!==undefined&&!['operator','support','powered'].includes(v.crew))throw Error('Unknown bar cart crew');
+     l.haul.crew=v.crew??'powered'
+   }
    if(s.run||l.haul.placed&&!l.haul.picked)throw Error('Truck already occupied')
   }
  }else{
@@ -161,7 +211,7 @@ export function readMaterials(raw,p,n,flag){
     n(q.due,0,1e12);a.due=q.due;n(q.diameter,.125,4);a.diameter=q.diameter;
     a.autoStage=flag(q.autoStage);
     n(q.transfer??0,0,1);a.transfer=q.transfer??0;
-    if(a.transfer&&(!a.staged||a.local||roundStock(m)))throw Error('Invalid pallet transfer');
+    if(a.transfer&&(!a.staged||a.local&&!roundStock(m)))throw Error('Invalid material transfer');
     if(q.legacyYield===true||!q.drawing&&(a.received||a.ordered))a.legacyYield=true;
     if(!stockFits(m)&&!a.legacyYield){
       if(q.drawing)throw Error('Incompatible bar stock');
@@ -201,7 +251,19 @@ export const needsBatch=(m)=>m.done<m.target&&m.stock.local<Math.min(m.target-m.
 export function dispatch(p){
  const s=p.shop,l=s.line;
  if(!l)return;
- for(const m of p.bays)refill(s,m);
+ for(const m of p.bays){
+   const a=m.stock;
+   if(roundStock(m)&&(a.want||a.transfer)){
+     // Shortening a lot may release an uncollected request. A bar
+     // still in hand remains part of the rack balance until seated.
+     const h=l.haul,trip=h?.id===m.id&&h.source==='round'&&!h.placed?h.qty:0;
+     const need=neededBars(m);
+     if(!need)a.transfer=0;
+     a.want=Math.min(a.want,Math.max(0,need-a.staged-trip));
+     a.request=a.want>0
+   }
+   refill(s,m)
+ }
  if(l.saw&&!l.sawId&&staffed(s,'attendant')){
    const m=p.bays.filter(m=>sawing(p,m)&&m.stock.cut<sawCapacity&&(m.stock.remnant||m.stock.square)&&sawDemand(p,m).blanks)
     .sort((a,b)=>Number(b.stock.request)-Number(a.stock.request)||
@@ -222,8 +284,8 @@ export function dispatch(p){
    if(s.run||s.freight.move||s.freight.rig||l.haul){c.turn=(task+1)%4;break}
  }
 }
-export const wantsStock=(p,m)=>stockFits(m)&&(roundStock(m)||!m.stock.staged)&&!gateHold(m)&&m.stock[sourceOf(p,m)]>0&&
- (m.stock.want>0||m.stock.autoStage&&!m.stock.staged&&m.stock.local<=Math.ceil((roundStock(m)?perBar(m):batch)/4)&&needsBatch(m));
+export const wantsStock=(p,m)=>stockFits(m)&&!m.stock.staged&&!gateHold(m)&&m.stock[sourceOf(p,m)]>0&&
+ (m.stock.want>0||m.stock.autoStage&&m.stock.local<=Math.ceil((roundStock(m)?perBar(m):batch)/4)&&needsBatch(m));
 function stockJob(p){
  const s=p.shop,l=s.line;
  const staging=p.bays.filter(m=>wantsStock(p,m)&&limit(p,m,false)>0).sort((a,b)=>Number(!!b.stock.want)-Number(!!a.stock.want)||a.stock.local*a.cycle-b.stock.local*b.cycle)[0];
@@ -232,7 +294,7 @@ function stockJob(p){
  if(!m)return;
  const a=m.stock,source=m===vendor?'inbound':sourceOf(p,m);
  const bar=roundStock(m);
- const automatic=bar?1:Math.min(batch,m.target-m.done-a.local);
+ const automatic=bar?Math.min(neededBars(m),barSlots(m)):Math.min(batch,m.target-m.done-a.local);
  const qty=m===vendor?Math.min(a.ordered,limit(p,m,true)):
    Math.min(a.want||automatic,a[source],limit(p,m,false),bar?Infinity:batch);
  if(m!==vendor){a.want=Math.max(0,a.want-qty);a.request=a.want>0}
@@ -243,11 +305,15 @@ export function runHaul(p,dt){
  if(!h)return;
  const path=stockPath(p,h),m=p.bays.find(m=>m.id===h.id),a=m.stock,inbound=h.source==='inbound';
  h.time+=dt;
- if(h.time+1e-9>=path.pick&&!h.picked){if(!inbound)a[h.source]-=h.qty;h.picked=true}
+ if(h.time+1e-9>=path.pick&&!h.picked){
+   if(!inbound)a[h.source]-=h.qty;
+   if(h.source==='round')h.crew=assignCart(p,m);
+   h.picked=true
+ }
  if(h.time+1e-9>=path.drop&&!h.placed){
    if(inbound){
      a[vendorSource(m)]+=h.qty;a.ordered-=h.qty;a.received+=h.qty*unitSize(m);a.due=s.minutes+2
-   }else{a.staged+=h.qty;if(roundStock(m))refill(s,m);s.delivery++}
+   }else{a.staged+=h.qty;s.delivery++}
    h.placed=true
  }
  if(h.time+1e-9>=path.duration)l.haul=null
@@ -283,6 +349,8 @@ export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[];
  const left=p.bays.filter(m=>m.done<m.target);
+ const tight=left.find(m=>tightBarRoute(p,m));
+ if(tight)ret.push(['intake','Check 12 ft bar clearance at the saw',tight.id]);
  if(!staffed(s,'packer')&&manualCount(p)){
    const lanes=packLanes(p);
    if(lanes.some((m,i)=>!robotPacking(m)&&(!m||m.done<m.target||stationLot(s.shipping,lanes,i)?.ready)))
@@ -307,7 +375,10 @@ export function shortages(p){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
   if(!hasOperator(s,m))ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
-  if(!m.stock.local&&m.stock.staged&&roundStock(m))ret.push(['crew','Bar magazine needs staff']);
+  if(roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
+    if(!ownLoader(m)&&!s.support)ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    else if(!m.stock.local&&!onShift(s))ret.push(['crew','Bar loading resumes next shift'])
+  }
   if(!m.stock.local&&!m.stock.staged&&!m.stock.want&&l.haul?.id!==m.id&&m.stock[sourceOf(p,m)])ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' ready to stage']);
   if(sawing(p,m)){
     const {order}=sawDemand(p,m);

@@ -21,6 +21,7 @@ export function cameraState(state={}){
    angle:cameraValue(angle,.15,1.571,.792),yaw:cameraValue(yaw,-10000,10000,.308),scale:cameraValue(scale,.1,150,1),
    tour:Number.isSafeInteger(state.tour)?state.tour:null,
    layers:Object.fromEntries(Object.entries(seed()).map(([k,v])=>[k,typeof layers[k]==='boolean'?layers[k]:v])),
+   barTrip:Number.isSafeInteger(state.barTrip)?state.barTrip:null,
    running:running!==false,speed:[1,2,4].includes(speed)?speed:1,following:following===true,
    phases:Array.isArray(state.phases)?state.phases.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[1]>=0&&v[1]<=1).slice(0,20):[]
  }
@@ -29,6 +30,18 @@ export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
  Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
+ return p
+}
+// Brass pin order on the flatbed. The second Swiss is already running
+// half-inch stainless, with its own high reserve in the next bay.
+export function barDeliveryFloor(){
+ const p=emptyFloor(initial());p.name='Swiss bar delivery';
+ for(const job of [1,0])insert(p,unit('swiss',p.next,job));
+ const [pin,sleeve]=p.bays;
+ orderMaterial(p,sleeve,8);advance(p,30);
+ requestStock(p,sleeve,2);advance(p,22);
+ pin.stock.autoStage=true;
+ orderMaterial(p,pin,16);advance(p,2.42);
  return p
 }
 export function sawPickupFloor(){

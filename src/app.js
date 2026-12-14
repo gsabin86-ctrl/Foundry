@@ -5,7 +5,7 @@ import {bookChange} from './career.mjs';
 import {cycles} from './cycles.js';
 import {cellState,guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor,workpieceFloor,sawPickupFloor} from './shops.mjs';
+import {Shops,cameraState,emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell} from './handling.mjs';
@@ -34,7 +34,7 @@ const modal=$('modal');
 function snapshot(){
  const shot=view.toolShot,stock=view.blankShot;
  const fixture=stock?{id:stock.m.id,type:stock.mill?'dock':'pallets'}:shot?{id:shot.id,type:shot.spot.type,unit:shot.spot.unit}:null;
- return {fixture,target:view.target.toArray(),yaw:view.yaw,angle:view.angle,scale:view.scale,following:view.following,
+ return {fixture,barTrip:view.deliveryWatch?.chain?view.deliveryWatch.id:null,target:view.target.toArray(),yaw:view.yaw,angle:view.angle,scale:view.scale,following:view.following,
   layers:{...layers},running,speed,tour,phases:[...view.armPhases].filter(([id])=>plan.bays.some(m=>m.id===id))}
 }
 function persist(){
@@ -179,7 +179,12 @@ function select(id){
  if(id==='removeBay'){clearBays();return}
  if(id==='air'){supply();return}
  if(typeof id==='string'){
-   if(id.startsWith('tools:'))desk.panel('crib',+id.slice(6));
+   if(id.startsWith('feeder:')){
+     document.body.classList.remove('drawer');endTour();select(null);
+     if(view.walk)mode(false);
+     watchBlanks(view,+id.slice(7),'mill',desk.panel)
+   }
+   else if(id.startsWith('tools:'))desk.panel('crib',+id.slice(6));
    else if(id.startsWith('crib:'))desk.panel('crib',view.toolShot?.id??selected,+id.slice(5));
    else if(id.startsWith('rack:'))desk.panel('intake',+id.slice(5));
    else desk.panel(id);
@@ -271,6 +276,8 @@ function restoreShop(){
     view.target.fromArray(c.target);view.angle=c.angle;view.yaw=c.yaw;view.scale=c.scale;view.confine()
   }
   view.following=c.following;
+  view.deliveryWatch=c.following&&c.barTrip&&plan.bays.some(m=>m.id===c.barTrip&&roundStock(m))?
+    {plan,id:c.barTrip,inbound:false,chain:true}:null;
  }finally{restoring=false}
  playback();persist()
 }
@@ -310,10 +317,11 @@ function validateShopName(el,except=-1){
 }
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
- let pickup;
+ let pickup,bars;
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
-   const next=floor==='library'?workpieceFloor():floor==='pickup'?clone(pickup??=sawPickupFloor()):initial();
+   const next=floor==='library'?workpieceFloor():
+     floor==='bars'?clone(bars??=barDeliveryFloor()):floor==='pickup'?clone(pickup??=sawPickupFloor()):initial();
    if(floor==='empty')emptyFloor(next);
    next.width=+$('newWidth').value;next.depth=+$('newDepth').value;next.grow=$('newGrow').checked;
    next.minDepth=next.depth;
@@ -324,7 +332,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -339,8 +347,10 @@ function createShop(copy,mode='creative'){
     next.name=name;
     const library=!copy&&mode==='creative'&&$('startWith').value==='library';
     const saw=!copy&&mode==='creative'&&$('startWith').value==='pickup';
-    const demo=saw?{running:false,fixture:{type:'pallets',id:next.bays[0].id}}:null;
+    const bar=!copy&&mode==='creative'&&$('startWith').value==='bars';
+    const demo=bar?{running:false,following:true,barTrip:next.bays[0].id}:saw?{running:false,fixture:{type:'pallets',id:next.bays[0].id}}:null;
     switchShop(book.create(next,copy?snapshot():demo||(isCareer(next)?{running:false}:{})));
+    if(bar)toast('Press Play to follow the brass from the flatbed to the Swiss feeder.');
     if(saw)toast('Paused at the saw · Press Play to watch the pickup, then select Mill dock.');
     if(library)toast('Open Cycles to compare all 12 drawings and their tools.');
     if(!copy&&isCareer(next))toast(modeName(next)+' · Clock paused. Buy a machine and order stock at Receiving.')
@@ -349,10 +359,10 @@ function createShop(copy,mode='creative'){
  if(!copy){
   const update=()=>{
     const floor=mode==='creative'?$('startWith').value:'empty';
-    const min=floor==='library'?260:floor==='example'?100:floor==='pickup'?60:40;
+    const min=floor==='library'?260:floor==='example'?100:['pickup','bars'].includes(floor)?60:40;
     $('newDepth').min=min;
     if(min>40&&+$('newDepth').value<min)$('newDepth').value=min;
-    $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':floor==='pickup'?'Try 200':'';
+    $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':['pickup','bars'].includes(floor)?'Try 200':'';
     const draft=make(),d=draft.depth;
     $('newSize').textContent=fmt(draft.width*d)+' ft² · '+draft.bays.length+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps');
     $('newSize').insertAdjacentHTML('beforeend',previewMode(mode,draft));
@@ -398,7 +408,7 @@ function dimension(){
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
- <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Magazine loaders need staffed hours and support or an operator. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
+ <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>
  <p>Each customer line gets its own cart dock and packing station. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
@@ -447,17 +457,23 @@ function watchStock(){
  if(!pending)return;
  if(!view.following||pending.plan!==plan||view.walk){view.deliveryWatch=null;return}
  const {id,inbound}=pending,m=plan.bays.find(v=>v.id===id);
- if(m&&(plan.shop.line.haul?.id===id||(inbound?m.stock.ordered:m.stock.want&&(roundStock(m)||!m.stock.staged))))return;
+ if(m&&(plan.shop.line.haul?.id===id||(inbound?m.stock.ordered:m.stock.want&&!m.stock.staged)))return;
+ if(m&&pending.chain&&!m.stock.staged&&!m.stock.local&&m.stock.autoStage&&(m.stock.ordered||m.stock.round))return;
  view.deliveryWatch=null;view.following=false;
  if(!m||modal.open||tour!==null||selected!=null)return;
- if(!inbound&&!roundStock(m)){
+ if(roundStock(m)){
+   watchBlanks(view,id,inbound?'rack':'mill',desk.panel);
+   $('toast').hidden=true;
+   return
+ }
+ if(!inbound){
    watchBlanks(view,id,'mill',desk.panel);
    toast(tag(m)+' · '+m.stock.staged+' blanks at dock'+(m.stock.want?' · '+m.stock.want+' queued':''));
    return
  }
  select(id);const i=plan.bays.indexOf(m);
- if(inbound)view.stockView(i);else view.focusCell(i);
- toast(inbound?'Received at R'+(i+1)+' · '+tag(m)+' stock is on the shelf':tag(m)+' · Material staged')
+ view.stockView(i);
+ toast('Received at R'+(i+1)+' · '+tag(m)+' stock is on the shelf')
 }
 function follow(on){
  view.deliveryWatch=null;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {initial,unit,insert,readPlan} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance,active,freshJob,getJob} from '../src/ops.mjs';
-import {orderMaterial,requestStock,freeStock,dispatch,switchLot,magazine,limit} from '../src/materials.mjs';
+import {barLoadSeconds,orderMaterial,requestStock,freeStock,dispatch,switchLot,magazine,limit} from '../src/materials.mjs';
 import {volume,consume,fill,concentration,dry,need} from '../src/fluids.mjs';
 import {stockPath} from '../src/drive.mjs';
 import {sawCycle,sawDemand,sawMotion} from '../src/saw.mjs';
@@ -35,7 +35,12 @@ const setup=(...kinds)=>{
  eq(freeStock(p,a),3);assert.throws(()=>requestStock(p,a,4));
  const stage=s.line.haul,d=stockPath(p,stage);
  advance(p,d.pick+.02);eq(a.stock.round,3);eq(a.stock.local,0);readPlan(p);
- advance(p,d.drop-stage.time+.001);eq(a.stock.staged,3);eq(a.stock.local,24*132);
+ advance(p,d.drop-stage.time+.001);eq(a.stock.staged,27);eq(a.stock.local,0);
+ advance(p,d.duration-stage.time);eq(a.stock.transfer,0);
+ advance(p,barLoadSeconds/120);eq(a.stock.transfer,.5);eq(a.stock.local,0);
+ const carrying=readPlan(JSON.parse(JSON.stringify(p)));eq(carrying.bays[0].stock.transfer,.5);
+ advance(p,barLoadSeconds/120);eq(a.stock.local,132);eq(a.stock.staged,26);
+ advance(p,23*barLoadSeconds/60);eq(a.stock.staged,3);eq(a.stock.local+a.stock.used,24*132);
  advance(p,150);assert(a.done>132);assert(a.stock.staged<3);
  eq(a.stock.received,a.stock.used+a.stock.local+(a.stock.staged+a.stock.round)*132);
  switchLot(p,a,a.material,a.job,true);freshJob(a);eq(a.stock.round,0);
@@ -139,7 +144,7 @@ const setup=(...kinds)=>{
    assert(limit(p,a,true)<10);orderMaterial(p,a,10);orderMaterial(p,b,20,'buy');
    advance(p,150);eq(a.stock.round,10);eq(b.stock.bought,20);
    requestStock(p,a,9);requestStock(p,b,8);advance(p,120);readPlan(p);
-   assert(a.done&&b.done);eq(a.stock.round,1);eq(b.stock.bought,12)
+   assert(a.done&&b.done);eq(freeStock(p,a),1);assert(a.stock.staged<=1);eq(b.stock.bought,12)
  }
 }
 {

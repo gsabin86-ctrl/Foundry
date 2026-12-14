@@ -675,6 +675,10 @@ input[readonly]{opacity:.72;cursor:default}
  .binMap{width:39px}
 }
 #blankWatch{position:absolute;z-index:2;left:50%;bottom:75px;transform:translateX(-50%);width:min(495px,96%);padding:8px 11px}
+#stage:has(#blankWatch:not([hidden])) #toast{bottom:225px}
+#stage:has(#liftHUD.tracking) #toast{bottom:143px}
+#liftHUD.tracking #tripState{white-space:pre-line;line-height:1.44}
+#liftHUD.tracking #tripState::first-line{font-weight:650}
 #blankWatch .row{gap:5px;align-items:center}
 #blankWatch button{padding:6px 9px;font-size:12px;white-space:nowrap}
 #blankWatch button[aria-pressed=true],#blankWatch #watchRequest{background:var(--pale);color:var(--blue)}

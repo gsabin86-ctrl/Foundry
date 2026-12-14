@@ -1,3 +1,4 @@
+import {handBar,seatedBar} from './bar-stage.js';
 import {inCycle} from './transfer.mjs';
 import {cribLoad} from './tooling.mjs';
 import {packingPreview} from './packing-preview.js';
@@ -5,7 +6,7 @@ import {drawing,lengthYield,sawYield,stockFits} from './workpieces.mjs';
 import {sawCycle,sawDemand,sawCapacity,blankFlow} from './saw.mjs';
 import {materialPrice,salePrice} from './career.mjs';
 import {staged,stagedBoxes,sumLots,packLanes,robotPacking,packRobotPrice,packRobotAmps,sendAt,cartonFor,stationLot,envelope,perCarton,lotCapacity,lotName} from './shipping.mjs';
-import {roundStock,sawing,sawBay} from './drive.mjs';
+import {tightBarRoute,roundStock,sawing,sawBay} from './drive.mjs';
 import {batch,perBar,sourceOf,staffed,unitSize,onShift,freeStock,limit,requestStock,orderMaterial,magazine,stockLabel,driveOK} from './materials.mjs';
 import {tag,fmt} from './shop.mjs';
 import {metals,money,work,getJob} from './ops.mjs';
@@ -124,27 +125,27 @@ export function logistics(ctx,type,widgets,chosen){
  const gate=m=>!stockFits(m)?'Incompatible stock · start a new lot in Work order':l.haul?.id===m.id&&!l.haul.placed?l.haul.source==='inbound'?'Unloading flatbed':'Delivering to machine':m.stock.ordered?'Vendor dispatched':l.sawId===m.id?(staffed(s,'attendant')?'Saw · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s left':'Saw paused'):m.stock.want?'Staging queued':freeStock(p,m)?'Ready to stage':sawing(p,m)&&(m.stock.square||m.stock.remnant)?(staffed(s,'attendant')?'In saw queue':'Saw needs staff'):'Awaiting material';
  const m=p.bays.find(q=>q.id===chosen)||p.bays[0];
  if(chosen!=null&&type==='stock'&&m){
-   const a=m.stock,bar=roundStock(m),units=bar?'bars':'blanks',free=freeStock(p,m),max=limit(p,m,false),dest=bar?'Feeder crate':'Receiving dock';
+   const a=m.stock,bar=roundStock(m),units=bar?'bars':'blanks',free=freeStock(p,m),max=limit(p,m,false),dest=bar?'Waist rack':'Receiving dock';
    const inFlight=l.haul?.id===m.id&&l.haul.source!=='inbound'&&!l.haul.placed?l.haul.qty:0;
    const room=Math.max(0,Math.ceil((m.target-m.done-a.local)/(bar?perBar(m):1))-a.staged-a.want-inFlight);
    const ready=stockFits(m)&&free>0&&max>0&&room>0;
    const qty=Math.min(free,room),maxLoad=bar?max:Math.min(batch,max);
    const picked=bar?0:inCycle(m);
    pop('Stage material · '+tag(m),row(m)+`
-    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged)+' '+units)}
-    ${bar?title('Magazine',Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title('Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
-    <div class="chipNote">${gate(m)} · ${bar?'A shift worker tops up the magazine from the crate. Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
+    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m)||seatedBar(m))))+' '+units+(bar&&handBar(m)?' · 1 in hand':''))}
+    ${bar?title('Magazine',(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title('Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
+    <div class="chipNote">${gate(m)} · ${bar?'A worker hand-loads the magazine from the waist rack. Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
     ${a.method==='saw'?sawReport(m):''}
     ${ready?ints('stageQty','Stage how many '+units+'?',Math.min(qty,bar?4:batch),qty,1)+`<div class="stockLine"><button type="button" class="subtle" id="whole">All remaining · ${fmt(qty)}</button><span id="trips" class="smallText"></span></div>`:`<p>${!stockFits(m)?'Start a new lot at the machine before staging.':!room?'The remaining job is covered.':!max?'Check your forklift load limit.':a.ordered?'Wait for put-away. Vendor stock cannot be staged in transit.':a.square||a.remnant?'Wait for the next blank. Check the bandsaw and operator in Receiving.':'No free stock for this lot. Order more at Receiving.'}</p>`}
     ${check('replenish','Auto-request when stock falls to 25%',a.autoStage)}
-    ${bar?'':btn('seeMillDock','View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
+    ${bar?btn('seeFeeder','View bar feeder')+`<p>Up to ${maxLoad} bars per trip. Additional bundles wait in Receiving until the waist rack is empty. Automated feeders still need a worker to load bars.</p>`:btn('seeMillDock','View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
     ${link('toReceiving','Open Receiving')}`,ready?'Request staging':'Save preferences',()=>{
      const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
      v.stock.autoStage=$('replenish').checked;
      if(ready)requestStock(n,v,val('stageQty'));
      change(n,m.id);
      if(ready){
-       if(!bar&&a.staged){ctx.blanks(m.id,'mill');toast('Queued · waiting for the receiving dock')}
+       if(a.staged){ctx.blanks(m.id,'mill');toast(bar?'Queued · waiting for the waist rack':'Queued · waiting for the receiving dock')}
        else{ctx.follow(m.id,false);toast(driveOK(s)?'Staging request sent to the forklift':'Queued · driver needed')}
      }
    });
@@ -152,7 +153,7 @@ export function logistics(ctx,type,widgets,chosen){
      const sync=()=>$('trips').textContent='  '+Math.ceil(val('stageQty')/maxLoad)+(Math.ceil(val('stageQty')/maxLoad)===1?' forklift trip':' forklift trips');
      click('whole',()=>{$('stageQty').value=qty;sync()});$('stageQty').oninput=sync;sync()
    }
-   if(!bar)click('seeMillDock',()=>zoom(()=>ctx.blanks(m.id,'mill')));
+   click(bar?'seeFeeder':'seeMillDock',()=>zoom(()=>ctx.blanks(m.id,'mill')));
    click('toReceiving',()=>intake(m.id));
    return
  }
@@ -217,6 +218,7 @@ export function logistics(ctx,type,widgets,chosen){
  pop('Receiving',`
   ${bay}
   <h3>Material order</h3>
+  ${tightBarRoute(p,m)?'<p class="chipNote">The 12 ft bar path passes too close to the saw area in this layout. Try a wider floor or place the lathe bays before the saw. The animation may overlap the saw.</p>':''}
   ${opt('poJob','Work order · reserved shelf',p.bays.map((v,i)=>[v.id,'R'+(i+1)+'  /  '+label(v)]),m.id)}
   <div class="summary">${title(getJob(m)[0],fmt(m.target)+' pcs')+title('Required stock',drawing(m).stock)+title(a.method==='saw'?'Saw outfeed':'On shelf R'+(selected+1),bar?a.round+' bars':(a.method==='saw'?a.cut:a.bought)+' blanks')+title('Vendor balance',fmt(a.ordered)+' '+stockLabel(m))+title('Status',gate(m))}</div>
   ${bar?numField('diameter','12 ft round bar · diameter (in)',a.diameter,m.kind==='swiss'?1:4,.125,.001):opt('formChoice','Stock form',Object.entries(names),a.method)}
@@ -254,6 +256,6 @@ export function logistics(ctx,type,widgets,chosen){
  field.oninput=()=>sync(!bar);
  if(!a.ordered){$('poQty').oninput=()=>sync();click('remaining',()=>sync(true))}
  else click('followVendor',()=>{$('modal').close();ctx.follow(m.id,true)});
- click('seeRack',()=>zoom(()=>ctx.view.stockView(selected)));
+ click('seeRack',()=>zoom(()=>bar?ctx.blanks(m.id,'rack'):ctx.view.stockView(selected)));
  click('toStage',()=>stage(m));click('sawSetup',sawPanel);sync(true)
 }

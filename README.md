@@ -1,10 +1,23 @@
-# Foundry · Revision L
+# Foundry · Revision M
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Two saw lots, a forklift pickup, a mill delivery and the operator taking one blank](Workshop%20preview.png)
+![Brass bars on the flatbed, high reserve rack, waist-height cart and hand-loaded Swiss feeder](Workshop%20preview.png)
+
+## Follow round stock into a Swiss lathe
+
+Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2 lathes**. Enter the service amps and choose **Create shop**. Press Play to follow the order. The first Swiss needs quarter-inch C360 brass for instrument pins. The second is already cutting half-inch 303 stainless. You can speed up the drive, then switch to 1× for the hand loading.
+
+The vendor brings 16 brass bars. The forklift puts the bundle on the upper cantilever rack in Receiving. Ten lengths cover the 1,200-piece order at 132 pins per bar. Those ten move to the pickup tier while six stay in reserve. The forklift retrieves the ten and sets the carrier on a rolling waist-height rack. The worker moves the rack alongside the feeder and loads one length at a time by hand.
+
+In your own shop, select **Receiving → View shelf**, click a bar cart, or use **Stage material → View bar feeder**. Switch work orders in the close-up to compare diameters and alloys. The counts follow each bar from the vendor through reserve, pickup, forks, cart, hand and feeder. The feeder count includes the active bar. Only that bar shortens during production.
+
+- All material-handling views share the same 12-foot geometry and stock specification. The machining cutaway retains its larger illustrative scale.
+- A cart holds up to 36 bars. The weight limit can reduce a trip. A second load waits in Receiving until the cart is empty. The reserve rack draws three bundles and the pickup shelf draws one. Large orders and older saves retain their complete inventory even above these display limits.
+- Magazine space is estimated from six inches of usable width. Hand loading takes 20 simulated seconds per bar. These are game settings. An assigned operator or an available support worker can load during staffed hours. A cart can use power assist when nobody is available to move it. The feeder still waits for a person. A lathe with stock can keep cutting during a top-off.
+- In a narrow shop with the bandsaw before the lathes, Receiving flags a potential overlap with the ends of a long bar. Check the layout by widening the shop or placing the lathe bays first. The warning does not block the trip or reroute it.
 
 ## Follow a pallet from the saw to the mill
 
@@ -165,7 +178,7 @@ The enclosures and mechanisms are original, generic 3D models. The shop uses a s
 2. Add a **Swiss lathe**. Open **Edit or start work order** and select **Instrument pin**. The example uses brass and a 1,200-piece lot. New machines start without material. Their initial coolant charge comes from the shared shop supply.
 3. Open **Receiving**. Select the work order and order 10 quarter-inch, 12-foot bars. **Match lot** uses the unfilled portion of the order. The first purchase locks the form and diameter to that work order. Changing part or grade starts a fresh lot. Surplus from closed lots stays segregated.
 4. Watch the vendor back in and the shop forklift deposit the stock at the labeled rack. The displayed quantity becomes available at put-away. Use **4×** to speed up the trip. The clock can also advance an hour, shift or day.
-5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. Each bar yields 132 pins, and the example magazine takes 24 bars. A larger job can have additional bars waiting in the crate. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
+5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. Each bar yields 132 pins, and the example magazine takes 24 bars. Additional bars can wait on the waist rack. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
 6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order 124 × 40 mm flat bar. The example saw yields 19 blanks per 12-foot length. Stage cut blanks at the machine. The working tray holds up to 12 blanks. One more pallet can wait at the dock.
 
 ## Try a saved scenario
@@ -213,6 +226,6 @@ The generic layouts draw on the [Haas VF-2 layout drawing](https://legacy-aem.ha
 
 ## Simulation limits
 
-This is a layout game. Equipment geometry, utility budgets, staffing, yields and travel times are scenario assumptions. The delivery model uses one bundle per vendor visit, shares the forklift and trailer weight settings, and splits heavy orders. Quantities are tracked by the ledger. Visible bars, bundles, cartons and workers are representative. A 6-inch usable magazine width divided by bar diameter estimates capacity. Larger orders can accumulate on shelves without a physical rack-fit check. The model does not establish real equipment limits, safe clearances or code compliance.
+This is a layout game. Equipment geometry, utility budgets, staffing, yields and travel times are scenario assumptions. The delivery model uses one bundle per vendor visit, shares the forklift and trailer weight settings, and splits heavy orders. Quantities are tracked by the ledger. The simulation simplifies the movement of workers, cartons and the separation of bundles between rack levels. Larger orders can accumulate on shelves without a physical rack-fit check. The model does not establish real equipment limits, safe clearances or code compliance.
 
 Three.js and Lucide notices are embedded in the standalone HTML.

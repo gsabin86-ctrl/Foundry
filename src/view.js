@@ -1,4 +1,5 @@
-import {updateBlanks,closeBlanks,watchBlanks} from './blank-watch.js';
+import {cartCrew} from './materials.mjs';
+import {frameBarTrip,updateBlanks,closeBlanks,watchBlanks} from './blank-watch.js';
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
 import {qcActive} from './qc.mjs';
 import {gateZ} from './quality.js';
@@ -10,7 +11,7 @@ function footprint(p){
 }
 import {attendants} from './attend.js';
 import {track} from './tracking.js';
-import {finishStaffed,isQC} from './ops.mjs';
+import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
 import {milling} from './milling.js';
@@ -216,8 +217,8 @@ export class View{
     }
   }
   if(this.blankShot){
-    const {x,z,mill}=this.blankShot;
-    c.near=188-(mill?3.36:3.28);
+    const {x,z,mill,bar}=this.blankShot;
+    c.near=188-(bar?4.17:mill?3.36:3.28);
     this.taskLight.position.set(x+(mill?-.9:.96),2.14,z+.2);this.taskLight.intensity=1.26
   }
   if(this.toolShot&&this.span<Math.max(7,4.3*q)){
@@ -354,7 +355,7 @@ export class View{
     if(!roundStock(m))attendants(m,z,engine,this,add);
     else if(!m.auto){
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
-      engine.worker=moving(worker(m.id),(o,t)=>{o.visible=hasOperator(p.shop,m);o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
+      engine.worker=moving(worker(m.id),(o,t)=>{o.visible=hasOperator(p.shop,m)&&!m.stock.transfer&&cartCrew(p.shop,m)!=='operator';o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
       wall(X,Z,.471,.413,1.622,m.id)
     }
     routeLine(p,m,i,b,this,moving,add,wall,flag);
@@ -615,7 +616,12 @@ export class View{
     const s=this.plan.shop;
     // The saw shares the floor clock. Slow the whole shop when a player
     // is watching a cut up close, as for an active forklift pickup.
-    this.sawSlow=this.watchingSaw()||!!this.blankShot;
+    const eye=this.walk?this.player.position:this.target;
+    const watchBar=(this.walk||this.span<11)&&this.plan.bays.some(m=>{
+      const rack=this.barStages.get(m.id);
+      return rack&&m.stock.staged&&Math.hypot(eye.x-rack.x,eye.z-rack.z)<3.8
+    });
+    this.sawSlow=this.watchingSaw()||!!this.blankShot||watchBar;
     const slow=this.sawSlow||driveOK(s)&&(s.run||s.line.haul||s.freight.move);
     const changed=advance(this.plan,this.packingTime(this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1)));
     const resized=footprint(this.plan)!==this.modules;
@@ -626,6 +632,8 @@ export class View{
   updateBlanks(this);
   const cargo=this.plan.shop.freight,rig=cargo.rig;
   const pose=this.truckPose||this.haulerPose,follow=this.following&&pose&&!this.walk;
+  const h=this.plan.shop.line.haul,source=h&&this.plan.bays.find(m=>m.id===h.id);
+  const round=source&&roundStock(source);
   if(follow&&rig){
    const route=schedule(rig),wide=rig.time<route.entry||rig.time>route.departure;
    const ship=rig.kind==='customer',commute=!wide&&(rig.time<route.arrive||rig.time>=route.leave);
@@ -633,7 +641,9 @@ export class View{
    this.target.set(commute?pose.x:ship?this.W/2+7.21:-this.W/2-14.11,1.17,wide?-this.D/2+5.07:pose.z+Math.sin(pose.a)*.769);
    const ratio=this.width/this.height;
    this.camera();this.scale=this.scale*this.span/(wide?Math.max(32,16*ratio):commute?Math.max(11,7.34*ratio):Math.max(16.4,10.61*ratio))
-  }else if(follow&&this.plan.shop.line.haul?.source==='inbound'&&!this.plan.shop.line.haul.picked){
+  }else if(follow&&round){
+   frameBarTrip(this,h,pose)
+  }else if(follow&&h?.source==='inbound'&&!h.picked){
    this.yaw=-.39;this.angle=.862;
    this.target.set(-this.W/2-2.22,.91,-this.D/2+1.02);
    this.camera();this.scale=this.scale*this.span/Math.max(15.6,12.9*this.width/this.height)
@@ -655,8 +665,15 @@ export class View{
   const label=follow?'End follow':'Follow forklift',button=document.getElementById('followText');
   if(button.textContent!==label)button.textContent=label;
   if(pose){
-   const h=this.plan.shop.line.haul,r=this.plan.shop.run,source=this.plan.bays.find(m=>m.id===(r||h)?.id);
-   const status=rig?pose.label:cargo.move?pose.label+' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg'):pose.label+(r?' · '+(source?tag(source):'Staged')+' · '+(r.dumped?'Empty':Number(r.kg.toFixed(2))+' kg'):h?' · '+tag(source)+' · '+(h.placed?'Empty':(h.picked?'':'Awaiting ')+h.qty+(source.kind==='swiss'||source.kind==='turn'?' bars':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks')):'');
+   const r=this.plan.shop.run,chipJob=r&&this.plan.bays.find(m=>m.id===r.id);
+   let status=pose.label;
+   if(cargo.move)status+=' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg');
+   else if(r)status+=' · '+(chipJob?tag(chipJob):'Staged')+' · '+(r.dumped?'Empty':Number(r.kg.toFixed(2))+' kg');
+   else if(round&&follow){
+     const where=h.placed?(h.source==='round'?'on cart':'received'):h.picked?'on forks':h.source==='round'?'at pickup':'on flatbed';
+     const qty=h.qty+(h.qty===1?' bar ':' bars ')+where;
+     status=tag(source)+' · '+metals[source.material].short+' · Ø'+source.stock.diameter+'″ × 12 ft\n'+pose.label+' · '+qty
+   }else if(h)status+=' · '+tag(source)+' · '+(h.placed?'Empty':(h.picked?'':'Awaiting ')+h.qty+(round?' bars':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks'));
    const el=document.getElementById('tripState');if(el.textContent!==status)el.textContent=status
   }
   const yardInfo=document.getElementById('yardReadout');

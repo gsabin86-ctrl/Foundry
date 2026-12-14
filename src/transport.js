@@ -1,3 +1,4 @@
+import {barBundle} from './round-bar.js';
 import {stockPath,roundStock} from './drive.mjs';
 import {makeDock} from './dock.js';
 import * as T from 'three';
@@ -158,8 +159,12 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  root.add(base.done());
  const rig=semi(),dock=makeDock(p,add,wall);
  root.add(rig);
- const incoming=[];
- for(const kind of ['round','square','crate']){
+ const round=barBundle();
+ round.name='Vendor round stock';
+ round.rotation.y=-pi/2;round.position.set(0,1.248,5.53);
+ rig.add(round);scene.vendorBars=round;
+ const incoming=[round];
+ for(const kind of ['square','crate']){
    const load=new Parts();
    if(kind==='crate'){
      load.box(0,deckY+.07,0,1.16,.14,1.06,wood);
@@ -169,10 +174,9 @@ export function deck(p,scene,add,moving,wall,containers,piles){
      for(const j of [-1,1])load.box(0,deckY+.051,j*1.46,1.073,.102,.158,wood);
      for(let j=0;j<6;j++){
        const x=(j-2.5)*.155;
-       if(kind==='round')load.tube(x,deckY+.18,0,.144,3.658,alloy,'z');
-       else load.box(x,deckY+.125,0,.141,.046,3.658,steel)
+       load.box(x,deckY+.125,0,.141,.046,3.658,steel)
      }
-     for(const j of [-1,1])load.box(0,deckY+(kind==='round'?.258:.159),j*1.46,1.011,.022,.078,nav)
+     for(const j of [-1,1])load.box(0,deckY+.159,j*1.46,1.011,.022,.078,nav)
    }
    const o=load.done();rig.add(o);o.position.z=5.53;incoming.push(o)
  }
@@ -205,6 +209,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   rig.visible=entrance.visible=exit.visible=!!r;
   const h=p.shop.line.haul,vendor=h?.source==='inbound',machine=vendor&&p.bays.find(m=>m.id===h.id);
   incoming.forEach((o,i)=>o.visible=!!machine&&!h.picked&&i===(roundStock(machine)?0:machine.stock.method==='saw'?1:2));
+  if(round.visible)round.update(machine,h.qty);
   if(vendor){
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;

@@ -1,3 +1,4 @@
+import {handBar,seatedBar} from './bar-stage.js';
 import {inventory} from './tool-panel.js';
 import {cribLoad} from './tooling.mjs';
 import {printView} from './drawing.js';
@@ -83,7 +84,7 @@ export function controls(ctx){
     const a=m.stock,k=sourceOf(p,m);
     const bar=k==='round',qty=freeStock(p,m);
     const picked=bar?0:inCycle(m);
-    $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Staged at base':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged)+(bar?' bars':' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Waist rack':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged-Number(bar&&(handBar(m)||seatedBar(m))))+(bar?' bars'+(handBar(m)?' · 1 in hand':''):' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
     if(k==='cut'){
       const {order}=sawDemand(p,m);
       $('stockSummary').innerHTML+=itm('Flat bar on rack',fmt(a.square)+' lengths')+(order?itm('Order at Receiving',fmt(order)+' more length'+(order===1?'':'s')):'')

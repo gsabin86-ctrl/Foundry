@@ -312,6 +312,33 @@ function precisionGrip([skin]){
  return hand
 }
 
+// A palm-down grip across the X axis of a horizontal bar. Both hands
+// close onto the same centreline. Only the fingers curl, so the wrist
+// stays in contact as the operator releases the bar into the magazine.
+function stockGrip([skin],side,r){
+ function surface(closed){
+   const b=new Surface(),h=r+.029;
+   b.oval(0,h,.011,.045,.023,.048,skin,14);
+   b.oval(0,h+.004,.053,.036,.021,.044,skin);
+   b.oval(0,h+.007,.08,.027,.024,.029,skin);
+   for(let j=0;j<4;j++){
+     const x=side*(j-1.5)*.019,f=r+.009;
+     const tip=-f+(j===3?.006:0);
+     b.cord([[x,h,-.006],[x,h-.004,-f],[x,h-.014,-f-.009],
+       [x,closed?.002:h-.017,closed?-f:-f-.036],
+       [x,closed?-.006:h-.021,closed?tip:-f-.054]],
+       [.011,.011,.01,.009,.007],skin,9)
+   }
+   b.cord([[-.018*side,h,.044],[-.042*side,h-.002,.035],
+     [-.05*side,h-.009,r+.018],[-.049*side,closed?.002:h-.012,r+.012]],
+     [.019,.015,.012,.009],skin,10);
+   return b.geometry()
+ }
+ const hand=surface(false);
+ hand.morphAttributes.position=[surface(true).attributes.position];
+ return hand
+}
+
 // Templates are immutable. People share mesh data, but each owns its pose.
 const designs=new Map();
 function design(id){
@@ -367,7 +394,7 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
@@ -383,9 +410,18 @@ export function person(variant=0){
      const s=sides[i],target=i?right:left;
      const shoulder=local(.191*s,.47,.004);
      const pinch=packing?.pinch&&i;
-     const geometry=pinch?(g.pinch??=precisionGrip(wardrobe[id])):g.sides[i].hand;
+     const side=g.sides[i];
+     let geometry=pinch?(g.pinch??=precisionGrip(wardrobe[id])):side.hand;
+     if(barGrip){
+       const grips=side.grips??=new Map();
+       if(!grips.has(barGrip.radius))grips.set(barGrip.radius,stockGrip(wardrobe[id],s,barGrip.radius));
+       geometry=grips.get(barGrip.radius)
+     }
      if(geometry!==hand.geometry){hand.geometry=geometry;hand.updateMorphTargets()}
-     if(packing){
+     if(barGrip){
+       hand.position.fromArray(target);hand.rotation.set(0,0,0);
+       hand.morphTargetInfluences[0]=clamp(barGrip.closed,0,1)
+     }else if(packing){
        hand.position.fromArray(target);
        if(pinch){
          hand.rotation.set(packing.tilt,0,0);
@@ -403,7 +439,7 @@ export function person(variant=0){
          hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
        }
      }
-     const wrist=(pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
+     const wrist=(barGrip?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
      const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
      solve(upper,lower,shoulder,wrist,pole,.337,.287);
      const hip=new V(.091*s,0,0).applyQuaternion(pelvis.quaternion).add(pelvis.position);

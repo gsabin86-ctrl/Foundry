@@ -8,6 +8,9 @@ const amber=0xf5ad28,teal=0x13988b,white=0xdde8e9,glass=0x83b1c5;
 const half=Math.PI/2;
 const spanCount=w=>Math.max(1,Math.round(w/pitch));
 const edgeStart=s=>s<0?8.48:pitch+2.013;
+// The south receiving jamb shares the chip-yard post. Long stock
+// enters broadside, so leave space for the entire 12 ft bundle.
+export const receivingRadius=2.095;
 
 function backWall(b,W,D){
  const n=spanCount(W),bay=W/n;
@@ -62,8 +65,9 @@ export function shell(b,W,D){
    b.box(0,.317,start/2,.186,.634,length,frame);
    b.box(0,.655,start/2,.219,.064,length,flashing);
    b.box(-s*.094,.104,start/2,.054,.201,length,base);
-   b.box(0,1.98,-D/2+.653,.182,3.959,1.306,wall);
-   b.box(0,1.98,-D/2+5.02,.18,3.959,.315,wall);
+   const pier=s<0?pitch/2-receivingRadius:1.306;
+   b.box(0,1.98,-D/2+pier/2,.182,3.959,pier,wall);
+   if(s>0)b.box(0,1.98,-D/2+5.02,.18,3.959,.315,wall);
    for(let z=-D/2+start;z<D/2-.15;z+=pitch){
      b.box(0,.486,z,.242,.962,.223,steel);
      b.box(0,.419,z,.275,.786,.253,amber);
@@ -75,7 +79,7 @@ export function shell(b,W,D){
 
 export function doorway(b,x,z,loading,vendor=false){
  const side=x<0?1:-1,c=vendor?0x8857ca:loading?amber:0x1dbda0;
- const h=vendor?2.966:3.425,r=vendor?1.31:1.84;
+ const h=vendor?2.966:3.425,r=vendor?1.31:loading?receivingRadius:1.84;
  const name=vendor?'OUTSOURCE':loading?'RECEIVING':'SHIPPING';
  b.at(x,z);
  // Overhead rolling door with guide rails, lower slats, hood, drive drum and motor.
@@ -95,7 +99,7 @@ export function doorway(b,x,z,loading,vendor=false){
    for(let j=0;j<4;j++)b.box(0,.186+j*.337,t*r,.356,.134,.257,base);
    b.box(0,.026,t*r,.465,.052,.329,base);
    if(!vendor){
-     const X=.643*side,Z=t*(r-.298);
+     const X=.643*side,Z=t*(r-(loading?.026:.298));
      b.box(X,.026,Z,.333,.052,.329,base);
      b.tube(X,.476,Z,.169,.934,amber);
      b.tube(X,.947,Z,.176,.023,base);

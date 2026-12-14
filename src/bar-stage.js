@@ -1,0 +1,172 @@
+import {Parts} from './models.js';
+import {catalog,mx,center,tag} from './shop.mjs';
+import {barStand,stockPath} from './drive.mjs';
+import {barRackCapacity,magazine,perBar} from './materials.mjs';
+import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
+import {magazineBed} from './cabinetry.js';
+import {person} from './people.js';
+import {drawing} from './workpieces.mjs';
+import {metals,work} from './ops.mjs';
+import {ease,interpolate as mix} from './transfer.mjs';
+
+const pi=Math.PI,sides=[-1,1];
+const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
+ amber=0xf1a42c,rubber=0x1c242c;
+const pick=.24,seat=.84;
+// Until the loader clears the feeder, the inventory balance still
+// includes this bar in staged stock. Render it in exactly one place.
+export const handBar=m=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat;
+export const seatedBar=m=>m.stock.staged>0&&m.stock.transfer>=seat;
+
+function cart(m,wheels){
+ const b=new Parts();
+ if(globalThis.document)b.shadow(0,0,4.973,1.376);
+ for(const side of sides){
+   // The forks enter between the two load saddles. All longitudinal
+   // stiffeners are below the two tines, even at their lowest point.
+   b.fold(0,.294,side*.285,3.656,.098,.069,blue);
+   b.fold(0,.656,side*.281,3.607,.072,.064,iron);
+   b.box(0,.663,side*.315,3.438,.022,.005,amber);
+   for(const end of sides){
+     const x=end*1.596,z=side*.274;
+     b.fold(x,.21,z,.205,.076,.162,steel);
+     for(const f of sides){
+       b.fold(x,.131,z+f*.047,.065,.095,.014,steel);
+       b.tube(x,.087,z+f*.056,.034,.017,silver,'z')
+     }
+     const wheel=new Parts();
+     wheel.tube(0,0,0,.174,.077,rubber,'z');
+     wheel.tube(0,0,0,.123,.08,amber,'z');
+     wheel.tube(0,0,0,.056,.084,iron,'z');
+     for(let j=0;j<5;j++){
+       const a=j*2*pi/5;
+       wheel.tube(.044*Math.sin(a),.044*Math.cos(a),0,.019,.082,iron,'z')
+     }
+     const o=wheel.done();o.position.set(x,.087,z);b.root.add(o);wheels.push(o)
+   }
+   const x=1.424*side;
+   for(const z of [-.284,.284]){
+     b.fold(x,.602,z,.085,.572,.074,blue);
+     b.beam([x,.557,z],[x-.291*side,.326,z],.038,.044,steel);
+     for(const y of [.35,.647,.859])b.tube(x,y,z*1.147,.024,.012,silver,'z')
+   }
+   b.fold(x,.879,0,.168,.082,.746,blue);
+   b.box(x,barStand.y+.005,0,.17,.01,.717,rubber);
+   b.fold(side*1.804,.449,0,.071,.362,.593,blue);
+   b.fold(side*1.873,.884,0,.043,.043,.682,iron);
+   for(const z of [-.303,.303]){
+     b.fold(side*1.872,.598,z,.055,.606,.054,blue);
+     b.box(side*1.872,.838,z,.058,.068,.057,amber)
+   }
+   b.beam([1.871,.819,side*.273],[1.928,.976,side*.273],.028,.028,steel)
+ }
+ b.tube(1.928,.976,0,.037,.574,steel,'z');
+ for(const side of sides)b.tube(1.928,.976,side*.177,.045,.157,rubber,'z');
+ b.fold(0,.543,.297,1.342,.25,.036,blue);
+ b.fold(0,.546,.317,1.281,.207,.009,iron);
+ if(globalThis.document){
+   b.sign(tag(m)+'   /   '+work(null,m),0,.591,.324,1.22,.104,'white','#1e3345');
+   b.sign(metals[m.material].short+'    •    Ø '+m.stock.diameter+' in    •    12 ft',0,.497,.324,1.22,.087,'white',metals[m.material].color)
+ }
+ return b.done()
+}
+
+// Each reserve bar is full length. Only the active channel shortens,
+// from the feed end toward the stock stop at the machine.
+export function feederSeat(m,j){
+ const {x,spindle,slope}=magazineBed(m);
+ const z=j?.083+(j-1)*.286/Math.max(1,magazine(m)-2):0;
+ let used=0;
+ if(j===0&&m.stock.local){
+   const n=perBar(m),cut=n-1-(m.stock.local-1)%n;
+   const pitch=m.stock.legacyYield?barLength/n:(drawing(m).geometry.lengthMM+(m.kind==='swiss'?2.5:4))*.001;
+   used=pitch*cut
+ }
+ return [mx+x+used*.5,spindle+slope*z,z,barLength-used]
+}
+
+// The operator first steps into the gap facing the waist rack (+Z).
+// With the stock clear, pivot through the open left side of the bay
+// before lowering into the free position. Hands and stock use the same
+// local frame for the entire turn, including the approach and release.
+function loadBar(m,operator,hand,time,z,loaded){
+ const a=m.stock,u=a.transfer,e=(l,r)=>ease(u,l,r);
+ const source=Math.min(a.staged,barRackCapacity)-1;
+ const [cross,level]=barSlot(m,source);
+ const sy=barStand.y+level,sz=barStand.z+cross;
+ const [tx,ty,tz]=feederSeat(m,loaded);
+ // Lift vertically off the bundle before pulling toward the aisle.
+ // Line up above the destination before lowering past the feed dogs.
+ const lift=e(pick,.334),draw=e(.293,.392),pivot=e(.393,.648);
+ const extend=e(.65,.749),lower=e(.753,seat);
+ const atRack=Math.max(.962,Math.min(1.175,sz-.51));
+ const atBed=.777+.086*tz;
+ const X=mix(barStand.x,tx,pivot),Z=mix(mix(atRack,.755,draw),atBed,extend);
+ const reach=mix(mix(sz-atRack,.425,draw),atBed-tz,extend);
+ const y=mix(mix(sy,1.467,lift),ty,lower);
+ const angle=pi*(1-pivot);
+ const spec=catalog[m.kind],homeX=mx+spec.w/2-.46,homeZ=spec.d/2+.902;
+ const arrive=e(0,.17),leave=e(.877,1),away=1-arrive+leave;
+ const walk=mix(homeX,X,1-away);
+ const walkZ=mix(mix(Z,1.132,e(.877,.912)+1-e(.114,.17)),homeZ,1-e(0,.042)+e(.974,1));
+ const yaw=angle+pi*(.5*e(0,.038)+.5*e(.114,.17)-1)-.5*pi*(e(.877,.907)-e(.973,1));
+ const phase=arrive+leave+.364*pivot;
+ const stride=.814*(Math.sin(pi*arrive)+Math.sin(pi*leave))+.28*Math.sin(pi*pivot);
+ operator.root.position.set(walk,0,z+walkZ);operator.root.rotation.y=yaw;
+ const take=e(.17,.233),release=e(.842,.877),contact=take-release;
+ const grip=contact>0;
+ const spread=mix(.259,.391,contact);
+ const wrist=side=>grip?[side*spread,mix(.975,y,contact)+.082*Math.sin(pi*contact),-mix(.114,reach,contact)]:undefined;
+ const bend=contact*mix(mix(.6+.22*ease(reach,.56,.795),.068,draw),.43,extend);
+ operator.pose({time,bend,turn:.156*Math.sin(pi*pivot),look:.171+.431*bend,
+   left:wrist(-1),right:wrist(1),walk:phase*3.185,stride,stepZ:-1,
+   barGrip:grip?{radius:barDiameter(m)/2,closed:e(.212,pick)-e(.819,seat)}:null});
+ if(hand.visible){
+   hand.position.set(X-reach*Math.sin(angle),y,z+Z-reach*Math.cos(angle));
+   hand.rotation.y=angle
+ }
+}
+
+export function placeBarStage(p,m,i,scene,add,moving,wall){
+ const z=center(p,i),wheels=[],rack=cart(m,wheels),stock=barBundle();
+ const hand=barModel(m),bars=barModel(m,magazine(m));
+ const operator=person(m.auto||!m.stock.operator?2:m.id);
+ rack.name='Waist-height bar cart';stock.name='Staged round stock';
+ hand.name='Bar in hands';bars.name='Feeder stock';
+ operator.root.name='Magazine loader';
+ rack.position.set(barStand.x,0,z+barStand.z);
+ stock.position.y=barStand.y;rack.add(stock);
+ bars.position.z=z;
+ add(bars);add(hand);add(operator.root);
+ const stage={rack,stock,hand,magazine:bars,loader:operator,operator:operator.root,x:barStand.x,z:z+barStand.z};
+ scene.barStages.set(m.id,stage);
+ // Preserve Walk's clearance margin and the selection box while the
+ // cart is in transit. Its parked position must be free in the meantime.
+ const wi=scene.walls?.length,hi=scene.hits?.length;
+ wall(barStand.x,z+barStand.z,3.84,.76,1.149,'feeder:'+m.id);
+ const obstacle=scene.walls?.[wi],hit=scene.hits?.[hi];
+ const halfWidth=obstacle?(obstacle[1]-obstacle[0])/2:0;
+ let previous=-1,wasSeated=false;
+ moving(rack,(o,t)=>{
+   const h=p.shop.line.haul,a=m.stock;
+   const travel=h?.source==='round'&&h.id===m.id;
+   const x=travel?stockPath(p,h).at(h.time).cartX??barStand.x:barStand.x;
+   if(x!==stage.x){
+     stage.x=o.position.x=x;
+     if(obstacle){obstacle[0]=x-halfWidth;obstacle[1]=x+halfWidth}
+     if(hit){hit.min.x=x-1.92;hit.max.x=x+1.92}
+     for(const wheel of wheels)wheel.rotation.z=(barStand.x-x)/.087
+   }
+   const loaded=Math.ceil(a.local/perBar(m)),seated=seatedBar(m);
+   hand.visible=handBar(m);
+   hand.update(m,hand.visible?[[0,0,0]]:[]);
+   stock.update(m,Math.max(0,a.staged-Number(hand.visible||seated)));
+   if(previous!==a.local||wasSeated!==seated){
+     const count=loaded+Number(seated);
+     bars.update(m,Array.from({length:count},(_,j)=>feederSeat(m,j)));
+     previous=a.local;wasSeated=seated
+   }
+   operator.root.visible=a.staged>0&&a.transfer>0;
+   if(operator.root.visible)loadBar(m,operator,hand,t,z,loaded)
+ })
+}

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor,sawPickupFloor} from '../src/shops.mjs';
+import {emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -63,13 +63,7 @@ example(workpieceFloor(),'Workpiece library');
  advance(p,(schedule(r).items.find(it=>it.type==='bag').pick-r.time-1)/rigSeconds);
  example(p,'Weight limited pickup');
 }
-{
- const p=emptyFloor(initial());
- insert(p,unit('swiss',1,1),0);
- orderMaterial(p,p.bays[0],25,'buy',.25);
- advance(p,3.7);
- example(p,'Bar delivery')
-}
+example(barDeliveryFloor(),'Bar delivery');
 {
  const p=emptyFloor(initial());
  insert(p,unit('mill',1),0);
