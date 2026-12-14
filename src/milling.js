@@ -494,8 +494,10 @@ export function milling(m){
    const inVise=!a||a.loaded;
    const parent=inVise?rotor:root;
    if(blank.parent!==parent)parent.add(blank);
+   const scale=a?.scale??1;
+   blank.scale.setScalar(scale);
    if(inVise)blank.position.set(0,.158,0);
-   else blank.position.set(a.tcp[0],a.tcp[1]+.04,a.tcp[2]);
+   else blank.position.set(a.tcp[0],a.tcp[1]+.04*scale,a.tcp[2]);
    blank.visible=inVise||a.held;
    blank.rotation.y=inVise?0:a.yaw||0;
    vise.clamp(a?a.clamped:1);

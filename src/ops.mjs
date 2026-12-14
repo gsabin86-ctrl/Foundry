@@ -8,7 +8,7 @@ import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
-import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
+import {canTransfer,shuttleSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
 import {stockPath} from './drive.mjs';
 import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
@@ -193,6 +193,13 @@ export function advance(p,mins){
    const today=s.minutes%1440,shift=hours(s)*60;
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
+   for(const m of p.bays)if(canTransfer(s,m)){
+     const left=(1-m.stock.transfer)*shuttleSeconds;
+     if(left>1e-7)step=Math.min(step,left/60)
+   }else if(m.stock.staged&&m.kind!=='swiss'&&m.kind!=='turn'&&active(s,m)){
+     const left=Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds;
+     if(left>1e-7)step=Math.min(step,left/60)
+   }
    if(today<shift&&l.attendant&&l.sawId){
      const left=sawCycle(l,p.bays.find(m=>m.id===l.sawId))-l.cutTime;
      if(left>1e-7)step=Math.min(step,left/60)
@@ -216,6 +223,12 @@ function advanceCells(p,mins){
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
    if(m.tank.auto&&low(m))fill(s,m);
+   if(canTransfer(s,m)){
+     const a=m.stock;
+     a.transfer=Math.min(1,a.transfer+mins*60/shuttleSeconds);
+     if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
+     continue
+   }
    if(stopped(s,m)||!stockFits(m))continue;
    if(m.hopper>0)m.age+=mins;
    if(!m.stock.local||!m.auto&&!m.stock.operator)continue;

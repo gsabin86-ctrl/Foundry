@@ -1,6 +1,6 @@
 import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
-import {loadTime,beltTime,sites,ease,depositTime} from './transfer.mjs';
+import {millTime,loadTime,beltTime,sites,ease,depositTime} from './transfer.mjs';
 import {hasOperator,onShift} from './materials.mjs';
 import {finalProgram,gateZ,holdZ} from './quality.js';
 import {roundStock} from './drive.mjs';
@@ -101,7 +101,13 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
   }
   const live=scene.layers.flow&&(enabled||clearing||sample.demo||sample.showHold);
   if(mill){
-    const now=sample.time+offset;
+    // Tie a live gripper and its stock pocket to the same blank
+    // that the shop clock will consume. A cycle preview is independent.
+    const now=scene.study?sample.time+offset:millTime(m);
+    // The outbound pallet waits until the gripper releases the part.
+    // Once on the belt it resumes its own clock.
+    if(!scene.study&&enabled&&!sample.demo&&!clearing&&sample.time<depositTime-offset)
+      sample.time=Math.min(0,now-offset);
     if(!scene.study)scene.armPhases.set(m.id,Math.min(1,now/(period+offset)));
     sample.tending=scene.engines.get(m.id).run(now,enabled||sample.demo,!!scene.study||hasOperator(p.shop,m),!!scene.study)
   }

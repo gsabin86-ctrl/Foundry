@@ -2,7 +2,8 @@ import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
 import {newShipping} from './shipping.mjs';
-import {lineDefaults,stockFor} from './materials.mjs';
+import {advance} from './ops.mjs';
+import {orderMaterial,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
 
 export const shelfKey='foundry-shops-v1';
@@ -12,7 +13,7 @@ const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=
 export function cameraState(state={}){
  const {target,angle,yaw,scale,layers={},speed,running,following,fixture}=state;
  return {
-   fixture:['box','cart','table','crib','receiving'].includes(fixture?.type)?{
+   fixture:['box','cart','table','crib','receiving','pallets','dock'].includes(fixture?.type)?{
      type:fixture.type,id:Number.isSafeInteger(fixture.id)?fixture.id:null,
      unit:Number.isSafeInteger(fixture.unit)?fixture.unit:0
    }:null,
@@ -28,6 +29,20 @@ export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
  Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
+ return p
+}
+export function sawPickupFloor(){
+ // Use real put-away, cut and shuttle events to set up the two lots.
+ const p=emptyFloor(initial());p.shop.line.saw=true;p.name='Saw pickup';
+ for(const kind of ['mill','five'])insert(p,unit(kind,p.next));
+ const [a,b]=p.bays;a.target=19;b.target=12;
+ for(const m of p.bays)orderMaterial(p,m,1,'saw');
+ advance(p,120);
+ for(const m of [b,a]){
+   requestStock(p,m,3);
+   while(!m.stock.local&&p.shop.minutes<170)advance(p,.05)
+ }
+ requestStock(p,a,12);dispatch(p);
  return p
 }
 // Creative preset for reviewing every program without changing an existing shop.

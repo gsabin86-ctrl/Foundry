@@ -139,9 +139,7 @@ export function cell(b,m){
  const {w}=catalog[m.kind],cover=body(b,m);chips(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{
-  b.shadow(-3.438,0,3.511,1.864);
-  b.soft(-3.69,.421,0,1.624,.812,1.203,nav);b.box(-3.69,.866,0,1.703,.081,1.273,alu);
-  // Perpendicular infeed rollers let the transfer nest meet the gripper.
+  // The stock shuttle and return lift are built in mill-dock.js.
   const landing=w/2+.36;
   b.fold(landing,.76,.651,.704,.165,.553,dark);
   for(let i=0;i<5;i++)b.tube(landing,.853,.47+i*.093,.094,.648,steel,'x');

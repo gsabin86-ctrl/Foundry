@@ -1,3 +1,4 @@
+import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
 import {deck} from './transport.js';
 import {sackPath,pendingBag,bagX} from './handling.mjs';
@@ -235,6 +236,8 @@ export function waste(p,scene,add,moving,wall){
  const extensions=new Parts();
  for(const side of [-1,1])extensions.box(1.727,.058,side*.291,2.164,.045,.147,nav);
  const long=extensions.done();carriage.add(long);
+ const loadPallet=blankPallet();
+ loadPallet.position.x=gap;carriage.add(loadPallet);
  const bars=new Parts(),blank=new Parts();
  const bundle=[],squares=[];
  for(let i=0;i<6;i++){
@@ -272,7 +275,8 @@ export function waste(p,scene,add,moving,wall){
     const m=p.bays.find(m=>m.id===h.id),square=h.source==='inbound'&&m.stock.method==='saw';
     bar=square||h.source==='round'||h.source==='inbound'&&['turn','swiss'].includes(m.kind);load=h.picked&&!h.placed;
     if(bar)bundle.forEach((o,i)=>{o.visible=!square&&i<h.qty;squares[i].visible=square&&i<h.qty});
-    if(!bar)pieces.forEach((o,i)=>o.visible=i<h.qty)
+    if(!bar&&load&&h.source!=='inbound')loadPallet.update(m,h.qty);
+    else if(!bar)pieces.forEach((o,i)=>o.visible=i<h.qty)
    }else if(!driveOK(s))pose.label='Driver needed';
    else pose.label='Ready for requests';
    for(const wheel of wheels)wheel.rotation.y=-(pose.wheel||0);
@@ -281,7 +285,9 @@ export function waste(p,scene,add,moving,wall){
    o.position.set(pose.x,0,pose.z);o.rotation.y=-pose.a;carriage.position.y=pose.l;mast.position.y=pose.l*.52;
    long.visible=!!s.freight.rig&&pose.reach>1.7;
    o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length);
-   stock.visible=bar&&load;block.visible=!bar&&load;
+   stock.visible=bar&&load;
+   loadPallet.visible=!bar&&load&&s.line.haul?.source!=='inbound';
+   block.visible=!bar&&load&&!loadPallet.visible;
    const withLift=(box,ratio)=>{
      box.update(pose.x+gap*Math.cos(pose.a),pose.l-.05,pose.z+gap*Math.sin(pose.a),pose.a,pose.tilt,r.dumped?0:ratio*cap(1-(pose.dirt-.21)/.753))
    };

@@ -1,31 +1,25 @@
-import {lengthYield,sawYield} from './workpieces.mjs';
+import {placeMillStock} from './mill-dock.js';
+import {sawRacks,sawPlacement} from './saw-rack.js';
+import {blankPallet} from './blank-pallet.js';
+import {lengthYield,drawing} from './workpieces.mjs';
 import {packingStations} from './packing-station.js';
-import {sawMotion} from './saw.mjs';
+import {sawMotion,blankFlow} from './saw.mjs';
 import * as T from 'three';
 import {work} from './ops.mjs';
 import {Parts} from './models.js';
 import {person} from './people.js';
-import {rackX,rackZ,roundStock,sawBay,sawHead,sawing} from './drive.mjs';
-import {staffed,driveOK,onShift,perBar,batch,hasOperator,sourceOf} from './materials.mjs';
+import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX} from './drive.mjs';
+import {staffed,driveOK,perBar,hasOperator,sourceOf} from './materials.mjs';
 import {ft,mx,center,tag,catalog} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
-import {source,ease} from './transfer.mjs';
+import {ease,interpolate} from './transfer.mjs';
 const steel=0x74899a,dark=0x203448,nav=0x334e69,silver=0xc1ced6,blue=0x2766db,
  mint=0x12a48e,white=0xf7f9f8,amber=0xffab29,wood=0xb77b43,card=0xd99c5c;
-const pi=Math.PI,clamp=f=>Math.min(1,Math.max(f,0));
-const condense=o=>{o.traverse(t=>t.castShadow=false);return o};
+const pi=Math.PI;
 function slats(b,x,z,y){
  for(const dx of [-.432,0,.432])b.box(x+dx,y+.065,z,.116,.122,1.087,wood);
  for(let k=-3;k<=3;k++)b.box(x,y+.147,z+k*.159,1.139,.059,.142,card)
-}
-function blanks(b,x,y,z,metal){
- b.box(x,y+.07,z,.944,.114,.84,wood);
- for(const side of [-1,1]){
-  b.box(x+side*.462,y+.223,z,.052,.338,.875,card);
-  b.box(x,y+.225,z+side*.419,.911,.342,.044,card)
- }
- for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)b.soft(x+.214*(i-1.5),y+.151,z+.251*j,.165,.053,.239,metal)
 }
 function staffedSign(b,x,y,z,title,c){
  b.box(x,y,z,1.727,.321,.073,dark);
@@ -80,11 +74,20 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
   wall(x,z,1.11,3.848,2.349,'rack:'+m.id)
  }else{
   slats(b,0,0,0);
-  for(let k=0;k<4;k++){
-    const item=new Parts();blanks(item,0,0,0,metal.metal);
-    const part=item.done();part.position.set(x,.208+k*.467,z);
-    moving(part,o=>o.visible=a.bought>k*batch)
+  // Separate the load allocated to the lift from the lower reserve.
+  // After pickup only the uncollected balance is still on this shelf.
+  for(let k=0;k<2;k++){
+    const item=blankPallet();
+    item.rotation.y=pi;
+    item.position.set(x,k?.927:.209,z);
+    moving(item,o=>{
+      const {stack,pickup}=blankFlow(p,m);
+      const qty=k?stack:pickup;
+      o.visible=qty>0;if(qty)o.update(m,qty)
+    })
   }
+  b.fold(0,.881,0,1.021,.092,.907,nav);
+  for(const j of [-1,1])b.box(0,.457,j*.475,1.02,.732,.039,steel);
   for(const side of [-1,1])b.box(-.556,.991,side*.53,.077,1.98,.075,steel);
   b.box(-.55,2.01,0,.116,.206,1.171,nav);
   staffedSign(b,0,1.876,.62,tag(m)+(a.method==='machined'?'  •  MACHINED':'  •  BLANKS'),'#91562c');
@@ -93,23 +96,23 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
  }
 }
 function bandsaw(p,i,b,scene,moving,wall,flag){
- const x=rackX(p)+.46,z=rackZ(p,i),s=p.shop,l=s.line,head=sawHead(i);
+ const x=sawX(p),z=rackZ(p,i),s=p.shop,l=s.line,head=sawHead(i);
  const job=()=>p.bays.find(m=>m.id===l.sawId),busy=()=>!!l.sawId&&staffed(s,'attendant');
  b.at(x,z);b.shadow(0,-.383,2.921,5.71);
  // One magazine alongside the roller infeed, with a short take-off table.
- for(const dz of [-2.18,-.45,1.53]){
-  b.box(-.646,.152,dz,1.345,.246,.203,dark);
-  b.box(-1.038,.63,dz,.12,1.109,.111,nav);
-  b.box(-.783,.745,dz,.641,.138,.142,amber)
+ for(const dz of [-2.18,-.45,.942]){
+  b.box(-.591,.152,dz,i?.991:.655,.246,.203,dark);
+  b.box(i?-1.038:-.848,.63,dz,.097,1.109,.111,nav);
+  b.box(-.686,.745,dz,.439,.138,.142,amber)
  }
  for(let j=0;j<3;j++){
-   const bundle=new Parts();bundle.soft(0,0,0,.233,.075,3.658,j===2?steel:silver);
-   const obj=bundle.done();obj.position.set(x-.746,.854+.076*j,z-.369);
+   const bundle=new Parts();bundle.soft(0,0,0,.124,.04,3.658,j===2?steel:silver);
+   const obj=bundle.done();obj.position.set(x-.746,.834+.041*j,z-.369);
    moving(obj,o=>o.visible=p.bays[i].stock.square>j)
  }
  for(const a of [-1,1]){
    b.box(.356*a,.657,-.983,.084,.178,3.503,nav);
-   for(const dz of [-2.422,-1,.2,1.658])b.box(.355*a,.325,dz,.114,.65,.125,steel);
+   for(const dz of [-2.422,-1,.2,.804])b.box(.355*a,.325,dz,.114,.65,.125,steel);
  }
  for(let k=0;k<19;k++)b.tube(0,.759,-2.581+.18*k,.123,.662,steel,'x');
  b.at(x,z+head-.442);
@@ -151,9 +154,9 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  b.box(.621,1.938,-.12,.068,.341,.068,dark);
  b.tube(.62,2.11,-.12,.128,.201,mint);
  b.at(x,z);
- b.box(0,.694,1.382,1.112,.138,1.151,steel);
- b.box(-.01,.498,1.947,1.125,.29,.071,blue);
- b.sign('CUT BLANKS',0,.5,1.985,1.02,.256,'white','#125585');
+ // The takeoff stop supports the parted blank until the operator lifts it.
+ b.fold(.059,.749,head+.307,.539,.087,.389,nav);
+ for(let j=0;j<5;j++)b.tube(.048,.795,head+.163+j*.073,.05,.476,steel,'x');
  staffedSign(b,0,2.194,head-.059,'CNC BANDSAW','#1756b7');
  const saw=new Parts();
  saw.fold(0,.174,0,1.432,.423,.436,white);
@@ -174,25 +177,8 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
   for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.139+.092*Math.sin(j*pi/3),.289,.013,.01,dark,'z')
  }
  const feed=new Parts();feed.soft(0,0,0,.124,.04,1,silver);
- const billet=new Parts();billet.soft(0,0,0,.124,.04,.18,silver);
- const cut=new Parts();
- cut.box(0,.074,0,.939,.071,.865,wood);
- for(const side of [-1,1]){
-   cut.box(0,.19,side*.421,.934,.263,.023,card);
-   cut.box(.46*side,.19,0,.041,.263,.839,card)
- }
- const inventory=()=>p.bays.reduce((n,m)=>n+(sawing(p,m)?m.stock.cut:0),0);
- const collected=()=>inventory()>0;
- for(let k=0;k<sawYield;k++){
-   const unit=new Parts();
-   unit.soft(0,0,0,.124,.04,.18,k%2?silver:0x9cabb7);
-   moving(unit.done(),o=>{
-     o.visible=inventory()>k;
-     o.position.set(x+(k%5-2)*.154,.925,z+1.38+(Math.floor(k/5)-1.5)*.19)
-   })
- }
  const motion=()=>sawMotion(l,job());
- const slot=()=>Math.min(sawYield-1,inventory());
+ const target=()=>sawPlacement(p,job(),motion().outfeed,x,z+head);
  moving(saw.done(),o=>{
    let y=1.524;
    if(job()){
@@ -211,21 +197,43 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
    const cut=plunge>=1?pitch:0;
    o.scale.z=Math.max(.001,d-cut);o.position.set(x,.841,z+head-(d+cut)/2+.18*feed)
  });
- moving(billet.done(),o=>{
-   o.visible=!!job()&&motion().plunge>=1;
-   if(!o.visible)return;
-   const u=motion().outfeed,k=slot();
-   o.position.set(x+(k%5-2)*.154*u,.841+.084*u+.22*Math.sin(pi*u),z+head+.09+u*(1.29+(Math.floor(k/5)-1.5)*.19-head))
- });
- moving(condense(cut.done()),o=>{o.visible=collected()||!!l.sawId;o.position.set(x,.793,z+1.38)});
+ // Each outfeed blank uses its own drawing and alloy, and shares
+ // its last pose with the first occupied seat on the correct skid.
+ for(const m of p.bays.filter(m=>sawing(p,m))){
+   const billet=new Parts(),g=drawing(m).geometry;
+   billet.fold(0,0,0,g.height*.001,g.thickness*.001,g.width*.001,metals[m.material].metal);
+   const part=billet.done();part.name='Saw takeoff '+tag(m);
+   moving(part,o=>{
+     o.visible=job()===m&&motion().plunge>=1;
+     if(!o.visible)return;
+     const v=target();
+     o.position.set(v.x,v.y,v.z);o.rotation.y=v.yaw
+   })
+ }
  const sawOperator=person(1);
  moving(sawOperator.root,(o,t)=>{
    o.visible=staffed(s,'attendant');
    if(!o.visible)return;
-   o.rotation.y=pi/2;
-   o.position.set(x+1.371,0,z+head-.43);
-   const press=busy()?Math.sin(motion().feed*pi)**12:0;
-   sawOperator.pose({time:t,turn:.16,look:.12,right:[.134,1.409,-.42-.137*press]})
+   const a=job()?motion():null,u=a?.outfeed||0;
+   const v=u?target():null;
+   const contact=ease(u,.045,.18),carry=ease(u,.22,.67);
+   const homeX=x+1.278,homeZ=z+head-.545;
+   const atRack=i?x+.84:x+1.283,front=i?z+.75:z+.572;
+   const fromX=i?x+.817:x+.721,fromZ=i?z+head+.274:z+head-.098;
+   const come=ease(a?.retract||0,.17,.94),back=a?1-ease(a.feed,0,.48):0;
+   const px=interpolate(interpolate(homeX,fromX,come),atRack,carry);
+   const pz=interpolate(interpolate(homeZ,fromZ,come),front,carry);
+   o.position.set(interpolate(px,atRack,back),0,interpolate(pz,front,back));
+   const yaw=pi/2+(i?.72:pi/2)*Math.max(carry,back);
+   o.rotation.y=yaw;
+   const press=busy()?Math.sin(a.feed*pi)**12:0;
+   const reach=side=>{
+     if(!contact)return side>0?[.134,1.409,-.42-.137*press]:undefined;
+     const dx=v.x-o.position.x,dz=v.z-o.position.z;
+     return [dx*Math.cos(yaw)-dz*Math.sin(yaw)+side*.07,v.y,-Math.max(.236,dx*-Math.sin(yaw)-dz*Math.cos(yaw))]
+   };
+   sawOperator.pose({time:t,turn:.09,look:.26,bend:contact*(v&&v.y<1?.52:.14),left:reach(-1),right:reach(1),
+     walk:come+carry-back,stride:Math.sin(pi*carry)*.64,stepX:-1,stepZ:0})
  });
  wall(x-.212,z-.369,1.849,4.665,2.186,'stock');
  flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
@@ -234,6 +242,7 @@ export function stations(p,scene,add,moving,wall,flag){
  const b=new Parts(),s=p.shop,j=sawBay(p);
  scene.trays=new Map();
  if(j>=0)bandsaw(p,j,b,scene,moving,wall,flag);
+ sawRacks(p,scene,add,moving,wall);
  p.bays.forEach((m,i)=>{
    const z=center(p,i),bar=roundStock(m);
    shelfDisplay(p,m,i,moving);
@@ -258,50 +267,7 @@ export function stations(p,scene,add,moving,wall,flag){
         o.scale.y=1;o.scale.x=n===0&&a?((a-1)%full+1)/full:1;
         o.position.set(-2.811-1.829*o.scale.x,1.305,z-.121+n*.062)})
      }
-   }else{
-     for(let k=0;k<3;k++){
-       const spare=new Parts();blanks(spare,0,0,0,metals[m.material].metal);
-       moving(spare.done(),o=>{o.visible=m.stock.staged>k*batch;o.position.set(-5.065,.02+.464*k,z-1.47)})
-     }
-     // A three-lane indexed tray presents a flat blank at the central stop.
-     // Keep the lift pins flush until the previous blank has left the nest.
-     const pallet=new Parts(),metal=metals[m.material].metal;
-     pallet.fold(0,.963,0,1.52,.102,1.191,nav);
-     pallet.fold(0,1.018,0,1.481,.012,1.167,silver);
-     for(const side of [-1,1]){
-       pallet.box(side*.745,1.045,0,.029,.12,1.164,steel);
-       pallet.box(0,1.016,side*.585,1.465,.086,.025,amber);
-       for(let j=0;j<4;j++)pallet.tube(side*.684,1.069,j*.283-.417,.029,.077,dark)
-     }
-     for(const i of [-1,0,1]){
-       pallet.box(i*.484,1.029,0,.411,.017,1.123,dark);
-       for(const k of [-1,1])pallet.box(i*.484+k*.146,1.048,0,.029,.034,1.119,steel)
-     }
-     pallet.sign(tag(m)+'    /    STOCK',0,.971,.601,.48,.084,'white','#21343e');
-     const tray=pallet.done();tray.position.set(mx+source[0],0,z);scene.trays.set(m.id,tray);add(tray);
-     const blocks=[];
-     for(let k=0;k<batch;k++){
-       const block=new Parts(),col=[0,-1,1][Math.floor(k/4)],row=k%4;
-       block.fold(col*.484,source[1],source[2]-row*.268,.36,.08,.248,metal);
-       const item=block.done();blocks.push(item);tray.add(item)
-     }
-     tray.update=(t,count)=>{
-       const feed=ease(t,35.2,36.68);
-       blocks.forEach((block,k)=>{
-         // The centre lane advances one pitch. Refill from below at
-         // the back of the stack instead of crossing two billets.
-         const advance=t>=35.2&&k<4;
-         block.visible=k<count&&(k!==0||t<1.23||advance);
-         block.position.z=advance?.268*feed:0;
-         block.position.y=0;
-         if(advance&&k===0){
-           block.position.z=-.268*(Math.min(4,count)-1);
-           block.position.y=-.109*(1-ease(t,36.62,37.23))
-         }
-       })
-     };
-     tray.update(0,m.stock.local)
-   }
+   }else placeMillStock(p,m,i,scene,add);
    const h=catalog[m.kind].h;
    flag(mx,h+.674,z,tag(m)+' operator','crew',()=>!hasOperator(s,m)&&m.done<m.target);
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))

@@ -8,6 +8,7 @@ import {finance,balance,qualityPanel,departments,isCareer,costsUI} from './manag
 import {machinePrice,salePrice,stationPrices} from './career.mjs';
 import {coolant} from './coolant.js';
 import {dry,volume,rates,commission} from './fluids.mjs';
+import {inCycle} from './transfer.mjs';
 import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
 import {dockPanel} from './dock-panel.js';
 import {parts,perCarton,lotCapacity,manualCount,robotPacking,packRobotAmps,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
@@ -81,7 +82,8 @@ export function controls(ctx){
   if(m&&$('stockSummary')){
     const a=m.stock,k=sourceOf(p,m);
     const bar=k==='round',qty=freeStock(p,m);
-    $('stockSummary').innerHTML=title(bar?'Bar magazine':m.auto?'Robot pallet':'Blank cart',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':a.local+' / 12')+itm('Staged at base',fmt(a.staged)+(bar?' bars':' blanks'))+itm(k==='cut'?'Saw outfeed':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    const picked=bar?0:inCycle(m);
+    $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?Math.ceil(a.local/perBar(m))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Staged at base':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged)+(bar?' bars':' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
     if(k==='cut'){
       const {order}=sawDemand(p,m);
       $('stockSummary').innerHTML+=itm('Flat bar on rack',fmt(a.square)+' lengths')+(order?itm('Order at Receiving',fmt(order)+' more length'+(order===1?'':'s')):'')
@@ -336,7 +338,7 @@ export function controls(ctx){
   if(type==='qc')return qualityPanel(ctx,{opt,ints,pair});
   if(type==='areas')return departments(ctx);
   if(type==='shipping'||type==='loads')return dockPanel(ctx,type,{pair,title,ints,opt,check,numField,bar,panel});
-  if(type==='stock'||type==='intake'||type==='pack')return logistics(ctx,type,{pair,title,ints,opt,check,numField,range},chosen);
+  if(type==='stock'||type==='intake'||type==='saw'||type==='pack')return logistics(ctx,type,{pair,title,ints,opt,check,numField,range},chosen);
   const p=ctx.plan,s=p.shop,r=capacity(p);
   const apply=q=>change({...p,shop:q},ctx.id);
   const from=(keys,other={})=>Object.assign({...s},Object.fromEntries(keys.map(k=>[k,field(k)])),other);

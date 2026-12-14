@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor} from '../src/shops.mjs';
-import {orderMaterial} from '../src/materials.mjs';
-import {dispatch} from '../src/materials.mjs';
+import {emptyFloor,workpieceFloor,sawPickupFloor} from '../src/shops.mjs';
+import {orderMaterial,dispatch} from '../src/materials.mjs';
+import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
 import {schedule,rigSeconds} from '../src/freight.mjs';
 
@@ -34,6 +34,12 @@ example(workpieceFloor(),'Workpiece library');
  example(p,'One length short')
 }
 {
+ const p=sawPickupFloor(),[a,b]=p.bays;
+ const f=blankFlow(p,a);
+ if(f.stack!==4||f.pickup!==12||f.local!==3||b.stock.cut!==9||!b.stock.local)throw Error('Check saw pickup demonstration');
+ example(p,'Saw pickup')
+}
+{
  const p=initial();
  p.shop.shipping.request=false;p.shop.shipping.auto=false;
  p.bays[0].inspection='optical';p.bays[2].assembly=true;
@@ -49,6 +55,8 @@ example(workpieceFloor(),'Workpiece library');
 {
  const p=initial();p.shop.shipping.auto=false;p.shop.shipping.request=false;
  p.shop.shipping.limits.deck=15000;p.shop.freight.request=true;
+ // Give the scrap truck the first turn before the mill requests a load.
+ p.shop.shipping.turn=0;
  dispatch(p);const r=p.shop.freight.rig;
  advance(p,(schedule(r).items[0].pick-.58)/rigSeconds);
  example(p,'Bin exchange');

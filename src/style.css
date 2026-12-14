@@ -674,3 +674,19 @@ input[readonly]{opacity:.72;cursor:default}
  #cribCapacity{padding:9px}
  .binMap{width:39px}
 }
+#blankWatch{position:absolute;z-index:2;left:50%;bottom:75px;transform:translateX(-50%);width:min(495px,96%);padding:8px 11px}
+#blankWatch .row{gap:5px;align-items:center}
+#blankWatch button{padding:6px 9px;font-size:12px;white-space:nowrap}
+#blankWatch button[aria-pressed=true],#blankWatch #watchRequest{background:var(--pale);color:var(--blue)}
+#blankJob{flex:1;margin:0;padding:5px 9px;min-width:0;font-size:13px}
+#blankPhase{flex:1;color:var(--muted);font-size:11px;text-align:right}
+#blankCounts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-size:11px;margin:8px 0;gap:1px;color:var(--muted)}
+#blankCounts b{display:block;color:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
+#blankCounts span:nth-child(-n+2) b{color:var(--blue)}
+#blankCounts span:nth-child(3) b{color:var(--amber)}
+#stage:has(#blankWatch:not([hidden])) :is(#liftHUD,#yardReadout,#hint,#legend){display:none}
+@media(max-width:740px),(max-height:680px){
+ #blankWatch{padding:5px;bottom:59px}#blankWatch button{font-size:11px;padding:5px}
+ #blankCounts{font-size:10px;margin:4px 0}#blankCounts b{font-size:13px}
+ #blankPhase{font-size:10px}
+}

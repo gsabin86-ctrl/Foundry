@@ -6,6 +6,7 @@ checks/*
 !checks/workpieces.mjs
 !checks/climate.mjs
 !checks/receiving.mjs
+!checks/blank-flow.mjs
 !checks/model.mjs
 !checks/shops.mjs
 !checks/milling.mjs

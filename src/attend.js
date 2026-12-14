@@ -2,10 +2,19 @@ import {person} from './people.js';
 import {mx} from './shop.mjs';
 import {tendAt,ease,interpolate,loadTime} from './transfer.mjs';
 
+// The stock on the skid is actual size. Match the larger tooling
+// illustration only as the lifted stock approaches the enclosure.
+function loadPose(kind,t){
+ const a=tendAt(kind,t);
+ a.scale=.5+.5*ease(t,3.33,6.72);
+ a.gap*=a.scale;
+ return a
+}
+
 // During a carry, pivot the part and both wrists together. A walking
 // operator faces the direction of travel, then squares up to the vise.
 function stance(kind,t){
- const a=tendAt(kind,t),e=(l,r)=>ease(t,l,r);
+ const a=loadPose(kind,t),e=(l,r)=>ease(t,l,r);
  const [x,y,z]=a.tcp;
  const mix=(a,b)=>interpolate(a,b,watch);
  const watch=e(10.6,11.38)-e(24.1,24.85);
@@ -66,7 +75,7 @@ export function attendants(m,z,engine,view,add){
  engine.attendant=attendant;
  engine.run=(seconds,enabled,staff,preview=false)=>{
    const t=Math.min(loadTime,Math.max(0,seconds));
-   const a=tendAt(m.kind,t);
+   const a=loadPose(m.kind,t);
    const count=preview?12:m.stock.local;
    attendant.root.visible=!!arm||staff;
    const v=attendant.update(arm?a:t);
@@ -74,7 +83,7 @@ export function attendants(m,z,engine,view,add){
      a.yaw=a.held?v:0;
      a.tcp[1]-=carryDrop(t)
    }
-   tray.update(t,count);
+   tray.update(t,count,preview);
    engine.cover.open(a.door);
    const pose=engine.cut.update(a.cut,a.cut*14,enabled,a);
    if(a.milling)return {...pose,caption:pose.contact?'Cutting':'Positioning'};

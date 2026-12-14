@@ -4,6 +4,8 @@ import {drawing,lengthYield} from './workpieces.mjs';
 // Based on the material groups in Starrett's band saw reference, p. 3.
 // https://www.starrett.com/docs/default-source/user-guides/band-saw-blades/starrett-band-saw-blade-reference-guide_bulletin-1037.pdf#page=3
 const rates=[30,10,25,2];
+// Twelve blanks per layer, ten layers on a job's rack pallet.
+export const blankBatch=12,sawCapacity=10*blankBatch;
 const handling=18; // index, clamp, approach, retract and take off
 function bladeTime(m){
  const {height,thickness}=drawing(m).geometry;
@@ -19,6 +21,18 @@ export function sawMotion(line,m){
  const blade=bladeTime(m),start=cycle-handling-blade;
  return {feed:move(start,6),approach:move(start+6,3),plunge:move(start+9,blade),
    retract:move(cycle-9,4),outfeed:move(cycle-5,5)}
+}
+
+// Quantities in the same moment as the 3D floor. The pickup skid
+// remains part of the lot at the saw right up to the lift event.
+export function blankFlow(p,m){
+ const a=m.stock,h=p.shop.line.haul;
+ const assigned=h?.id===m.id&&(h.source==='cut'||h.source==='bought')&&!h.placed;
+ const pickup=assigned&&!h.picked?h.qty:0;
+ const forks=assigned&&h.picked?h.qty:0;
+ const ready=a.method==='saw'?a.cut:a.bought;
+ return {ready,pickup,forks,stack:ready-pickup,dock:a.staged,local:a.local,
+   queued:a.want,available:ready-pickup-a.want}
 }
 
 // A cut blank is still on the rack until the forks pick it up. After

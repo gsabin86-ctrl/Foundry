@@ -1,10 +1,23 @@
-# Foundry · Revision K
+# Foundry · Revision L
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Receiving bay with the tool check-in counter, cabinets and vending machines](Workshop%20preview.png)
+![Two saw lots, a forklift pickup, a mill delivery and the operator taking one blank](Workshop%20preview.png)
+
+## Follow a pallet from the saw to the mill
+
+For a quick demonstration, choose **My shops → New shop → Creative → Saw pickup · 2 mills**, enter the service amps and create the shop. It starts paused at the pickup rack. Press Play, then switch to **Mill dock**. The offline package includes the same work orders in **Saw pickup.foundry.json**.
+
+In any shop with saw-fed mills, open **Receiving → CNC bandsaw → Pallets**. The starting shop has two work orders at the saw. VM-03 has 16 aluminum blanks and MT-04 has nine titanium blanks. Use the work order selector to switch lots. Open **Mill dock** to watch the receiving rollers and working tray. Use **Stage…** to request a quantity. These close-ups slow the shop clock. Saved shops keep their own orders and stock.
+
+- Each cut adds one drawing-sized blank to its work order. Two lots share a rack, with one pallet per lot above a shared pickup shelf. More pairs get their own racks near the corresponding stock. For those pairs the model posts the blank to the correct rack after takeoff and skips the walk over to it.
+- **Stack** includes queued blanks until a load is assigned. **Pickup** shows that load on the bottom shelf. When the forks lift it, the count moves from **Pickup** to **Forks** and the saw balance falls by the same amount. A load of 12 picked from 16 leaves four. Other lots stay untouched.
+- The forklift puts the pallet on the **Dock**. It waits there until the forklift has cleared the station and the **Tray** is empty. The shuttle then takes nine simulated seconds to feed the tray. A second delivery cannot land on an occupied dock. The empty skid returns on the lower rollers.
+- A blank moves from **Tray** to **Cycle** when the operator or robot picks it up. **Used** counts completed cycles. The close-up mill illustration enlarges the blank as it enters the machine to match the tooling.
+
+The game allows 12 blanks per layer and 10 layers at the saw per job. The saw stops at 120 blanks for that job and can cut for another order. A delivery takes at most one layer, subject to the forklift weight limit. Requesting 31 blanks queues loads of 12, 12 and seven when weight permits. Larger balances from older saves and purchased stock keep their full counts on the labels, with up to 120 individual blanks drawn per pallet.
 
 ## Tool storage and setup
 
@@ -153,7 +166,7 @@ The enclosures and mechanisms are original, generic 3D models. The shop uses a s
 3. Open **Receiving**. Select the work order and order 10 quarter-inch, 12-foot bars. **Match lot** uses the unfilled portion of the order. The first purchase locks the form and diameter to that work order. Changing part or grade starts a fresh lot. Surplus from closed lots stays segregated.
 4. Watch the vendor back in and the shop forklift deposit the stock at the labeled rack. The displayed quantity becomes available at put-away. Use **4×** to speed up the trip. The clock can also advance an hour, shift or day.
 5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. Each bar yields 132 pins, and the example magazine takes 24 bars. A larger job can have additional bars waiting in the crate. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
-6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order 124 × 40 mm flat bar. The example saw yields 19 blanks per 12-foot length. Stage cut blanks at the machine. Robot pallets hold 12 blanks, and surplus waits beside the cell.
+6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order 124 × 40 mm flat bar. The example saw yields 19 blanks per 12-foot length. Stage cut blanks at the machine. The working tray holds up to 12 blanks. One more pallet can wait at the dock.
 
 ## Try a saved scenario
 

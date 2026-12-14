@@ -7,6 +7,7 @@ import {roundStock} from './drive.mjs';
 import {fixture} from './robot-path.mjs';
 import {buildTender} from './robot.js';
 import {gateHold} from './handling.mjs';
+import {source} from './transfer.mjs';
 
 const black=0x14202b,iron=0x314050,zinc=0xa5bac6,paint=0xffb91c,bright=0xffcb29;
 const pi=Math.PI,half=pi/2;
@@ -88,20 +89,29 @@ export function guarding(p,m,i,scene,add,moving,wall){
  panel(rear,(R+mx+width/2)/2,rightBack,R-mx-width/2,.132,h);
  wall((R+mx+width/2)/2,z+rightBack,R-mx-width/2,.084,h,m.id);
 
- const end=mx-width/2-.02,back=-.91,span=(end-L)/3;
+ // The forklift sets its load outside the rear screen. The upper slot
+ // admits the shuttle and the lower one returns an empty wooden skid.
+ const end=mx-width/2-.02,back=-.726,dock=mx+source[0],halfSlot=.618;
  rear.shadow(mid,.85,w*1.274,5.02);
- for(let j=0;j<3;j++){
-   panel(rear,L+(j+.5)*span,back,span-.018,.124,h);
-   post(rear,L+j*span,back,h)
+ for(const [a,b] of [[L,dock-halfSlot],[dock+halfSlot,end]]){
+   const n=Math.ceil((b-a)/1.26),step=(b-a)/n;
+   for(let j=0;j<n;j++){
+     panel(rear,a+(j+.5)*step,back,step-.018,.124,h);
+     post(rear,a+j*step,back,h)
+   }
  }
+ post(rear,dock-halfSlot,back,h);
+ panel(rear,dock,back,1.18,1.354,h);
+ panel(rear,dock,back,1.18,.511,.764);
+ rear.box(dock,.071,back,1.18,.142,.06,black);
+ rear.box(dock,.148,back,1.18,.014,.06,bright);
  wall((L+end)/2,z+back,end-L,.083,h,m.id);
 
- // The personnel gate slides parallel to the pallet inlet. It opens between
- // the cart and the rail, so the track never crosses the walking entrance.
- const inlet=.726,edge=1.862,gateW=edge-inlet,gateZ=(inlet+edge)/2;
+ // The personnel gate slides parallel to a fixed side screen.
+ const inlet=-back,edge=1.862,gateW=edge-inlet,gateZ=(inlet+edge)/2;
  panel(front,L,(d+edge)/2,d-edge-.021,.132,h,true);
- panel(front,L,(back-inlet)/2,-back-inlet-.022,.132,h,true);
- for(const stop of [-inlet,inlet,edge])post(front,L,stop,h);
+ panel(front,L,0,2*inlet-.022,.132,h,true);
+ for(const stop of [inlet,edge])post(front,L,stop,h);
  wall(L,z+(back+inlet)/2,.083,inlet-back,h,m.id);
  wall(L,z+(edge+d)/2,.083,d-edge,h,m.id);
  if(m.guard!=='open')wall(L,z+gateZ,.083,gateW,h,m.id);
@@ -135,13 +145,15 @@ export function guarding(p,m,i,scene,add,moving,wall){
    moving(lamp,o=>o.visible=k===(gateHold(m)?0:active(s,m)?2:1))
  });
  const shutter=new Parts();
- panel(shutter,0,0,2*inlet-.013,.083,h-.078);
- const hatch=shutter.done();hatch.rotation.y=half;arm.front.push(hatch);
+ panel(shutter,0,0,1.14,.958,1.349);
+ const hatch=shutter.done();
  hatch.traverse(o=>{o.castShadow=false});
  moving(hatch,o=>{
-   const loading=s.line.haul?.id===m.id&&s.line.haul.source!=='inbound';
-   const open=loading?smooth(s.line.haul.time/.157):0;
-   o.scale.y=1-.94*open;o.position.set(L,2.487*open,z)
+   const transfer=m.stock.transfer||0;
+   const open=smooth(transfer/.12)-smooth((transfer-.85)/.15);
+   o.position.set(dock,.376*open,z+back-.078)
  });
- const guard=front.done();arm.front.push(guard);add(guard);add(rear.done())
+ const guard=front.done(),screen=rear.done();
+ arm.front.push(guard);arm.dockGuards=[...arm.front,screen,hatch];
+ add(guard);add(screen)
 }

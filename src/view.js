@@ -1,3 +1,4 @@
+import {updateBlanks,closeBlanks,watchBlanks} from './blank-watch.js';
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
 import {qcActive} from './qc.mjs';
 import {gateZ} from './quality.js';
@@ -22,7 +23,7 @@ import {onDeck,yardSpeed,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ} from './pack-layout.mjs';
 import {packLanes,stationLot,robotPacking,lotCapacity,checkSeconds} from './shipping.mjs';
-import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
+import {roundStock,rackX,rackZ,sawBay,sawX} from './drive.mjs';
 import {driveOK,hasOperator,staffed} from './materials.mjs';
 import {robotCell,pickupRate} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
@@ -184,7 +185,7 @@ export class View{
   this.target.z=clamp(this.target.z,-this.D/2,this.D/2)
  }
  fit(top=false){
-  closeTools(this);
+  closeBlanks(this);closeTools(this);
   this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
  zoom(k,x,y){
@@ -214,6 +215,11 @@ export class View{
       }
     }
   }
+  if(this.blankShot){
+    const {x,z,mill}=this.blankShot;
+    c.near=188-(mill?3.36:3.28);
+    this.taskLight.position.set(x+(mill?-.9:.96),2.14,z+.2);this.taskLight.intensity=1.26
+  }
   if(this.toolShot&&this.span<Math.max(7,4.3*q)){
    const {x,z,yaw,type}=this.toolShot.spot;
    const crib=type==='crib';
@@ -241,7 +247,7 @@ export class View{
  pick(x,y){
    const ray=this.screen(x,y);let closest=null,min=Infinity;
    // Skip walls and machines cut away by the close-up camera.
-   if(this.toolShot)ray.recast(this.buildCamera.near);
+   if(this.toolShot||this.blankShot)ray.recast(this.buildCamera.near);
    for(const box of this.hits){const p=ray.intersectBox(box,new V());if(p&&p.distanceTo(ray.origin)<min){min=p.distanceTo(ray.origin);closest=box.id}}
    return closest
  }
@@ -263,12 +269,14 @@ export class View{
   this.floor=slab(this.plan,this.layers,this.selection);this.world.add(this.floor)
  }
  select(id){
-  if(id!=null)closeTools(this);
+  if(id!=null){closeTools(this);closeBlanks(this)}
   if(id===this.selection)return;
   this.selection=id;this.highlight(null);this.surface()
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
+   const blanks=!fit&&selected==null&&this.plan===p&&this.blankShot;
+   closeBlanks(this);
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
@@ -339,7 +347,7 @@ export class View{
     if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
     else{
       wall(mx-3.683,z,1.859,1.332,1.238,m.id);
-      wall(mx-3.69,z-1.47,1.04,.985,1.42,m.id);
+      wall(mx-3.69,z-1.47,1.24,.986,1.42,m.id);
       wall(mx+hw+.36,z+.66,.71,.493,1.044,m.id);
     }
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);
@@ -359,6 +367,7 @@ export class View{
    }
    add(b.done());
    this.tooling=placeTools(p,add,wall);
+   if(blanks)watchBlanks(this,blanks.m.id,blanks.mill?'mill':'rack',blanks.open);
    if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit);
    this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
@@ -377,7 +386,7 @@ export class View{
    if(!s.line.sawId||!staffed(s,'attendant')||this.following)return false;
    if(!this.walk&&this.span>Math.max(10,7*this.width/this.height))return false;
    const i=sawBay(p),focus=this.walk?this.player.position:this.target;
-   return i>=0&&Math.hypot(focus.x-rackX(p)-.46,focus.z-rackZ(p,i))<3.2
+   return i>=0&&Math.hypot(focus.x-sawX(p),focus.z-rackZ(p,i))<3.2
  }
  stockView(i=sawBay(this.plan)){
    if(i<0)i=0;
@@ -606,7 +615,7 @@ export class View{
     const s=this.plan.shop;
     // The saw shares the floor clock. Slow the whole shop when a player
     // is watching a cut up close, as for an active forklift pickup.
-    this.sawSlow=this.watchingSaw();
+    this.sawSlow=this.watchingSaw()||!!this.blankShot;
     const slow=this.sawSlow||driveOK(s)&&(s.run||s.line.haul||s.freight.move);
     const changed=advance(this.plan,this.packingTime(this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1)));
     const resized=footprint(this.plan)!==this.modules;
@@ -614,6 +623,7 @@ export class View{
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}
     this.update?.(t,changed||resized)
   }
+  updateBlanks(this);
   const cargo=this.plan.shop.freight,rig=cargo.rig;
   const pose=this.truckPose||this.haulerPose,follow=this.following&&pose&&!this.walk;
   if(follow&&rig){
@@ -646,7 +656,7 @@ export class View{
   if(button.textContent!==label)button.textContent=label;
   if(pose){
    const h=this.plan.shop.line.haul,r=this.plan.shop.run,source=this.plan.bays.find(m=>m.id===(r||h)?.id);
-   const status=rig?pose.label:cargo.move?pose.label+' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg'):pose.label+(r?' · '+(source?tag(source):'Staged')+' · '+(r.dumped?'Empty':Number(r.kg.toFixed(2))+' kg'):h?' · '+tag(source)+' · '+(h.placed?'Empty':h.qty+(source.kind==='swiss'||source.kind==='turn'?' bars':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks')):'');
+   const status=rig?pose.label:cargo.move?pose.label+' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg'):pose.label+(r?' · '+(source?tag(source):'Staged')+' · '+(r.dumped?'Empty':Number(r.kg.toFixed(2))+' kg'):h?' · '+tag(source)+' · '+(h.placed?'Empty':(h.picked?'':'Awaiting ')+h.qty+(source.kind==='swiss'||source.kind==='turn'?' bars':h.source==='inbound'&&source.stock.method==='saw'?' lengths':' blanks')):'');
    const el=document.getElementById('tripState');if(el.textContent!==status)el.textContent=status
   }
   const yardInfo=document.getElementById('yardReadout');
