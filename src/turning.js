@@ -104,49 +104,90 @@ function spindle(q){
    for(const {jaw,dy,dz} of grips)jaw.position.set(0,.012*dy*a.open,.012*dz*a.open)
  }}
 }
-// The front-working tool block is bolted to the operator side of the sub
-// casting. All dimensions below are relative to its collet face. The tips
-// have no separate longitudinal drive. X2 selects a socket, Z1 feeds stock.
-function oppositePost(q){
- const b=new Parts(),x=q.drillZ-q.subHome,z=q.oppositeOffset+q.pitch/2;
- const span=.212,mount=x+span+.055;
- // Box section tying both sockets directly into the carriage.
- b.soft(.323,-.034,.242,.182,.242,.129,slate);
- b.box(.307,-.071,z,.226,.165,.194,iron);
- b.fold((mount+.37)/2,-.062,z,.37-mount,.092,.149,slate);
- b.box((mount+.33)/2,-.111,z,.33-mount,.015,.153,steel);
- b.box((mount+.33)/2,-.012,z-.057,.33-mount,.014,.025,alloy);
- b.box((mount+.33)/2,-.012,z+.057,.33-mount,.014,.025,alloy);
- for(const u of [mount+.041,.046,.22,.33]){
-   b.box(u,-.058,z,.024,.111,.155,iron);
-   socket(b,u,-.06,z+.078,.013,'z')
- }
- b.fold(mount+.045,.003,z,.114,.128,.2,iron);
- b.box(mount-.01,0,z,.023,.118,.194,steel);
+// Scene X points down the bar (Z1). Y1 is vertical and X1 cuts in from
+// the far side of the guide. Each end tool starts at its left-facing lip.
+const outlet={x:.205,y:.026,z:-.058};
+function frontBlock(q){
+ const b=new Parts(),x=q.drillZ-q.base,z=q.safe,y=q.frontOffset+q.frontPitch/2;
+ const span=.205,mount=x+span+.028;
+ // Split clamps on a common machined face, with a short cartridge for
+ // each tool. The solid pin job leaves the axial sockets capped.
+ b.fold(mount+.04,y,z,.082,.19,.106,iron);
+ b.box(mount-.006,y,z,.015,.187,.102,steel);
+ b.box(mount+.079,y,z,.009,.18,.089,slate);
  for(let j=0;j<2;j++){
-   const offset=q.oppositeOffset+q.pitch*j;
-   if(q.axials>j){
-     const cutter=endTool(q,j,span);cutter.position.set(x,0,offset);
-     cutter.name=j?'Front reamer':'Front drill';b.root.add(cutter)
+   const level=q.frontOffset+j*q.frontPitch;
+   if(j<q.axials){
+     const cutter=endTool(q,j,span);
+     cutter.position.set(x,level,z);
+     cutter.name=j?'Front reamer':'Front drill';b.root.add(cutter);
+     // Short oil outlets run down the far side of the split clamps.
+     const h=level+outlet.y,d=z+outlet.z;
+     b.tube(mount+.02,h,d,.025,.026,iron,'z');
+     b.tube((outlet.x+mount+.02)/2,h,d,.012,mount+.02-outlet.x,brass,'x');
+     b.tube(outlet.x+.008,h,d,.017,.016,steel,'x')
    }
-   b.tube(mount-.032,0,offset,.086,.039,slate,'x');
-   b.tube(mount-.048,0,offset,.077,.012,alloy,'x');
-   b.tube(mount-.054,0,offset,.064,.004,iron,'x');
-   if(!q.axials)b.tube(mount-.057,0,offset,.046,.003,seal,'x');
+   for(const [dx,dia,length,c] of [
+     [-.018,.083,.013,carbon],[-.025,.077,.009,alloy],
+     [-.033,.069,.01,iron],[-.039,.064,.004,steel]
+   ])b.tube(mount+dx,level,z,dia,length,c,'x');
+   if(j>=q.axials)b.tube(mount-.042,level,z,.053,.004,seal,'x');
    for(const d of [-1,1]){
-     socket(b,mount-.022,d*.046,offset,.012,'x',-1);
-     socket(b,mount+.058,.068,offset+d*.023,.01,'y')
+     for(const e of [-1,1])socket(b,mount-.014,level+.034*d,z+e*.039,.011,'x',-1);
+     b.box(mount+.038,level+.018*d,z+.055,.072,.032,.008,steel);
+     socket(b,mount+.017,level+.018*d,z+.06,.012,'z');
+     socket(b,mount+.059,level+.018*d,z+.06,.012,'z')
    }
+   b.box(mount+.038,level,z+.054,.073,.004,.004,carbon);
+   b.tube(mount+.085,level,z,.062,.012,steel,'x');
+   b.tube(mount+.092,level,z,.048,.005,carbon,'x')
  }
- // Retaining screws for the split sockets and the carriage mounting pad.
- b.box(mount+.035,.005,z+.101,.106,.102,.009,slate);
- for(const d of [-1,1]){
-   b.box(mount+.036,.005+d*.026,z+.107,.092,.042,.006,steel);
-   for(const x of [mount+.004,mount+.068])socket(b,x,.005+d*.026,z+.111,.014,'z');
-   b.box(mount+.036,.005+d*.026,z+.111,.032,.012,.002,carbon)
+ const block=b.done();block.name='Front tool block';return block
+}
+
+// The cross slide carries vertical ways. Only the gang travels on Y1.
+// Its bridge reaches around the stock, leaving the subspindle independent.
+function swissGang(q,seat,post){
+ const saddle=new Parts(),z=q.safe;
+ post.fold(.044,.077,-.528,.12,.459,.122,slate);
+ for(const y of [-.077,.235]){
+   post.box(.044,y,-.467,.117,.078,.031,steel);
+   saddle.box(.044,y,-.370,.098,.058,.166,iron);
+   saddle.box(.045,y+.029,-.370,.069,.006,.163,steel)
  }
- for(const u of [.264,.374])for(const y of [-.115,-.032])socket(b,u,y,z+.098,.016,'z');
- const root=b.done();root.name='Opposite post';return root
+ saddle.fold(.044,.039,-.288,.106,.614,.064,slate);
+ for(const x of [.009,.077]){
+   saddle.box(x,.039,-.248,.022,.596,.019,steel);
+   saddle.box(x,.039,-.239,.015,.581,.005,alloy);
+   for(let i=0;i<10;i++)socket(saddle,x,-.214+i*.056,-.235,.008,'z')
+ }
+ saddle.tube(.043,.039,-.247,.019,.589,iron);
+ for(const y of [.015,.184])seat.box(.044,y,-.237,.099,.068,.033,iron);
+ seat.fold(.044,.109,-.198,.102,.466,.061,steel);
+ seat.box(.095,.105,-.196,.009,.437,.05,slate);
+ for(let j=0;j<7;j++)socket(seat,.1,-.086+j*.064,-.196,.012);
+ // The turning insert and parting blade share the front tools' Y1 datum.
+ for(const blade of [false,true]){
+   const holder=tool(new Parts(),blade,q.kerf,true);
+   holder.name=blade?'Gang cutoff':'Gang profiling tool';
+   holder.rotation.x=-Math.PI/2;
+   holder.position.set(blade?-q.kerf*.5:0,blade?-q.gangPitch:0,0);
+   seat.root.add(holder)
+ }
+ // Carry the sockets over the work. The underside clears the full bar
+ // even with the upper station on center. The rear post has its own ways.
+ const top=q.frontOffset+q.frontPitch+.076;
+ seat.fold(.044,top,(z-.202)/2,.098,.055,z+.305,iron);
+ seat.box(.044,top+.027,(z-.19)/2,.071,.006,z+.278,steel);
+ seat.fold(.183,top,z,.319,.055,.107,iron);
+ seat.box(.198,top+.028,z,.269,.006,.081,steel);
+ seat.box(.196,top,z+.055,.283,.031,.006,slate);
+ seat.box(.198,top,z+.059,.155,.009,.003,brass);
+ for(const x of [.077,.312])for(const d of [-1,1])socket(seat,x,top+.031,z+d*.025,.014,'y');
+ for(const x of [.077,.312])socket(seat,x,top,z+.059,.014,'z');
+ for(const offset of [-.177,-.077,.023])socket(seat,.093,top,offset,.015);
+ seat.root.add(frontBlock(q));
+ const cross=saddle.done();cross.name='X1 saddle';return cross
 }
 function receiver(q){
  const b=new Parts(),spin=new Parts(),nose=profile(q,.09);
@@ -175,7 +216,7 @@ function receiver(q){
  const fingers=revolve(spin,alloy,[[.065,.044],[.029,.044],[.024,.048],[.01,.048],[0,.041],[0,nose+.003],[.002,nose],[.032,nose]],10,6,.083);
  const collet=spin.done();b.root.add(collet);
  const body=b.done(),root=new T.Group();
- body.name='X2 carriage';body.add(oppositePost(q));root.name='Subspindle';
+ body.name='X2 carriage';root.name='Subspindle';
  root.add(cross,body);
  return {root,update(a){
    root.position.x=a.chuck;body.position.z=a.subY;collet.rotation.x=a.subAngle;
@@ -283,30 +324,9 @@ function toolTip(r){
 function tooling(q){
  const head=new T.Group(),seat=new Parts(),post=new Parts();
  head.rotation.x=q.tilt;
- let turret;
+ let turret,cross;
  if(q.swiss){
-   // A gang slide indexes across the centreline while radially retracted.
-   seat.box(.029,.246,-.012,.093,.144,.464,steel);
-   seat.box(.016,.308,0,.069,.018,.473,alloy);
-   seat.box(.079,.236,0,.02,.091,.451,slate);
-   for(const y of [.213,.261])for(let k=-2;k<=2;k++)socket(seat,.089,y,k*.102,.018);
-   seat.box(.03,.27,.23,.103,.097,.022,slate);
-   seat.box(.03,.27,.242,.087,.074,.008,steel);
-   for(const x of [-.002,.062])for(const y of [.25,.29])socket(seat,x,y,.247,.014,'z');
-   // Individual tool seats translate as a bank. Leave the front station
-   // short to expose the active insert at the guide bushing.
-   for(let j=-2;j<3;j++){
-     const o=tool(new Parts(),j===1,q.kerf,true);
-     o.position.set(j===1?-q.kerf*.5:0,j===1||j===0?0:j===2?.09:.047,j*.102);
-     if(j===2)o.scale.y=.79;
-     seat.box(.028,.297,.102*j,.088,.046,.087,iron);
-     socket(seat,.077,.297,.102*j,.014);
-     seat.root.add(o)
-   }
-   post.box(.045,.295,-.283,.119,.127,.472,iron);
-   post.box(.094,.303,-.289,.024,.062,.469,alloy);
-   post.soft(.023,.228,-.425,.152,.507,.153,slate);
-   for(let i=-3;i<=3;i++)post.box(.108,.226+i*.051,-.417,.025,.037,.138,steel)
+   cross=swissGang(q,seat,post);head.add(cross)
  }else{
    // Longitudinal carriage and radial slide, with a 12-station tool disc.
    post.soft(.497,.29,-.311,.666,.44,.197,slate);
@@ -374,10 +394,16 @@ function tooling(q){
    turret=disk.done();turret.position.y=.281;seat.root.add(turret)
  }
  const fixed=post.done(),moving=seat.done();head.add(fixed,moving);
+ if(q.swiss)moving.name='Main gang';
  return {root:head,update(a){
-   fixed.position.x=q.swiss?q.cut:a.z;
-   moving.position.set(a.z+(q.swiss?a.shift*q.kerf*.5:0),a.x,q.swiss?-.102*a.shift:0);
-   if(turret)turret.rotation.x=a.index
+   if(q.swiss){
+     fixed.position.x=q.base;
+     cross.position.set(q.base,0,-a.x);
+     moving.position.set(q.base,a.gangY,-a.x)
+   }else{
+     fixed.position.x=a.z;moving.position.set(a.z,a.x,0);
+     turret.rotation.x=a.index
+   }
  }}
 }
 // Persistent rings allow the bore to advance and the OD to recede without
@@ -451,7 +477,9 @@ function bed(q){
  const b=new Parts(),tray=new Parts(),w=q.swiss?1.941:2.857,d=q.swiss?.504:.765;
  b.soft(0,-.542,-.121,w,.164,2*d-.35,slate);
  for(let side of [-1,1]){
-   b.box(0,-.44,side*.241,w,.025,.318,steel,side*-.54);
+   // Keep the underside of the parting holder clear at full Y1 travel.
+   const slope=q.swiss&&side<0?.36:.54;
+   b.box(0,-.44,side*.241,w,.025,.318,steel,-side*slope);
    b.box(0,-.386,side*.389,w,.017,.039,alloy);
    for(let k=0;k<9;k++)b.tube(w*(k-4)/10,-.37,side*.387,.018,.014,iron)
  }
@@ -466,11 +494,13 @@ function bed(q){
  const chute=q.swiss?.163:-.169,halfWidth=q.swiss?.16:.202;
  for(const side of [-1,1]){
    if(q.swiss&&side>0)continue;
-   const edge=chute+side*halfWidth,span=w/2-side*edge;
+   const edge=q.swiss?-.185:chute+side*halfWidth,span=w/2-side*edge;
    b.soft(edge+side*span/2,-.283,-.066,span,.06,.221,iron)
  }
- b.soft(q.swiss?-.4:0,-.283,-.289,q.swiss?1.12:w,.06,.184,iron);
- for(const z of [-.323,-.23])b.box(q.swiss?-.4:0,-.246,z,q.swiss?1.1:w-.024,.025,.039,alloy);
+ // End the Swiss headstock ways before the downward Y1 stroke.
+ const mid=q.swiss?-.578:0,spanX=q.swiss?.784:w;
+ b.soft(mid,-.283,-.289,spanX,.06,.184,iron);
+ for(const z of [-.323,-.23])b.box(mid,-.246,z,spanX-.024,.025,.039,alloy);
  const depth=q.swiss?.616:.691;
  for(let j=0;j<10;j++){
    const x=(j-4.5)*w/10;
@@ -485,8 +515,6 @@ function bed(q){
      b.box(.625,-.313,z,.716,.011,.044,alloy);
      for(let i=0;i<13;i++)socket(b,.301+i*.054,-.307,z,.008,'y')
    }
-   b.soft(-.098,.195,-.546,.143,.346,.108,iron);
-   for(let j=0;j<8;j++)b.box(-.092,.049+j*.04,-.487,.128,.018,.015,steel)
  }else{
    b.box(.393,-.085,-.49,1.94,.568,.335,iron,.54);
    for(let j=0;j<15;j++){
@@ -524,10 +552,11 @@ function spray(q,m){
  const aim=new v(.001,.002,.004);
  let path;
  if(q.swiss){
-   path=new T.CubicBezierCurve3(new v(.093,.239,.178),new v(.173,.218,.18),new v(.172,.145,.143),new v(.115,.095,.096));
-   b.beam([.05,.239,.046],[.093,.239,.178],.027,.032,iron);
-   b.tube(.084,.239,.178,.042,.027,brass,'x');
-   b.tube(.084,.239,.178,.045,.01,slate,'x')
+   // The oil line is fixed to the guide support, clear of the gang.
+   aim.set(q.base,0,0);
+   path=new T.CubicBezierCurve3(new v(-.296,.137,.241),new v(-.209,.169,.252),new v(-.189,.147,.161),new v(-.184,.096,.101));
+   b.tube(-.311,.137,.229,.047,.035,slate,'z');
+   b.tube(-.306,.137,.241,.04,.039,brass,'x')
  }else{
    // Route around the largest swept radius of the turret during indexing,
    // then return to the active station just ahead of the tool faces.
@@ -560,17 +589,22 @@ function spray(q,m){
  }
  hose.add(b.done(),jet,boreJet);hose.rotation.x=q.tilt;root.add(hose,mist,chips,swarf);
  const ca=Math.cos(q.tilt),sa=Math.sin(q.tilt);
+ // On either front station the selected lip is on center when oil flows.
+ const socketTip=new v(q.base+outlet.x,outlet.y,outlet.z);
  return {root,update(a,t,running,phase){
    // Direct coolant at the bore entrance; chips break free at the face.
-   // Keep the Swiss nozzle on the gang as the bar advances.
    const face=a.xTip;
    const x=a.axial?Math.max(a.x,a.width):a.x,z=a.axial&&!q.swiss?Math.max(face,a.z):a.z;
-   hose.position.set(z,x*ca,x*sa);
-   jet.visible=a.contact&&running&&!a.axial&&!a.back;
-   boreJet.visible=a.contact&&running&&a.axial;
+   if(!q.swiss)hose.position.set(z,x*ca,x*sa);
+   jet.visible=a.contact&&running&&!q.swiss&&!a.axial;
+   boreJet.visible=a.contact&&running&&!a.back&&(q.swiss||a.axial);
    if(boreJet.visible){
-     direction.set(face-z+.002,a.width-x,.003).sub(tip);
-     boreJet.position.copy(tip).addScaledVector(direction,.5);
+     const source=q.swiss&&a.axial?socketTip:tip;
+     if(!q.swiss)direction.set(face-z+.002,a.width-x,.003);
+     else if(a.axial)direction.set(face+.002,a.width,-.006);
+     else direction.set(a.z,0,-a.x);
+     direction.sub(source);
+     boreJet.position.copy(source).addScaledVector(direction,.5);
      boreJet.scale.y=direction.length();
      boreJet.quaternion.setFromUnitVectors(up,direction.normalize())
    }
@@ -600,7 +634,9 @@ function spray(q,m){
        const vx=.036+.125*Math.sin(j*13.22),vy=.092+.074*Math.cos(j*4),vz=.17+.114*Math.cos(j*4.65);
        const lip=origin.back?q.bore:origin.axial?origin.width:origin.x;
        const edge=origin.back?origin.xTip-q.length:origin.axial?origin.xTip:origin.z;
-       object.position.set(edge+vx*f,lip*ca+.004+vy*f-.6*f*f,lip*sa+vz*f+(origin.back?origin.subY:0));
+       const radial=q.swiss&&!origin.axial&&!origin.back;
+       object.position.set(edge+vx*f,(radial?0:lip*ca)+.004+vy*f-.6*f*f,
+         (radial?-lip:lip*sa)+vz*f+(origin.back?origin.subY:0));
        if(droplet)object.quaternion.setFromUnitVectors(up,direction.set(vx,vy-1.2*f,vz).normalize());
        else object.rotation.set(j+t*4,j+t*22,t*11+j);
        object.scale.set(s,s*(droplet?1.85+f*1.8:1),s);object.updateMatrix();group.setMatrixAt(emitted++,object.matrix)
@@ -615,8 +651,9 @@ function swissCamera(q,phase){
  const t=phase*q.period;
  const od=ease(t,q.axials?.395:0,q.axials?.51:.15)-ease(t,.816,.937);
  const rear=q.edge?ease(t,.873,.987)-ease(t,1.087,1.2):0;
- return {inside:true,x:-.19+.108*od+.385*rear,z:-.25*rear,
-   tilt:.06*od+.19*rear,yaw:.083*od-.386*rear,height:.934-.243*od-.493*rear}
+ // Lower the sightline under the parked front sockets for back work.
+ return {inside:true,x:-.18+.066*od+.387*rear,z:-.258*rear,
+   tilt:-.037+.24*od-.17*rear,yaw:-.032+.045*od-.232*rear,height:.89-.247*od-.392*rear}
 }
 function swissChapters(q){
  const steps=q.axials?[['Drill',0,.098],['Ream',.2025,.303]]:[];
@@ -638,8 +675,8 @@ export function turning(m){
    const angle=spindleAngle(q,phase);
    frame.update(a);main.update(a,angle);sub?.update(a);rear?.update(a);tool.update(a);work.update(a,angle);coolant.update(a,seconds,running,phase);
    // Axis travels use the local machine origins. X1 reads diameter.
-   const axes=q.swiss?{X1:2*a.x/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
-     Z2:(a.chuck-q.subHome)/q.scale,Y2:-.045*a.backLift/q.scale}:a.axes;
+   const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
+     Y2:-.045*a.backLift/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
    return {stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex}
  }
  update(0,0,false);

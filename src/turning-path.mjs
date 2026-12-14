@@ -57,9 +57,11 @@ export function turningSpec(m){
  const base=cut+kerf/2,front=base+length;
  return {swiss,mm,radius,length,form,boreMM:d.bore,bore:d.bore*scale/2,lengthMM,diameterMM,scale,
     cut,base,front,tilt:swiss?0:-.44,roller,kerf,safe:swiss?.128:.179,
-    // X2 shifts the opposite block on the sub carriage across the front spindle.
-    // These are scaled scene offsets. The axial tips and holders share Z2.
-    oppositeOffset:.268,pitch:.095,drillZ:base+.024,subHome:.26,rearTip:.211,
+    // The main gang carries the profile tool at Y1 zero, the parting blade
+    // below it, and the two main-facing sockets above it. Z1 feeds the bar.
+    frontOffset:.154,frontPitch:.09,gangPitch:.088,drillZ:base+.024,
+    // X2 crosses to the independent backworking post only after pickup.
+    oppositeOffset:.268,pitch:.095,subHome:.26,rearTip:.211,
     edge:(d.edge||0)*scale,period:d.edge?1.25:1,
     ops,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)}
 }
@@ -90,7 +92,7 @@ export function pathAt(q,phase){
  let xTip=swiss?base+L*feed:front;
  let x=safe,z=swiss?base:park,index=0,axialZ=park,axialY=-.28;
  let prior=bore,width=bore,depth=L,point=0,toolIndex=axials,contact=false,stage;
- let axial=false,subY=0,head=swiss?L*feed:0;
+ let axial=false,gangY=swiss?q.gangPitch*shift:0,subY=0,head=swiss?L*feed:0;
  if(axials&&t<.436){
    const step=.405/axials,i=Math.min(axials-1,Math.floor(t/step));
    const u=clamp(t/step-i),seek=slide(u,0,.19),retract=slide(u,.746,.91);
@@ -106,8 +108,8 @@ export function pathAt(q,phase){
    if(swiss){
      // Seat the selected tool transversely. During cutting only the bar
      // travels longitudinally. Keep the machined bore when Z1 backs out.
-     const slot=q.oppositeOffset+i*q.pitch;
-     subY=-mix(i?slot-q.pitch:0,slot,seek)*(1-slide(t,.405,.436));
+     const slot=q.frontOffset+i*q.frontPitch;
+     gangY=-mix(i?slot-q.frontPitch:0,slot,seek)*(1-slide(t,.405,.436));
      const clearance=q.drillZ-base;
      head=(clearance*slide(u,.244,.29)+depth)*(1-retract);
      xTip=base+head
@@ -121,7 +123,7 @@ export function pathAt(q,phase){
      z=axialZ
    }
    contact=u>=.29&&u<.746&&depth>=point*prior/width;
-   stage=u<.19?(swiss?'X2 · index front tool':'Index turret'):u<.746&&!contact?(swiss?'Z1 · approach':'Axial approach'):
+   stage=u<.19?(swiss?'Y1 · index front tool':'Index turret'):u<.746&&!contact?(swiss?'Z1 · approach':'Axial approach'):
      contact?(swiss?'Z1 · '+(i?'ream':'drill')+' bore':({pilot:'Pilot hole',drill:'Drill bore',ream:'Ream to size',bore:'Finish bore'})[op.type]):
      t>.405?'Select OD tool':swiss?'Z1 · retract stock':'Axial retract'
  }else if(t<odEnd){
@@ -171,8 +173,8 @@ export function pathAt(q,phase){
  const fall=swiss?slide(t,drop,q.period-.001):clamp((t-.853)/.062);
  if(swiss){
    if(detached)xTip=chuck+q.noseGrip-.057*release;
-   axialZ=q.drillZ+chuck-q.subHome;
-   axialY=subY+q.oppositeOffset
+   axialZ=q.drillZ;
+   axialY=gangY+q.frontOffset
  }
  const reset=slide(t,.929,.988);
  head*=1-reset;
@@ -182,7 +184,7 @@ export function pathAt(q,phase){
     {X:2*x/scale,Z:swiss?-L*feed*(1-reset)/scale:(z-front)/scale};
  return {stage,axes,contact,toolIndex,tool:q.tools[toolIndex],
    feed,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
-   head,subY,subAngle,back,backLift,backDepth,catchZ:slide(t,.688,.758)-slide(t,.916,.995),
+   head,gangY,subY,subAngle,back,backLift,backDepth,catchZ:slide(t,.688,.758)-slide(t,.916,.995),
    neck,radius:shape,open:slide(t,.916,.929)-slide(t,.988,1)}
 }
 

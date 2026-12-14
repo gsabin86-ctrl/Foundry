@@ -1,10 +1,10 @@
-# Foundry · Revision F
+# Foundry · Revision G
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Swiss drilling, turning, cutoff and subspindle backworking on the AS-121 bushing](Workshop%20preview.png)
+![Gang-mounted Swiss tools, turning, cutoff and subspindle backworking on the AS-121 bushing](Workshop%20preview.png)
 
 ## Follow the Swiss bushing
 
@@ -12,13 +12,15 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 
 | Chapter | What moves |
 | --- | --- |
-| Drill | X2 lines up the carbide drill on the opposite post. The sliding headstock feeds the rotating bar in Z1. The drill stays fixed in Z. |
-| Ream | The bar clears the drill before X2 indexes the reamer. Z1 feeds the same bore onto the reamer, then retracts. |
-| Turn | Stock advances from the guide bushing while the gang insert follows the outside profile. |
-| Part off | The subspindle grips the nose at matching speed before the blade separates the bushing from the bar. |
+| Drill | Y1 lowers the main gang until the carbide drill faces the bar on center. Z1 feeds the rotating stock onto the stationary drill. |
+| Ream | The bar retracts clear of the drill. Y1 lowers the gang one socket pitch to center the reamer. Z1 advances the bar again to finish the bore. |
+| Turn | Y1 returns to the profiling insert. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
+| Part off | Y1 brings the parting blade to center height, lifting both front tools clear. The subspindle grips the part at matching speed before cutoff. |
 | Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
 
-The layout follows the [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3). The opposite post rides on the subspindle carriage. The two banks of four tools face it from a separate rear slide. The model uses simplified mounts and enlarged cutting geometry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
+The drill and reamer point toward the main spindle from a vertically stacked pair of holders on the X1/Y1 gang. They share the slide with the OD insert and parting blade. The subspindle stays parked during front work. Two banks of four tools face the subspindle from a separate rear slide.
+
+This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting in this revision is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
 
 ## Follow a drawing
 

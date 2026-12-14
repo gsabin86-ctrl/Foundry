@@ -4,7 +4,7 @@ const el=id=>document.getElementById(id);
 const orientation={
   mill:'X / Y table   ·   Z spindle',
   five:'X / Y slides   ·   Z spindle   ·   B / C trunnion',
-  swiss:'Z1 sliding headstock   ·   X2 / Z2 subspindle',
+  swiss:'X1 / Y1 main gang   ·   Z1 sliding headstock',
   turn:'Fixed headstock   ·   X / Z turret'
 };
 const instruments={direct:'Hand gauges',optical:'Optical comparator',cmm:'Bridge CMM'};

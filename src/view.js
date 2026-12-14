@@ -423,7 +423,7 @@ export class View{
   const final=j===-4;
   const [x,y,cz,frameHeight,angle,yaw]=final?[out,m.inspection==='optical'?1.52:1.275,packZ(this.plan)+gateZ+.125,m.inspection==='direct'?1.72:2.14,.563,m.inspection==='optical'?-.72:-.88]:lens(m,j,z);
   const target=new V(x,y,cz);
-  const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot?0:.035,speed:1,playing:true,
+  const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot||machine&&m.kind==='swiss'?0:.035,speed:1,playing:true,
     duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();

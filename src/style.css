@@ -517,7 +517,11 @@ body.studying #stage{background:#121b23}
 #cycleUI #cycleModes button[aria-pressed=true]{background:var(--cycle);color:#071f24;font-weight:650}
 #cycleUI #cycleModes button:hover{box-shadow:inset 0 0 0 1px var(--cycle)}
 #cycleAxes>span{white-space:nowrap}
-@media(max-width:750px){#cycleAxes{gap:4px 10px}.cycleCaption{max-width:calc(100% - 2 * var(--edge))}}
+@media(max-width:750px){
+ #cycleAxes{gap:4px 10px}
+ #cycleAxes:has(#axisY1){display:grid;grid-template-columns:repeat(3,1fr);flex:1}
+ .cycleCaption{max-width:calc(100% - 2 * var(--edge))}
+}
 @media(max-height:590px){.cycleCaption{display:block;top:calc(48px + var(--edge));background:none;box-shadow:none;border:0;padding:0 5px}.cycleCaption>:is(b,span){display:none}}
 #cycleUI.immersive{visibility:hidden}
 @media(max-width:440px){#cycleUI .cycleTools button,#cycleUI .cyclePicker button{min-width:27px;padding:0 4px}}

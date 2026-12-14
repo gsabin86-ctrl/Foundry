@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {Box3} from 'three';
 import {turning} from '../src/turning.js';
 import {turningSpec,turningTools,turnSection,profile,pathAt,spindleAngle} from '../src/turning-path.mjs';
 const close=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' vs '+y);
@@ -37,8 +38,8 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  close(Math.cos(spindleAngle(q,1)),1);
  close(spindleAngle(q,0),0);
  if(q.swiss){
-   close(start.subY,end.subY);
-   if(q.axials)assert(q.pitch>q.radius+q.bore)
+   close(start.subY,end.subY);close(start.gangY,end.gangY);
+   if(q.axials)assert(q.frontPitch>q.radius+q.bore)
  }
  const active=new Set(),steps=4000*q.period;
  const strokes=Array.from({length:q.axials},()=>({through:false,clear:false}));
@@ -61,22 +62,20 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      // Follow the face in machine coordinates. A moving tool and a
      // stationary bar could give the same relative drilling depth.
      if(!a.detached)close(a.xTip,q.base+a.head);
-     if(q.axials){
-       // The front drill bank stays bolted to the opposite carriage,
-       // including the transfer out to the rear tool block.
-       close(a.axialY-a.subY,q.oppositeOffset);
-       close(a.axialZ-a.chuck,start.axialZ-start.chuck)
-     }
+     // Y1 indexes the front tools and cutoff blade as a single gang.
+     // Only the detached workpiece travels across to the rear post on X2.
+     close(a.axialZ,q.drillZ);
+     close(a.axialY,a.gangY+q.frontOffset);
+     if(!a.detached)close(a.subY,0);
      if(a.axial){
-       close(a.axialZ,q.drillZ);
-       close(a.chuck,start.chuck);
+       close(a.x,q.safe);close(a.chuck,q.subHome);
        close(a.axes.Z,-a.head/q.scale);
-       if(a.xTip>=a.axialZ)close(a.axialY,-q.pitch*a.toolIndex);
+       if(a.xTip>=a.axialZ)close(a.axialY,-q.frontPitch*a.toolIndex);
        if(Math.abs(a.axialY-last.axialY)>1e-8){
          assert(!a.contact&&a.xTip<a.axialZ);
          close(a.head,0)
        }
-     }
+     }else close(a.gangY,q.gangPitch*a.shift)
    }else{
      close(a.head,0);
      close(a.xTip,q.front)
@@ -168,14 +167,21 @@ for(const job of [0,1,2]){
  const m={kind:'swiss',job,material:1},q=turningSpec(m),scene=turning(m);
  const find=name=>scene.root.getObjectByName(name);
  const xyz=o=>o.matrixWorld.elements.slice(12,15);
- const front=find('Opposite post'),work=find('Workpiece'),main=find('Headstock');
- const rear=find('Rear countersink'),slide=find('Y2 tool slide');
- assert.equal(front.parent,find('X2 carriage'));
- assert.equal(front.parent.parent,find('Subspindle'));
+ const gang=find('Main gang'),front=find('Front tool block'),work=find('Workpiece'),main=find('Headstock');
+ const profiler=find('Gang profiling tool'),blade=find('Gang cutoff');
+ const rear=find('Rear countersink'),slide=find('Y2 tool slide'),sub=find('X2 carriage');
+ for(const mount of [front,profiler,blade])assert.equal(mount.parent,gang);
+ assert.equal(sub.parent,find('Subspindle'));
  assert.equal(rear.parent,slide);assert.equal(slide.parent,find('Backworking post'));
  const tools=[find('Front drill'),find('Front reamer')].filter(Boolean);
  assert.equal(tools.length,q.axials);
- for(const tool of tools)assert.equal(tool.parent,front);
+ scene.root.updateMatrixWorld(true);
+ for(const tool of tools){
+   assert.equal(tool.parent,front);
+   // The cutting lip is the leftmost point, facing the main spindle.
+   const bounds=new Box3().setFromObject(tool,true);
+   close(bounds.min.x,q.drillZ);assert(bounds.max.x>q.drillZ+q.length)
+ }
  const tip=rear.geometry.attributes.position;
  let apex=-Infinity;for(let k=0;k<tip.count;k++)apex=Math.max(apex,tip.getX(k));
  for(let i=0;i<=1000;i++){
@@ -184,11 +190,25 @@ for(const job of [0,1,2]){
    const [face,y,z]=xyz(work);
    close(face,a.xTip);close(z,a.detached?a.subY+a.fall*.033+.24*Math.max(0,(a.fall-.63)/.37)**2:0);
    close(xyz(main)[0]+.06,a.head);
-   close(result.axes.Z1,-a.head/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
-   if(a.axial&&a.contact){
+   const [base,height,cross]=xyz(gang);
+   close(base,q.base);close(height,xyz(main)[1]+a.gangY);close(cross,-a.x);
+   for(const [j,tool] of tools.entries()){
+     const [tip,level,offset]=xyz(tool);
+     close(tip,q.drillZ);close(level-height,q.frontOffset+j*q.frontPitch);close(offset-cross,q.safe);
+     if(face>=tip&&(!a.axial||j!==a.toolIndex))assert(Math.hypot(level-y,offset-z)>q.radius+q.bore)
+   }
+   close(xyz(sub)[0],a.chuck);close(xyz(sub)[2],a.subY);
+   close(result.axes.X1,2*a.x/q.scale);close(result.axes.Y1,a.gangY/q.scale);close(result.axes.Z1,-a.head/q.scale);
+   close(result.axes.X2,-a.subY/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
+   if(a.axial&&(a.contact||face>=q.drillZ)){
      const tool=xyz(tools[a.toolIndex]);
      close(tool[0],q.drillZ);close(tool[1],y);close(tool[2],z);
-     close(face-tool[0],a.depth);close(result.axes.Z2,0)
+     if(a.contact)close(face-tool[0],a.depth);
+     close(result.axes.X2,0);close(result.axes.Z2,0)
+   }
+   if(a.contact&&!a.axial&&!a.back){
+     const tool=xyz(a.feed<1?profiler:blade);
+     close(tool[0],a.z);close(tool[1],y);close(tool[2],-a.x)
    }
    if(a.back){
      const tool=xyz(rear);
@@ -198,4 +218,4 @@ for(const job of [0,1,2]){
    }
  }
 }
-console.log('PASS · 6 turning paths and 3,003 Swiss model poses, bar feed, tool mounts, transfer and rear chamfer')
+console.log('PASS · 6 turning paths and 3,003 Swiss model poses, gang indexing, bar feed, transfer and rear chamfer')
