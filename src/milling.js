@@ -3,7 +3,8 @@ import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {millPose,trace,cutterRadius,channelDepth} from './mill-path.mjs';
+import {millPose,millFeatures,millScale} from './mill-path.mjs';
+import {millStock} from './mill-stock.js';
 
 const graphite=0x202c35,rail=0x65737e,steel=0x91a0aa,bright=0xccd3d5,ink=0x10181e;
 const ivory=0xd6dcdd,blue=0x154285,orange=0xf08624,bronze=0xd6a654;
@@ -245,83 +246,28 @@ function fixture(five){
  assembly.clamp=value=>halves.forEach((o,i)=>o.position.z=(i?1:-1)*.024*(1-value));
  return assembly
 }
-// The outside shoulder and central island are permanent. The stock band
-// between them is progressively removed as the tool sweeps the contour.
-function billet(parent,color){
- const alloy=groundMetal(material(color,.76,.207)),count=360,depth=channelDepth*.001;
- const ring=(offset,path)=>{
-   for(let j=0;j<=count;j++){
-     const [x,y]=trace(j/count,offset);
-     if(j===0)path.moveTo(x*.001,y*.001);else path.lineTo(x*.001,y*.001)
-   }
-   path.closePath();return path
- };
- const top=new T.Shape();
- top.moveTo(-.18,-.124);top.lineTo(.18,-.124);top.lineTo(.18,.124);top.lineTo(-.18,.124);top.closePath();
- top.holes.push(ring(cutterRadius,new T.Path()));
- const island=ring(-cutterRadius,new T.Shape());
- const base=mesh(parent,new T.BoxGeometry(.36,.08-depth,.248),alloy);
- base.position.y=-(.08+depth)/2;
- const cut=new T.ExtrudeGeometry([top,island],{depth,bevelEnabled:false,curveSegments:12});
- cut.rotateX(-Math.PI/2);cut.translate(0,-depth,0);mesh(parent,cut,alloy);
- const points=[];
- for(let j=0;j<count;j++){
-   const v=(i,r)=>{const [x,y]=trace(i/count,r);return [x*.001,0,-y*.001]};
-   const a=v(j,cutterRadius),b=v(j,-cutterRadius),c=v(j+1,cutterRadius),d=v(j+1,-cutterRadius);
-   points.push(...a,...c,...b,...c,...d,...b);
- }
- function band(pts,mat){
-   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.computeVertexNormals();
-   mat.side=T.DoubleSide;return mesh(parent,g,mat)
- }
- // Sweep the exact cutter footprint at both ends of the open contour.
- // A rectangular advancing edge alone would leave solid stock in the
- // front half of the cutter and obscure the initial plunge.
- const r=cutterRadius*.001,entry=trace(0),center=new T.Vector4();
- const skin=groundMetal(alloy.clone()),baseFinish=skin.onBeforeCompile;
- skin.customProgramCacheKey=()=>'millSweep';
- skin.onBeforeCompile=shader=>{
-   baseFinish(shader);
-   shader.uniforms.cutter={value:center};
-   shader.fragmentShader='uniform vec4 cutter;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`
-     #include <alphatest_fragment>
-     if (min(distance(stockPoint.xz,cutter.xy),distance(stockPoint.xz,cutter.zw)) < ${r}) discard;
-   `)
- };
- const stock=band(points,skin);
- const inner=groundMetal(material(new T.Color(color).multiplyScalar(.54),.7,.236));
- const finish=band(points,inner);finish.position.y=-depth+.00015;
- const endWall=new T.CylinderGeometry(r,r,depth,30,1,true,0,Math.PI);
- const heel=mesh(parent,endWall,inner),tip=mesh(parent,endWall,inner);
- heel.position.set(entry[0]*.001,-depth/2,-entry[1]*.001);heel.rotation.y=Math.PI;
- // The two semicircular walls move apart tangent to the swept path.
- return ({progress,depth:plunge})=>{
-   const next=Math.min(count,Math.floor(progress*count+.5));
-   stock.geometry.setDrawRange(6*next,6*(count-next));
-   const [x,y]=trace(progress),[x1,y1]=trace(progress+.0001);
-   tip.visible=heel.visible=plunge>0&&progress<.958;
-   if(plunge>0)center.set(x*.001,-y*.001,heel.position.x,heel.position.z);
-   else center.setScalar(1);
-   tip.rotation.y=Math.atan2(y1-y,x1-x);
-   tip.position.set(x*.001,-depth/2,-y*.001)
- }
-}
 // Cross section of one tooth: cutting land, relieved flank and curved gullet.
-// Sweep four of these around the tool axis with a continuous right-hand helix.
-function endMill(){
- const edge=[[0,15],[.075,15],[.25,14.3],[.42,13.2],[.65,11.1],[.84,9.5],[1.04,8.9],[1.26,9],[1.45,10.3],[1.54,12.6],[Math.PI/2,15]];
+// The end mill carries four teeth. Each drill instead uses two deeper
+// flutes, and only the top-entry twist drill has a conical point.
+function cuttingEdges(diameter,drill,point){
+ const teeth=drill?2:4,radius=diameter*.5*millScale,pointY=point*millScale;
+ const edge=drill?[[0,15],[.10,15],[.68,14.15],[.92,12.4],[1.19,8.5],[1.71,4.3],[2.04,4.15],[2.43,5.27],[2.91,9.56],[Math.PI,15]]:[[0,15],[.075,15],[.25,14.3],[.42,13.2],[.65,11.1],[.84,9.5],[1.04,8.9],[1.26,9],[1.45,10.3],[1.54,12.6],[Math.PI/2,15]];
  const points=[],index=[];
- for(let tooth=0;tooth<4;tooth++)for(let i=1;i<edge.length;i++){
+ for(let tooth=0;tooth<teeth;tooth++)for(let i=1;i<edge.length;i++){
    for(let j=0;j<=30;j++){
-     const y=j*.0018;
+     const h=j*(drill?.062:.053)/30;
      for(const [a,r] of [edge[i-1],edge[i]]){
-       const angle=a+tooth*Math.PI/2+y*42;
-       const radius=(r+(15-r)*Math.max(0,(j-24)/6))*.001;
-       points.push(Math.sin(angle)*radius,y,Math.cos(angle)*radius)
+       const angle=a+tooth*tau/teeth+h*(drill?.56:.68)/radius;
+       const rr=radius*(r+(15-r)*Math.max(0,(j-26)/4))/15;
+       const y=h+pointY*rr/radius*(1-j/30);
+       points.push(Math.sin(angle)*rr,y,Math.cos(angle)*rr)
      }
      const n=points.length/3-2;
      if(j<30)index.push(n,n+1,n+2,n+2,n+1,n+3)
    }
+   const a=points.length/3-62;
+   index.push(a,a+1,points.length/3);
+   points.push(0,0,0)
  }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setIndex(index);geo.computeVertexNormals();
@@ -343,7 +289,7 @@ function hoses(b){
    nut.position.set(s*.132,.267,.073);
    const line=new T.CatmullRomCurve3([
      new T.Vector3(s*.132,.255,.073),new T.Vector3(s*.151,.202,.087),
-     new T.Vector3(s*.153,.161,.101),new T.Vector3(s*.135,.124,.104),new T.Vector3(s*.096,.09,.077)
+     new T.Vector3(s*.153,.161,.101),new T.Vector3(s*.135,.124,.104),new T.Vector3(s*.096,.11,.077)
    ]);
    const pts=line.getSpacedPoints(count);
    for(let j=0;j<count;j++){
@@ -353,12 +299,12 @@ function hoses(b){
      hose.setMatrixAt((s===1?count:0)+j,segment.matrix)
    }
    const tip=turned(b.root,[[8,0],[13,6],[13,12],[11,15],[7,19],[5.3,31],[6,32],[6,35],[3,35],[3,28]],orange,.32,32,.085);
-   const angle=new T.Quaternion().setFromUnitVectors(up,new T.Vector3(-s*.096,-.081,-.077).normalize());
+   const angle=new T.Quaternion().setFromUnitVectors(up,new T.Vector3(-s*.096,-.101,-.077).normalize());
    tip.position.copy(pts[count]);tip.quaternion.premultiply(angle)
  }
 }
 function spindle(five){
- const b=new Parts(),tool=new T.Group();
+ const b=new Parts();
  b.soft(0,.571,-.332,.521,.56,.401,rail);
  b.soft(0,.552,-.079,.381,.532,.421,graphite);
  // Folded sheet-metal nose cover. The lower lip returns under the casting.
@@ -411,7 +357,11 @@ function spindle(five){
    b.box(x,.219,z,.002,.009,.002,graphite,0,t)
  }
  hoses(b);
- const head=b.done();head.add(tool);
+ return b.done()
+}
+function holder(profile){
+ const tool=new T.Group();
+ const drill=profile.type==='hole',d=profile.diameter*millScale;
  // Drive dogs and tool flange turn with the spindle. Hold the cutter by
  // the shank above the flutes, leaving clearance over the billet.
  turned(tool,[[0,158],[49,158],[52,161],[52,169],[55,170],[55,178],[53,179],[53,184],[0,184]],bright);
@@ -420,21 +370,73 @@ function spindle(five){
  const collet=new Parts();
  for(const s of [-1,1])collet.box(s*.041,.152,0,.013,.018,.015,rail);
  collet.tube(0,.087,0,.051,.019,graphite);
- collet.tube(0,.066,0,.031,.025,0xcd9d50);
- collet.tube(0,.00075,0,.02,.0015,bronze);
+ collet.tube(0,.069,0,d,.035,drill?0x929eaa:bronze);
+ collet.tube(0,.068,0,Math.max(.035,d+.004),.008,steel);
  for(let j=0;j<6;j++){
    const t=tau*j/6;collet.box(.025*Math.sin(t),.087,.025*Math.cos(t),.005,.016,.003,ink,0,t)
  }
  tool.add(collet.done());
- mesh(tool,endMill(),material(0xe6b05e,.8,.215));
- return {head,tool}
+ const cutter=material(drill?0x90b6cb:0xe6b05e,.8,.215);
+ cutter.side=T.DoubleSide;
+ mesh(tool,cuttingEdges(profile.diameter,drill,profile.point||0),cutter);
+ return tool
+}
+// A two-pocket double-arm changer. Both holders are gripped at the
+// flange, lowered clear of the gauge line, interchanged and reseated.
+// Tool lengths share the same offset so the Z reference is continuous.
+function tooling(station,spec,top){
+ const home=.225,reach=.297;
+ const bay=new Parts(),arm=new Parts();
+ for(const d of [-1,1]){
+   arm.fold(d*.135,0,0,.263,.019,.054,0x355169);
+   arm.box(d*.146,.011,0,.207,.004,.037,rail);
+   arm.box(d*.141,-.011,0,.218,.004,.04,graphite);
+   for(const j of [.074,.214])socket(arm,d*j,.012,0,.016);
+   for(let i=0;i<16;i++){
+     const a=Math.PI*(i+.5)/16;
+     arm.box(d*(reach+.036*Math.cos(a)),0,-d*.036*Math.sin(a),.013,.019,.008,bright,0,d===1?a:a+Math.PI)
+   }
+   arm.box(d*(reach-.031),0,0,.014,.021,.026,steel)
+ }
+ bay.soft(-reach,.445,0,.214,.296,.206,graphite);
+ bay.box(-reach,.598,0,.237,.017,.225,steel);
+ bay.box(-reach,.246,0,.088,.108,.087,steel);
+ bay.tube(-reach,.189,0,.079,.015,graphite);
+ bay.tube(-reach,.13,0,.051,.142,bright);
+ bay.soft(-reach*2,.356,0,.149,.363,.149,rail);
+ bay.tube(-reach*2,.177,0,.126,.037,graphite);
+ bay.tube(-reach*2,.157,0,.12,.006,bright);
+ bay.box(-reach*1.5,.477,0,reach,.117,.127,graphite);
+ bay.box(-reach*1.5,.477,-.264,reach,.111,.471,rail);
+ arm.tube(0,0,0,.103,.044,graphite);arm.tube(0,-.022,0,.082,.007,steel);
+ for(let j=0;j<8;j++)arm.tube(.032*Math.sin(j*tau/8),-.026,.032*Math.cos(j*tau/8),.011,.005,ink);
+ const housing=bay.done(),swing=arm.done(),tools=[holder(spec.paths[0]),holder(spec.holes[0])];
+ station.add(housing,swing,...tools);
+ housing.position.y=top+home;
+ const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+ return pose=>{
+   const t=pose.exchange??0,flip=Math.PI*ease((t-.29)/.42),drop=.074*(ease((t-.16)/.13)-ease((t-.71)/.13));
+   const park=Math.PI*.5*(1-ease(t/.16)-ease((t-.84)/.16));
+   swing.position.set(-reach,top+home+.141-drop,0);swing.rotation.y=flip+park;
+   for(const [j,tool] of tools.entries()){
+     if(pose.exchange!=null){
+       const outgoing=j===+pose.returning,k=outgoing?1:-1;
+       tool.position.set(reach*(k*Math.cos(flip)-1),top+home-drop,-k*reach*Math.sin(flip));
+       tool.rotation.y=flip
+     }else if(j===pose.toolIndex){
+       tool.position.set(0,top+pose.tip,0);tool.rotation.y=pose.spin
+     }else{
+       tool.position.set(-2*reach,top+home,0);tool.rotation.y=0
+     }
+   }
+ }
 }
 function spray(root,color){
  const mist=new T.Group();root.add(mist);
  const water=new T.MeshPhysicalMaterial({color:0xc6ebfb,roughness:.145,metalness:.1,transparent:true,opacity:.59,depthWrite:false});
  const jets=[];
  for(const s of [-1,1]){
-   const path=new T.QuadraticBezierCurve3(new T.Vector3(s*.074,.071,.059),new T.Vector3(s*.046,.049,.037),new T.Vector3(s*.008,.009,.006));
+   const path=new T.QuadraticBezierCurve3(new T.Vector3(s*.075,.088,.060),new T.Vector3(s*.046,.059,.037),new T.Vector3(s*.008,.009,.006));
    mesh(mist,new T.TubeGeometry(path,12,.0024,8,false),water);
    jets.push(path)
  }
@@ -453,7 +455,7 @@ function spray(root,color){
        const f=(t*(2.3+(j%8)*.18)+j*.61371)%1;
        const yaw=j*2.39996+t*.62,speed=.072+(j%13)*.012;
        const h=.014+(j%9)**2*.00165,dist=.013+speed*f;
-       dummy.position.set(Math.cos(yaw)*dist,-pose.tip+4*h*f*(1-f),Math.sin(yaw)*dist);
+       dummy.position.set(Math.cos(yaw)*dist,pose.surface-pose.tip+4*h*f*(1-f),Math.sin(yaw)*dist);
        if(!i){
          if(j<130){
            const path=jets[j%2];
@@ -480,13 +482,13 @@ export function milling(m){
  pivot.position.y=base;rotor.add(vise);
  const blank=new T.Group();blank.position.y=.158;rotor.add(blank);
  if(five)pivot.add(cradle());
- const stock=billet(blank,color);
- const {head,tool}=spindle(five);station.add(head);
+ const stock=millStock(blank,m,color);
+ const head=spindle(five),tools=tooling(station,millFeatures(m),base+.158);station.add(head);
  const liquid=new T.Group();station.add(liquid);liquid.position.y=base+.158;
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
  return {root,update(phase,seconds,running,a=null){
-   const pose=millPose(phase,five);
+   const pose=millPose(phase,m);
    // Use the same swept solid in the gripper, on the parallels and
    // during cutting. Change parent only at coincident docking poses.
    const inVise=!a||a.loaded;
@@ -500,7 +502,7 @@ export function milling(m){
    saddle.position.z=pose.table[2]+(a?a.table*(dock[2]-.024):0);table.position.x=pose.table[0];
    pivot.rotation.z=pose.tilt;rotor.rotation.y=pose.rotate;
    head.position.y=base+.158+pose.tip;extend(pose.tip);
-   tool.rotation.y=seconds*39;stock(pose);
+   tools(pose);stock(pose);
    flood({...pose,contact:pose.contact&&running},seconds);
    return pose
  }}

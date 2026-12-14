@@ -1,3 +1,4 @@
+import {climateReady,climateLabel,lab} from './climate.mjs';
 import {startCareer,careerStatus,setupPrice,repay,machinePrice,salePrice} from './career.mjs';
 import {hours,money,capacity} from './ops.mjs';
 import {fmt,tag,unit,report} from './shop.mjs';
@@ -68,7 +69,7 @@ export function balance(p){
  const value=career?amount(Math.round(q.cash)):'Start career';
  if($('bankMode').textContent!==label)$('bankMode').textContent=label;
  if($('bankCash').textContent!==value)$('bankCash').textContent=value;
- if($('qcNum'))$('qcNum').textContent=onShift(p.shop)?p.shop.qc.people+' staff · '+fmt(sumLots(p.shop.shipping,'check'))+' queued':'Off shift';
+ if($('qcNum'))$('qcNum').textContent=!climateReady(p.shop)?'Climate hold':onShift(p.shop)?p.shop.qc.people+' staff · '+fmt(sumLots(p.shop.shipping,'check'))+' queued':'Off shift';
  if($('shipNum'))$('shipNum').textContent=sumLots(p.shop.shipping,'hold')?sumLots(p.shop.shipping,'hold')+' on hold':occupied(p.shop.shipping)+' / '+stagingPads(p)+' cells'
 }
 export function budgetNotice(text){
@@ -119,7 +120,13 @@ export function qualityPanel(ctx,ui){
  pop('Final quality control',`<section class="bankHero qcHero">
    <span class="eyebrow">PRODUCTION  →  FINAL QC  →  PACKING</span>
    <div class="qcCounts"><div><b>${fmt(sumLots(c,'check'))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
-   <div class="yardActions">${action('qcFocus',icon('Focus')+' View department')+action('qcTour',icon('Footprints')+' View rounds')}</div>
+   <div class="yardActions">${action('qcFocus',icon('Focus')+' Overview')+action('qcEnter',icon('Footprints')+' Enter lab')+action('qcTour','Rounds')}</div>
+   </section>
+   <section class="climatePanel">
+    <div class="between"><strong>Metrology room</strong><b id="climateStatus"></b></div>
+    <div class="climateRead"><b>${q.temperature.toFixed(1)} °C</b><span>${(q.temperature*1.8+32).toFixed(1)} °F</span><b>${q.humidity.toFixed(1)}% RH</b></div>
+    <label class="check"><input type="checkbox" id="qcHvac" ${q.hvac?'checked':''}>Climate control · ${lab.amps} A / 3φ</label>
+    <p>Release requires ${lab.stable} minutes at ${lab.temp} ± ${lab.spread} °C and ${lab.low}–${lab.high}% RH. Parts queue while the room recovers. These limits are simulation settings.</p>
    </section>
    <p>One inspector per shift stays at final QC. Additional inspectors split the bays and sample the first new piece on each 10-minute visit. Off shift, parts wait for final release.</p>
    ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}
@@ -129,12 +136,17 @@ export function qualityPanel(ctx,ui){
    ${lanes||'<p>Add a customer lane to bring in the comparator and CMM.</p>'}
    <details><summary>In-process inspection log · ${q.findings} held</summary>${rows||'<p>No samples yet.</p>'}</details>`,'Apply QC',()=>{
     const n=structuredClone(p);Object.assign(n.shop.qc,{people:+$('inspectors').value,wage:+$('qcWage').value});
+    n.shop.qc.hvac=$('qcHvac').checked;
+    if(!n.shop.qc.hvac)n.shop.qc.stable=0;
     for(const m of n.bays)if(!m.outside)m.inspection=$('qcGate'+m.id).value;
-    if(n.shop.qc.people===q.people&&n.shop.qc.wage===q.wage&&customers.every(m=>m.inspection===$('qcGate'+m.id).value))return true;
+    if(n.shop.qc.hvac===q.hvac&&n.shop.qc.people===q.people&&n.shop.qc.wage===q.wage&&customers.every(m=>m.inspection===$('qcGate'+m.id).value))return true;
     return change(n,ctx.id)
    });
  const update=()=>{
   const count=+$('inspectors').value;
+  const condition={qc:{...q,hvac:$('qcHvac').checked}};
+  $('climateStatus').textContent=(climateReady(condition)?'':'Hold · ')+climateLabel(condition);
+  $('climateStatus').classList.toggle('off',!climateReady(condition));
   $('qcTour').disabled=count<2||!onShift(s);
   $('qcTour').title=count<2?'Add a second inspector for floor rounds':!onShift(s)?'Inspectors are off shift':'Follow the first floor inspector';
   $('qcRoster').innerHTML=row(onShift(s)?'On shift':'Off shift','1 final · '+Math.max(0,count-1)+' on rounds')+row('Daily QC payroll',money(count*hours(s)*+$('qcWage').value))
@@ -146,6 +158,7 @@ export function qualityPanel(ctx,ui){
    if(!$('modal').open)fn()
  }
  for(const b of document.querySelectorAll('[data-final]'))b.onclick=()=>applyThen(()=>ctx.preview(+b.dataset.final,-4));
+ click('qcEnter',()=>applyThen(ctx.enterLab));
  click('qcFocus',()=>applyThen(()=>ctx.quality()));
  click('qcTour',()=>applyThen(()=>ctx.quality(assigned(ctx.plan,0))))
 }

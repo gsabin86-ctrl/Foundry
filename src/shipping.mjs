@@ -1,10 +1,12 @@
+import {drawing} from './workpieces.mjs';
+import {climateReady} from './climate.mjs';
 // Dispatch weights are scenario settings in pounds. Chip inventory stays in kg.
 export const limits=()=>({tractor:19300,trailer:13000,gross:78000,deck:40000,bag:140,bin:870,pallet:55,carton:1,forks:5500,fill:4000});
 export const kg=lb=>Math.round(lb*.45359237*1000)/1000;
 export const pounds=v=>Math.round(v/.45359237*100)/100;
 export const sackSize=s=>kg(s.shipping.limits.fill);
 export const available=l=>Math.min(l.deck,l.gross-l.tractor-l.trailer);
-export const parts=m=>({swiss:[.12,.05,.17],mill:[2.7,1.8,3.2],five:[4.8,3.9,4.1],turn:[.78,.43,1.1]})[m.kind][m.job];
+export const parts=m=>drawing(m).weight;
 export const laneDefaults=()=>({inspection:'direct',assembly:false,unitLb:0});
 // Keep "direct" as the save key for the basic bench route. New customer
 // pieces always need a final release, including those from older layouts.
@@ -98,7 +100,8 @@ export function serveDock(s,seconds,benches=1){
    l.packExtras=keep?progress.slice(1,benches):[]
  }
  let left=seconds;
- for(const v of c.lots){
+ // Keep packing previously cleared work. A lab hold freezes the check clock.
+ if(climateReady(s))for(const v of c.lots){
    const cycle=checkSeconds[v.inspection];
    while(v.check&&left>1e-8){
      const dt=Math.min(left,Math.max(0,cycle-c.time));

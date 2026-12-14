@@ -101,7 +101,7 @@ export function handGage(){
    const close=ease(u,.42,.496)-ease(u,.568,.636);
    const gap=interpolate(.271,w+.054*(1-close),extend);
    const reach=.378+.326*extend;
-   const height=interpolate(1.064,seat+top+.18,extend)-.138*lower;
+   const height=interpolate(1.064,seat+top+.18,extend)-(.0795+Math.min(.058,step.jawDepth??.058))*lower;
    tool.position.set(-gap/2,height,-reach);
    jaw.position.x=gap;
    const left=[-gap/2,height+.018,-reach+.035];
@@ -121,21 +121,38 @@ function profileScreen(b){
  b.root.add(mesh);
  let key;
  return (shape,lit)=>{
-   const code=shape?(shape.round?'round'+Boolean(shape.bore):'plate')+(lit?'on':'off'):'empty';
+   const code=shape?shape.job.code+(lit?'on':'off'):'empty';
    if(key===code)return;key=code;
    const field=g.createRadialGradient(252,246,47,256,256,256);
    field.addColorStop(0,lit?'#fffdea':'#cddee4');field.addColorStop(1,lit?'#f1d69a':'#79969f');
    g.fillStyle=field;g.fillRect(0,0,512,512);
    g.save();g.translate(256,256);g.rotate(-.116);
    if(shape){
-     g.fillStyle='#172637';g.beginPath();
+     const a=shape.job.geometry;
+     g.fillStyle='#172637';g.strokeStyle=lit?'#fde1a9':'#a6c4ca';g.lineWidth=3;
      if(shape.round){
-       g.arc(0,0,149,0,2*pi);
-       if(shape.bore){g.moveTo(57,0);g.arc(0,0,57,0,2*pi)}
+       const unit=169/a.diameterMM;
+       g.beginPath();g.arc(0,0,169,0,2*pi);
+       if(a.boreMM){g.moveTo(a.boreMM*unit,0);g.arc(0,0,a.boreMM*unit,0,2*pi)}
+       g.fill('evenodd');
+       let r=0;
+       for(const [,ratio] of a.form){
+         const edge=ratio*a.mm*unit;
+         if(edge>r+1){g.beginPath();g.arc(0,0,edge,0,2*pi);g.stroke();r=edge}
+       }
      }else{
-       g.roundRect(-169,-116,338,232,8);g.roundRect(-137,-89,274,178,32);g.roundRect(-106,-58,212,116,18)
+       const unit=344/a.width;
+       g.scale(unit,-unit);g.fillRect(-a.width/2,-a.height/2,a.width,a.height);
+       g.lineWidth=1.25;
+       for(const cut of a.cuts){
+         g.beginPath();
+         for(const ring of [cut.outline,cut.island])if(ring){
+           ring.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath()
+         }
+         g.fillStyle=cut.depth>=a.thickness?field:cut.type==='hole'?'#050f1a':'#3f5666';
+         g.fill('evenodd');g.stroke()
+       }
      }
-     g.fill('evenodd')
    }
    g.restore();g.save();g.translate(256,256);
    g.strokeStyle='#416e7e91';g.lineWidth=.82;

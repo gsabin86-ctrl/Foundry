@@ -1,10 +1,27 @@
-# Foundry · Revision D
+# Foundry · Revision E
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A Foundry inspector checking a machined sleeve with calipers at the final QC bench](Workshop%20preview.png)
+![Foundry cutaways and inspection views for the Swiss lathe, turning center, two mills and the climate-controlled lab](Workshop%20preview.png)
+
+## Follow a drawing
+
+To see all 12 jobs in one shop, choose **New shop → Creative → Workpiece library** and enter **600 A**. The preset uses a 100 × 260 ft floor and starts with stock and coolant in every cell. Open **Cycles** to pick a part by name. The offline package also includes **Workpiece library.foundry.json**.
+
+Select a machine, then open **Work order → Edit or start work order**. The picker lists only programs for that machine family. Changing the drawing selects its stock, tools, default alloy and cycle. Selecting another alloy updates chip yield and the estimated shipped weight. You can enter a measured weight to override the shipping estimate. **Watch cycle → Cutaway** shows the active tool and work coordinates.
+
+| Machine | Work orders | Tooling and features |
+| --- | --- | --- |
+| Swiss lathe | AS-102 sensor sleeve, AS-118 instrument pin, AS-121 cabin latch bushing | A small profiling insert and parting blade work from round bar. Sleeve and bushing use a drill and reamer. The stepped pin is solid. |
+| Turning center | AT-214 bearing collar, AT-227 instrument bezel, AT-254 cable guide roller | The turret pilots, drills and bores the large IDs. The roller has a reamed bore and a round insert forms its groove. |
+| Vertical mill | AM-304 avionics cover plate, AM-326 sensor mounting plate, AM-369 hinge mounting block | End mills cut a channel, parallel slots or paired pockets. A 140° twist drill produces blind holes. |
+| Five-axis mill | AF-405 gimbal seat block, AF-451 instrument saddle, AF-478 optical baseplate | An end mill cuts the seat, pocket or concentric recesses. The trunnion indexes for flat-bottom drilling at 22°, 18° or 15°. |
+
+New Swiss orders use ½-inch bar for the sleeve and bushing and ¼-inch bar for the pin. The turning center takes 1½-inch bar. Yield allows 150 mm for unusable bar length and 1 mm for facing plus a 1.5 or 3 mm parting blade. Mills use 180 × 124 × 40 mm blanks. The saw model allows a 50 mm trim and 3.2 mm kerf. Density and nominal removed volume determine estimates. Saw waste and end remnants are excluded from the machine chip estimate.
+
+Existing stocked orders retain their previous piece yield until the next lot. If an older lot has an incompatible bar size, the cell stops. Choose **Start a new lot** to archive the remaining stock, then order the required diameter in **Receiving**.
 
 ## Start a career or build freely
 
@@ -23,6 +40,10 @@ Click the balance above the library to review cash, payroll, shipments, supplies
 
 ## Inspect customer work
 
+Choose **Final QC → Enter lab** to walk into the enclosed inspection room. **Overview** cuts away the ceiling. Watch the sliding entry door, pallet transfer shutter and temperature and humidity displays.
+
+The temperature target uses the [20 °C dimensional reference described by NIST](https://emtoolbox.nist.gov/faq/faq.asp). The simulation reserves 12 A of three-phase service for conditioning. The demo has 300 A service. Switch off **Climate control** and advance the clock to see incoming inspections queue while released cartons continue to packing. Once restarted, the room must stay within 19–21 °C and 35–55% relative humidity for ten simulated minutes. These game settings illustrate a hold and recovery. They do not model part soak time, measurement uncertainty or lab certification.
+
 Open **Final QC** in Shop utilities to view the department, set a final inspection for each lane or watch a cycle with the play button. A gauge table is always present. The first customer lane brings in the comparator and CMM. The department uses one shared queue. Assembly holds and packing come after release. Previously packed lots keep their shipping status. Older direct-to-pack lanes now send new work through the hand bench.
 
 | Final check | Simulated time | What to look for |
@@ -31,7 +52,7 @@ Open **Final QC** in Shop utilities to view the department, set a final inspecti
 | Optical comparator | 20 s | The operator reviews a projected profile. |
 | Bridge CMM | 75 s | A ruby stylus touches the part and retracts between contacts. |
 
-One inspector per shift stays in final QC. Production can continue overnight, with parts waiting for release until the next shift. Each additional inspector covers a group of bays. The first part completed during each ten-minute visit is sampled. **View rounds** follows a walking inspector. The inspection log records recent samples and holds. Rounds add coverage and payroll, without multiplying the capacity of the final inspection bench. The simulation uses work-order defect settings. Displayed dimensions illustrate the enlarged 3D part.
+One inspector per shift stays in final QC. Production can continue overnight, with parts waiting for release until the next shift. Each additional inspector covers a group of bays. The first part completed during each ten-minute visit is sampled. **Rounds** follows a walking inspector. The inspection log records recent samples and holds. Rounds add coverage and payroll, without multiplying the capacity of the final inspection bench. The simulation uses work-order defect settings. The calipers report nominal nose OD or plate width. CMM coordinates track the ruby center in drawing millimeters.
 
 ## Scale departments
 
@@ -51,19 +72,19 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
 - The Swiss lathe feeds a sliding headstock through a guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
-- A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. The milled plate keeps the same channel dimensions at inspection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
+- A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed. Roughing and finishing on the turning examples share a single contour pass. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
 
 ## Run a first job
 
 1. Open **Main workshop → New shop**. Choose an empty floor, set its width and depth in feet, and enter the available three-phase amps. Check single-phase service and drops. The footprint stays fixed unless you enable expansion.
 2. Add a **Swiss lathe**. Open **Edit or start work order** and select **Instrument pin**. The example uses brass and a 1,200-piece lot. New machines start without material. Their initial coolant charge comes from the shared shop supply.
-3. Open **Receiving**. Select the work order and order 25 quarter-inch, 12-foot bars. **Match lot** uses the unfilled portion of the order. The first purchase locks the form and diameter to that work order. Changing part or grade starts a fresh lot. Surplus from closed lots stays segregated.
+3. Open **Receiving**. Select the work order and order 10 quarter-inch, 12-foot bars. **Match lot** uses the unfilled portion of the order. The first purchase locks the form and diameter to that work order. Changing part or grade starts a fresh lot. Surplus from closed lots stays segregated.
 4. Watch the vendor back in and the shop forklift deposit the stock at the labeled rack. The displayed quantity becomes available at put-away. Use **4×** to speed up the trip. The clock can also advance an hour, shift or day.
-5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. With a full order, 24 bars fit the example magazine and one waits in the crate. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
-6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order square stock. The example saw yields 12 blanks per 12-foot length. Stage cut blanks at the machine. Robot pallets hold 12 blanks, and surplus waits beside the cell.
+5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. Each bar yields 132 pins, and the example magazine takes 24 bars. A larger job can have additional bars waiting in the crate. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
+6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order 124 × 40 mm flat bar. The example saw yields 19 blanks per 12-foot length. Stage cut blanks at the machine. Robot pallets hold 12 blanks, and surplus waits beside the cell.
 
 ## Try a saved scenario
 

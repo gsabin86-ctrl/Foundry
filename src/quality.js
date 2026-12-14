@@ -1,4 +1,5 @@
 import {Parts} from './models.js';
+import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
 import {inspectionMachine,workpiece} from './inspection.js';
 import {features,inspectionProgram,seat} from './probing.mjs';
@@ -32,10 +33,10 @@ export function finalProgram(m){
      m.assembly?'Release to assembly':'Release to shipping';
    const toHold=reject&&off>=dwell;
    const destination=toHold?interpolate(quarantine,dx,slide):dx*slide;
-   const caption=base?'Point '+base.point+' of '+base.total:checking?kind==='direct'?'Calipers':'Optical comparator':'Pallet transfer';
-   const axes=base?{X:base.x*1000,Y:-base.z*1000,Z:base.y*1000}:contact?{Width:shape.x*2000}:{};
+   const caption=base?'Point '+base.point+' of '+base.total:checking?kind==='direct'?(shape.round?'Calipers · nose OD':'Calipers · width'):'Optical comparator':'Pallet transfer';
+   const axes=base?base.axes:contact?{[shape.round?'OD':'Width']:shape.measure}:{};
    return {stage:toHold?'Quarantine':stage,contact:contact||capture,...base,axes,caption,dx:destination,slide,u,
-     shape:checking?shape:null,capture,width:shape.x*2}
+     shape:checking?shape:null,capture,width:shape.measure*shape.scale,depth:shape.depth}
  }}
 }
 
@@ -74,6 +75,7 @@ function lab(b,z,full,wall){
 // or CMM readout. Manual work uses the actual top width of the part.
 export function qualityDepartment(p,scene,add,moving,wall){
  const b=new Parts(),s=p.shop,z=-p.depth*ft/2+pitch/2+gateZ,full=qcActive(p);
+ const room=metrologyRoom(p,scene,add,wall,z,full);
  lab(b,z,full,wall);
  const lens=full?comparator(b,out+positions.optical,z,add):null;
  const cmm=full?inspectionMachine(out+positions.cmm,z,'cmm','RUBY CMM',add):null;
@@ -91,6 +93,7 @@ export function qualityDepartment(p,scene,add,moving,wall){
    b.box(.107*d,1.044,.326,.019,.078,.048,ink)
  }
  const update=(kind='direct',state=null)=>{
+   room.pose(kind,state);
    lens?.(kind==='optical'?state:null);
    cmm?.('cmm',kind==='cmm'&&state?.shape?state:null);
    const manual=kind==='direct',u=state?.slide||0;
@@ -101,10 +104,10 @@ export function qualityDepartment(p,scene,add,moving,wall){
    const key=kind==='cmm'?ease(state?.u||0,.02,.057)-ease(state?.u||0,.092,.134):0;
    const left=[-.135,1.082,-.343*hands],right=[.198-.118*key,1.093+.108*key,-.343*hands-.301*key];
    gage.pose(inspector,state?.width||.26,manual&&state?state.u:0,scene.time,
-     manual?{}:{walk:walk/.49,stride:motion*.82,stepX:1,stepZ:0,bend:.137-.104*path,look:.508-(kind==='optical'?.716:.251)*path,turn:.24*path,left,right});
+     manual?{jawDepth:state?.depth}:{walk:walk/.49,stride:motion*.82,stepX:1,stepZ:0,bend:.137-.104*path,look:.508-(kind==='optical'?.716:.251)*path,turn:.24*path,left,right});
    gage.tool.position.x+=hand;gage.tool.position.z+=z+.704
  };
- update();scene.gateQC={owner:null,queue:[],pose:update,walkers:[]};
+ update();scene.gateQC={owner:null,queue:[],pose:update,walkers:[],room};
  if(p.bays.some(m=>!m.outside&&!m.route.some(isQC))){
    // The far stop is reserved for failed pieces, past every gauge.
    const x=out+quarantine;
@@ -178,7 +181,7 @@ function patrols(p,scene,add,moving,wall,b){
      az+=Math.max(-dt*4.5,Math.min(dt*4.5,desired-az));
      o.rotation.y=az;o.position.set(x+.704+.23*stride,0,pos);
      const u=!patrol&&m.done&&scene.layers.flow?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
-     gage.pose(who,features(m).x*2,u,scene.time,{walk,stride})
+     const shape=features(m);gage.pose(who,shape.measure*shape.scale,u,scene.time,{walk,stride,jawDepth:shape.depth})
    })
  }
 }

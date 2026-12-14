@@ -1,8 +1,8 @@
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
-import {readPlan,initial} from './shop.mjs';
+import {readPlan,initial,unit,insert} from './shop.mjs';
 import {newShipping} from './shipping.mjs';
-import {lineDefaults} from './materials.mjs';
+import {lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
 
 export const shelfKey='foundry-shops-v1';
@@ -24,6 +24,20 @@ export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
  Object.assign(p.shop,{qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
+ return p
+}
+// Creative preset for reviewing every program without changing an existing shop.
+export function workpieceFloor(){
+ const p=emptyFloor(initial()),s=p.shop;
+ Object.assign(p,{name:'Workpiece library',depth:260,minDepth:260,hp:20,supply:75});
+ Object.assign(s,{phase3:600,airAmps:46,waterGal:600});s.qc.people=3;
+ for(const kind of ['swiss','turn','mill','five'])for(let i=0;i<3;i++){
+   const m=unit(kind,p.next,i);
+   m.inspection=['cmm','optical','direct'][i];
+   insert(p,m);
+   const v=p.bays.at(-1);
+   v.stock=stockFor(v,false,true)
+ }
  return p
 }
 // Use one local write per save to keep the active index and its shop in sync.

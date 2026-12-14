@@ -2,7 +2,7 @@ import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
 import {metals} from './ops.mjs';
-import {pathAt,turningSpec,profile,spindleAngle} from './turning-path.mjs';
+import {pathAt,turningSpec,profile,turnSection,spindleAngle} from './turning-path.mjs';
 
 const steel=0x8b9ba5,alloy=0xc8d1d6,iron=0x485761,slate=0x313e48,carbon=0x15222c,
  seal=0x0b1419,white=0xe3e9e9,brass=0xd6a664;
@@ -122,7 +122,7 @@ function receiver(q){
 }
 // A carbide nose at the tool origin. The same point drives the profile
 // boundary, the oil stream target, the curl and the X readout.
-function tool(b,blade,kerf,swiss){
+function tool(b,blade,kerf,swiss,roller=false){
  const reach=swiss?.194:.179;
  if(blade){
    b.box(0,.066,0,kerf*.8,.122,.039,steel);
@@ -130,6 +130,13 @@ function tool(b,blade,kerf,swiss){
    b.box(0,.015,0,kerf*.9,.015,.041,iron);
    for(let i=0;i<3;i++)b.tube(kerf*.38,.055+i*.028,.002,.014,.002,carbon,'x');
    b.box(.017,.134,0,.048,.085,.047,slate)
+ }else if(roller){
+   b.soft(.003,.087,-.01,.024,.141,.029,iron);
+   b.box(.005,.086,.006,.013,.111,.003,steel);
+   b.beam([.001,.009,-.006],[.003,.046,-.012],.014,.014,slate);
+   b.tube(0,.009,-.004,.018,.009,0xe5a137,'z');
+   b.tube(0,.009,.001,.014,.002,0xffcf68,'z');
+   socket(b,0,.009,.001,.005,'z')
  }else{
    b.soft(.021,.092,-.012,.033,.131,.033,iron);
    b.box(.022,.119,.006,.029,.074,.003,steel);
@@ -155,11 +162,82 @@ function tool(b,blade,kerf,swiss){
  }
  return b.done()
 }
+// Helical flute relief and a ground cutting lip. The drills are held
+// stationary. The rotating stock supplies cutting speed.
+function twistDrill(radius,span,tint){
+ const axial=56,radial=48,points=[],idx=[],colors=[];
+ const gold=new T.Color(tint),bright=new T.Color(alloy),inside=new T.Color(steel);
+ for(let i=0;i<=axial;i++){
+   const x=i===0?0:radius*.31+(span-radius*.31)*(i-1)/(axial-1);
+   for(let j=0;j<radial;j++){
+     const phi=tau*j/radial-.52*x/radius;
+     const u=j%(radial/2)/(radial/2);
+     const rel=u<.58?Math.sqrt(Math.sin(Math.PI*u/.58)):0;
+     const r=i?radius*(1-.43*rel):0;
+     points.push(x,r*Math.cos(phi),r*Math.sin(phi));
+     const c=i<2||u>.89?gold:rel>.21?inside:bright;
+     colors.push(c.r,c.g,c.b);
+     if(i){
+       const a=(i-1)*radial+j,b=(i-1)*radial+(j+1)%radial;
+       idx.push(a,b,a+radial,b,b+radial,a+radial)
+     }
+   }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(idx);g.computeVertexNormals();
+ const result=mesh(g,0xffffff,.67,.25);result.material.vertexColors=true;return result
+}
+
+function endTool(q,i,span){
+ const b=new Parts(),op=q.ops[i],r=op.size*q.scale/2;
+ const holder=Math.max(.029,r*1.16);
+ // Keep the nut behind the entire programmed penetration.
+ const shoulder=Math.max(q.length+q.kerf*1.5,span*.71);
+ if(op.type==='bore'){
+   const shank=.57*r;
+   b.tube(shoulder/2+.01,.215*r,-.084*r,2*shank,shoulder+.013,steel,'x');
+   b.box(.017,.586*r,-.163*r,.028,.619*r,.315*r,iron);
+   const insert=toolTip(r);b.root.add(insert);
+   socket(b,.013,r-.012,.002,.007,'z')
+ }else if(op.type==='ream'){
+   b.tube(shoulder/2+.002,0,0,r*1.568,shoulder+.004,steel,'x');
+   revolve(b,alloy,[[shoulder*.74,r*.8],[shoulder*.68,r],[.002,r],[0,.92*r],[0,0]],6,6,.36);
+   revolve(b,0xeeb449,[[.0026,r*1.002],[.002,r*1.002],[0,r*.92]],6,6,.36)
+ }else b.root.add(twistDrill(r,shoulder+.004,op.type==='pilot'?0xabbdcb:0xe7a844));
+ revolve(b,iron,[[span+.033,holder],[shoulder+.025,holder],[shoulder+.022,holder*.94],[shoulder+.013,holder*.94],[shoulder+.012,holder],[shoulder+.004,holder],[shoulder,holder*.85],[shoulder,r*.78]]);
+ revolve(b,alloy,[[shoulder+.02,holder*.956],[shoulder+.016,holder*.956]],8,8,.108);
+ for(let j=0;j<6;j++){
+   const a=tau*j/6;
+   b.box(shoulder+.008,holder*Math.cos(a),holder*Math.sin(a),.007,.002,.008,carbon,a)
+ }
+ return b.done()
+}
+function toolTip(r){
+ const shape=new T.Shape([new T.Vector2(0,r),new T.Vector2(.026,r-.004),new T.Vector2(.025,r-.025),new T.Vector2(.003,r-.019)]);
+ const tip=mesh(new T.ExtrudeGeometry(shape,{depth:.008,bevelEnabled:false}),0xffbc40,.62,.23);
+ tip.position.z=-.008;return tip
+}
 function tooling(q){
  const head=new T.Group(),seat=new Parts(),post=new Parts();
  head.rotation.x=q.tilt;
- let turret;
+ let turret,endBank;
  if(q.swiss){
+   if(q.axials){
+     // Front-working tools ride their own cross slide, clear of the
+     // sub-spindle path before the bar-feed pass starts.
+     const bank=new Parts(),span=.222;
+     for(let i=0;i<q.axials;i++){
+       const drill=endTool(q,i,span);drill.position.z=-.107*i;bank.root.add(drill);
+       bank.tube(span+.03,0,-.107*i,.086,.037,steel,'x');
+       for(const sign of [-1,1])socket(bank,span+.011,.032*sign,-.107*i,.011,'x',-1)
+     }
+     bank.soft(span+.067,.008,-.052,.061,.114,.212,slate);
+     bank.box(span+.067,-.057,-.052,.066,.016,.206,alloy);
+     bank.box(span+.061,-.078,-.052,.122,.026,.21,iron);
+     for(let i=-1;i<2;i++)socket(bank,span+.069,i*.034,.056,.012,'z');
+     endBank=bank.done();head.add(endBank)
+   }
    // A gang slide indexes across the centreline while radially retracted.
    seat.box(.029,.246,-.012,.093,.144,.464,steel);
    seat.box(.016,.308,0,.069,.018,.473,alloy);
@@ -172,7 +250,7 @@ function tooling(q){
    // short to expose the active insert at the guide bushing.
    for(let j=-2;j<3;j++){
      const o=tool(new Parts(),j===1,q.kerf,true);
-     o.position.set(j===1?-.0045:0,j===1||j===0?0:j===2?.09:.047,j*.102);
+     o.position.set(j===1?-q.kerf*.5:0,j===1||j===0?0:j===2?.09:.047,j*.102);
      if(j===2)o.scale.y=.79;
      seat.box(.028,.297,.102*j,.088,.046,.087,iron);
      socket(seat,.077,.297,.102*j,.014);
@@ -218,15 +296,22 @@ function tooling(q){
      }
      holder.tube(.2,-.236,0,.044,.014,steel);
      holder.tube(.2,-.244,0,.026,.003,carbon);
+     const drillIndex=q.axials-j/2;
+     const axial=j%2===0&&drillIndex>=0&&drillIndex<q.axials;
      if(j===3||j===7){
        holder.tube(.2,-.258,0,.045,.031,iron);
        holder.tube(.2,-.282,0,.029,.021,alloy);
        holder.tube(.2,-.303,0,.012,.029,steel)
      }
-     if(j===0||j===10){
+     if(axial){
+       const end=endTool(q,drillIndex,.179);
+       end.position.y=-.281;holder.root.add(end);
+       holder.soft(.22,-.264,0,.066,.104,.083,iron);
+       for(const d of [-1,1])socket(holder,.224,-.318,.019*d,.014,'y',-1)
+     }else if(j===0||j===10){
        holder.box(.085,-.125,0,.149,.063,.059,iron);
        holder.box(.144,-.17,0,.072,.135,.06,iron);
-       const cutter=tool(new Parts(),j===10,q.kerf,false);
+       const cutter=tool(new Parts(),j===10,q.kerf,false,q.roller);
        cutter.position.y=-.281;holder.root.add(cutter)
      }else if(j%2){
        holder.tube(.093,-.212,0,.049,.059,iron,'x');
@@ -243,86 +328,77 @@ function tooling(q){
  }
  const fixed=post.done(),moving=seat.done();head.add(fixed,moving);
  return {root:head,update(a){
+   if(endBank)endBank.position.set(a.axialZ,0,a.axialY);
    fixed.position.x=q.swiss?q.cut:a.z;
-   moving.position.set(a.z+(q.swiss?a.shift*.0045:0),a.x,q.swiss?-.102*a.shift:0);
+   moving.position.set(a.z+(q.swiss?a.shift*q.kerf*.5:0),a.x,q.swiss?-.102*a.shift:0);
    if(turret)turret.rotation.x=a.index
  }}
 }
-// One persistent strip of rings. The last ring follows the insert instead
-// of revealing a complete finished part at the start of the cycle.
-function stock(q,color){
- const slices=64,rows=2*(q.form.length-1)+4,vertices=new Float32Array(rows*slices*3),normals=new Float32Array(vertices.length),indices=[];
+// Persistent rings allow the bore to advance and the OD to recede without
+// allocating or disposing Three geometry on every frame. Shoulder normals
+// are distinct from those on adjacent cylindrical and conical surfaces.
+function sectionMesh(q,color,span){
+ const slices=64,capacity=2*(q.form.length+10)*slices*3;
+ const vertices=new Float32Array(capacity),normals=new Float32Array(capacity),indices=[];
  const g=new T.BufferGeometry(),cs=[],sn=[];
- for(let j=0;j<slices;j++){
-   cs.push(Math.cos(tau*j/slices));sn.push(Math.sin(tau*j/slices));
-   for(let i=0;i<rows-1;i++){
-     const p=i*slices+j,n=i*slices+(j+1)%slices;
+ for(let j=0;j<slices;j++){cs.push(Math.cos(tau*j/slices));sn.push(Math.sin(tau*j/slices))}
+ for(let i=0;i<q.form.length+10;i++){
+   for(let j=0;j<slices;j++){
+     const p=i*2*slices+j,n=i*2*slices+(j+1)%slices;
      indices.push(p,p+slices,n,n,p+slices,n+slices)
    }
  }
  g.setIndex(indices);g.setAttribute('position',new T.BufferAttribute(vertices,3).setUsage(T.DynamicDrawUsage));
- g.setAttribute('normal',new T.BufferAttribute(normals,3));
- g.boundingSphere=new T.Sphere(new T.Vector3(-q.length/2,0,0),q.length);
- const work=mesh(g,color,.64,.26);
- function ring(i,x,r,nx,nr){
+ g.setAttribute('normal',new T.BufferAttribute(normals,3).setUsage(T.DynamicDrawUsage));
+ g.boundingSphere=new T.Sphere(new T.Vector3(-span/2,0,0),Math.hypot(span/2,q.radius));
+ const work=mesh(g,color,.72,.255);
+ const ring=(i,x,r,nx,nr)=>{
    for(let j=0;j<slices;j++){
-     const idx=3*(i*slices+j);
-     vertices[idx]=x;vertices[idx+1]=r*cs[j];vertices[idx+2]=r*sn[j];
-     if(nx!==undefined){
-       normals[idx]=nx;normals[idx+1]=nr*cs[j];normals[idx+2]=nr*sn[j]
-     }
+     const k=3*(i*slices+j);
+     vertices[k]=x;vertices[k+1]=r*cs[j];vertices[k+2]=r*sn[j];
+     normals[k]=nx;normals[k+1]=nr*cs[j];normals[k+2]=nr*sn[j]
    }
- }
- ring(0,0,0,1,0);ring(1,0,profile(q,0),1,0);
- // Use the local taper of each cut for both ends of that section.
- // Do not average across a shoulder or it looks like a rounded bead.
- for(let j=1;j<q.form.length;j++){
-   const [u0,r0]=q.form[j-1],[u1,r1]=q.form[j];
-   const a=Math.atan2((r1-r0)*q.radius,(u1-u0)*q.length);
-   ring(2*j,-u0*q.length,r0*q.radius,Math.sin(a),Math.cos(a));
-   ring(2*j+1,-u1*q.length,r1*q.radius,Math.sin(a),Math.cos(a))
- }
- ring(rows-2,0,0,-1,0);ring(rows-1,0,0,-1,0);
- const root=new T.Group();
- // A brighter turned surface and a darker sawn end follow the workpiece.
- const finish=new Float32Array(rows*slices*3);
- for(let j=0;j<rows;j++){
-   const machined=j>1&&j<rows-2;
-   for(let i=0;i<slices;i++){
-     const tone=machined?.97+.028*Math.sin(tau*i/slices):.77;
-     finish.fill(tone,(j*slices+i)*3,(j*slices+i+1)*3)
+ };
+ return {work,shape(section){
+   let i=0;
+   for(let j=1;j<section.length;j++){
+     const [x0,r0]=section[j-1],[x1,r1]=section[j];
+     const d=Math.hypot(x1-x0,r1-r0);if(d<1e-10)continue;
+     const nx=(r1-r0)/d,nr=(x0-x1)/d;
+     ring(i++,x0,r0,nx,nr);ring(i++,x1,r1,nx,nr)
    }
- }
- g.setAttribute('color',new T.BufferAttribute(finish,3));work.material.vertexColors=true;
- const stub=mesh(new T.CylinderGeometry(q.radius,q.radius,1,48).rotateZ(-Math.PI/2),color,.42,.46);
- stub.material.color.multiplyScalar(.74);
- const neck=mesh(new T.CylinderGeometry(q.radius,q.radius,q.kerf,48).rotateZ(-Math.PI/2),color,.55,.29);
- root.add(stub,neck,work);
- const left=q.swiss?-.236:-.441;
- let old=-1;
+   g.setDrawRange(0,i*3*slices);
+   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true
+ }}
+}
+
+function stock(q,color){
+ const root=new T.Group(),front=sectionMesh(q,color,q.length),rear=sectionMesh(q,color,.55);
+ const work=front.work,stub=rear.work;
+ stub.material.color.multiplyScalar(.76);stub.material.roughness=.41;
+ root.add(stub,work);
+ const left=q.swiss?-.415:-.475;
+ let old;
  return {root,update(a,angle){
-   if(old!==a.feed){
-     old=a.feed;
-     for(let j=1;j<q.form.length;j++){
-       const u=Math.min(a.feed,q.form[j-1][0]),v=Math.min(a.feed,q.form[j][0]);
-       ring(2*j,-u*q.length,profile(q,u));
-       ring(2*j+1,-v*q.length,profile(q,v))
-     }
-     ring(rows-2,-a.feed*q.length,a.radius);ring(rows-1,-a.feed*q.length,0);
-     g.attributes.position.needsUpdate=true
+   if(!old||old.feed!==a.feed||old.depth!==a.depth||old.prior!==a.prior||old.width!==a.width){
+     front.shape(turnSection(q,a))
    }
    work.rotation.x=angle;work.rotation.z=-a.fall*.028;
    const discharge=!a.detached?0:q.swiss?Math.max(0,(a.fall-.63)/.37):1-a.catchZ;
    const follow=discharge*discharge;
    work.position.set(a.xTip,-a.fall*a.fall*(.333-q.radius*.88)-follow*.047,a.fall*.033+.24*follow);
-   work.visible=a.feed>0&&(!a.detached||discharge<.995);
-   const end=a.detached?a.end:Math.max(a.end,q.cut+q.kerf*.5);
-   const boundary=a.detached?end:Math.max(q.cut-q.kerf*.5,end-q.kerf);
-   stub.position.x=(left+boundary)*.5;stub.scale.x=boundary-left;stub.rotation.x=angle;
-   neck.position.x=end-q.kerf/2;neck.visible=!a.detached&&a.neck>0;
-   neck.scale.y=neck.scale.z=a.neck/q.radius;neck.rotation.x=angle
+   work.visible=!a.detached||discharge<.995;
+   const end=a.detached?a.end:a.xTip-q.length;
+   if(!old||old.feed!==a.feed||old.end!==a.end||old.neck!==a.neck||old.depth!==a.depth||old.prior!==a.prior||old.detached!==a.detached){
+     const hole=a.point?Math.max(a.prior,a.width*Math.min(1,(a.depth-q.length)/a.point)):
+       a.depth>=q.length?a.width:a.prior;
+     rear.shape(a.detached?[[0,0],[0,q.radius],[left-end,q.radius]]:
+       [[-q.kerf*.22,0],[-q.kerf*.22,hole],[0,hole],[0,a.neck],[-q.kerf,a.neck],[-q.kerf,q.radius],[left-end,q.radius]])
+   }
+   old=a;stub.position.x=end;stub.rotation.x=angle
  }}
 }
+
 function bed(q){
  const b=new Parts(),tray=new Parts(),w=q.swiss?1.941:2.857,d=q.swiss?.504:.765;
  b.soft(0,-.542,-.121,w,.164,2*d-.35,slate);
@@ -423,6 +499,8 @@ function spray(q,m){
  const tip=coolantLine(b,path,aim,q.swiss?9:24);
  const jet=mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(tip,tip.clone().lerp(aim,.61).add(new v(0,.008,0)),aim),9,.0037,8,false),m.oil?0xffd371:0xe2f7ff,.02,.12);
  jet.material.transparent=true;jet.material.opacity=.67;jet.material.depthWrite=false;
+ const boreJet=new T.Mesh(new T.CylinderGeometry(.0037,.0037,1,8),jet.material);
+ boreJet.userData.own=true;
  const drops=81,curls=11;
  const mist=new T.InstancedMesh(new T.SphereGeometry(1,6,4),jet.material,drops);
  mist.frustumCulled=false;mist.userData.own=true;
@@ -438,11 +516,22 @@ function spray(q,m){
    object.rotation.set(i,3*i,-i*4.53);object.scale.setScalar(.66+(i%8)/12);
    object.updateMatrix();swarf.setMatrixAt(i,object.matrix)
  }
- hose.add(b.done(),jet);hose.rotation.x=q.tilt;root.add(hose,mist,chips,swarf);
+ hose.add(b.done(),jet,boreJet);hose.rotation.x=q.tilt;root.add(hose,mist,chips,swarf);
  const ca=Math.cos(q.tilt),sa=Math.sin(q.tilt);
  return {root,update(a,t,running,phase){
-   hose.position.set(a.z,a.x*ca,a.x*sa);
-   jet.visible=a.contact&&running;
+   // Direct coolant at the bore entrance; chips break free at the face.
+   // Keep the articulated nozzle clear of the blank as the drill advances.
+   const face=q.swiss?q.base:q.front;
+   const x=a.axial?Math.max(a.x,a.width):a.x,z=a.axial?Math.max(face,a.z):a.z;
+   hose.position.set(z,x*ca,x*sa);
+   jet.visible=a.contact&&running&&!a.axial;
+   boreJet.visible=a.contact&&running&&a.axial;
+   if(boreJet.visible){
+     direction.set(face-z+.002,a.width-x,.003).sub(tip);
+     boreJet.position.copy(tip).addScaledVector(direction,.5);
+     boreJet.scale.y=direction.length();
+     boreJet.quaternion.setFromUnitVectors(up,direction.normalize())
+   }
    // Sample the emission point at birth, so a retraction or turret index
    // can't drag already airborne chips along with the tool. Gravity remains
    // vertical even on the inclined bed.
@@ -457,7 +546,8 @@ function spray(q,m){
        const origin=pathAt(q,phase-f*age);
        if(!origin.contact)continue;
        const vx=.036+.125*Math.sin(j*13.22),vy=.092+.074*Math.cos(j*4),vz=.17+.114*Math.cos(j*4.65);
-       object.position.set(origin.z+vx*f,origin.x*ca+.004+vy*f-.6*f*f,origin.x*sa+vz*f);
+       const lip=origin.axial?origin.width:origin.x;
+       object.position.set((origin.axial?face:origin.z)+vx*f,lip*ca+.004+vy*f-.6*f*f,lip*sa+vz*f);
        if(droplet)object.quaternion.setFromUnitVectors(up,direction.set(vx,vy-1.2*f,vz).normalize());
        else object.rotation.set(j+t*4,j+t*22,t*11+j);
        object.scale.set(s,s*(droplet?1.85+f*1.8:1),s);object.updateMatrix();group.setMatrixAt(emitted++,object.matrix)
@@ -478,7 +568,7 @@ export function turning(m){
    // Spindle motion is slowed for readability. The chuck stops to refeed.
    const angle=spindleAngle(q,phase);
    frame.update(a);main.update(a,angle);sub?.update(a,angle);tool.update(a);work.update(a,angle);coolant.update(a,seconds,running,phase);
-   return {stage:a.stage,axes:a.axes,contact:a.contact&&running}
+   return {stage:a.stage,axes:a.axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex}
  }
  update(0,0,false);
  return {root,update}

@@ -1,14 +1,22 @@
+import {climateDefaults,lab,inBand} from './climate.mjs';
 import {roundBay} from './quality-rounds.mjs';
 
 // The first inspector is reserved for the release bench. Further positions
 // cover contiguous groups of bays and sample new work during a ten-minute visit.
 export const qcActive=p=>p.bays.some(m=>!m.outside)||p.shop.shipping.lots.some(v=>v.check);
-export const qcDefaults=()=>({people:1,wage:32,elapsed:0,samples:0,findings:0,history:[]});
+export const qcDefaults=()=>({...climateDefaults(),people:1,wage:32,elapsed:0,samples:0,findings:0,history:[]});
 export const roundMinutes=10;
 export function readQC(src,p,n){
  const q=p.shop.qc=qcDefaults(),v=src.qc;
  if(v==null)return;
  const invalid=()=>{throw Error('Invalid final QC department')};
+ if(v.hvac!==undefined){
+   if(typeof v.hvac!=='boolean')invalid();
+   for(const [key,max] of [['temperature',60],['humidity',100],['stable',lab.stable]]){
+     n(v[key],0,max);q[key]=v[key]
+   }
+   q.hvac=v.hvac;if(!q.hvac||!inBand(q))q.stable=0
+ }
  q.people=Math.min(p.bays.length+1,n(v.people,1,21,true));
  q.wage=n(v.wage,1,150,true);
  n(v.elapsed,0,1e12);q.elapsed=v.elapsed;

@@ -163,16 +163,16 @@ export function deck(p,scene,add,moving,wall,containers,piles){
    const load=new Parts();
    if(kind==='crate'){
      load.box(0,deckY+.07,0,1.16,.14,1.06,wood);
-     for(let i=0;i<12;i++)load.soft(.234*(i%4-1.5),deckY+.292,.28*(Math.floor(i/4)-1),.191,.301,.24,alloy);
+     for(let i=0;i<12;i++)load.soft(.234*(i%4-1.5),deckY+.17,.28*(Math.floor(i/4)-1),.184,.059,.267,alloy);
      for(const j of [-1,1])load.box(j*.547,deckY+.291,0,.044,.338,1.036,wood)
    }else{
      for(const j of [-1,1])load.box(0,deckY+.051,j*1.46,1.073,.102,.158,wood);
      for(let j=0;j<6;j++){
        const x=(j-2.5)*.155;
        if(kind==='round')load.tube(x,deckY+.18,0,.144,3.658,alloy,'z');
-       else load.box(x,deckY+.18,0,.141,.142,3.658,steel)
+       else load.box(x,deckY+.125,0,.141,.046,3.658,steel)
      }
-     for(const j of [-1,1])load.box(0,deckY+.258,j*1.46,1.011,.022,.078,nav)
+     for(const j of [-1,1])load.box(0,deckY+(kind==='round'?.258:.159),j*1.46,1.011,.022,.078,nav)
    }
    const o=load.done();rig.add(o);o.position.z=5.53;incoming.push(o)
  }

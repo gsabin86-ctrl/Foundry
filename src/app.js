@@ -3,7 +3,7 @@ import {bookChange} from './career.mjs';
 import {cycles} from './cycles.js';
 import {cellState,guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor} from './shops.mjs';
+import {Shops,cameraState,emptyFloor,workpieceFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell} from './handling.mjs';
@@ -50,6 +50,7 @@ const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get
   dock:gate=>{select(null);layers.flow=true;view.setLayers(layers);layersUI();gate?view.runwayView():view.dockView()},
   yard:()=>{select(null);layers.flow=true;layers.chips=true;view.setLayers(layers);layersUI();view.yardView()},
   layout:dimension,panel:(...args)=>desk.panel(...args),
+  enterLab:()=>{document.body.classList.remove('drawer');select(null);mode(true);view.enterLab()},
   quality:m=>{
     document.body.classList.remove('drawer');select(null);layers.flow=true;view.setLayers(layers);layersUI();
     if(m)view.roundView(m);else view.qualityView()
@@ -289,7 +290,7 @@ function validateShopName(el,except=-1){
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
  const make=()=>{
-   const next=initial();
+   const next=mode==='creative'&&$('startWith').value==='library'?workpieceFloor():initial();
    if(mode!=='creative'||$('startWith').value==='empty')emptyFloor(next);
    next.width=+$('newWidth').value;next.depth=+$('newDepth').value;next.grow=$('newGrow').checked;
    next.minDepth=next.depth;
@@ -300,7 +301,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="library">Workpiece library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -313,17 +314,21 @@ function createShop(copy,mode='creative'){
       if(!estimate.ok){budgetNotice(money(estimate.shortfall)+' short. Reduce the floor or service to fit your budget.');return false}
     }
     next.name=name;
+    const library=!copy&&mode==='creative'&&$('startWith').value==='library';
     switchShop(book.create(next,copy?snapshot():isCareer(next)?{running:false}:{}));
+    if(library)toast('Open Cycles to compare all 12 drawings and their tools.');
     if(!copy&&isCareer(next))toast(modeName(next)+' · Clock paused. Buy a machine and order stock at Receiving.')
   });
  click('backToShops',shopList);
  if(!copy){
   const update=()=>{
-    const example=mode==='creative'&&$('startWith').value==='example';
-    $('newDepth').min=example?100:40;
-    if(example&&+$('newDepth').value<100)$('newDepth').value=100;
+    const floor=mode==='creative'?$('startWith').value:'empty';
+    const min=floor==='library'?260:floor==='example'?100:40;
+    $('newDepth').min=min;
+    if(min>40&&+$('newDepth').value<min)$('newDepth').value=min;
+    $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':'';
     const draft=make(),d=draft.depth;
-    $('newSize').textContent=fmt(draft.width*d)+' ft² · '+(example?'4':'0')+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps');
+    $('newSize').textContent=fmt(draft.width*d)+' ft² · '+draft.bays.length+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps');
     $('newSize').insertAdjacentHTML('beforeend',previewMode(mode,draft));
     $('budgetNotice').hidden=true;
     $('modalActions').querySelector('.primary').textContent=mode==='creative'?'Create shop':'Start career'
@@ -367,10 +372,10 @@ function dimension(){
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
- <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Magazine loaders need staffed hours and support or an operator. Automated mills draw from staged pallets. The saw produces twelve blanks per length.</p>
+ <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Magazine loaders need staffed hours and support or an operator. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Packing consumes one carton per customer part. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
- <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Assign extra QC staff to sample in-process work. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. Truck loads accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
+ <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
  <h3>Explore the floor</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>

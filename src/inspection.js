@@ -1,30 +1,14 @@
 import {groundMetal} from './finish.js';
 import * as T from 'three';
-import {trace,cutterRadius,channelDepth} from './mill-path.mjs';
+import {finishedTurn} from './turning-metal.js';
+import {finishedMill} from './mill-stock.js';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {features,seat,land,top,ruby,park} from './probing.mjs';
+import {features,seat,top,ruby,park} from './probing.mjs';
 
 const white=0xe6ebee,trim=0x39414c,black=0x141b24,rail=0xb7c3ce,gray=0x647587,blue=0x1f66af;
 const tau=2*Math.PI;
-function machinedPlate(b,color,payload){
- // Match the same channel, shoulder and centre island as the mill view.
- const depth=channelDepth*.001;
- function loop(path,offset){
-   for(let i=0;i<=96;i++){
-     const [x,y]=trace(i/96,offset);
-     path[i?'lineTo':'moveTo'](x/1000,y/1000)
-   }
-   path.closePath();return path
- }
- const rim=new T.Shape();
- rim.moveTo(-.18,-.124);rim.lineTo(.18,-.124);rim.lineTo(.18,.124);rim.lineTo(-.18,.124);rim.closePath();
- rim.holes.push(loop(new T.Path(),cutterRadius));
- const island=loop(new T.Shape(),-cutterRadius);
- const finish={color,metalness:.79,roughness:.248};
- surface(payload,new T.BoxGeometry(.36,.08-depth,.248),{...finish,color:new T.Color(color).multiplyScalar(.83)},0,top-(depth+.08)/2);
- const cut=new T.ExtrudeGeometry([rim,island],{depth,bevelEnabled:false});
- surface(payload,cut,finish,0,top-depth).rotation.x=-Math.PI/2;
+function plateFixture(b){
  // Dowel-located raised fixture leaves the side faces accessible.
  b.soft(0,.186,0,.45,.072,.429,0x4f606f);
  b.soft(0,.234,0,.374,.024,.281,0x25303a);
@@ -43,23 +27,9 @@ function surface(parent,geometry,options,x=0,y=0,z=0){
  o.position.set(x,y,z);o.userData.own=true;o.receiveShadow=true;
  parent.add(o);return o
 }
-function turned(b,profile,color){
- const points=profile.map(([x,y])=>new T.Vector2(x,y));
- const lathe=new T.LatheGeometry(points,64);
- // Facet only the circumferential breaks, leaving the bore wall cylindrical.
- for(let i=0;i<=64;i++){
-   for(let j=0;j<profile.length;j++){
-     const k=i*profile.length+j,a=i*tau/64;
-     const [nx,ny]=profile[j].slice(2);
-     lathe.attributes.normal.setXYZ(k,nx*Math.sin(a),ny,nx*Math.cos(a))
-   }
- }
- surface(b.root,lathe,{color,metalness:.82,roughness:.223})
-}
-// Illustrative turned and prismatic parts. Hole and face locations are shared
-// with the probe motion, including a genuine open bore on the turned part.
+// Fixtures stay on the pallet while the actual job geometry is transferred.
 export function workpiece(m){
- const b=new Parts(),payload=new T.Group(),metal=metals[m.material].metal,{round,x,bore}=features(m);
+ const b=new Parts(),payload=new T.Group(),metal=metals[m.material].metal,{round,x,scale,base}=features(m);
  b.soft(0,.046,0,.59,.082,.597,0x18515b);
  b.box(0,.092,0,.56,.018,.565,0x89a2b0);
  b.soft(0,.117,0,.546,.034,.545,trim);
@@ -74,20 +44,21 @@ export function workpiece(m){
    b.tube(d*.242,.192,0,.018,.004,trim)
  }
  if(round){
-   const r=m.kind==='swiss'?.187:.212;
-   turned(b,[
-     [r-.004,.15,1,0],[r, .154,1,0],[r,land-.004,1,0],[r-.004,land,0,1],
-     [x+.006,land,0,1],[x+.003,land+.003,1,0],[x+.003,land+.014,1,0],
-     [x,land+.016,1,0],[x,top-.004,1,0],[x-.004,top,0,1],
-     ...(bore?[[bore+.003,top,0,1],[bore,top-.003,-1,0],[bore,.15,-1,0]]:[[0,top,0,1]])
-   ],metal);
-   if(bore)b.tube(0,.151,0,bore*2,.002,black);
+   // A raised collet nest supports the flange from below. The bore stays open.
+   const r=Math.max(.055,x+.026),h=base-.15;
+   b.tube(0,.15+h/2,0,r*2,h,trim);
+   b.tube(0,base-.004,0,2*r+.006,.008,rail);
+   b.tube(0,base+.0002,0,2*x-.003,.0004,black);
    for(let k=0;k<6;k++){
-     const a=k*tau/6,h=(x+r)/2;
-     b.tube(h*Math.cos(a),land+.0005,h*Math.sin(a),.025,.0017,gray);
-     b.tube(h*Math.cos(a),land+.0016,h*Math.sin(a),.019,.0011,black)
+     const a=k*tau/6,d=r-.009;
+     b.tube(d*Math.sin(a),base+.0004,d*Math.cos(a),.009,.001,black)
    }
- }else machinedPlate(b,metal,payload);
+   const body=finishedTurn(m,metal,scale);
+   body.position.y=base;payload.add(body)
+ }else{
+   plateFixture(b);
+   const body=finishedMill(m,metal);body.position.y=top;payload.add(body)
+ }
  const part=b.done();part.add(payload);part.payload=payload;
  // Dynamic elements do not cast a stale silhouette into the static shop map.
  part.traverse(o=>o.castShadow=false);

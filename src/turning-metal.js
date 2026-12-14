@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {turningSpec,turnSection} from './turning-path.mjs';
 import {Parts as ModelParts} from './models.js';
 
 const tau=Math.PI*2;
@@ -108,4 +109,13 @@ export function coolantLine(b,path,aim,n=9){
  const o=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,metalness:.05,roughness:.28}));
  o.userData.own=true;b.root.add(o);
  return tip
+}
+// Same surface as the released part, reoriented base-down for the pallet.
+// Caller selects a uniform display scale in world units per millimetre.
+export function finishedTurn(m,color,scale=.001){
+ const q=turningSpec(m),b=new Parts();
+ const points=turnSection(q).map(([x,r])=>[(x+q.length)*scale/q.scale,r*scale/q.scale]);
+ const piece=revolve(b,color,points,64);
+ b.root.remove(piece);piece.rotation.z=Math.PI/2;piece.receiveShadow=true;
+ return piece
 }

@@ -9,7 +9,7 @@ const day=1440;
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
 function shop(mode){
  const p=emptyFloor(initial());
- Object.assign(p.shop,{shifts:1,shiftHours:8,support:1,truck:'staffed'});
+ Object.assign(p.shop,{phase3:280,shifts:1,shiftHours:8,support:1,truck:'staffed'});
  assert(startCareer(p,mode).ok);
  return copy(p)
 }

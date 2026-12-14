@@ -1,3 +1,4 @@
+import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {newShipping,stagingPads,packingCount,serveDock,planLoad,nextPack,sumLots,pounds,available,parts} from './shipping.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight} from './handling.mjs';
@@ -5,7 +6,7 @@ import {roundStock,sawing,stockPath} from './drive.mjs';
 import {releaseTruck,gateHold} from './handling.mjs';
 
 export const batch=12;
-export const perBar=m=>m.kind==='turn'?24:48;
+export const perBar=lengthYield;
 export const onShift=s=>s.minutes%1440<s.shiftHours*s.shifts*60;
 export const staffed=(s,key)=>s.line[key]&&onShift(s);
 export const driveOK=s=>s.truck==='auto'||staffed(s,'driver');
@@ -16,11 +17,11 @@ export const lotID=m=>m.kind+'-'+m.material+'-'+m.job;
 export const lot=()=>({round:0,square:0,bought:0,cut:0,local:0,staged:0,used:0,received:0});
 export function stockFor(m,saw=true,example=false){
  const bar=roundStock(m);
- const stock={...lot(),method:!bar&&saw?'saw':'buy',operator:true,request:false,reserve:{},autoStage:example,want:0,ordered:0,due:0,diameter:m.kind==='turn'?1.5:m.job===1?.25:.5};
+ const stock={...lot(),drawing:drawing(m).code,method:!bar&&saw?'saw':'buy',operator:true,request:false,reserve:{},autoStage:example,want:0,ordered:0,due:0,diameter:bar?drawing(m).barIn:.5};
  if(example){
   if(bar)stock.round=9;else if(saw)stock.square=14;else stock.bought=144;
   stock.local=bar?perBar(m):batch;
-  stock.received=stock.local+stock.round*perBar(m)+stock.square*batch+stock.bought;
+  stock.received=stock.local+stock.round*perBar(m)+stock.square*lengthYield(m)+stock.bought;
  }
  return stock
 }
@@ -54,7 +55,7 @@ export function returnSaw(p){
 }
 export const magazine=m=>Math.max(1,Math.floor(6/m.stock.diameter));
 export const vendorSource=m=>roundStock(m)?'round':m.stock.method==='saw'?'square':'bought';
-export const unitSize=m=>roundStock(m)?perBar(m):m.stock.method==='saw'?batch:1;
+export const unitSize=m=>roundStock(m)?perBar(m):m.stock.method==='saw'?lengthYield(m):1;
 export const stockLabel=m=>roundStock(m)?'bars':m.stock.method==='saw'?'lengths':'blanks';
 export const busyLot=(p,m)=>m.stock.ordered>0||p.shop.line.haul?.id===m.id||p.shop.line.sawId===m.id||m.stock.want>0;
 export function archiveLot(p,m){
@@ -67,10 +68,11 @@ export function switchLot(p,m,grade,job,reset=false){
  archiveLot(p,m);
  m.stock={...stockFor({...m,job},p.shop.line.saw),operator:m.stock.operator,reserve:m.stock.reserve}
 }
-// Representative unit weights, with one skid or bundle per vendor visit.
+// Nominal unit weights, with one skid or bundle per vendor visit.
 export function limit(p,m,inbound){
  const l=p.shop.shipping.limits;
- const lb=roundStock(m)?Math.PI*36*m.stock.diameter**2*[.098,.29,.307,.16][m.material]:(m.unitLb||parts(m))*2*(inbound?unitSize(m):1);
+ const job=drawing(m);
+ const lb=roundStock(m)||inbound&&m.stock.method==='saw'?job.lengthLb:job.blankLb;
  const room=Math.min(l.forks,inbound?available(l):Infinity)-l.pallet;
  return Math.max(0,Math.min(10000,Math.floor(room/lb)))
 }
@@ -78,6 +80,8 @@ export function orderMaterial(p,m,qty,method=m.stock.method,diameter=m.stock.dia
  const a=m.stock;
  if(!Number.isInteger(qty)||qty<1||qty>1e7||a.ordered)throw Error('Check vendor quantity or outstanding delivery');
  if(!['saw','buy','machined'].includes(method)||roundStock(m)&&method!=='buy'||method==='saw'&&!p.shop.line.saw)throw Error('Choose an available stock form');
+ if(roundStock(m)&&diameter!==drawing(m).barIn)throw Error('This drawing requires '+drawing(m).stock);
+ if(!stockFits(m))throw Error('Start a new lot for the approved stock');
  if(!Number.isFinite(diameter)||diameter<.125||diameter>4||a.received&&(method!==a.method||diameter!==a.diameter))throw Error('Stock specification locked to this work order');
  if(!limit(p,{...m,stock:{...a,method,diameter}},true))throw Error('One unit exceeds the vehicle limits');
  Object.assign(a,{ordered:qty,method,diameter,due:p.shop.minutes+2})
@@ -85,13 +89,14 @@ export function orderMaterial(p,m,qty,method=m.stock.method,diameter=m.stock.dia
 export const inTransit=(p,m)=>{const h=p.shop.line.haul;return h?.id===m.id&&!h.placed&&h.source!=='inbound'&&!h.picked?h.qty:0};
 export const freeStock=(p,m)=>m.stock[sourceOf(p,m)]-m.stock.want-inTransit(p,m);
 export function requestStock(p,m,qty){
+ if(!stockFits(m))throw Error('Start a new lot for the approved stock');
  if(!Number.isInteger(qty)||qty<1||qty>freeStock(p,m))throw Error('Insufficient stock on this work order');
  if(!limit(p,m,false))throw Error('One unit exceeds the forklift limit');
  m.stock.want+=qty;m.stock.request=true
 }
 export function refill(s,m){
  const a=m.stock;
- if(!a.staged||gateHold(m)||m.done>=m.target)return;
+ if(!stockFits(m)||!a.staged||gateHold(m)||m.done>=m.target)return;
  const bar=roundStock(m);
  if(bar&&(!onShift(s)||!(s.support||(!m.auto&&a.operator))))return;
  if(!bar&&(!hasOperator(s,m)||a.local>0))return;
@@ -133,11 +138,18 @@ export function readMaterials(raw,p,n,flag){
  p.bays.forEach((m,i)=>{
   if(!modern){m.stock=stockFor(m,false,true);return}
   const q=raw.bays[i].stock;
+  if(q.drawing!==undefined&&q.drawing!==drawing(m).code)throw Error('Stock drawing and machine do not match');
   const a=m.stock={...stockFor(m),autoStage:true,...checked(q),operator:flag(q.operator),request:flag(q.request),method:['saw','machined'].includes(q.method)?q.method:'buy',reserve:{}};
   if(raw.version>=7){
     for(const key of ['want','ordered'])a[key]=n(q[key],0,1e7,true);
     n(q.due,0,1e12);a.due=q.due;n(q.diameter,.125,4);a.diameter=q.diameter;
     a.autoStage=flag(q.autoStage);
+    if(q.legacyYield===true||!q.drawing&&(a.received||a.ordered))a.legacyYield=true;
+    if(!stockFits(m)&&!a.legacyYield){
+      if(q.drawing)throw Error('Incompatible bar stock');
+      a.diameter=drawing(m).barIn
+    }
+    if(!stockFits(m)){a.want=0;a.request=false}
     if(a.want>a[sourceOf(p,m)]||roundStock(m)&&a.method!=='buy')throw Error('Invalid stock assignment')
   }else if(!l.saw&&!roundStock(m))a.method='buy';
   for(const [key,v] of Object.entries(q.reserve)){
@@ -176,7 +188,7 @@ export function dispatch(p){
    if(s.run||s.freight.move||s.freight.rig||l.haul){c.turn=(task+1)%4;break}
  }
 }
-export const wantsStock=(p,m)=>!gateHold(m)&&m.stock[sourceOf(p,m)]>0&&
+export const wantsStock=(p,m)=>stockFits(m)&&!gateHold(m)&&m.stock[sourceOf(p,m)]>0&&
  (m.stock.want>0||m.stock.autoStage&&!m.stock.staged&&m.stock.local<=Math.ceil((roundStock(m)?perBar(m):batch)/4)&&needsBatch(m));
 function stockJob(p){
  const s=p.shop,l=s.line;
@@ -208,8 +220,9 @@ export function serve(p,seconds){
  if(l.sawId&&l.attendant){
   const m=p.bays.find(m=>m.id===l.sawId);
   l.cutTime+=seconds;
-  if(l.cutTime+1e-8>=l.cutSec*batch){
-    m.stock.cut+=batch;l.cutCount+=batch;l.sawId=0;l.cutTime=0
+  const yieldCount=lengthYield(m);
+  if(l.cutTime+1e-8>=l.cutSec*yieldCount){
+    m.stock.cut+=yieldCount;l.cutCount+=yieldCount;l.sawId=0;l.cutTime=0
   }
  }
  serveDock(p.shop,seconds,packingCount(p));
@@ -245,11 +258,12 @@ export function shortages(p){
  if(!driveOK(s)&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push(['crew','Forklift needs a driver']);
  if(!l.cartons&&(l.queue||left.some(m=>!m.outside)))ret.push(['pack','Out of shipping cartons']);
  for(const m of left){
+  if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
   if(!hasOperator(s,m))ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(!m.stock.local&&m.stock.staged&&roundStock(m))ret.push(['crew','Bar magazine needs staff']);
   if(!m.stock.local&&!m.stock.staged&&!m.stock.want&&l.haul?.id!==m.id&&m.stock[sourceOf(p,m)])ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' ready to stage']);
-  if(!m.stock.local&&!m.stock.staged&&!m.stock.ordered&&l.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&l.sawId!==m.id))ret.push(['stock','Bay '+(p.bays.indexOf(m)+1)+' needs '+(roundStock(m)?'round bar':sawing(p,m)?'square stock':'purchased blanks')])
+  if(!m.stock.local&&!m.stock.staged&&!m.stock.ordered&&l.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&l.sawId!==m.id))ret.push(['stock','Bay '+(p.bays.indexOf(m)+1)+' needs '+(roundStock(m)?'round bar':sawing(p,m)?'flat stock':'purchased blanks')])
  }
  return ret
 }

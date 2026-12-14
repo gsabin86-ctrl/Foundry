@@ -1,6 +1,6 @@
 import {commission} from './fluids.mjs';
 import {sackSize,parts} from './shipping.mjs';
-import {startup,stockFor} from './materials.mjs';
+import {startup,stockFor,perBar} from './materials.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
 export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
@@ -32,7 +32,7 @@ export function initial(){
  const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,minDepth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
  // Prior shift inventory puts the first sack one cut from pickup.
  const s=p.shop,f=s.freight;
- s.truck='staffed';bays.forEach(m=>commission(s,m,true));
+ s.phase3=300;s.truck='staffed';bays.forEach(m=>commission(s,m,true));
  [bays[0],bays[2],bays[3]].forEach((m,i)=>{
    const count=[12,8,6][i];
    s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count};
@@ -40,8 +40,8 @@ export function initial(){
  });
  s.qc.people=2;bays[3].inspection='optical';
  bays[2].inspection='cmm';s.shipping.request=true;s.shipping.turn=1;
- Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.02,seconds:72});
- s.line.haul=null;bays[0].stock.local=48;bays[0].stock.received+=48;
+ Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.005,seconds:72});
+ s.line.haul=null;bays[0].stock.local=perBar(bays[0]);bays[0].stock.received+=bays[0].stock.local;
  for(const [g,count] of [3,2,2,1].entries()){
    s.bins[g].kg=[388,321,452,168][g];
    for(let i=0;i<count;i++){

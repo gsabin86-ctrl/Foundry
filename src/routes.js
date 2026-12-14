@@ -1,3 +1,4 @@
+import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
 import {loadTime,beltTime,sites,ease,depositTime} from './transfer.mjs';
 import {hasOperator,onShift} from './materials.mjs';
@@ -85,7 +86,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
     else if(sample.time>=atGate+dwell*.5)sample.time=atGate-.23;
     last=m.held
   }
-  const waiting=shared?.owner===m.id&&sample.time<atGate+dwell&&!onShift(p.shop);
+  const waiting=shared?.owner===m.id&&sample.time<atGate+dwell&&!(onShift(p.shop)&&climateReady(p.shop));
   const enabled=active(p.shop,m);
   if(!scene.study&&m.done!==made){
    if(!enabled&&m.done>made&&gate){
@@ -116,7 +117,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
       const rank=slot>=0?slot:q.length;
       const stop=Math.max(travel,atGate-.58-rank*.424);
       if(sample.time>=stop){
-        if(!shared.owner&&!rank&&onShift(p.shop)){
+        if(!shared.owner&&!rank&&onShift(p.shop)&&climateReady(p.shop)){
           if(slot===0)q.shift();
           shared.owner=m.id
         }else{

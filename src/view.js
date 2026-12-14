@@ -349,7 +349,14 @@ export class View{
  }
  dockView(){this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)}
  qualityView(){
-   this.frameArea(qcActive(this.plan)?4.58:5.52,1.15,packZ(this.plan)+2.19,Math.max(6.35,4.61*this.width/this.height),.764,-.275)
+   const full=qcActive(this.plan);
+   this.frameArea(full?3.53:4.89,1.33,packZ(this.plan)+gateZ+.36,Math.max(full?7.56:4.75,4.89*this.width/this.height),.888,0)
+ }
+ enterLab(){
+   const full=qcActive(this.plan);
+   this.player.position.set(full?1.08:3.94,1.675,packZ(this.plan)+gateZ+1.295);
+   this.look=full?-.506:-.41;this.dip=-.153;
+   this.gateQC.room.step(0)
  }
  roundView(m){
    const z=this.gateQC.walkers[0]?.position.z??center(this.plan,this.plan.bays.indexOf(m));
@@ -496,6 +503,7 @@ export class View{
       for(const o of v.hidden||[])o.visible=false
     }
   }
+  this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
   const shot=v.robot?track(v,phase*v.duration):null,inside=machine||shot?.inside;
@@ -521,6 +529,7 @@ export class View{
   if(!this.world)return;
   if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
   if(this.walk)this.move(dt);
+  this.gateQC?.room?.step(dt);
   this.delta=dt*this.speed;
   if(this.speed){
     this.time+=this.delta;

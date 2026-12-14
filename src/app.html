@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Foundry · Revision D · Machine shop simulator</title>
+<title>Foundry · Revision E · Machine shop simulator</title>
 <meta name="color-scheme" content="dark light">
 <script>try{if(localStorage.getItem('foundry-appearance')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
 <style>/*CSS*/</style></head><body>
 <header>
- <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV D</small></div>
+ <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV E</small></div>
  <i class="rule titleRule"></i><button id="project" title="Switch or manage shops"><i data-i="Factory"></i><span id="shopName"></span><i data-i="ChevronDown"></i></button>
  <nav id="mode"><button class="active" id="build"><i data-i="Box"></i>Build</button><button id="walk"><i data-i="Footprints"></i>Walk</button></nav>
  <div class="tools"><button id="appearance" title="Switch to light mode" aria-label="Switch to light mode"><i data-i="Sun"></i></button><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-i="Undo2"></i></button><button id="redo" title="Redo (Ctrl Y)" aria-label="Redo"><i data-i="Redo2"></i></button>
@@ -57,7 +57,7 @@
      <button id="cycleHome" title="Reset camera" aria-label="Reset camera"><i data-i="Focus"></i></button>
     </div>
   </div>
-  <div class="cycleCaption"><b id="cyclePart"></b><span id="cycleInfo"></span><div id="cycleModes" role="group" aria-label="Station view"></div></div>
+  <div class="cycleCaption"><b id="cyclePart"></b><span id="cycleInfo"></span><span id="cycleTool" hidden></span><div id="cycleModes" role="group" aria-label="Station view"></div></div>
   <div class="cycleConsole">
     <div class="cycleReadout"><div><span id="cycleDot"></span><b id="cycleAction"></b><small id="cyclePass"></small></div>
     <div id="cycleAxes"></div><small class="measure">mm</small></div>

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor} from '../src/shops.mjs';
+import {emptyFloor,workpieceFloor} from '../src/shops.mjs';
 import {orderMaterial} from '../src/materials.mjs';
 import {dispatch} from '../src/materials.mjs';
 import {advance} from '../src/ops.mjs';
@@ -12,6 +12,7 @@ function example(p,name){
  fs.writeFileSync(name+'.foundry.json',JSON.stringify(p,null,2));
  const q=readPlan(p);advance(q,400);readPlan(q)
 }
+example(workpieceFloor(),'Workpiece library');
 {
  const p=initial();
  p.shop.shipping.request=false;p.shop.shipping.auto=false;

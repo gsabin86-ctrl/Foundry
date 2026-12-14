@@ -34,6 +34,9 @@ export function cycles(ctx){
    const r=result||{stage:v.phase>.5?'Release pallet':'Locate pallet'},g=el('cycleAction');
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
+   const tool=el('cycleTool'),label=r.tool||r.feature||'';
+   if(tool.textContent!==label)tool.textContent=label;
+   tool.hidden=!label;
    const probe=r.point?('Point '+r.point+' of '+r.total):'';
    el('cyclePass').textContent=r.caption||(v.j>=0||v.robot||v.final?probe:(r.contact?'Cutting':'Positioning'));
    const axes=r.axes||(Number.isFinite(result?.x)?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
@@ -88,7 +91,7 @@ export function cycles(ctx){
    }
    el('cycleSelect').value=idx;last=null;
    el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+catalog[m.kind].title:j<0?orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
-   el('cyclePart').textContent=job[0]+'  /  '+metals[m.material].name;
+   el('cyclePart').textContent=job[1]+' · '+job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
  function open(id,j){
@@ -105,7 +108,7 @@ export function cycles(ctx){
      })
    }
    for(const m of view.plan.bays)if(!m.outside)list.push({m,j:-4,name:'Final QC · '+instruments[m.inspection],label:'Final QC'});
-   el('cycleSelect').innerHTML=list.map(({m,j,name},n)=>`<option value="${n}">${tag(m)}   ·   ${name}${j>=0?'   /   '+(j+1):''}</option>`).join('');
+   el('cycleSelect').innerHTML=list.map(({m,j,name},n)=>`<option value="${n}">${tag(m)}   ·   ${name}${j>=0?'   /   '+(j+1):''}   ·   ${getJob(m)[0]}</option>`).join('');
    el('cycleNext').disabled=el('cyclePrev').disabled=list.length===1;
    document.body.classList.add('studying');el('cycleUI').hidden=false;
    view.resize();

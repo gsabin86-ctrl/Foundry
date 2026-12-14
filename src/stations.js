@@ -1,3 +1,4 @@
+import {lengthYield,sawYield} from './workpieces.mjs';
 import * as T from 'three';
 import {work} from './ops.mjs';
 import {padZ,sumLots,packingCount,packingPitch,packingStart,cartonEvent} from './shipping.mjs';
@@ -24,7 +25,7 @@ function blanks(b,x,y,z,metal){
   b.box(x+side*.462,y+.223,z,.052,.338,.875,card);
   b.box(x,y+.225,z+side*.419,.911,.342,.044,card)
  }
- for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)b.soft(x+.214*(i-1.5),y+.25,z+.251*j,.184,.305,.221,metal)
+ for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)b.soft(x+.214*(i-1.5),y+.151,z+.251*j,.165,.053,.239,metal)
 }
 function staffedSign(b,x,y,z,title,c){
  b.box(x,y,z,1.727,.321,.073,dark);
@@ -67,13 +68,14 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
    for(const dz of [-1.614,-.824,.824,1.614])b.box(0,y,dz,1.017,.123,.118,amber);
    for(let j=0;j<4;j++){
     const item=new Parts();
-    if(bar)item.tube(0,0,0,.128,3.658,j===0?silver:metal.metal,'z');
-    else item.soft(0,0,0,.171,.179,3.658,metal.metal);
-    const part=item.done();part.position.set(x+.288-.197*j,y+.167,z);
+    const dia=Math.min(.114,.028+.059*a.diameter);
+    if(bar)item.tube(0,0,0,dia,3.658,j===0?silver:metal.metal,'z');
+    else item.soft(0,0,0,.171,.055,3.658,metal.metal);
+    const part=item.done();part.position.set(x+.288-.197*j,y+(bar?.062+dia/2:.09),z);
     moving(part,o=>o.visible=a[bar?'round':'square']>h*4+j)
    }
   }
-  staffedSign(b,0,2.203,1.893,tag(m)+(bar?'  •  BAR':'  •  SQUARE'),'#253c50');
+  staffedSign(b,0,2.203,1.893,tag(m)+(bar?'  •  BAR':'  •  FLAT BAR'),'#253c50');
   b.sign(metal.short,.031,1.84,1.891,1.11,.26,'white',metal.color);
   wall(x,z,1.11,3.848,2.349,'rack:'+m.id)
  }else{
@@ -101,8 +103,8 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
   b.box(-.783,.745,dz,.641,.138,.142,amber)
  }
  for(let j=0;j<3;j++){
-   const bundle=new Parts();bundle.soft(0,0,0,.233,.217,3.658,j===2?steel:silver);
-   const obj=bundle.done();obj.position.set(x-.746,.931+.235*j,z-.369);
+   const bundle=new Parts();bundle.soft(0,0,0,.233,.075,3.658,j===2?steel:silver);
+   const obj=bundle.done();obj.position.set(x-.746,.854+.076*j,z-.369);
    moving(obj,o=>o.visible=p.bays.some(m=>sawing(p,m)&&m.stock.square>j))
  }
  for(const a of [-1,1]){
@@ -123,8 +125,8 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  b.sign('CNC   /   BANDSAW',0,.368,.861,.822,.143,'white','#203448');
  b.box(-.532,1.278,.392,.152,1.249,.208,dark);
  for(const side of [-1,1]){
-  b.soft(.219*side,.913,.192,.112,.284,.34,nav);
-  b.tube(.368*side,.924,.192,.106,.211,silver,'x')
+  b.soft(.119*side,.847,.192,.112,.148,.34,nav);
+  b.tube(.282*side,.847,.192,.091,.214,silver,'x')
  }
  b.box(.623,1.082,-.122,.091,1.119,.09,dark);
  b.soft(.659,1.551,-.121,.167,.491,.453,nav);
@@ -161,30 +163,38 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
   saw.tube(side*.536,.139,.295,.131,.028,silver,'z');
   for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.139+.092*Math.sin(j*pi/3),.289,.013,.01,dark,'z')
  }
- const feed=new Parts();feed.soft(0,0,0,.221,.204,1,silver);
- const billet=new Parts();billet.soft(0,0,0,.216,.221,.266,silver);
+ const feed=new Parts();feed.soft(0,0,0,.124,.04,1,silver);
+ const billet=new Parts();billet.soft(0,0,0,.124,.04,.18,silver);
  const cut=new Parts();
  cut.box(0,.074,0,.939,.071,.865,wood);
  for(const side of [-1,1]){
    cut.box(0,.19,side*.421,.934,.263,.023,card);
    cut.box(.46*side,.19,0,.041,.263,.839,card)
  }
- const collected=()=>p.bays.some(m=>sawing(p,m)&&m.stock.cut>0);
- for(let k=0;k<batch;k++){
+ const inventory=()=>p.bays.reduce((n,m)=>n+(sawing(p,m)?m.stock.cut:0),0);
+ const collected=()=>inventory()>0;
+ for(let k=0;k<sawYield;k++){
    const unit=new Parts();
-   unit.soft(0,0,0,.187,.245,.24,k%2?silver:0x9cabb7);
+   unit.soft(0,0,0,.124,.04,.18,k%2?silver:0x9cabb7);
    moving(unit.done(),o=>{
-     o.visible=collected()||Math.floor(l.cutTime/l.cutSec)>k;
-     o.position.set(x+(k%4-1.5)*.216,1.023,z+1.38+(Math.floor(k/4)-1)*.263)
+     o.visible=inventory()+Math.floor(l.cutTime/l.cutSec)>k;
+     o.position.set(x+(k%5-2)*.154,.925,z+1.38+(Math.floor(k/5)-1.5)*.19)
    })
  }
  const phase=()=>l.cutTime/l.cutSec%1;
+ const slot=()=>Math.min(sawYield-1,inventory()+Math.floor(l.cutTime/l.cutSec));
  moving(saw.done(),o=>{const u=phase();o.position.set(x,1.524-(l.sawId?Math.sin(u*pi)**4*.592:0),z+head)});
  moving(feed.done(),o=>{
-   const d=3.658*(1-Math.floor(l.cutTime/l.cutSec)/batch);
-   o.visible=!!job();o.scale.z=d;o.position.set(x,.93,z+head-d/2+.27*clamp(phase()*3))
+   const length=job()?.stock.legacyYield?3.658/lengthYield(job()):.1832;
+   const d=3.658-length*Math.floor(l.cutTime/l.cutSec);
+   const cut=phase()>=.53?.18:0;
+   o.visible=!!job();o.scale.z=d-cut;o.position.set(x,.841,z+head-(d+cut)/2+.18*clamp(phase()*3))
  });
- moving(billet.done(),o=>{const u=clamp((phase()-.53)*2.17);o.visible=!!job()&&u>0;o.position.set(x,1.04+.22*Math.sin(pi*u),z+head+.13+u*(1.232-head))});
+ moving(billet.done(),o=>{
+   const u=clamp((phase()-.53)/.47),k=slot();
+   o.visible=!!job()&&phase()>=.53;
+   o.position.set(x+(k%5-2)*.154*u,.841+.084*u+.22*Math.sin(pi*u),z+head+.09+u*(1.29+(Math.floor(k/5)-1.5)*.19-head))
+ });
  moving(condense(cut.done()),o=>{o.visible=collected()||!!l.sawId;o.position.set(x,.793,z+1.38)});
  const sawOperator=person(1);
  moving(sawOperator.root,(o,t)=>{
@@ -276,6 +286,7 @@ export function stations(p,scene,add,moving,wall,flag){
    shelfDisplay(p,m,i,moving);
    if(i!==j)rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
    if(bar){
+     const dia=Math.min(.102,.024+.052*m.stock.diameter);
      const crate=new Parts();
      crate.box(0,.1,0,3.846,.126,.84,wood);
      for(const j of [-1,1]){
@@ -284,11 +295,11 @@ export function stations(p,scene,add,moving,wall,flag){
      }
      moving(crate.done(),o=>{o.visible=m.stock.staged>0;o.position.set(-4.64,0,z+1.24)});
      for(let k=0;k<12;k++){
-       const item=new Parts();item.tube(0,0,0,.104,3.658,metals[m.material].metal,'x');
-       moving(item.done(),o=>{o.visible=k<m.stock.staged;o.position.set(-4.64,.221+Math.floor(k/6)*.106,z+1.24+(k%6-2.5)*.119)})
+       const item=new Parts();item.tube(0,0,0,dia,3.658,metals[m.material].metal,'x');
+       moving(item.done(),o=>{o.visible=k<m.stock.staged;o.position.set(-4.64,.165+dia*(.5+Math.floor(k/6)),z+1.24+(k%6-2.5)*.119)})
      }
      for(let n=0;n<10;n++){
-      const bars=new Parts();bars.tube(0,0,0,.058,3.658,n?metals[m.material].metal:silver,'x');
+      const bars=new Parts();bars.tube(0,0,0,Math.min(.058,dia),3.658,n?metals[m.material].metal:silver,'x');
       moving(bars.done(),o=>{const a=m.stock.local,full=perBar(m);
         o.visible=a>n*full;
         o.scale.y=1;o.scale.x=n===0&&a?((a-1)%full+1)/full:1;

@@ -1,3 +1,4 @@
+import {lengthYield,drawing} from './workpieces.mjs';
 // Scenario prices in dollars. All deadlines use the active shop's production
 // clock. Pausing, inspecting, switching shops and reopening a save cost nothing.
 export const costs={oil:1100,concentrate:1650,carton:1.25,fit:6,qc:90000};
@@ -55,11 +56,11 @@ export function materialPrice(m,qty=1){
  const a=m.stock,j=m.material;
  let price;
  if(m.kind==='swiss'||m.kind==='turn'){
-   const pounds=36*Math.PI*a.diameter**2*[.098,.29,.307,.16][j];
+   const pounds=drawing(m).lengthLb;
    price=18+pounds*[4,7.25,6.2,21][j]
  }else{
-   // One long square length produces twelve blanks on the shared saw.
-   const form=a.method==='saw'?12*.7:a.method==='machined'?1.55:1;
+   // Price each flat bar by the number of blanks in its cutting plan.
+   const form=a.method==='saw'?lengthYield(m)*.7:a.method==='machined'?1.55:1;
    price=[8,13,12,25][j]*(m.kind==='five'?1.6:1)*form
  }
  return cents(cents(price)*qty)

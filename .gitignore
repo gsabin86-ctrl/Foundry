@@ -3,6 +3,8 @@ node_modules/
 *.mp4
 *.foundry.json
 checks/*
+!checks/workpieces.mjs
+!checks/climate.mjs
 !checks/receiving.mjs
 !checks/model.mjs
 !checks/shops.mjs

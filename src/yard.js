@@ -239,7 +239,7 @@ export function waste(p,scene,add,moving,wall){
  const bundle=[],squares=[];
  for(let i=0;i<6;i++){
    const a=new Parts(),b=new Parts(),x=gap+(i-2.5)*.155;
-   a.tube(x,.172,0,.144,3.658,0xcbd6dc,'z');b.box(x,.172,0,.141,.142,3.658,silver);
+   a.tube(x,.172,0,.144,3.658,0xcbd6dc,'z');b.box(x,.128,0,.141,.046,3.658,silver);
    bundle.push(a.done());squares.push(b.done());bars.root.add(bundle[i],squares[i])
  }
  for(const j of [-1,1])bars.box(gap,.054,j*1.46,1.073,.101,.158,0xc1874c);
@@ -250,7 +250,7 @@ export function waste(p,scene,add,moving,wall){
  }
  const pieces=[];
  for(let i=0;i<12;i++){
-  const part=new Parts();part.soft(gap+.214*(i%4-1.5),.25,.251*(Math.floor(i/4)-1),.183,.283,.222,light);
+  const part=new Parts();part.soft(gap+.214*(i%4-1.5),.136,.251*(Math.floor(i/4)-1),.165,.053,.239,light);
   const o=part.done();pieces.push(o);blank.root.add(o)
  }
  const stock=bars.done(),block=blank.done();carriage.add(stock,block);

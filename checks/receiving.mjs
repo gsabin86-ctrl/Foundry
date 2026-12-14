@@ -16,6 +16,8 @@ const setup=(...kinds)=>{
  eq(s.fluids.oil,46);eq(s.fluids.oilUsed,64);
  advance(p,50);eq(a.done,0);eq(volume(a.tank),32);
  assert.throws(()=>requestStock(p,a,1));
+ assert.throws(()=>orderMaterial(p,a,30,'buy',.25),/requires/);
+ switchLot(p,a,2,1);a.job=1;a.material=2;freshJob(a);a.cycle=getJob(a)[3];a.target=10000;
  orderMaterial(p,a,30,'buy',.25);assert.equal(magazine(a),24);
  assert.throws(()=>orderMaterial(p,a,4));
  assert.throws(()=>switchLot(p,a,0,1));
@@ -31,9 +33,9 @@ const setup=(...kinds)=>{
  eq(freeStock(p,a),3);assert.throws(()=>requestStock(p,a,4));
  const stage=s.line.haul,d=stockPath(p,stage);
  advance(p,d.pick+.02);eq(a.stock.round,3);eq(a.stock.local,0);readPlan(p);
- advance(p,d.drop-stage.time+.001);eq(a.stock.staged,3);eq(a.stock.local,24*48);
- advance(p,100);assert(a.done>48);assert(a.stock.staged<3);
- eq(a.stock.received,a.stock.used+a.stock.local+(a.stock.staged+a.stock.round)*48);
+ advance(p,d.drop-stage.time+.001);eq(a.stock.staged,3);eq(a.stock.local,24*132);
+ advance(p,150);assert(a.done>132);assert(a.stock.staged<3);
+ eq(a.stock.received,a.stock.used+a.stock.local+(a.stock.staged+a.stock.round)*132);
  switchLot(p,a,a.material,a.job,true);freshJob(a);eq(a.stock.round,0);
  assert(s.archive[0].received>s.archive[0].used);readPlan(p)
 }
@@ -44,7 +46,7 @@ const setup=(...kinds)=>{
  s.line.attendant=false;advance(p,60);
  eq(a.stock.square,5);eq(b.stock.bought,55);eq(a.stock.cut,0);assert.throws(()=>requestStock(p,a,1));
  assert.throws(()=>orderMaterial(p,b,15,'buy'));
- s.line.attendant=true;advance(p,35);eq(a.stock.cut,60);eq(a.stock.square,0);
+ s.line.attendant=true;advance(p,35);eq(a.stock.cut,95);eq(a.stock.square,0);
  requestStock(p,a,17);requestStock(p,b,17);advance(p,25);
  for(const v of [a,b]){
    assert(v.done>0);eq(v.stock.local+v.stock.staged+v.stock.used,17);

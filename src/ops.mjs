@@ -1,9 +1,12 @@
+import {stockFits,jobs,getJob,lengthYield} from './workpieces.mjs';
+export {jobs,getJob} from './workpieces.mjs';
+import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
-import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift,batch} from './materials.mjs';
+import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
 import {stockPath} from './drive.mjs';
 import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
@@ -22,13 +25,6 @@ export const steps={
  deburr:{name:'Deburring',abbr:'DEBURR',amps:8,color:'#457e9f'},
  wash:{name:'Parts washing',abbr:'WASH',amps:7,one:true,color:'#167799'}
 };
-export const jobs={
- swiss:[['Sensor sleeve','AS-102','OD tool|Micro drill|Boring bar|Cutoff tool',85,.032,1],['Instrument pin','AS-118','Facing tool|Profile tool|Grooving tool|Cutoff tool',56,.023,2],['Cabin latch bushing','AS-121','Pilot drill|Reamer|OD tool|Cutoff tool',73,.037,3]],
- turn:[['Bearing collar','AT-214','Facing tool|Rough turn|Boring bar|Finish turn',136,.22,1],['Instrument bezel','AT-227','Face tool|Boring bar|Groove insert|Chamfer tool',97,.17,0],['Cable guide roller','AT-254','Center drill|Profile tool|Thread tool|Cutoff tool',158,.29,2]],
- mill:[['Avionics bracket','AM-304','Face mill|Roughing end mill|Spot drill|Chamfer mill',211,.51,0],['Sensor mounting plate','AM-326','Face mill|Slot mill|Twist drill|Countersink',154,.35,3],['Cabin hinge block','AM-369','Face mill|Slot mill|Boring head|Deburr mill',232,.46,1]],
- five:[['Gimbal housing','AF-405','Roughing mill|Ball end mill|Finishing mill|Touch probe',350,.94,3],['Instrument yoke','AF-451','Face mill|Bull nose end mill|Drill|Touch probe',295,.81,0],['Optical cradle','AF-478','Indexable mill|Tapered mill|Ball end mill|Probe',392,.76,1]]
-};
-export const getJob=m=>jobs[m.kind][m.job];
 export const isQC=k=>steps[k].qc===true;
 export const finishCount=m=>m.route.filter(k=>!isQC(k)).length;
 // Route indices distinguish repeated operations such as two separate washes.
@@ -118,7 +114,7 @@ export function runHours(s,m){
  }
  return h
 }
-export const active=(s,m)=>hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
+export const active=(s,m)=>stockFits(m)&&hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
@@ -143,11 +139,13 @@ export function capacity(p){
  // The shared metrology kit is reserved once, with the instruments
  // connected when the first customer lane needs a final release.
  equipment+=costs.qc;
+ a3+=lab.amps;
  if(qcActive(p)){a1+=steps.optical.amps+steps.cmm.amps;ports+=2}
  const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit)),maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.56)/1.96)),wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
  const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
  const alerts=shortages(p);
+ if(!climateReady(s))alerts.push(['qc','Final QC held · '+climateLabel(s)]);
  p.bays.forEach((m,i)=>{
    if(m.done>=m.target)return;
    m.route.forEach((k,j)=>{
@@ -171,7 +169,7 @@ export function quote(s,next){
 function covered(t,minutes){return Math.floor(t/1440)*minutes+Math.min(t%1440,minutes)}
 export function advance(p,mins){
  const s=p.shop;
- const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
+ const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
  const old=check();
  while(mins>1e-9){
    dispatch(p);
@@ -189,7 +187,10 @@ export function advance(p,mins){
    const today=s.minutes%1440,shift=hours(s)*60;
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
-   if(today<shift&&l.attendant&&l.sawId&&l.cutTime<l.cutSec*batch-1e-7)step=Math.min(step,(l.cutSec*batch-l.cutTime)/60);
+   if(today<shift&&l.attendant&&l.sawId){
+     const left=l.cutSec*lengthYield(p.bays.find(m=>m.id===l.sawId))-l.cutTime;
+     if(left>1e-7)step=Math.min(step,left/60)
+   }
    if(runningTruck){s.shipping.clock+=step;if(s.run||l.haul||s.freight.move||s.freight.rig)s.shipping.busy+=step}
    advanceCells(p,step);if(runningTruck){handleTick(p,step);runHaul(p,step)}stepRecovery(p,step,runningTruck);mins-=step
  }
@@ -202,10 +203,11 @@ function advanceCells(p,mins){
  const staffed=worked(hours(s));
  const hourly=wages(p);
  serve(p,staffed*60);
+ condition(s,mins);
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
    if(m.tank.auto&&low(m))fill(s,m);
-   if(stopped(s,m))continue;
+   if(stopped(s,m)||!stockFits(m))continue;
    if(m.hopper>0)m.age+=mins;
    if(!m.stock.local||!m.auto&&!m.stock.operator)continue;
    if(m.done>=m.target||dry(m))continue;

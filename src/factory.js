@@ -167,7 +167,7 @@ export function slab(p,layers,chosen,hover){
      const l=x+w/2-.71;
      rect(l,z-(saw?.396:0),w,d,saw?'#cfdef0':bar||sqr?'#c8d3de':'#f1e0c8');
      border(l,z-(saw?.396:0),w,d,color,.046);
-     const name=saw?'CNC SAW':bar?'ROUND BAR':sqr?'SQUARE STOCK':'BLANKS';
+     const name=saw?'CNC SAW':bar?'ROUND BAR':sqr?'FLAT BAR':'BLANKS';
      const labelX=x+w-.346;
      if(labelX<raw-1.26){
        rect(labelX,z,.541,d,color);text(name,labelX,z,.293,'white',-Math.PI/2,d-.12)

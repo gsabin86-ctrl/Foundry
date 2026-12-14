@@ -1,52 +1,108 @@
 import assert from 'node:assert/strict';
-import {millPose,trace,channelDepth,cutterRadius,pathLength} from '../src/mill-path.mjs';
-const near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' vs '+b);
-let length=0;
-for(let i=0;i<=3600;i++){
- const t=i/3600,point=trace(t);
- const inner=trace(t,-cutterRadius),outer=trace(t,cutterRadius);
- near(Math.hypot(...outer.map((x,k)=>x-inner[k])),2*cutterRadius);
- assert(Math.abs(outer[0])<180&&Math.abs(outer[1])<124);
- if(i){
-   const before=trace((i-1)/3600);
-   length+=Math.hypot(...point.map((x,k)=>x-before[k]))
- }
-}
-assert(Math.abs(length-pathLength)<.001);
-for(const five of [false,true]){
- let prev=millPose(0,five),travel=0,cut=0;
- const start=prev;
- for(let i=0;i<=5000;i++){
-   const pose=millPose(i/5000,five),{axes,table,progress,contact,tip}=pose;
-   near(table[0]*1000,-axes.X);near(table[2]*1000,axes.Y);near(table[1],0);
-   near(tip*1000,axes.Z);
-   if(contact){
-     const [x,y]=trace(progress);
-     near(x,axes.X);near(y,axes.Y);cut++;
-     assert(axes.Z>=-channelDepth&&axes.Z<=1e-6);
-     if(progress>0&&progress<1)near(axes.Z,-channelDepth)
+import * as T from 'three';
+import {millPose,millTools,millFeatures,millScale as mm} from '../src/mill-path.mjs';
+import {finishedMill} from '../src/mill-stock.js';
+
+const near=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' vs '+b);
+const area=ring=>Math.abs(ring.reduce((v,[x,y],i)=>{
+ const [x1,y1]=ring[(i+1)%ring.length];
+ return v+(x*y1-y*x1)/2
+},0));
+const rad=Math.PI/180;
+const normal=(angle=0,C=0)=>new T.Vector3(
+ Math.sin(angle*rad)*Math.cos(C*rad),Math.cos(angle*rad),Math.sin(angle*rad)*Math.sin(C*rad));
+function geometry(m,s){
+ const body=finishedMill(m,0xa9b0b3);
+ body.updateMatrixWorld();
+ const hit=([x,y],n=normal())=>{
+   const origin=new T.Vector3(x*mm,0,-y*mm).addScaledVector(n,.15);
+   const ray=new T.Raycaster(origin,n.clone().negate());
+   const first=ray.intersectObject(body,true)[0];
+   assert(first,'Open workpiece at '+[x,y]);
+   return (first.distance-.15)/mm
+ };
+ for(const datum of s.datums)near(hit(datum),0);
+ let volume=0;
+ for(const c of s.paths){
+   volume+=(area(c.outline)-area(c.island||[]))*c.depth;
+   let length=0,prev=c.trace(0);
+   for(let i=1;i<=2400;i++){
+     const t=i/2400,point=c.trace(t);
+     const inner=c.trace(t,-c.diameter/2),outer=c.trace(t,c.diameter/2);
+     near(Math.hypot(...outer.map((x,k)=>x-inner[k])),c.diameter);
+     length+=Math.hypot(...point.map((x,k)=>x-prev[k]));
+     if(i%150===0)near(hit(point),c.depth,1e-5);
+     prev=point
    }
-   if(pose.tilt||pose.rotate){
-     assert(five&&axes.Z>=220&&!contact);
-     // Check the swept cradle, 400 mm platter and 360 × 248 × 80 billet.
-     // Clearance from both bearing housings and the retracted tool is
-     // required throughout the combined B/C move, including mid-index.
-     const b=Math.abs(pose.tilt),c=Math.abs(pose.rotate);
-     assert(1.112-.211*Math.sin(b)-.070>.929);
-     const halfWidth=.18*Math.cos(c)+.124*Math.sin(c);
-     const halfLength=.18*Math.sin(c)+.124*Math.cos(c);
-     assert(halfLength<.220);
-     assert(.158*Math.cos(b)+halfWidth*Math.sin(b)<.158+tip)
+   near(length,c.length,.002)
+ }
+ for(const c of s.holes){
+   const n=normal(c.angle,c.C),r=c.diameter/2;
+   near(hit([c.x+.00001,c.y+.00001],n),c.depth,.0001);
+   for(const [x,y] of c.outline){
+     const v=new T.Vector3(x-c.x,0,c.y-y);
+     near(v.addScaledVector(n,-v.dot(n)).length(),r)
+   }
+   volume+=Math.PI*r*r*(c.depth-c.point*2/3);
+   assert.equal(c.angle!==0,m.kind==='five');
+   near(c.point,c.angle?0:r/Math.tan(70*rad))
+ }
+ for(const c of s.cuts){
+   assert(c.depth>0&&c.depth<s.thickness);
+   for(const [x,y] of c.outline)assert(Math.abs(x)<s.width*.5&&Math.abs(y)<s.height*.5)
+ }
+ near(volume,s.removed,.004*s.removed);
+ assert(s.removed>0&&s.removed<s.width*s.height*s.thickness)
+}
+function motion(m,s){
+ const five=m.kind==='five',start=millPose(0,m),visited=new Set();
+ let prev=start,changes=0;
+ for(let i=0;i<=20000;i++){
+   const pose=millPose(i/20000,m),{axes,table,contact,tip}=pose;
+   near(table[0]/mm,-axes.X);near(table[2]/mm,axes.Y);near(table[1],0);
+   near(tip/mm,axes.Z);
+   for(const key of Object.keys(axes))assert(Math.abs(axes[key]-prev.axes[key])<1.6);
+   assert(pose.done>=prev.done&&pose.done<=prev.done+1);
+   assert.equal(pose.tool,millTools(m)[pose.toolIndex]);
+   if(pose.toolIndex!==prev.toolIndex){changes++;assert(pose.exchange!=null)}
+   if(pose.exchange!=null)assert(tip>=.22&&!contact);
+   if(contact){
+     const c=s.cuts[pose.op],hole=c.type==='hole';
+     visited.add(pose.op);assert.equal(pose.op,pose.done);
+     assert.equal(pose.toolIndex,hole?1:0);
+     assert(pose.tool.includes('Ø'+c.diameter+' mm'));
+     const [x,y]=hole?[c.x,c.y]:c.trace(pose.travel);
+     const point=new T.Vector3(x*mm,.158,-y*mm);
+     const euler=new T.Euler(0,pose.rotate,pose.tilt,'ZYX');
+     point.applyEuler(euler).add(new T.Vector3(...table));
+     near(point.x,0);near(point.z,0);near(point.y,.158+pose.surface);
+     const n=normal(c.angle,c.C).applyEuler(euler);
+     near(n.x,0);near(n.y,1);near(n.z,0);
+     const entry=c.diameter*.5*Math.abs(Math.tan(pose.tilt));
+     near(tip,pose.surface+mm*(entry-(c.depth+entry)*pose.depth))
    }
    if(five){
      assert(.373+Math.abs(table[2])<.46);
-     assert(.532+Math.abs(table[0])<.686)
-   }
-   travel+=Math.hypot(axes.X-prev.axes.X,axes.Y-prev.axes.Y);
-   for(const axis of Object.keys(axes))assert(Math.abs(axes[axis]-prev.axes[axis])<1.6);
+     assert(.532+Math.abs(table[0])<.686);
+     const b=Math.abs(pose.tilt),c=pose.rotate;
+     assert(1.112-.211*Math.sin(b)-.070>.929);
+     const halfLength=.18*Math.abs(Math.sin(c))+.124*Math.abs(Math.cos(c));
+     assert(halfLength<.220);
+     if(pose.tilt!==prev.tilt||pose.rotate!==prev.rotate){
+       const halfWidth=.18*Math.abs(Math.cos(c))+.124*Math.abs(Math.sin(c));
+       assert(!contact&&.158*Math.cos(b)+halfWidth*Math.sin(b)<.158+tip)
+     }
+   }else assert.deepEqual(Object.keys(axes),['X','Y','Z']);
    prev=pose
  }
- assert(cut>1800&&travel>pathLength);
+ assert.equal(visited.size,s.cuts.length);assert.equal(prev.done,s.cuts.length);
+ assert.equal(changes,2);
  for(const key of Object.keys(start.axes))near(start.axes[key],prev.axes[key])
 }
-console.log('PASS · channel geometry, tool engagement, X/Y slides, Z stroke, trunnion clearance, indexing and return')
+const names=new Set();
+for(const kind of ['mill','five'])for(let job=0;job<3;job++){
+ const m={kind,job},spec=millFeatures(m);
+ names.add(spec.name);geometry(m,spec);motion(m,spec)
+}
+assert.equal(names.size,6);
+console.log('PASS · 6 mill programs, drill profiles, cutter sweeps, solid depths, tool exchanges, indexed contact and trunnion clearance')

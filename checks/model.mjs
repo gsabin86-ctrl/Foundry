@@ -46,7 +46,7 @@ function testPath(p){
  const p=initial(),s=p.shop,c=s.shipping;
  dispatch(p);check(p);assert.equal(s.freight.rig.kind,'customer');testPath(p);
  const a=payload(s.freight.rig,c.limits);
- eq(a.net,51.84);eq(a.tare,191);eq(a.load,242.84);
+ eq(a.net,91.388);eq(a.tare,191);eq(a.load,282.388);
  s.line.driver=false;advance(p,5);eq(s.freight.rig.time,0);assert(!s.line.haul);
  s.line.driver=true;advance(p,7);check(p);assert.equal(c.sent,0);
  eq(occupied(c),6);assert.equal(c.slots[0].count,12);
