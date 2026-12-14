@@ -3,13 +3,14 @@ import {CylinderGeometry} from 'three';
 import {Parts,textPlane} from './models.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
+import {amenityShift} from './pack-layout.mjs';
 const ink=0x203455,white=0xf0f6fb,pipe=0x78899b,water=0x0a9ed5,green=0x11816b,yellow=0xf7b335;
 function tap(b,x,y,z,c){
  b.tube(x,y,z,.042,.338,pipe);b.tube(x,y+.162,z+.079,.036,.191,pipe,'z');
  b.tube(x,y+.133,z+.166,.039,.08,pipe);b.box(x,y+.231,z,.106,.035,.052,c)
 }
 function rooms(b,p,wall){
- const D=p.depth*ft,W=p.width*ft,X=W/2-1.611,z0=-D/2+9.131,{wc}=capacity(p);
+ const D=p.depth*ft,W=p.width*ft,X=W/2-1.611,z0=-D/2+9.131+amenityShift(p),{wc}=capacity(p);
  for(let i=0;i<=wc;i++){
    const z=z0+i*1.945;
    b.at(X,z);b.box(0,.037,0,2.794,.068,1.93,0xc9dfe1);

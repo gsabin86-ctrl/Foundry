@@ -18,7 +18,9 @@ import {guarding,bounds} from './cells.js';
 import {finalGate} from './dock.js';
 import {available} from './shipping.mjs';
 import {onDeck,yardSpeed,countSacks,maxSacks,schedule} from './freight.mjs';
-import {stations,packX,packZ} from './stations.js';
+import {stations} from './stations.js';
+import {packingSpot,packZ} from './pack-layout.mjs';
+import {packLanes,stationLot,robotPacking,lotCapacity,checkSeconds} from './shipping.mjs';
 import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
 import {driveOK,hasOperator,staffed} from './materials.mjs';
 import {robotCell,pickupRate} from './handling.mjs';
@@ -186,7 +188,7 @@ export class View{
  zoom(k,x,y){
    this.rounds=false;this.following=false;
    const before=x!=null?this.floorPoint(x,y):null;
-   this.scale=clamp(this.scale*k,.64,Math.max(3.6,this.D/6));
+   this.scale=clamp(this.scale*k,.64,Math.max(3.6,this.D/6,this.scale*this.span/1.06));
    if(before){this.camera();const after=this.floorPoint(x,y);if(after)this.target.add(before.sub(after));this.confine()}
  }
  camera(){
@@ -199,6 +201,17 @@ export class View{
   const w=co*(this.W+outer+13.568)+s*bound,d=(bound*co+(this.W+outer+13.568)*s)*Math.sin(this.angle)+4*Math.cos(this.angle);
   const q=this.width/this.height;
   this.span=Math.max(w*1.057,d*q/Math.max(.52,1-145/this.height))/this.scale;
+  // A close view from the infeed side looks through the north wall.
+  // Cut away foreground structure at the edge of the station.
+  c.near=.1;this.taskLight.intensity=0;
+  if(this.plan&&this.span<=Math.max(6,3.9*q)){
+    for(let i=0;i<packingCount(this.plan);i++){
+      const {x,z}=packingSpot(this.plan,i);
+      if(Math.hypot(x-this.target.x,z-this.target.z)<1.22){
+        c.near=186.86;this.taskLight.position.set(x,2.05,z-.22);this.taskLight.intensity=1.02;break
+      }
+    }
+  }
   c.left=-this.span/2;c.right=this.span/2;
   const offset=(!this.walk&&this.angle<1.56&&this.scale<1.1)?.019:0;
   c.top=this.span*(.5+offset)/q;c.bottom=this.span*(offset-.5)/q;c.updateProjectionMatrix();
@@ -373,7 +386,30 @@ export class View{
    this.rounds=true
  }
  runwayView(){this.frameArea(7.04,1.12,-this.D/2+4.584,Math.max(9.88,7.27*this.width/this.height),.697,.257)}
- packView(){this.frameArea(packX+.36,1.27,packZ(this.plan)+.48,Math.max(7.68,5.2*this.width/this.height),.578,-.421)}
+ packView(i=0){
+   const {x,z,yaw}=packingSpot(this.plan,i);
+   this.frameArea(x,1.17,z,Math.max(2.68,2.22*this.width/this.height),.684,yaw+Math.PI+.389)
+ }
+ // Keep the normal production clock between arrivals. At close range,
+ // ease through the actual transfer and the handoff to the outbound belt.
+ packingTime(minutes){
+   if(this.following||!this.walk&&this.span>Math.max(6,3.9*this.width/this.height))return minutes;
+   const p=this.plan,s=p.shop,c=s.shipping,point=this.walk?this.player.position:this.target;
+   if(!s.line.queue)return minutes;
+   const lanes=packLanes(p);
+   for(let i=0;i<lanes.length;i++){
+     const {x,z}=packingSpot(p,i);
+     if(Math.hypot(point.x-x,point.z-z)>(this.walk?1.8:1.27))continue;
+     if(!robotPacking(lanes[i])&&!staffed(s,'packer'))continue;
+     const v=stationLot(c,lanes,i);
+     if(v?.pick||v?.ready>v?.filled&&!v.close&&(s.line.cartons||v.open)&&lotCapacity(c,v,lanes[i]))
+       return Math.min(minutes,this.delta/60);
+     if(v?.close&&v.pad>=0)return Math.min(minutes,this.delta/15);
+     const check=c.lots.find(a=>a.check);
+     if(check===v&&check)minutes=Math.min(minutes,(Math.max(0,checkSeconds[check.inspection]-c.time)+this.delta)/60)
+   }
+   return minutes
+ }
  yardView(){this.frameArea(-this.W/2-11.6,.8,-this.D/2+7.54,Math.max(33,25.4*this.width/this.height),.678,.72)}
  storageView(){this.frameArea(-this.W/2-9.41,1.31,-this.D/2+15.34+(this.plan.shop.freight.pads-1)*.74,Math.max(13,10.71*this.width/this.height),.544,1.094)}
  chipView(m){this.frameArea(mx+(m.press?-.227:1.09),.828,center(this.plan,this.plan.bays.indexOf(m))-2.268,6.172,.759,Math.PI+.38)}
@@ -539,7 +575,8 @@ export class View{
   const dt=Math.min((t-this.clock)/1000,.087);this.clock=t;
   if(!this.world)return;
   if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
-  if(this.walk)this.move(dt);
+  this.packSample?.(dt);
+  if(this.walk){this.taskLight.intensity=0;this.move(dt)}
   this.gateQC?.room?.step(dt);
   this.delta=dt*this.speed;
   if(this.speed){
@@ -549,7 +586,7 @@ export class View{
     // is watching a cut up close, as for an active forklift pickup.
     this.sawSlow=this.watchingSaw();
     const slow=this.sawSlow||driveOK(s)&&(s.run||s.line.haul||s.freight.move);
-    const changed=advance(this.plan,this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1));
+    const changed=advance(this.plan,this.packingTime(this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1)));
     const resized=footprint(this.plan)!==this.modules;
     if(resized)this.reset(this.plan,this.selection);
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}

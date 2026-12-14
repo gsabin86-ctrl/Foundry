@@ -1,4 +1,5 @@
-import {packingCount,packingPitch,packingStart} from './shipping.mjs';
+import {packingCount} from './shipping.mjs';
+import {packZ,packingSpot,packingBelts} from './pack-layout.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX} from './drive.mjs';
 import {shell,doorway} from './hall.js';
 import {airX,airZ,drums} from './amenities.js';
@@ -105,7 +106,7 @@ export function slab(p,layers,chosen,hover){
  function chevron(x,z,r,color,size=.33){
    c.save();c.translate(x,z);c.rotate(r);c.scale(size,size);c.fillStyle=tint(color);c.beginPath();c.moveTo(-.72,-1);c.lineTo(.02,-1);c.lineTo(.89,0);c.lineTo(.02,1);c.lineTo(-.72,1);c.lineTo(.12,0);c.closePath();c.fill();c.restore()
  }
- const Z=-D/2+3.048;
+ const Z=packZ(p),benches=packingCount(p);
  rect(0,0,W,D,'#dce1e4');
  border(0,0,W-.446,D-.446,'#f7fafa',.071);
  for(let i=0;i<p.bays.length;i++){
@@ -176,12 +177,6 @@ export function slab(p,layers,chosen,hover){
      const pickup=i===j?z+1.38:z;
      if(!sqr||i===j)for(let ax=x+w+.481;ax<raw-1.32;ax+=.871)chevron(ax,pickup,0,'#be821c',.26);
    }
-   const benches=packingCount(p);
-   for(let i=0;i<benches;i++){
-     const px=packingStart+i*packingPitch;
-     rect(px+.51,Z+1.38,3.36,1.442,'#cae6dd');border(px+.51,Z+1.38,3.36,1.442,'#0a8a7b',.054);
-     text(benches>1?'PACK  0'+(i+1):'PACKING',px-.31,Z+1.799,.326,'#0e7964',0,1.609)
-   }
  }
  const a=layers.flow?'#f6ae1c':'#eef3f4',b=layers.flow?'#09af92':'#eef3f4';
  for(const t of [-1,1]){
@@ -195,7 +190,9 @@ export function slab(p,layers,chosen,hover){
  }
  for(let x=-W/2+.736;x<raw-1.37;x+=1.377)chevron(x,Z,0,a,.401);
  for(let x=out+1;x<W/2-.27;x+=1.601)chevron(x,Z,0,b,.333);
- text('RECEIVING',raw,Z-1.72,.569,'#5b5443');text('SHIPPING',out+2.112,Z-1.972,.59,'#296762');
+ text('RECEIVING',raw,Z-1.72,.569,'#5b5443');
+ const twoRows=benches&&packingSpot(p,benches-1).yaw!==0;
+ text('SHIPPING',out+2.112,Z-(twoRows?2.51:1.972),twoRows?.321:.59,'#296762');
  // Painted pedestrian strip beside the outbound conveyor.
  const walk=out+1.676,begin=Z+4.857,finish=D/2-.499;
  if(finish>begin+.35){
@@ -226,7 +223,18 @@ export function slab(p,layers,chosen,hover){
  text('POWER',4.678,Z+1.187,.476,'#546879');
  rect((out+W/2)/2,Z+3.55,W/2-out,1.683,'#c7bbda');
  for(const t of [-1,1])line(out+.583,Z+3.55+t*.8,W/2,Z+3.55+t*.8,'#7244bd',.115);
- text('OUTSOURCE',out+2.213,Z+2.265,.481,'#7042b6');
+ text('OUTSOURCE',out+2.213,Z+(benches?2.51:2.265),benches?.289:.481,'#7042b6');
+ if(layers.flow){
+   for(const {x,z,w,d} of packingBelts(p))rect(x,z,w+.1,d+.1,'#cae6dd');
+   for(let i=0;i<benches;i++){
+     const {x,z,yaw}=packingSpot(p,i);
+     c.save();c.translate(x,z);c.rotate(-yaw);
+     rect(0,.416,1.805,1.764,'#cae6dd');
+     border(0,.416,1.805,1.764,'#0a8a7b',.043);
+     text('PACK  '+String(i+1).padStart(2,'0'),0,1.135,.216,'#0e7964',yaw===Math.PI?Math.PI:0,1.496);
+     c.restore()
+   }
+ }
  if(layers.chips){
    const gate=Z+3.686;
    rect((-W/2+raw)/2,gate,W/2+raw,2.385,'#9dabb4');
@@ -300,8 +308,28 @@ function airPlant(b,p,over){
  b.tube(.959,1.439,0,.051,.143,tube);
  b.box(.96,1.527,0,.058,.042,.202,0xd03630)
 }
+// The overflow desks feed a narrow roller spur. The elbow uses a ball
+// transfer plate so cartons can change direction without rotating.
+function packingReturn(b,p){
+ const runs=packingBelts(p);
+ if(!runs.length)return;
+ for(const {x,z,w,d} of runs){
+   const part=new Parts(),length=Math.max(w,d);
+   belt(part,-length/2,length/2,0);
+   const run=part.done();
+   run.scale.z=Math.min(w,d)/.894;
+   run.position.set(x,0,z);
+   if(w<d)run.rotation.y=Math.PI/2;
+   b.root.add(run)
+ }
+ const x=runs[1].x,z=runs[0].z;
+ b.box(x,.905,z,.682,.018,.682,steel);
+ for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+   b.part('ball',x+i*.139,.91,z+j*.139,.065,.037,.065,alu)
+ }
+}
 export function factory(p,over){
- const W=p.width*ft,D=p.depth*ft,Z=-D/2+pitch/2;
+ const W=p.width*ft,D=p.depth*ft,Z=packZ(p);
  const b=new Parts();
  b.box(0,-.314,0,W+.163,.584,D+.163,steel);
  b.box(0,-.41,0,W+.193,.163,D+.193,nav);
@@ -313,6 +341,7 @@ export function factory(p,over){
  const beltParts=new Parts();belt(beltParts,0,end-Z,0);const vertical=beltParts.done();
  vertical.position.set(out,0,Z);vertical.rotation.y=-Math.PI/2;b.root.add(vertical);
  belt(b,out-.44,W/2,Z);belt(b,out+.43,W/2,Z+3.55);
+ packingReturn(b,p);
  b.box((out+W/2)/2,.712,Z+3.99,W/2-out,.163,.048,0x774ac4);
  return b.done()
 }

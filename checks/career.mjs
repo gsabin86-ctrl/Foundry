@@ -50,10 +50,14 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
  insert(denied,unit('five',2));
  const before=structuredClone(denied);
  const bill=bookChange(p,denied);
- assert(!bill.ok&&bill.shortfall===61600);
+ assert(!bill.ok&&bill.shortfall===109600);
  assert.deepEqual(denied,before);
- assert.equal(status(p).cash,253200);
- p=add(p,'swiss');
+ assert.equal(status(p).cash,229200);
+ // A second robot is over budget. Buy the lathe with a staffed station.
+ const manual={...unit('swiss',p.next),packMode:'person'};
+ p=edit(p,q=>assert(insert(q,manual)),machinePrice(manual));
+ const upgrade=copy(p);upgrade.bays.find(m=>m.kind==='swiss').packMode='robot';
+ assert(!bookChange(p,upgrade).ok);
  // Running out of operating cash blocks purchases. Selling a machine and
  // reducing expenses remain possible, even when the account is overdrawn.
  p=edit(p,q=>advance(q,30*day),0);
@@ -71,11 +75,11 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
  p=edit(p,route('grind','grind','wash'),86700);
  p=edit(p,route('grind','wash','grind'),0);
  p=edit(p,route('grind','wash'),-23400);
- p=edit(p,q=>{q.bays[0].auto=true;q.bays[0].tank.auto=true},28350);
+ p=edit(p,q=>{q.bays[0].auto=true;q.bays[0].tank.auto=true},52350);
  p=edit(p,q=>{q.shop.line.saw=true;q.depth+=20;q.shop.upgrade+=6500},65000);
  p=edit(p,q=>{q.shop.line.saw=false;q.depth-=20},-27900);
  p=edit(p,q=>{q.bays[0].price=9999999},0);
- p=edit(p,q=>{q.bays=[]},-Math.round((89800+39000+8700+28350)*.6));
+ p=edit(p,q=>{q.bays=[]},-Math.round((89800+39000+8700+52350)*.6));
  assert.equal(status(p).net,0);
  assert.equal(status(p).funding,3000000)
 }

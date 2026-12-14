@@ -1,3 +1,4 @@
+import {robotPacking,packRobotPrice} from './shipping.mjs';
 import {lengthYield,drawing} from './workpieces.mjs';
 // Scenario prices in dollars. All deadlines use the active shop's production
 // clock. Pausing, inspecting, switching shops and reopening a save cost nothing.
@@ -24,6 +25,7 @@ const fail=()=>{throw Error('Invalid career accounts. Check the shop save.')};
 function cellItems(m,add){
  add(m.kind,machines[m.kind]);
  if(m.auto)add('automation',28000);
+ if(robotPacking(m))add('packingRobot',packRobotPrice);
  if(m.press)add('press',85000);else add('hopper',1800);
  if(m.tank?.auto)add('sensor',350);
  for(const k of m.route||[])add(k,stationPrices[k])

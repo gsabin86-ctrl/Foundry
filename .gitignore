@@ -19,5 +19,7 @@ checks/*
 !checks/career.mjs
 !checks/quality.mjs
 !checks/packing.mjs
+!checks/pack-layout.mjs
+!checks/fit.mjs
 .DS_Store
 Thumbs.db

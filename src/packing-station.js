@@ -1,0 +1,233 @@
+import * as T from 'three';
+import {Parts,release} from './models.js';
+import {staffed} from './materials.mjs';
+import {tag} from './shop.mjs';
+import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke} from './pack-layout.mjs';
+import {packingActor} from './packing-actors.js';
+import {packingBox} from './packing-tray.js';
+import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName} from './shipping.mjs';
+
+const navy=0x192b3e,rail=0x4a6375,steel=0xa6b6c0,bright=0xd9e3e7,teal=0x009984,
+  yellow=0xfba925,rubber=0x1f2b34,blue=0x1773cf,pi=Math.PI;
+const mix=(a,b,t)=>a+(b-a)*t;
+function ease(t,a,b){
+ const f=T.MathUtils.clamp((t-a)/(b-a),0,1);
+ return f*f*(3-2*f)
+}
+const origin=.904,center=.21,pickX=-.31;
+
+// Freestanding cart docks flush with the pick nest. The other side of
+// the worktop has a short powered spur that feeds the shipping rollers.
+function furniture(robot,id){
+ const b=new Parts();
+ b.shadow(.02,.14,2.14,1.69);
+ for(const x of [-.53,.655])for(const z of [-.33,.237]){
+   b.fold(x,.438,z,.051,.815,.051,rail);
+   b.tube(x,.033,z,.074,.063,rubber);
+   b.box(x,.748,z,.052,.027,.052,steel)
+ }
+ b.box(.063,.54,-.33,1.21,.077,.044,rail);
+ b.fold(.063,.866,-.033,1.263,.06,.64,steel);
+ b.box(.063,.891,-.028,1.27,.016,.646,bright);
+ for(const x of [-.115,.535]){
+   b.box(x,.899,-.13,.026,.045,.685,navy);
+   b.box(x,.924,-.13,.029,.006,.68,teal)
+ }
+ for(let i=0;i<14;i++)b.tube(center,.882,.183-i*.048,.043,.62,i%2?steel:rail,'x');
+ b.box(center,.899,-.141,.613,.005,.683,rubber);
+ for(let i=0;i<13;i++)b.box(center,.902,.162-i*.049,.612,.0015,.004,rail);
+ b.box(pickX,.914,0,.324,.027,.413,navy);
+ b.fold(pickX,.936,0,.295,.021,.367,teal);
+ b.box(pickX,.948,0,.253,.007,.31,rubber);
+ // Blue cart with caster forks, folded handles and a removable lot tote.
+ for(const x of [-.82,-.59])for(const z of [-.299,.15]){
+   b.tube(x,.059,z,.105,.032,rubber,'x');
+   b.tube(x,.059,z,.048,.044,steel,'x');
+   b.box(x,.121,z,.026,.092,.045,rail);
+   b.box(x,.499,z,.027,.678,.026,steel)
+ }
+ for(const y of [.181,.5,.84]){
+   b.fold(-.705,y,-.073,.322,.039,.528,blue);
+   b.box(-.705,y+.017,-.073,.31,.015,.515,navy)
+ }
+ for(let i=0;i<3;i++){
+   const y=.21+.33*i;
+   b.fold(-.703,y+.042,-.075,.298,.084,.479,blue);
+   b.box(-.703,y+.085,-.075,.262,.005,.443,navy);
+   for(const x of [-.844,-.562])if(i<2||x<-.6)b.fold(x,y+.1,-.075,.018,.057,.477,blue);
+   for(const z of [-.304,.153])b.box(-.703,y+.099,z,.301,.053,.02,blue);
+   b.sign(id,-.705,y+.062,-.32,.185,.052,'#1a3548','#f5f6eb',pi)
+ }
+ for(const x of [-.842,-.568])b.tube(x,.587,-.335,.022,.906,steel);
+ b.tube(-.705,1.034,-.335,.026,.299,navy,'x');
+ // Cross-pusher for the cart, printer and flat carton stock at the end.
+ for(let j=0;j<6;j++)b.tube(-.54+j*.039,.936,0,.029,.297,steel,'z');
+ b.fold(.772,.393,-.038,.246,.753,.559,rail);
+ b.fold(.772,.47,-.048,.225,.52,.565,navy);
+ b.fold(.761,.849,-.044,.269,.093,.604,steel);
+ b.sign('CARTONS',.77,.135,-.326,.214,.051,'white','#1d3045',pi);
+ b.soft(.725,.983,-.047,.237,.176,.297,navy);
+ b.box(.726,.96,-.195,.167,.02,.012,rubber);
+ b.box(.73,.962,-.223,.095,.002,.061,bright);
+ b.glow(.793,1.03,-.197,.037,.009,.005,0x36efa9);
+ b.box(.72,1.146,-.132,.041,.509,.046,rail);
+ // Light curtains at the open face and fixed guarding on the arm side.
+ if(robot){
+   for(const side of [-1,1]){
+     const x=side*.891;
+     for(const z of [-.385,.913]){
+       b.fold(x,.858,z,.037,1.715,.038,yellow);
+       b.box(x,.051,z,.074,.094,.078,navy);
+       b.box(x,1.655,z,.04,.112,.041,navy);
+       if(z<0)b.box(x-side*.019,1.226,z,.012,.71,.019,navy)
+     }
+     for(const y of [.131,1.602])b.box(x,y,.265,.023,.031,1.284,navy);
+     for(let j=1;j<19;j++)b.box(x,.869,-.38+j*.068,.006,1.436,.006,rail);
+     for(let j=1;j<16;j++)b.box(x,.127+j*.092,.272,.005,.005,1.261,rail)
+   }
+   for(const y of [.133,1.591])b.box(0,y,.913,1.77,.045,.034,yellow);
+   for(let j=1;j<26;j++)b.box(-.892+j*.0685,.857,.913,.006,1.446,.006,rail);
+   for(let j=1;j<16;j++)b.box(0,.128+j*.092,.913,1.754,.005,.005,rail)
+ }
+ const root=b.done(),stock=[];
+ for(let i=0;i<6;i++){
+   const k=new Parts();
+   k.box(.77,.248+i*.067,-.062,.205,.061,.55,i%2?0xc48c50:0xd6a66a);
+   for(let j=0;j<5;j++)k.box(.77,.223+i*.067+j*.012,-.338,.201,.002,.002,0x92623a);
+   stock.push(k.done());root.add(stock.at(-1))
+ }
+ return {root,stock}
+}
+function counter(root,label,robot){
+ const canvas=document.createElement('canvas');canvas.width=640;canvas.height=358;
+ const g=canvas.getContext('2d'),tex=new T.CanvasTexture(canvas);
+ tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+ const screen=new T.Mesh(new T.PlaneGeometry(.424,.237),new T.MeshBasicMaterial({map:tex}));
+ screen.userData.own=true;
+ const b=new Parts();
+ b.soft(0,0,-.015,.451,.262,.03,navy);
+ const display=b.done();screen.position.z=.003;display.add(screen);root.add(display);
+ display.position.set(.688,1.334,-.167);display.rotation.order='YXZ';
+ display.rotation.set(-.256,pi+.34,0);
+ let previous;
+ return (v,n,cap,state)=>{
+   const key=[v?.batch,n,cap,state].join('/');
+   if(key===previous)return;
+   previous=key;
+   const accent=robot?'#ffbf46':'#63e4ce';
+   g.fillStyle='#091929';g.fillRect(0,0,640,358);
+   g.fillStyle=accent;g.fillRect(0,0,640,73);g.fillStyle='#0a1c2c';
+   g.font='bold 42px Segoe UI';g.fillText(label,28,52);
+   g.fillStyle='#f6faff';g.font='bold 90px Segoe UI';
+   g.fillText(cap?n+' / '+cap:'—',28,183,585);
+   g.fillStyle='#2f4654';g.fillRect(29,216,579,19);
+   g.fillStyle=accent;g.fillRect(29,216,cap?579*n/cap:0,19);
+   g.font='bold 45px Segoe UI';g.fillText(state,27,312,568);tex.needsUpdate=true
+ }
+}
+// Pick from the cart nest, clear the rim, release in the next free pocket,
+// then retract vertically before swinging back over the box.
+function transfer(actor,box,v,time,active){
+ const u=v.pick,[width,height]=box.pieceSize,rim=origin+box.clearance;
+ const [dx,dy,dz]=box.target(v.filled);
+ const y=.953+height/2,top=Math.max(1.13,rim+.057+height/2);
+ const across=ease(u,.35,.595)-ease(u,.88,1),down=ease(u,.59,.72)-ease(u,.788,.89);
+ const rise=ease(u,.235,.363)-ease(u,.9,1);
+ const x=mix(pickX,center+dx,across),z=dz*across;
+ const lift=mix(mix(1.105,y,ease(u,.09,.192)),top,rise);
+ const py=mix(mix(lift,origin+dy,down),1.105,ease(u,.91,1));
+ const point=[x,py,z],grip=ease(u,.19,.24)-ease(u,.718,.774);
+ actor.update({point,width,height,grip,time,active,rim});
+ if(u<.235)box.piece.position.set(mix(-.71,pickX,ease(u,0,.14)),y,0);
+ else box.piece.position.set(...point);
+ box.piece.visible=u<.76;
+ return Number(u>=.76)
+}
+// Show the front row of the cart. Index the next part into the transfer
+// position only once the previous piece has cleared the cart.
+function cartRow(box){
+ const [,height,depth]=box.pieceSize,step=depth+.008;
+ const count=Math.max(1,Math.floor((.276-depth/2)/step)+1);
+ const root=new T.Group(),matrix=new T.Matrix4();
+ for(const mesh of box.piece.children){
+   const row=new T.InstancedMesh(mesh.geometry,mesh.material,count);
+   for(let i=0;i<count;i++)row.setMatrixAt(i,matrix.makeTranslation(-.71,.953+height/2,-i*step));
+   row.frustumCulled=false;root.add(row)
+ }
+ return {root,update(v){
+   const waiting=v.ready-v.filled-Number(v.pick>0);
+   root.position.z=v.pick?-step*(1-ease(v.pick,.16,.33)):0;
+   for(const row of root.children)row.count=Math.min(waiting,count-Number(root.position.z<0))
+ }}
+}
+function dispatchPath(p,i,v){
+ const pad=v.pad;
+ const points=cartonPath(p,i,pad),a=p.shop.shipping.slots[pad];
+ const yaw=packingSpot(p,i).yaw;
+ const segments=[];let distance=0;
+ for(let j=1;j<points.length-1;j++){
+   const [x,z]=points[j-1],[tx,tz]=points[j],length=Math.hypot(tx-x,tz-z);
+   segments.push({x,z,tx,tz,length,start:distance});distance+=length
+ }
+ return (o,u)=>{
+   if(u>=pickupAt){
+     const {x,y,z}=palletStroke(a,v);
+     o.position.set(p.width*.1524+x,y,points.at(-1)[1]+z)
+   }else{
+     const t=u*distance/pickupAt;
+     const q=segments.find(k=>t<=k.start+k.length)||segments.at(-1),k=(t-q.start)/q.length;
+     o.position.set(mix(q.x,q.tx,k),mix(origin,.94,ease(t,0,.35)),mix(q.z,q.tz,k))
+   }
+   o.rotation.y=mix(yaw,pi/2,ease(u,.51,pickupAt))
+ }
+}
+export function station(p,scene,moving,wall,flag,lanes,i,number=i){
+ const m=lanes[i],s=p.shop,c=s.shipping,l=s.line,robot=robotPacking(m);
+ const {x,z,yaw,overflow}=packingSpot(p,i);
+ const who=m?tag(m):'HOLD',name='P'+String(number+1).padStart(2,'0')+'  /  '+who+'  /  '+(robot?'AUTO':'HAND');
+ const {root,stock}=furniture(robot,who),actor=packingActor(robot,i+2),show=counter(root,name,robot);
+ root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
+ const active=()=>robot||staffed(s,'packer');
+ const outfeed=new T.Group();scene.world.add(outfeed);
+ let box,key,path,row;
+ moving(root,(o,time)=>{
+   const v=stationLot(c,lanes,i),cap=v?lotCapacity(c,v,m):0,run=active();
+   let n=v?.filled||0;
+   for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*lanes.length+i;
+   if(v?.open&&cap){
+     if(key!==v.open){
+       if(box){release(row.root);release(box.root);release(box.piece)}
+       key=v.open;path=null;
+       box=packingBox(v.open,v.dims||[42,24,24],cap,v.part||undefined);
+       row=cartRow(box);root.add(box.root,box.piece,row.root);box.root.position.set(center,origin,0)
+     }
+     if(path&&v.close<sendAt){
+       path=null;root.add(box.root);box.root.position.set(center,origin,0);box.root.rotation.y=0
+     }
+     row.update(v);row.root.visible=scene.layers.flow;
+     box.root.visible=scene.layers.flow;
+     box.piece.visible=false;
+     if(v.pick)n+=transfer(actor,box,v,time,run);
+     else actor.update({time,active:run});
+     box.piece.visible&&=scene.layers.flow;
+     box.show(n,v.close/sendAt);
+     if(v.close>=sendAt&&v.pad>=0){
+       if(!path){path=dispatchPath(p,i,v);outfeed.add(box.root)}
+       path(box.root,(v.close-sendAt)/(1-sendAt))
+     }
+   }else{
+     if(box){row.root.visible=false;box.root.visible=false;box.piece.visible=false}
+     actor.update({time,active:run})
+   }
+   show(v,n,cap,!run?'NO OPERATOR':v?.close?v.pad<0?'HOLD FOR LIFT':v.close>=sendAt?'TO STAGE '+cellName(v.pad):'SEALING':
+     v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
+ });
+ const offset=robot?.26:.21,d=robot?1.33:1.22;
+ wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');
+ if(!robot)flag(x,2.1,z,who+' packer','pack',()=>!active()&&(!m||m.done<m.target||!!stationLot(c,lanes,i)?.ready))
+}
+export function packingStations(p,scene,moving,wall,flag){
+ const lanes=packLanes(p);
+ for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack');
+ for(let i=0;i<lanes.length;i++)station(p,scene,moving,wall,flag,lanes,i)
+}

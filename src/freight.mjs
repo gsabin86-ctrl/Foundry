@@ -299,7 +299,7 @@ function decodeFreight(raw,p,n,flag){
   if(new Set(returns).size!==returns.length||returns.some(i=>!grades.includes(i))||grades.some(i=>f.binSlots[i]==null))bad();
   const pallets=r.pallets.map(a=>{
     const index=n(a.index,0,5,true),x=s.shipping.slots[index];
-    if(!x||a.id!==x.id||a.batch!==x.batch||a.count!==x.count||a.unitLb!==x.unitLb||a.boxes&&JSON.stringify(a.boxes)!==JSON.stringify(x.boxes))bad();
+    if(!x||s.shipping.lots.some(v=>v.pad===index)||a.id!==x.id||a.batch!==x.batch||a.count!==x.count||a.unitLb!==x.unitLb||a.boxes&&JSON.stringify(a.boxes)!==JSON.stringify(x.boxes))bad();
     return {...x,index}
   });
   if(new Set(grades).size!==grades.length||new Set(pallets.map(a=>a.index)).size!==pallets.length)bad();

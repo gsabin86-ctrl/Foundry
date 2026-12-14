@@ -5,7 +5,7 @@ import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
-import {readShipping,accept,laneDefaults,sackSize} from './shipping.mjs';
+import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
 import {driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
 import {stockPath} from './drive.mjs';
@@ -134,6 +134,7 @@ export function capacity(p){
 
   const {wet,net}=rates(m,getJob(m)[4]),hrs=runHours(s,m);
   if(m.oil)oil+=net*hrs;else{mix+=net*hrs;concentrate+=wet*.1*hrs}
+  if(robotPacking(m)){a3+=packRobotAmps;equipment+=packRobotPrice}
   if(m.tank.auto)equipment+=350;
   equipment+=m.price+(m.auto?28000:0);
  }
@@ -206,7 +207,7 @@ function advanceCells(p,mins){
  const worked=h=>covered(end,h*60)-covered(start,h*60);
  const staffed=worked(hours(s));
  const hourly=wages(p);
- serve(p,staffed*60);
+ serve(p,staffed*60,Math.max(0,mins-staffed)*60);
  condition(s,mins);
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){

@@ -288,6 +288,30 @@ function hand([skin],s){
  return b.geometry()
 }
 
+// The fingertips meet either side of a small turned part. Only finger
+// spread changes, so the palm and wrist retain their size for tiny pins.
+function precisionGrip([skin]){
+ function surface(opening){
+   const b=new Surface(),r=opening/2;
+   b.oval(.005,.092,.018,.029,.051,.044,skin,14);
+   b.oval(0,.131,.04,.033,.034,.03,skin,12);
+   b.cord([[-.008,.102,.013],[-.024,.076,.002],[-r-.016,.036,0],[-r-.01,.004,0],[-r-.01,-.003,0]],
+     [.021,.016,.012,.01,.004],skin,10);
+   for(let j=0;j<4;j++){
+     const z=j*.018;
+     const tip=j?.027+j*.008:.003;
+     const x=j?.018:r+.008;
+     b.cord([[.016,.081,z-.015],[.03,.054+j*.007,z-.016],[x+.008,tip+.023,z-.011],
+       [x,tip,z],[x-.001,tip-.006,z]],[.012,.01,.009,.008,.003],skin,9);
+     b.oval(x+.008,tip+.006,z-.002,.0016,.008,.005,0xd4a080,6,4)
+   }
+   return b.geometry()
+ }
+ const hand=surface(0);
+ hand.morphAttributes.position=[surface(.08).attributes.position];
+ return hand
+}
+
 // Templates are immutable. People share mesh data, but each owns its pose.
 const designs=new Map();
 function design(id){
@@ -343,7 +367,7 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
@@ -351,24 +375,37 @@ export function person(variant=0){
    pelvis.position.set(.02*sway,h,.067*bend);
    pelvis.rotation.set(-.21*bend,.058*swing,.028*sway);
    body.position.copy(pelvis.position);
-   body.rotation.set(-.04-.73*bend+.005*Math.sin(time*2.45+id),-.097*swing,.024*sway,'YXZ');
+   body.rotation.set(-.04-.73*bend+.005*Math.sin(time*2.45+id),packing?.5*turn:-.097*swing,.024*sway,'YXZ');
    const local=(x,y,z)=>new V(x,y,z).applyQuaternion(body.quaternion).add(body.position);
    face.position.copy(local(0,.584,-.029));
    face.rotation.set(-look-.18*bend-.008*Math.sin(time*2.45+id),turn-.04*swing,.024*sway,'YXZ');
    limbs.forEach(({hand,upper,lower,thigh,shin,foot,contact},i)=>{
      const s=sides[i],target=i?right:left;
      const shoulder=local(.191*s,.47,.004);
-     // Counter-swing the arms when walking. As the wrists rise towards
-     // a target, uncurl into a level two-sided grip rather than snapping.
-     const hold=target?T.MathUtils.smoothstep(-target[2],.111,.324):0;
-     hand.position.copy(shoulder).add(new V(s*.057,-.663+.07*swing*swing,-.066+.237*swing*s));
-     hand.rotation.set((-1.32-.34*swing*s)*(1-hold),0,s*.06*(1-hold));
-     if(target){
-       const grip=new V(target[0]+.021*s,target[1],target[2]);
-       hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
+     const pinch=packing?.pinch&&i;
+     const geometry=pinch?(g.pinch??=precisionGrip(wardrobe[id])):g.sides[i].hand;
+     if(geometry!==hand.geometry){hand.geometry=geometry;hand.updateMorphTargets()}
+     if(packing){
+       hand.position.fromArray(target);
+       if(pinch){
+         hand.rotation.set(packing.tilt,0,0);
+         hand.morphTargetInfluences[0]=clamp(packing.pinch/.08,0,1)
+       }else if(packing.pinch)hand.rotation.set(0,0,-pi/2);
+       else hand.rotation.set(packing.tilt,0,0)
+     }else{
+       // Counter-swing the arms when walking. As the wrists rise towards
+       // a target, uncurl into a level two-sided grip rather than snapping.
+       const hold=target?T.MathUtils.smoothstep(-target[2],.111,.324):0;
+       hand.position.copy(shoulder).add(new V(s*.057,-.663+.07*swing*swing,-.066+.237*swing*s));
+       hand.rotation.set((-1.32-.34*swing*s)*(1-hold),0,s*.06*(1-hold));
+       if(target){
+         const grip=new V(target[0]+.021*s,target[1],target[2]);
+         hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
+       }
      }
-     const wrist=new V(0,.002,.078).applyQuaternion(hand.quaternion).add(hand.position);
-     solve(upper,lower,shoulder,wrist,new V(.58*s,-1,.42),.337,.287);
+     const wrist=(pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
+     const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
+     solve(upper,lower,shoulder,wrist,pole,.337,.287);
      const hip=new V(.091*s,0,0).applyQuaternion(pelvis.quaternion).add(pelvis.position);
      if(sitting){
        foot.position.set(s*.113,-.263,-.448);

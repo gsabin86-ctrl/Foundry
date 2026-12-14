@@ -331,31 +331,40 @@ function carriage(){
  return b.done()
 }
 
-export function buildTender(width){
- const right=width/2+.65;
- const root=track(right),cart=carriage(),platform=base(),rotor=waist(),arm=shoulder();
- const link=elbow(),roll=wrist(),hand=endTool(),tool=clamp();
- root.name='Rail mounted machine tending robot';
- const chain=carrier(root,f.railLeft,right);
- root.add(cart);cart.add(platform,rotor);rotor.position.y=f.shoulder;
+// The rail tender and the compact packing arm use the same castings and
+// joint frames. The mounting structure, tooling and paths are independent.
+export function articulatedArm(tool){
+ const platform=base(),rotor=waist(),arm=shoulder();
+ const link=elbow(),roll=wrist(),hand=endTool();
+ rotor.position.y=f.shoulder;
  rotor.add(arm);arm.position.x=f.offset;
  arm.add(link);link.position.x=f.arm;
  link.add(roll);roll.add(hand);hand.position.x=f.fore;hand.add(tool);
- const fingers=[jaw(-1),jaw(1)];tool.add(...fingers);
  const hoses=dress(rotor,arm,link,roll,tool);
+ function setJoints(a){
+   rotor.rotation.y=a.yaw;arm.rotation.z=a.lift;link.rotation.z=-a.bend;
+   // Wrist pitch is measured from the forearm. The tool is modelled down.
+   roll.rotation.x=a.roll;hand.rotation.z=a.pitch+pi/2;tool.rotation.y=a.twist;
+   for(const joint of [arm,link,roll,hand,tool])joint.updateMatrix();
+   for(const flex of hoses)flex()
+ }
+ return {platform,rotor,setJoints}
+}
+export function buildTender(width){
+ const right=width/2+.65;
+ const root=track(right),cart=carriage(),tool=clamp();
+ const {platform,rotor,setJoints}=articulatedArm(tool);
+ root.name='Rail mounted machine tending robot';
+ const chain=carrier(root,f.railLeft,right);
+ root.add(cart);cart.add(platform,rotor);
+ const fingers=[jaw(-1),jaw(1)];tool.add(...fingers);
  root.traverse(o=>{o.castShadow=false});
  let previous;
  function update(sample){
    const a=pose(sample);
    if(previous?.rail!==a.rail){cart.position.set(a.rail,0,f.railZ);chain(a.rail)}
    fingers[0].position.z=-a.gap;fingers[1].position.z=a.gap;
-   if(previous?.lift!==a.lift||previous.bend!==a.bend||previous.twist!==a.twist){
-     rotor.rotation.y=a.yaw;arm.rotation.z=a.lift;link.rotation.z=-a.bend;
-     // Wrist pitch is measured from the forearm. The tool is modelled down.
-     roll.rotation.x=a.roll;hand.rotation.z=a.pitch+pi/2;tool.rotation.y=a.twist;
-     for(const joint of [arm,link,roll,hand,tool])joint.updateMatrix();
-     for(const flex of hoses)flex()
-   }
+   if(previous?.lift!==a.lift||previous.bend!==a.bend||previous.twist!==a.twist)setJoints(a);
    previous=a;
    return a.axes
  }

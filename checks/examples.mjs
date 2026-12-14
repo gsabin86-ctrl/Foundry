@@ -14,14 +14,14 @@ function example(p,name){
 }
 example(workpieceFloor(),'Workpiece library');
 {
- // A real delivery supplies the 100th sleeve. Open the bench to see the
- // last piece trigger sealing, then watch the second tote start to fill.
+ // A real delivery supplies the 100th sleeve. Open the station to see the
+ // last piece trigger sealing, then watch the second box start to fill.
  const p=emptyFloor(initial());insert(p,unit('swiss',1));
  const m=p.bays[0];m.every=0;m.stock.autoStage=true;p.shop.qc.people=2;
  orderMaterial(p,m,2,'buy');
  while(m.done<99&&p.shop.minutes<360)advance(p,.25);
  advance(p,.6);
- if(p.shop.shipping.lots[0]?.ready!==99)throw Error('Check packing demonstration');
+ if(p.shop.shipping.lots[0]?.filled!==99)throw Error('Check packing demonstration');
  example(p,'First full carton')
 }
 {

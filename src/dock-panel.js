@@ -30,9 +30,10 @@ export function dockPanel(ctx,type,ui){
    pop('Shipping & staging',`<div class="summary dockSummary">
    ${title('Pickup cells',occupied(c)+' / '+(c.pads??6)+' occupied')}
    <div class="cellGrid">${c.slots.slice(0,c.pads??6).map((a,i)=>{
+     const incoming=c.lots.find(v=>v.pad===i);
      const locked=r?.pallets.some(v=>v.index===i),it=locked&&schedule(r).items.find(v=>v.index===i);
-     return `<div class="shippingSlot ${a?'filled':''}"><b>${cellName(i)}</b><em>${locked?(r.time>=it.place?'On deck':r.time>=it.pick?'On forks':'Reserved'):a?boxCount(a)+'/12':'Open'}</em>
-     ${a?`<strong>${lotName(a)}</strong><span>${fmt(a.count)} pcs · ${lb(grossPallet(a,r?.pallets.some(v=>v.index===i)?r.limits:l))}</span>`:'<strong>Available</strong><span>12 cartons</span>'}</div>`
+     return `<div class="shippingSlot ${a?'filled':''}"><b>${cellName(i)}</b><em>${locked?(r.time>=it.place?'On deck':r.time>=it.pick?'On forks':'Reserved'):incoming?'Incoming':a?boxCount(a)+'/12':'Open'}</em>
+     ${a?`<strong>${lotName(a)}</strong><span>${fmt(a.count)} pcs · ${lb(grossPallet(a,r?.pallets.some(v=>v.index===i)?r.limits:l))}</span>`:incoming?`<strong>${lotName(incoming)}</strong><span>${fmt(incoming.filled)} pcs inbound</span>`:'<strong>Available</strong><span>12 cartons</span>'}</div>`
    }).join('')}</div>
    ${title(fmt(staged(c))+' pcs in '+stagedBoxes(c)+' cartons · '+fmt(c.sent)+' pcs shipped',c.visits+' pickups')}
    ${pick.blocked&&!loaded?`<p class="loadWarning">${pick.blocked}. See Truck loads.</p>`:''}</div>
@@ -41,7 +42,7 @@ export function dockPanel(ctx,type,ui){
    ${ints('shipTrigger','Preferred pickup threshold (1–6 cells)',c.trigger,6,1)}
    <p>Two cells per customer lane, up to six. Auto pickup also calls when all cells are occupied or a lot finishes packing.</p>
    <div class="between"><h3>Shipping runway</h3><button type="button" class="subtle" id="viewGate">${icon('Focus')} View line</button></div>
-   <div class="runwaySteps">${sumLots(c,'check')} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} to pack</div>
+   <div class="runwaySteps">${sumLots(c,'check')} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} in packing</div>
    ${held.map((v,i)=>`<div class="between binCard"><b>${lotName(v)} · ${c.lots.filter(x=>x.id===v.id&&x.batch===v.batch).reduce((n,x)=>n+x.hold,0)} held</b>${button('release'+i,'Release to pack')}</div>`).join('')}
    <p>Set the final check for new parts. Assembly holds the lot until you release it here. Outside processing uses its own door.</p>
    ${customer.map(m=>`<div class="binCard">

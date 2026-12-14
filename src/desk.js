@@ -8,7 +8,7 @@ import {coolant} from './coolant.js';
 import {dry,volume,rates,commission} from './fluids.mjs';
 import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
 import {dockPanel} from './dock-panel.js';
-import {parts,perCarton,lotCapacity,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
+import {parts,perCarton,lotCapacity,manualCount,robotPacking,packRobotAmps,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
 import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.mjs';
 import {robotCell,gateHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
@@ -73,8 +73,8 @@ export function controls(ctx){
   if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
   if($('packNum')){
     const c=s.shipping,tote=c.lots.find(v=>v.ready);
-    $('packNum').textContent=!packingCount(p)?'Inactive':!staffed(s,'packer')?'No packer':!L.cartons?'No cartons':
-      tote?fmt(tote.ready)+' / '+fmt(lotCapacity(c,tote))+' pcs':fmt(L.cartons)+' cartons'
+    $('packNum').textContent=!packingCount(p)?'Inactive':!staffed(s,'packer')&&manualCount(p)?'No packer':!L.cartons&&!tote?.open?'No cartons':
+      tote?fmt(tote.filled||0)+' / '+fmt(lotCapacity(c,tote,p.bays.find(m=>m.id===tote.id)))+' pcs':fmt(L.cartons)+' cartons'
   }
   if(m&&$('stockSummary')){
     const a=m.stock,k=sourceOf(p,m);
@@ -341,7 +341,7 @@ export function controls(ctx){
     stagePanel('Electrical service',()=>from(keys),
      `<p>Independent game budgets for each supply. Cells, inline stations and the compressor all count toward the totals.</p>
      ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
-     <details><summary>Loads by machine and station</summary>${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
+     <details><summary>Loads by machine and station</summary>${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
      <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
      q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
      q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades')
@@ -368,7 +368,7 @@ export function controls(ctx){
      <h3>Assign operators</h3>
      ${pair(ints('rosterQC','QC staff / shift',s.qc.people,p.bays.length+1,1)+ints('rosterRate','QC rate ($/hr)',s.qc.wage,150,1))}
      <p>One person stays in final QC. Additional inspectors walk the production lanes.</p>
-     ${check('packHere','One packer per active bench',s.line.packer)}
+     ${check('packHere','Staff each manual packing station',s.line.packer)}
      <div ${s.line.saw?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
      <div id="staffFork">${check('driverHere','Forklift driver',s.line.driver)}</div>
      ${p.bays.map(m=>(m.auto?'':check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator))+

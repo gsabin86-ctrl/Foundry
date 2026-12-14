@@ -1,10 +1,9 @@
 import {lengthYield,sawYield} from './workpieces.mjs';
-import {packingTray} from './packing-tray.js';
+import {packingStations} from './packing-station.js';
 import {sawMotion} from './saw.mjs';
 import * as T from 'three';
 import {work} from './ops.mjs';
-import {padZ,packingCount,packingPitch,packingStart,cartonEvent} from './shipping.mjs';
-import {Parts,crate} from './models.js';
+import {Parts} from './models.js';
 import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing} from './drive.mjs';
 import {staffed,driveOK,onShift,perBar,batch,hasOperator,sourceOf} from './materials.mjs';
@@ -15,7 +14,6 @@ import {source,ease} from './transfer.mjs';
 const steel=0x74899a,dark=0x203448,nav=0x334e69,silver=0xc1ced6,blue=0x2766db,
  mint=0x12a48e,white=0xf7f9f8,amber=0xffab29,wood=0xb77b43,card=0xd99c5c;
 const pi=Math.PI,clamp=f=>Math.min(1,Math.max(f,0));
-export const packX=packingStart,packZ=p=>-p.depth*ft/2+3.048;
 const condense=o=>{o.traverse(t=>t.castShadow=false);return o};
 function slats(b,x,z,y){
  for(const dx of [-.432,0,.432])b.box(x+dx,y+.065,z,.116,.122,1.087,wood);
@@ -222,85 +220,6 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  wall(x-.212,z-.369,1.849,4.665,2.186,'stock');
  flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
 }
-function packaging(p,b,scene,moving,wall,flag,index,count){
- const s=p.shop,l=s.line,x=packX+index*packingPitch,z=packZ(p),ready=()=>staffed(s,'packer');
- b.at(x,z);
- for(const side of [-1,1]){
-  b.box(.683*side,1.383,-.505,.092,2.758,.088,dark);
-  // Cantilever the canopy from the rear so the operator can reach the tray.
-  b.beam([.683*side,2.08,-.505],[.683*side,2.73,.285],.061,.055,dark);
-  b.box(.683*side,2.741,0,.111,.11,1.023,dark)
- }
- b.soft(0,2.738,0,1.581,.217,.985,mint);
- b.glow(0,2.613,0,1.26,.047,.746,white);staffedSign(b,0,2.73,.539,count>1?'PACK  0'+(index+1):'PACK & SHIP','#007565');
- b.box(0,.771,.483,1.473,.195,.408,steel);
- b.box(1.508,.446,1.006,1.301,.881,1.041,nav);
- b.box(1.514,.91,1.006,1.405,.117,1.094,silver);
- b.sign('CARTONS',1.514,.558,1.54,1.116,.299,'white','#26394e');
- b.soft(-.911,1.188,.513,.396,.512,.157,nav);b.glow(-.91,1.197,.601,.303,.335,.012,0x6fe7d6);
- b.box(-.925,.722,.528,.092,.669,.087,nav);
- for(let j=0;j<7;j++){
-   const cardboard=new Parts();
-   cardboard.box(0,0,0,1.109,.073,.732,j%2?wood:card);
-   const obj=cardboard.done();obj.position.set(x+1.515,1.01+.082*j,z+1.009);
-   moving(obj,o=>{o.visible=l.cartons>j*8*count+index})
- }
- let last=cartonEvent(l,index),cycle=6.1,cell=0;
- const carton=new Parts();crate(carton,0,0,0,.694);
- carton.box(.154,.568,.033,.193,.017,.245,white);
- for(let k=0;k<7;k++)carton.box(.111+k*.015,.579,.032,.008,.014,.143,nav);
- const fold=new Parts();
- fold.box(0,0,0,.691,.053,.614,card);
- for(const a of [-1,1]){
-  fold.box(a*.327,.21,0,.039,.423,.61,card);fold.box(0,.21,a*.307,.672,.423,.044,card)
- }
- const tray=packingTray(s.shipping),open=fold.done(),packer=person(2+index);
- tray.sign.position.set(x,2.457,z+.556);scene.world.add(tray.sign);
- const cartonAt=u=>[(1-u)*1.512,1.577-.633*u+.132*Math.sin(u*pi),(1-u)*1.007];
- function trayAt(){
-   const lift=ease(cycle,.93,1.52),slide=ease(cycle,1.47,2.29),lower=ease(cycle,2.29,2.71);
-   return [-.852*(1-slide),.931+.522*lift-.371*lower,0]
- }
- moving(packer.root,(o,t)=>{
-   const event=cartonEvent(l,index);
-   if(event&&event!==last&&cycle>=6&&ready()){last=event;cycle=0;cell=event.pad}
-   if(cycle<6.05&&(ready()||cycle>=3))cycle+=scene.delta;
-   o.visible=ready();if(!o.visible)return;
-   const u=clamp(cycle/.91),[cx,cy,cz]=cartonAt(u),[tx,ty]=trayAt();
-   const grab=ease(cycle,.75,1.18)*(1-ease(cycle,2.63,2.94));
-   const dx=.455*(1-u)+tx*grab*.77,hold=1-ease(cycle,2.81,3.2);
-   const px=cx*(1-grab)+tx*grab,py=cy*(1-grab)+ty*grab;
-   o.position.set(x+dx,0,z+1.053);
-   o.rotation.y=Math.atan2(dx-px,1.053-cz);
-   const reach=(.32-Math.hypot(dx-px,1.053-cz))*hold;
-   packer.pose({time:t,bend:(.22+.42*u)*hold,look:.23+.24*u,
-     left:[-.237,py+.073,reach],right:[.237,py+.073,reach]})
- });
- moving(tray.root,o=>{
-   const filled=cycle<3;
-   let v=last;
-   if(!filled){
-     let n=index;v=null;
-     for(const lot of s.shipping.lots)if(lot.ready&&n--===0){v=lot;break}
-   }
-   tray.show(v,filled);
-   o.visible=scene.layers.flow&&!!v;
-   const [dx,y]=filled?trayAt():[-.852,.931];
-   o.position.set(x+dx,y,z)
- });
- moving(open,o=>{
-   const u=clamp(cycle/.91),[cx,cy,cz]=cartonAt(u);
-   o.visible=scene.layers.flow&&cycle<3;
-   o.scale.set(1,Math.max(.12,u),1);o.position.set(x+cx,cy,z+cz)
- });
- moving(carton.done(),o=>{
-   const east=p.width*ft/2+1.086,span=east-x,bend=3.686+padZ(cell),travel=(cycle-3)/3*(span+bend+1.752);
-   o.visible=scene.layers.flow&&travel>=0&&cycle<6;
-   o.position.set(x+Math.min(span,travel)+Math.max(0,travel-span-bend),.923,z+Math.max(0,Math.min(bend,travel-span)))
- });
- wall(x+1.506,z+1.02,1.382,1.061,1.559,'pack');wall(x,z+.06,1.474,1.32,2.864,'pack');wall(x,z+1.09,.633,.59,1.791,'pack');
- flag(x,3.32,z+.506,'Packer','pack',()=>!ready()&&(l.queue||p.bays.some(m=>!m.outside&&m.done<m.target)))
-}
 export function stations(p,scene,add,moving,wall,flag){
  const b=new Parts(),s=p.shop,j=sawBay(p);
  scene.trays=new Map();
@@ -378,7 +297,6 @@ export function stations(p,scene,add,moving,wall,flag){
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });
  flag(home,2.578,doorZ(p),'Driver','crew',()=>!driveOK(s)&&p.bays.length);
- const benches=packingCount(p);
- for(let i=0;i<benches;i++)packaging(p,b,scene,moving,wall,flag,i,benches);
+ packingStations(p,scene,moving,wall,flag);
  add(b.done())
 }

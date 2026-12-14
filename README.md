@@ -1,14 +1,18 @@
-# Foundry · Revision H
+# Foundry · Revision I
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A multi-piece carton, the automatic saw, a floor inspection and the coolant bay](Workshop%20preview.png)
+![Three packing stations, robot and hand placement, and the pallet handoff](Workshop%20preview.png)
 
 ## Pack by work order
 
-Open **Packing** to see released pieces by lot. Under **Carton size & limits**, adjust usable space, net weight and piece count. Defaults are 360 × 260 × 180 mm, 25 lb net and 100 pieces. Foundry tries six orientations of the finished part envelope, allowing 6 mm separation per piece. Round parts use maximum OD and finished length. The tightest limit wins. Oversize parts wait for a carton that fits.
+Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The clock slows during close-up picks. Outside processing bypasses packing.
+
+**Match** follows machine automation. Choose **Packing robot** or **Seated packer** to control packing independently. A staffed position adds one person per shift at the packing wage. A robot can finish released pieces off shift. Its example price is $24,000 and its three-phase load is 5 A. Older Career saves start with manual packing so they can choose when to invest.
+
+Under **Carton size & limits**, adjust usable space, net weight and piece count. Defaults are 360 × 260 × 180 mm, 25 lb net and 100 pieces. Foundry tries six orientations of the finished part envelope, allowing 6 mm separation per piece. Round parts use maximum OD and finished length. The tightest limit wins. Oversize parts wait for a carton that fits. On any line you can switch from the shop size to a compact 180 × 130 × 90 mm carton or a large 540 × 370 × 430 mm carton. All three use one shared supply of empty cartons.
 
 | Workpiece with default alloy | Pieces per carton |
 | --- | ---: |
@@ -17,9 +21,11 @@ Open **Packing** to see released pieces by lot. Under **Carton size & limits**, 
 | AF-405 five-axis part | 3 |
 | AF-478 five-axis part | 1 |
 
-Each bench packs a released batch from one lot tote. A 237-piece sleeve order with no rejects uses three cartons of 100, 100 and 37. **Seal partial cartons** sends the current released quantities to the benches early. Held pieces wait for release. The last short carton closes after the lot clears QC and assembly. Bench time is per carton. The scene shows one representative layer and the counter displays the quantity.
+A station opens one carton when it starts packing. Each piece goes into a separate pocket. A foam divider covers completed layers. The station remembers the box size, mass limit, lot and fill level across changes and saves. A 237-piece sleeve order with no rejects uses three cartons of 100, 100 and 37. **Seal partial cartons** sends the currently released quantity early. The final short carton closes after the lot clears QC and assembly.
 
-**Shipping** tracks up to 12 cartons per pallet. The payload includes parts, one tare per carton and one pallet tare. Sales use piece counts. Auto pickup responds to the staging threshold, a full staging area or a finished lot. Earlier saves keep their sealed cartons. Loose pieces use the new settings.
+The default cycle is 26 shop seconds for one piece, closure and transfer. Each additional pick adds 2.8 seconds by robot or 4 seconds by hand. Stations can run in parallel. A full box reserves a staging cell, moves along the rollers, then goes onto its pallet. A pallet receiving a carton waits for that transfer before pickup.
+
+**Shipping** tracks up to 12 cartons per pallet. The payload includes parts, one tare per carton and one pallet tare. Sales use piece counts. Auto pickup responds to the staging threshold, a full staging area or a finished lot. Earlier saves keep their sealed cartons. New settings apply to the next box.
 
 ## Feed the shared saw
 
@@ -102,7 +108,7 @@ Sample sizes and review thresholds use the [AQL 1.0 general level II normal samp
 
 ## Scale departments
 
-**Departments** summarizes the current floor. Receiving adds a shelf per machine. **Auto-size floor** grows in 20-foot bays and contracts back to the depth you chose as machines leave. A fixed floor keeps its original shell. The shop assigns one packing bench per four customer lanes where width permits. Each active staffed bench has its own packer. Customer staging uses two cells per lane, up to six. A reserved space and occupied pallets remain until dispatch.
+**Departments** summarizes the current floor. Receiving adds a shelf per machine. **Auto-size floor** grows in 20-foot bays and contracts back to the depth you chose as machines leave. A fixed floor keeps its original shell. Packing stations line both sides of the shipping conveyor as needed. Additional stations use a return conveyor along the east wall. Customer staging uses two cells per lane, up to six. A reserved space and occupied pallets remain until dispatch.
 
 Machines sharing an alloy can share a scrap bin. Conventional hoppers use one bin per needed grade. Briquetting presses use sack pads. A new bin appears when a grade is needed. After a changeover the scrap company collects unused bins, including partially filled bins, on a weight-limited flatbed. The one shop forklift clears any remaining loose chips first. The yard retains occupied sack pads until pickup. Use **Chip yard** to adjust storage.
 
@@ -134,7 +140,7 @@ The enclosures and mechanisms are original, generic 3D models. The shop uses a s
 
 ## Try a saved scenario
 
-Load **First full carton.foundry.json** and open **Packing → View packing bench**. There are 99 sleeves ready. Resume to see the first 100-piece carton close. **One length short.foundry.json** starts at 19 of 22 blanks. Use **Receiving** to order the remaining length for the final three blanks.
+Load **First full carton.foundry.json** and open **Packing → Watch live**. There are 99 sleeves in the open carton. Resume to see the first 100-piece carton close. **One length short.foundry.json** starts at 19 of 22 blanks. Use **Receiving** to order the remaining length for the final three blanks.
 
 The offline bundle includes **First shift.foundry.json**, a Hard career two hours into a vertical mill job with a walking inspector and optical final QC. Open it with the folder button and review the balance, inspection log and pickup cells.
 

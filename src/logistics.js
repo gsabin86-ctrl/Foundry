@@ -1,9 +1,10 @@
+import {packingPreview} from './packing-preview.js';
 import {drawing,lengthYield,sawYield,stockFits} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
 import {materialPrice,salePrice} from './career.mjs';
-import {staged,stagedBoxes,sumLots,nextPack,packingCount,packingIssue,perCarton,lotCapacity,lotName} from './shipping.mjs';
+import {staged,stagedBoxes,sumLots,packLanes,robotPacking,packRobotPrice,packRobotAmps,sendAt,cartonFor,stationLot,envelope,perCarton,lotCapacity,lotName} from './shipping.mjs';
 import {roundStock,sawing,sawBay} from './drive.mjs';
-import {batch,perBar,sourceOf,staffed,unitSize,freeStock,limit,requestStock,orderMaterial,magazine,stockLabel,driveOK} from './materials.mjs';
+import {batch,perBar,sourceOf,staffed,unitSize,onShift,freeStock,limit,requestStock,orderMaterial,magazine,stockLabel,driveOK} from './materials.mjs';
 import {tag,fmt} from './shop.mjs';
 import {metals,money,work,getJob} from './ops.mjs';
 const $=id=>document.getElementById(id),val=k=>+$(k).value;
@@ -13,57 +14,101 @@ export function logistics(ctx,type,widgets,chosen){
  const zoom=f=>{document.getElementById('modal').close();ctx.select(null);ctx.view.following=false;f()};
  const btn=(id,label)=>`<button id="${id}" type="button" class="lightBtn">${icon('Focus')} ${label}</button>`;
  if(type==='pack'){
-   const benches=packingCount(p),lanes=p.bays.filter(m=>!m.outside),c=s.shipping,box=c.carton;
-   const ready=sumLots(c,'ready');
-   const status=!benches?'Inactive':!staffed(s,'packer')?'Operator needed':!l.cartons?'No cartons':
-     nextPack(s)?'Packing':packingIssue(s)||(ready?'Filling lot totes':'Ready');
+   const lanes=packLanes(p),c=s.shipping,box=c.carton,ready=sumLots(c,'ready');
    const settings=()=>({length:val('caseL'),width:val('caseW'),height:val('caseH'),net:val('caseLb'),pieces:val('caseMax')});
+   const mode=(m,i)=>m&&{...m,packMode:$('packMode'+i).value,packSize:$('packSize'+i).value};
+   let sample=-1,dispose;
    const render=()=>{
+     if(!$('form').checkValidity())return;
      const preview={carton:settings()};
-     const rows=c.lots.filter(v=>v.ready||v.hold||v.check).slice(0,60);
-     const idle=lanes.filter(m=>!rows.some(v=>v.id===m.id&&v.batch===m.batch));
-     $('cartonPreview').innerHTML=[...rows,...idle].map(v=>{
-       const m=v.kind?v:lanes.find(m=>m.id===v.id&&m.batch===v.batch);
-       const qty=v.ready||0,cap=v.kind?perCarton(preview,v):lotCapacity(preview,v);
-       const label=m?tag(m)+' · '+drawing(m).code:lotName(v);
-       const state=!cap?'Check size or weight':qty>=cap?Math.floor(qty/cap)+' full':
-         qty&&(v.closed&&!v.check&&!v.hold||v.seal)?'Short pack':fmt(qty)+' / '+fmt(cap)+' ready';
-       return `<div class="binCard">
-        <div class="between"><strong>${label}</strong><strong>${cap?fmt(cap)+' pcs / carton':'No fit'}</strong></div>
-        <div class="meter"><div style="width:${cap?Math.min(100,100*qty/cap):0}%"></div></div>
-        <div class="between smallText"><span>Lot ${v.batch} · ${m?drawing(m).name:'Prior job'}</span><span>${state}</span></div>
-       </div>`
-     }).join('')||'<p>Route a work order to customer shipping for a packing estimate.</p>'
+     let robots=0;
+     lanes.forEach((m,i)=>{
+       const next=mode(m,i),v=stationLot(c,lanes,i),robot=robotPacking(next);
+       robots+=Number(robot);
+       const qty=(v?.filled||0)+Number(v?.pick>=.76),loose=(v?.ready||0)-qty;
+       const cap=v?lotCapacity(preview,{...v,open:null},next):perCarton(preview,next);
+       const active=v?.open?lotCapacity(c,v,m):cap;
+       const status=!robot&&!$('packer').checked?'No packer':!robot&&!onShift(s)?'Off shift':!active?'No fit':v?.close?
+         (v.close>=sendAt?v.pad>=0?'To staging':'Waiting for pickup':'Sealing'):v?.pick?'Packing':
+         !v?.open&&!l.cartons&&!val('orderCartons')?'No cartons':loose?'Ready':qty?'Filling':v?.hold?'Assembly':v?.check?'Final QC':'Waiting for cart';
+       const dims=v?.dims||(next?envelope(next):null),a=cartonFor(preview,next);
+       const fit=cap?fmt(cap)+' pcs / carton':'No fit';
+       const watch=$(i?'viewBench'+i:'viewBench');
+       if(dirty)watch.innerHTML=icon('Focus')+' Apply &amp; watch';
+       const demo=$('tryPack'+i);
+       if(demo){
+         demo.disabled=!perCarton(preview,next);
+         demo.textContent=sample===i?'Hide preview':'Preview';
+         if(sample===i){
+           dispose?.();
+           const frame=$('demoPack'+i);
+           frame.hidden=demo.disabled;
+           if(!frame.hidden)dispose=packingPreview(ctx.view,next,preview.carton,frame.querySelector('canvas'),i)
+         }
+       }
+       $('fill'+i).innerHTML=`<div class="between"><span>${v?lotName(v):'Lot '+m.batch} · ${status}</span><strong>${qty} / ${fmt(active)} packed</strong></div>
+       <div class="meter"><div style="width:${active?100*qty/active:0}%"></div></div>
+       <div class="between smallText"><span>Part · ${dims?dims.join(' × ')+' mm':'Legacy work'} · ${(v?.unitLb||next.unitLb||drawing(next).weight).toFixed(3)} lb</span><span>${fmt(loose)} on cart</span></div>
+       <div class="between smallText"><span>Box · ${a.length} × ${a.width} × ${a.height} mm${v?.open?' next':''}</span><strong>${fit}</strong></div>`
+     });
+     $('staffPlan').textContent=robots+' robotic · '+(lanes.length-robots)+' manual';
    };
-   pop('Packing & shipping',`<div class="summary dockSummary">
-    ${title('Empty cartons',fmt(l.cartons))+title('Packing benches',benches+' · '+status)}
-    ${title('Released pieces',fmt(ready))+title('In QC or assembly',fmt(l.queue-ready))}
-    ${title('Staged or loading',fmt(staged(c))+' pcs · '+stagedBoxes(c)+' cartons')+title('Customer pieces shipped',fmt(c.sent))}
-   </div>
-   ${benches?btn('viewBench','View packing bench'):''}
-   <h3>Carton fill by lot</h3>
-   <div id="cartonPreview"></div>
-   <p>Released pieces collect in separate lot totes until a carton fills. The last carton closes when the lot clears QC and assembly.</p>
-   ${ready?check('packEarly','Seal partial cartons for released pieces now',false):''}
-   <details><summary>Carton size & limits</summary>
-     <p>Usable space inside the carton after padding, with 6 mm separation per piece. The lowest of fit, net weight and quantity sets the batch size.</p>
-     <div class="loadFields">${ints('caseL','Length · mm',box.length,540,1)+ints('caseW','Width · mm',box.width,370,1)+ints('caseH','Height · mm',box.height,430,1)+numField('caseLb','Net limit · lb',box.net,100000,.001,.001)+ints('caseMax','Max pieces',box.pieces,100000,1)}</div>
-     <p>Changes apply to loose pieces. Sealed cartons keep their contents.</p>
-   </details>
-   <h3>Staff & supplies</h3>
-   ${pair(ints('orderCartons','Receive cartons',0,1e6)+ints('packSec','Seconds per carton',l.packSec,3600,1))}
-   ${check('packer','Assign one packer per bench on each shift',l.packer)}
-   ${range('packWage','Hourly rate per packer',l.packWage)}
-   <p>A bench serves up to four customer lanes. ${Math.ceil(lanes.length/4)>benches?'Widen the shop for more benches.':''} ${fmt(s.vendor)} pieces sent to outside processing bypassed packing.</p>`,'Apply packing',()=>{
+   const cards=lanes.map((m,i)=>`<section class="binCard packCard">
+     <div class="between"><strong>${m?tag(m)+' · '+drawing(m).name:'Previous orders'}</strong><div class="row">${m?`<button id="tryPack${i}" class="subtle" type="button">Preview</button>`:''}${btn(i?'viewBench'+i:'viewBench','Watch live')}</div></div>
+     <div id="fill${i}"></div>
+     <div hidden id="demoPack${i}"><canvas width="800" height="520" aria-label="Preview the last picks and carton closure"></canvas><div class="smallText">Sample cycle · no stock used</div></div>
+     ${m?pair('<div>'+opt('packMode'+i,'Station '+String(i+1).padStart(2,'0'),[['follow',m.auto?'Match · Robot':'Match · Seated'],['person','Seated packer'],['robot','Packing robot']],m.packMode)+'</div><div>'+opt('packSize'+i,'Carton',[['shop','Shop size'],['compact','Compact'],['large','Large']],m.packSize)+'</div>'):''}
+   </section>`).join('');
+   const apply=()=>{
      const n=structuredClone(p);
      Object.assign(n.shop.line,{packer:$('packer').checked,packSec:val('packSec'),packWage:val('packWage'),cartons:l.cartons+val('orderCartons')});
      n.shop.shipping.carton=settings();
+     lanes.forEach((m,i)=>{
+       if(m){const {packMode,packSize}=mode(m,i);Object.assign(n.bays.find(k=>k.id===m.id),{packMode,packSize})}
+     });
      if($('packEarly')?.checked)for(const v of n.shop.shipping.lots)v.seal=v.ready;
      if(!change(n,ctx.id))return false;toast('Packing updated')
-   });
+   };
+   pop('Packing & shipping',`<div class="summary dockSummary">
+    ${title('Empty cartons',fmt(l.cartons))+title('Open or in transit',c.lots.filter(v=>v.open).length)}
+    ${title('Released pieces',fmt(ready))+title('In QC or assembly',fmt(l.queue-ready))}
+    ${title('Staged or loading',fmt(staged(c))+' pcs · '+stagedBoxes(c)+' cartons')+title('Customer pieces shipped',fmt(c.sent))}
+   </div>
+   <div class="between"><h3>Line stations</h3><span id="staffPlan" class="smallText"></span></div>
+   <div id="cartonPreview">${cards||'<p>Route a machine to customer shipping to add a station.</p>'}</div>
+   <p>Each station fills one carton at a time. A short final box leaves after the lot clears QC and assembly. Preview the last picks without using stock. Watch live applies your changes and opens the station on the shop floor.</p>
+   ${ready?check('packEarly','Seal partial cartons for released pieces now',false):''}
+   <details><summary>Carton size & limits</summary>
+     <p>Shop size is editable. Compact and large cartons use fixed dimensions. All sizes draw from the same empty stock. The fit allows 6 mm of spacing per piece and checks all six orientations.</p>
+     <div class="loadFields">${ints('caseL','Length · mm',box.length,540,1)+ints('caseW','Width · mm',box.width,370,1)+ints('caseH','Height · mm',box.height,430,1)+numField('caseLb','Net limit · lb',box.net,100000,.001,.001)+ints('caseMax','Max pieces',box.pieces,100000,1)}</div>
+     <p>Weight and count limits apply to every size. Changes take effect with the next box.</p>
+   </details>
+   <h3>Staff & supplies</h3>
+   ${pair(ints('orderCartons','Receive cartons',0,1e6)+ints('packSec','Single-piece box · s',l.packSec,3600,1))}
+   ${check('packer','Staff all seated positions each shift',l.packer)}
+   ${range('packWage','Hourly rate per packer',l.packWage)}
+   <p>Match follows machine automation. Each robot adds ${money(packRobotPrice)} and ${packRobotAmps} A of three-phase load. Robots can finish released work off shift. Each extra piece takes up to 2.8 seconds by robot or 4 seconds by hand.</p>`,'Apply packing',apply);
+   let dirty=false;
    render();
-   for(const id of ['caseL','caseW','caseH','caseLb','caseMax'])$(id).oninput=render;
-   if(benches)click('viewBench',()=>zoom(()=>ctx.view.packView()));
+   $('modal').addEventListener('close',()=>dispose?.(),{once:true});
+   lanes.forEach((m,i)=>{
+     if(m)click('tryPack'+i,()=>{
+       if(!$('form').reportValidity())return;
+       dispose?.();dispose=null;
+       if(sample>=0)$('demoPack'+sample).hidden=true;
+       sample=i===sample?-1:i;
+       render();
+       if(sample>=0)$('demoPack'+sample).closest('section').scrollIntoView({block:'center'})
+     })
+   });
+   $('form').addEventListener('input',()=>{dirty=true;render()});
+   lanes.forEach((m,i)=>click(i?'viewBench'+i:'viewBench',()=>{
+     if(!$('form').reportValidity())return;
+     if(dirty){
+       if(apply()===false)return
+     }
+     zoom(()=>ctx.watchPacking(i))
+   }));
    $('packWage').oninput=()=>$('packWageOut').textContent=money(val('packWage'))+'/hr';
    return
  }

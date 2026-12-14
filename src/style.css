@@ -242,6 +242,14 @@ input[type=range]:not([type=checkbox]){padding:0;min-height:21px}
 .bill,.binCard{padding:9px 0;border-bottom:1px solid var(--bd)}
 .binCard{font-size:13px}
 .binCard .meter{height:5px}
+.packCard .pair{grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}
+.packCard select{font-size:13px;min-height:31px;padding:4px 6px}
+.packCard .between{gap:6px;margin:4px 0;flex-wrap:wrap}
+.packCard .smallText{font-variant-numeric:tabular-nums}
+.packCard .meter div{background:#10af93}
+.packCard canvas{display:block;width:100%;border-radius:7px;margin:8px 0 4px}
+.packCard .lightBtn{font-size:12px;width:auto;margin:0}
+#cartonPreview .packCard{border:1px solid var(--bd);border-radius:10px;padding:6px 11px 12px;margin-top:9px}
 .binCard label{margin-top:5px;font-size:12px}
 .binCard .check{align-self:end;height:34px;margin:0}
 .binCard input:not([type=checkbox]){min-height:30px;padding:4px 7px}

@@ -1,6 +1,6 @@
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
-import {newShipping,stagingPads,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
+import {newShipping,stagingPads,manualCount,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight} from './handling.mjs';
 import {roundStock,sawing,stockPath} from './drive.mjs';
@@ -29,7 +29,7 @@ export function stockFor(m,saw=true,example=false){
 export function lineDefaults(){return {
  saw:true,attendant:true,packer:true,driver:true,side:false,
  sawCost:46500,sawAmps:12,sideCost:38000,cutSec:18,packSec:26,sawWage:26,packWage:23,
- cartons:360,packed:0,queue:0,packTime:0,cutTime:0,sawId:0,cutCount:0,haul:null
+ cartons:360,packed:0,queue:0,cutTime:0,sawId:0,cutCount:0,haul:null
 }}
 export function startup(p){
  p.shop.archive=[];const L=p.shop.line=lineDefaults();p.shop.freight=newFreight();p.shop.shipping=newShipping();
@@ -114,14 +114,11 @@ export function readMaterials(raw,p,n,flag){
     if(k==='haul')continue;
     const a=source[k];
     if(typeof v==='boolean'){l[k]=flag(a);continue}
-    const time=['cutTime','packTime'].includes(k);
+    const time=k==='cutTime';
     const precise=['sawCost','sideCost','sawAmps','sawWage','packWage'].includes(k);
     n(a,['cutSec','packSec'].includes(k)?1:0,1e12,!time&&!precise);l[k]=a
   }
-  if(source.packExtras!==undefined){
-    if(!Array.isArray(source.packExtras)||source.packExtras.length>4)throw Error('Invalid packing progress');
-    l.packExtras=source.packExtras.slice(0,Math.max(0,packingCount(p)-1)).map(t=>{n(t,0,1e12);return t})
-  }
+
   if(source.haul){
    const v=source.haul;
    if(!['round','cut','bought','inbound'].includes(v.source))throw Error('Unknown stock type');
@@ -232,7 +229,7 @@ export function runHaul(p,dt){
  }
  if(h.time+1e-9>=path.duration)l.haul=null
 }
-export function serve(p,seconds){
+export function serve(p,seconds,offSeconds=0){
  const l=p.shop.line;
  if(l.sawId&&l.saw&&l.attendant){
    const m=p.bays.find(m=>m.id===l.sawId);
@@ -246,7 +243,7 @@ export function serve(p,seconds){
      if(!m.stock.remnant||!sawDemand(p,m).blanks){l.sawId=0;l.cutTime=0;break}
    }
  }
- serveDock(p.shop,seconds,packingCount(p),p.bays);
+ serveDock(p.shop,seconds,packingCount(p),p.bays,offSeconds);
 }
 // Wage and headcount use assigned positions, including staffed operations
 // on otherwise automated lines. The crew works the shop's normal shifts.
@@ -258,18 +255,22 @@ function positions(p,pay){
  }
  return total
 }
-export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?packingCount(p):0)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false);
-export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage*packingCount(p):0)+positions(p,true);
+export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false);
+export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true);
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[];
  const left=p.bays.filter(m=>m.done<m.target);
- if(!staffed(s,'packer')&&(l.queue||left.some(m=>!m.outside)))ret.push(['pack','Packing needs an operator']);
+ if(!staffed(s,'packer')&&manualCount(p)){
+   const lanes=packLanes(p);
+   if(lanes.some((m,i)=>!robotPacking(m)&&(!m||m.done<m.target||stationLot(s.shipping,lanes,i)?.ready)))
+     ret.push(['pack',onShift(s)?'Packing needs an operator':'Manual packing resumes next shift'])
+ }
  if(!staffed(s,'attendant')&&left.some(m=>sawing(p,m)))ret.push(['stock','Saw needs an operator']);
  const c=s.shipping;
  if(!onShift(s)&&sumLots(c,'check'))ret.push(['qc','Final QC resumes next shift']);
  if(sumLots(c,'hold'))ret.push(['shipping','Assembly release needed']);
- const pack=packingIssue(s);
- if(pack)ret.push([pack.startsWith('Staging')?'shipping':'pack',pack]);
+ const pack=packingIssue(s,p.bays);
+ if(pack)ret.push([pack.startsWith('Staging')?'shipping':pack.startsWith('Loaded')?'loads':'pack',pack]);
  if(!s.freight.rig){
    for(const k of ['scrap','customer']){
      if(!(k==='scrap'?dueScrap(p):dueOrders(c)))continue;
