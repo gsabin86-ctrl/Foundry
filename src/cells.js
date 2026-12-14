@@ -1,8 +1,7 @@
-import {dry} from './fluids.mjs';
+import {machineState} from './machine-state.mjs';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {catalog,mx,tag,center} from './shop.mjs';
-import {active,finishBlocked} from './ops.mjs';
 import {roundStock} from './drive.mjs';
 import {fixture} from './robot-path.mjs';
 import {buildTender} from './robot.js';
@@ -14,16 +13,6 @@ const pi=Math.PI,half=pi/2;
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
 export const guardName=m=>roundStock(m)?'Bar feeder':'Robot tending';
 export const gateLabel=m=>m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate';
-export function cellState(s,m){
- if(m.guard==='open')return 'Gate open · paused';
- if(m.guard==='reset')return 'Gate closed · restart required';
- if(s.line.haul?.id===m.id)return 'Stock delivery';
- if(m.done>=m.target)return 'Lot complete';
- if(dry(m))return 'Coolant required';
- if(!m.stock.local)return 'Waiting for stock';
- if(finishBlocked(s,m))return 'Finishing awaits operator';
- return active(s,m)?'Running':'Standby'
-}
 export function bounds(m){
  const bar=roundStock(m);
  return {bar,left:bar?-6.682:-5.987,right:bar?mx-catalog[m.kind].w/2-.056:mx+catalog[m.kind].w/2+.73,d:bar?1.016:fixture.guardZ,h:bar?1.824:2.14}
@@ -138,11 +127,19 @@ export function guarding(p,m,i,scene,add,moving,wall){
  front.tube(L-.169,1.087,edge,.085,.062,0xd74622,'x');
  front.tube(L,h+.169,edge,.041,.354,black);
  front.tube(L,h+.383,edge,.122,.246,black);
- [0xf9553e,0xffbc26,0x34efab].forEach((color,k)=>{
-   const led=new Parts();led.glow(0,0,0,.128,.061,.128,color);
-   const lamp=led.done();lamp.position.set(L,h+.463-.078*k,z+edge);
-   arm.front.push(lamp);
-   moving(lamp,o=>o.visible=k===(gateHold(m)?0:active(s,m)?2:1))
+ const led=new Parts();
+ led.glow(0,0,0,.128,.061,.128,0xffffff);
+ const lamp=led.done(),lens=lamp.children[0];
+ const levels={alarm:[.463,0xff3025],idle:[.385,0xffda0e],production:[.307,0x17ff66]};
+ arm.front.push(lamp);
+ let last;
+ moving(lamp,o=>{
+   const {state}=machineState(s,m);
+   if(last===state)return;
+   last=state;
+   const [height,color]=levels[state];
+   o.position.set(L,h+height,z+edge);
+   lens.setColorAt(0,new T.Color(color));lens.instanceColor.needsUpdate=true
  });
  const shutter=new Parts();
  panel(shutter,0,0,1.14,.958,1.349);

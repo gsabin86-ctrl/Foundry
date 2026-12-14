@@ -1,3 +1,4 @@
+import {machineState} from './machine-state.mjs';
 import {cartCrew} from './materials.mjs';
 import {frameBarTrip,updateBlanks,closeBlanks,watchBlanks} from './blank-watch.js';
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
@@ -192,19 +193,22 @@ export class View{
  zoom(k,x,y){
    this.rounds=false;this.following=false;
    const before=x!=null?this.floorPoint(x,y):null;
-   this.scale=clamp(this.scale*k,.64,Math.max(3.6,this.D/6,this.scale*this.span/1.06));
+   this.scale=clamp(this.scale*k,Math.min(.64,this.scale),Math.max(3.6,this.D/6,this.scale*this.span/1.06));
    if(before){this.camera();const after=this.floorPoint(x,y);if(after)this.target.add(before.sub(after));this.confine()}
+ }
+ floorSpan(){
+  const s=Math.abs(Math.sin(this.yaw)),co=Math.abs(Math.cos(this.yaw));
+  const bound=Math.max(this.D,32.4),width=this.W+outer+13.568;
+  const w=co*width+s*bound,d=(bound*co+width*s)*Math.sin(this.angle)+4*Math.cos(this.angle);
+  return Math.max(w*1.057,d*this.width/this.height/Math.max(.52,1-145/this.height))/this.scale
  }
  camera(){
   if(this.walk){
    this.player.rotation.order='YXZ';this.player.rotation.set(this.dip,this.look,0);
    this.player.updateMatrixWorld();return this.player
   }
-  const c=this.buildCamera,s=Math.abs(Math.sin(this.yaw)),co=Math.abs(Math.cos(this.yaw));
-  const bound=Math.max(this.D,32.4);
-  const w=co*(this.W+outer+13.568)+s*bound,d=(bound*co+(this.W+outer+13.568)*s)*Math.sin(this.angle)+4*Math.cos(this.angle);
-  const q=this.width/this.height;
-  this.span=Math.max(w*1.057,d*q/Math.max(.52,1-145/this.height))/this.scale;
+  const c=this.buildCamera,q=this.width/this.height;
+  this.span=this.floorSpan();
   // A close view from the infeed side looks through the north wall.
   // Cut away foreground structure at the edge of the station.
   c.near=.1;this.taskLight.intensity=0;
@@ -229,7 +233,7 @@ export class View{
    this.taskLight.intensity=crib?1.27:.91
   }
   c.left=-this.span/2;c.right=this.span/2;
-  const offset=(!this.walk&&this.angle<1.56&&this.scale<1.1)?.019:0;
+  const offset=.019*clamp((1.56-this.angle)/.12,0,1)*clamp((this.span/this.width-.033)/.02,0,1);
   c.top=this.span*(.5+offset)/q;c.bottom=this.span*(offset-.5)/q;c.updateProjectionMatrix();
   c.position.copy(this.target).add(new V(Math.sin(this.yaw)*Math.cos(this.angle),Math.sin(this.angle),Math.cos(this.yaw)*Math.cos(this.angle)).multiplyScalar(188));
   c.lookAt(this.target);c.updateMatrixWorld();return c
@@ -276,7 +280,7 @@ export class View{
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
-   const blanks=!fit&&selected==null&&this.plan===p&&this.blankShot;
+   const blanks=!fit&&selected==null&&this.blankShot;
    closeBlanks(this);
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
@@ -284,9 +288,15 @@ export class View{
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
-   const W=this.W=p.width*ft,D=this.D=p.depth*ft,back=-D/2+pitch/2,over=report(p).left<0;
+   const W=p.width*ft,D=p.depth*ft,back=-D/2+pitch/2,over=report(p).left<0;
+   const resized=!fit&&this.D&&(D!==this.D||W!==this.W);
+   // Bays are measured from Receiving. Keep that origin and the world
+   // distance per pixel stable when the far end of the building changes.
+   const span=resized&&this.floorSpan();
+   if(resized)this.target.z+=(this.D-D)/2;
+   this.W=W;this.D=D;
    if(fit)this.fit();
-   this.confine();
+   if(resized){this.scale*=this.floorSpan()/span;this.confine()}
    this.sun.position.set(-D*.53,D*1.36,D*.72);
    const lim=Math.max(D,W)*.77+4;
    Object.assign(this.sun.shadow.camera,{left:-lim,right:lim,top:lim,bottom:-lim,far:4*lim,near:1});
@@ -330,6 +340,7 @@ export class View{
     cut.root.traverse(o=>o.castShadow=false);
     const engine={cover,cut,seconds:0};
     this.engines.set(m.id,engine);
+    this.sim.push(()=>cover.signal.set(machineState(p.shop,m).state));
     if(roundStock(m))this.sim.push(()=>{
       if(this.study)return;
       const run=active(p.shop,m);
@@ -368,12 +379,25 @@ export class View{
    }
    add(b.done());
    this.tooling=placeTools(p,add,wall);
-   if(blanks)watchBlanks(this,blanks.m.id,blanks.mill?'mill':'rack',blanks.open);
-   if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit);
+   // Rebind surviving close-ups to the rebuilt meshes without framing them again.
+   if(blanks&&p.bays.some(m=>m.id===blanks.m.id))watchBlanks(this,blanks.m.id,blanks.mill?'mill':'rack',blanks.open,true);
+   if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit,true);
    this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
+ }
+ trackPose(dt,x,y,z,width,angle,yaw){
+   // Follow is opt-in. Ease the view even when consecutive loads change
+   // the desired angle, the vehicle or the pickup end of the shop.
+   const k=1-Math.exp(-Math.min(dt,.05)*8),span=this.floorSpan();
+   this.target.x+=(x-this.target.x)*k;
+   this.target.y+=(y-this.target.y)*k;
+   this.target.z+=(z-this.target.z)*k;
+   const turn=yaw-this.yaw;
+   this.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+   this.angle+=(angle-this.angle)*k;
+   this.scale*=this.floorSpan()/(span+(width-span)*k)
  }
  frameArea(x,y,z,width,angle=.64,yaw=.25){
    this.fit();this.angle=angle;this.yaw=yaw;this.camera();
@@ -461,10 +485,6 @@ export class View{
    this.camera();
    const shift=right*this.span/this.width*.5;
    this.target.set(-.68+Math.cos(this.yaw)*shift,.77,center(this.plan,i)-Math.sin(this.yaw)*shift)
- }
- pointAt(i){
-  if(!this.scale||this.scale<=1.05)return;
-  this.target.set(mx,.627,center(this.plan,i));this.confine()
  }
  mode(walk,id){
    if(walk)closeTools(this);
@@ -637,23 +657,20 @@ export class View{
   if(follow&&rig){
    const route=schedule(rig),wide=rig.time<route.entry||rig.time>route.departure;
    const ship=rig.kind==='customer',commute=!wide&&(rig.time<route.arrive||rig.time>=route.leave);
-   this.yaw=commute?.19:wide?1.09:.369;this.angle=commute?(pose.z<-this.D/2?1.157:.818):wide?.53:.753;
-   this.target.set(commute?pose.x:ship?this.W/2+7.21:-this.W/2-14.11,1.17,wide?-this.D/2+5.07:pose.z+Math.sin(pose.a)*.769);
    const ratio=this.width/this.height;
-   this.camera();this.scale=this.scale*this.span/(wide?Math.max(32,16*ratio):commute?Math.max(11,7.34*ratio):Math.max(16.4,10.61*ratio))
+   this.trackPose(dt,commute?pose.x:ship?this.W/2+7.21:-this.W/2-14.11,1.17,
+    wide?-this.D/2+5.07:pose.z+Math.sin(pose.a)*.769,
+    wide?Math.max(32,16*ratio):commute?Math.max(11,7.34*ratio):Math.max(16.4,10.61*ratio),
+    commute?(pose.z<-this.D/2?1.157:.818):wide?.53:.753,commute?.19:wide?1.09:.369)
   }else if(follow&&round){
-   frameBarTrip(this,h,pose)
+   frameBarTrip(this,h,pose,dt)
   }else if(follow&&h?.source==='inbound'&&!h.picked){
-   this.yaw=-.39;this.angle=.862;
-   this.target.set(-this.W/2-2.22,.91,-this.D/2+1.02);
-   this.camera();this.scale=this.scale*this.span/Math.max(15.6,12.9*this.width/this.height)
+   this.trackPose(dt,-this.W/2-2.22,.91,-this.D/2+1.02,Math.max(15.6,12.9*this.width/this.height),.862,-.39)
   }else if(follow){
    const yard=1-Math.min(1,Math.max(0,(pose.x+this.W/2+2)/4));
    const compact=1-Math.min(1,Math.max(0,(pose.x+this.W/2+5.47)/1.41));
-   this.yaw=-.24+.54*yard;this.angle=.892-.147*compact;
-   this.target.set(pose.x+.762*Math.cos(pose.a),.79+.316*pose.l,pose.z+.762*Math.sin(pose.a));
-   this.camera();const q=this.width/this.height;
-   this.scale=this.scale*this.span/Math.max(8.06-compact*.96,q*(5.71+pose.l*.21))
+   this.trackPose(dt,pose.x+.762*Math.cos(pose.a),.79+.316*pose.l,pose.z+.762*Math.sin(pose.a),
+    Math.max(8.06-compact*.96,this.width/this.height*(5.71+pose.l*.21)),.892-.147*compact,-.24+.54*yard)
   }
   if(this.rounds){
    const walker=this.gateQC.walkers?.[0];
@@ -662,7 +679,7 @@ export class View{
   }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
   hud.classList.toggle('tracking',!!follow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
-  const label=follow?'End follow':'Follow forklift',button=document.getElementById('followText');
+  const label=this.following?'End follow':this.barTrip?'Follow delivery':'Follow forklift',button=document.getElementById('followText');
   if(button.textContent!==label)button.textContent=label;
   if(pose){
    const r=this.plan.shop.run,chipJob=r&&this.plan.bays.find(m=>m.id===r.id);
@@ -691,6 +708,7 @@ export class View{
     el.hidden=this.walk||(id==='chipdoor'&&!this.layers.chips)||!this.layers.flow||this.scale>1.39||top<93||top>this.height-70||left<0||left>this.width||this.width<540;
     if(!el.hidden)el.style.transform='translate('+clamp(left,65,this.width-65)+'px,'+top+'px) translate(-50%,-116%)'
   }
+  for(const {cover} of this.engines.values())cover.signal.frame(cam,this.walk?0:this.span/this.width);
   if(this.walk)this.finish(this.scene,cam,true);else this.renderer.render(this.scene,cam);requestAnimationFrame(time=>this.render(time))
  }
 }

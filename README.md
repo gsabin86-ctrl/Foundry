@@ -1,14 +1,30 @@
-# Foundry · Revision M
+# Foundry · Revision N
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Brass bars on the flatbed, high reserve rack, waist-height cart and hand-loaded Swiss feeder](Workshop%20preview.png)
+![Shop floor and three tower lights showing production, idle and alarm](Workshop%20preview.png)
+
+## Read the tower lights
+
+Each CNC has one illuminated lens. The cell gate tower, production board and machine inspector use the same signal. Select a machine to see the reason on its work order.
+
+| Lens | Machine state | Examples |
+| --- | --- | --- |
+| Green · bottom | In production | A running job, including lights-out operation or a bar top-up while the spindle still has stock |
+| Yellow · middle | Idle | Waiting for material or staff, scheduled hopper exchange, off shift or lot complete |
+| Red · top | Alarm | An open gate, restart required, incompatible stock, a tank at its stop level or a full chip hopper |
+
+Pausing the shop freezes the current indications. To try the signals in the example shop, open **Cells** at the five-axis mill. Open its gate, then close it. The red light stays on until **Restart**. The machine returns to green if it can run.
+
+## Keep your view
+
+Ordering, staging, tool transfers and pickup requests keep your camera and playback settings. You can watch the shelf while the forklift takes stock away. **Follow forklift** starts tracking on request. Choose **End follow**, press **Esc**, drag or zoom to stop in place. **F** fits the floor. Reopening a shop restores the saved angle and zoom with tracking off.
 
 ## Follow round stock into a Swiss lathe
 
-Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2 lathes**. Enter the service amps and choose **Create shop**. Press Play to follow the order. The first Swiss needs quarter-inch C360 brass for instrument pins. The second is already cutting half-inch 303 stainless. You can speed up the drive, then switch to 1× for the hand loading.
+Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2 lathes**. Enter the service amps and choose **Create shop**. Press **Play** to keep your view or **Follow delivery** to ride along with the order. The first Swiss needs quarter-inch C360 brass for instrument pins. The second is already cutting half-inch 303 stainless. You can speed up the drive, then switch to 1× for the hand loading.
 
 The vendor brings 16 brass bars. The forklift puts the bundle on the upper cantilever rack in Receiving. Ten lengths cover the 1,200-piece order at 132 pins per bar. Those ten move to the pickup tier while six stay in reserve. The forklift retrieves the ten and sets the carrier on a rolling waist-height rack. The worker moves the rack alongside the feeder and loads one length at a time by hand.
 
@@ -36,7 +52,7 @@ The game allows 12 blanks per layer and 10 layers at the saw per job. The saw st
 
 Open **Receiving → View bay** to see the incoming lane, the tool check-in counter and the crib along the north wall. The counter shows sample parcels, inserts and a packing list. It does not create inventory or place vendor orders.
 
-Open **Receiving → Tool crib**, choose a machine, then select **Issue** beside a spare. The drawer opens or the vending machine dispenses the tool. Use the arrows to visit the machine’s red toolbox and look for its numbered pocket. **Open inventory → Return** puts the spare back in its assigned bin. You can also click a toolbox on the floor or open **Work order → Tool storage**.
+Open **Receiving → Tool crib**, choose a machine, then select **Issue** beside a spare. To watch the drawer open or the vending machine dispense, view the matching cabinet first and issue the spare through **Open inventory**. Use the arrows to visit the machine’s red toolbox and look for its numbered pocket. **Open inventory → Return** puts the spare back in its assigned bin. You can also click a toolbox on the floor or open **Work order → Tool storage**.
 
 Each Swiss lathe, turning center, vertical mill and five-axis mill gets a toolbox. The two vertical-spindle mill types also get a cart of spare toolholders. A staffed machine adds a granite inspection table with a caliper, outside micrometers and a dial indicator. Switching to automation removes that table. The receiving bandsaw has setup drawers built into its base.
 
@@ -217,6 +233,8 @@ npm ci
 npm test
 npm run build
 ```
+
+For the optional camera tests, install Playwright and Chrome, then run `node checks/camera.mjs` after building. The test uses an isolated browser profile.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

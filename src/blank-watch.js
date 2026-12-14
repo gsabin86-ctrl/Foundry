@@ -17,7 +17,7 @@ export function closeBlanks(view){
  $('blankWatch').hidden=true;view.blankShot=null;
  view.renderer.shadowMap.needsUpdate=true
 }
-export function watchBlanks(view,id,mode,open){
+export function watchBlanks(view,id,mode,open,keepView=false){
  const p=view.plan;
  const bar=p.bays.some(m=>m.id===id&&roundStock(m));
  const machines=p.bays.filter(m=>roundStock(m)===bar);
@@ -36,7 +36,7 @@ export function watchBlanks(view,id,mode,open){
    span=mill?4.95:pos?4.64:5.32;y=mill?.59:pos?.726:.858;
    yaw=mill?-.799:pos?.806:1.091;angle=mill?.686:pos?.432:.498
  }
- view.frameArea(x,y,z,Math.max(bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
+ if(!keepView)view.frameArea(x,y,z,Math.max(bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
  const shot=view.blankShot={x,z,m,mill,open,bar};
  if(mill&&view.tenders.has(m.id)){
    // A cutaway only for this camera. Restore every panel on exit.
@@ -99,7 +99,7 @@ function display(shot,fields,phase){
 
 // Follow the work order after the forks clear the rack. Keep the
 // material in frame as the cart returns, even as the lift heads home.
-export function frameBarTrip(v,h,pose){
+export function frameBarTrip(v,h,pose,dt){
  const p=v.plan,track=stockPath(p,h),i=p.bays.findIndex(m=>m.id===h.id);
  const inbound=h.source==='inbound',aspect=v.width/v.height;
  const bed=inbound?1-ease(h.time,track.pick,track.pick+.412):0;
@@ -119,6 +119,5 @@ export function frameBarTrip(v,h,pose){
    yaw=mix(yaw,-.306,cart);
    width=mix(width,5.21,parked);span=mix(span,4.585,parked)
  }
- v.yaw=yaw;v.angle=angle;v.target.set(x,y,z);
- v.camera();v.scale=v.scale*v.span/Math.max(width,aspect*span)
+ v.trackPose(dt,x,y,z,Math.max(width,aspect*span),angle,yaw)
 }

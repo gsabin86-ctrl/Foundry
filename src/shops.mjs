@@ -11,7 +11,7 @@ const seed=()=>({flow:true,chips:true,access:false,air:false});
 const entry=(plan,state={})=>({plan,state,history:[],future:[]});
 const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=hi?value:base;
 export function cameraState(state={}){
- const {target,angle,yaw,scale,layers={},speed,running,following,fixture}=state;
+ const {target,angle,yaw,scale,layers={},speed,running,fixture}=state;
  return {
    fixture:['box','cart','table','crib','receiving','pallets','dock'].includes(fixture?.type)?{
      type:fixture.type,id:Number.isSafeInteger(fixture.id)?fixture.id:null,
@@ -22,7 +22,7 @@ export function cameraState(state={}){
    tour:Number.isSafeInteger(state.tour)?state.tour:null,
    layers:Object.fromEntries(Object.entries(seed()).map(([k,v])=>[k,typeof layers[k]==='boolean'?layers[k]:v])),
    barTrip:Number.isSafeInteger(state.barTrip)?state.barTrip:null,
-   running:running!==false,speed:[1,2,4].includes(speed)?speed:1,following:following===true,
+   running:running!==false,speed:[1,2,4].includes(speed)?speed:1,
    phases:Array.isArray(state.phases)?state.phases.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[1]>=0&&v[1]<=1).slice(0,20):[]
  }
 }

@@ -10,6 +10,8 @@ checks/*
 !checks/round-flow.mjs
 !checks/round-path.mjs
 !checks/model.mjs
+!checks/machine-state.mjs
+!checks/camera.mjs
 !checks/shops.mjs
 !checks/milling.mjs
 !checks/turning.mjs

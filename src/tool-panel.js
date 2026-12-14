@@ -1,3 +1,4 @@
+import {showTools} from './tool-stations.js';
 import {drawing} from './workpieces.mjs';
 import {toolPlan,cribName,toolKey,storageTypes,hasTable,hasHolders,moveSpare} from './tooling.mjs';
 import {tag} from './shop.mjs';
@@ -25,7 +26,17 @@ export function inventory(ctx,chosen,cabinet){
  function visit(type,unit,entry){
    if(!apply(entry))return;
    $('modal').close();
-   ctx.tools(id,type,unit,entry?.slot);
+   if(!entry)ctx.tools(id,type,unit);
+   else{
+     const shot=ctx.view.toolShot;
+     if(shot?.spot.type==='crib'&&shot.spot.unit===unit){
+       // The drawer can move in the current view. Update the navigation
+       // buttons too if the operator chose a different work order.
+       if(shot.id!==id){showTools(ctx.view,id,'crib',unit,true);ctx.persist()}
+       Object.assign(ctx.view.toolShot,{slot:entry.slot,time:0});
+       shot.spot.root.userData.issue(0,entry.slot)
+     }
+   }
    if(entry)toast(`${entry.issued?'Returned':'Issued'} ${toolKey(entry.index)} · ${entry.issued?cribName(unit)+' '+entry.bin:tag(entry.m)+' toolbox'}`)
  }
  function render(){

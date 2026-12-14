@@ -109,7 +109,7 @@ export class Parts{
 }
 export function release(root){
  root.traverse(o=>{if(o.isInstancedMesh)o.dispose();
-  if(o.userData.releaseGeometry||o.isInstancedMesh&&o.userData.own||o.isMesh&&!o.isInstancedMesh&&o.geometry!==planeGeo)o.geometry.dispose();
+  if(o.userData.releaseGeometry||o.isInstancedMesh&&o.userData.own||o.isMesh&&!o.isInstancedMesh&&!o.userData.sharedGeometry&&o.geometry!==planeGeo)o.geometry.dispose();
   if(o.userData.own){o.material.map?.dispose();o.material.dispose()}
  });root.removeFromParent()
 }

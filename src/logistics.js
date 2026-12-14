@@ -143,11 +143,9 @@ export function logistics(ctx,type,widgets,chosen){
      const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
      v.stock.autoStage=$('replenish').checked;
      if(ready)requestStock(n,v,val('stageQty'));
-     change(n,m.id);
-     if(ready){
-       if(a.staged){ctx.blanks(m.id,'mill');toast(bar?'Queued · waiting for the waist rack':'Queued · waiting for the receiving dock')}
-       else{ctx.follow(m.id,false);toast(driveOK(s)?'Staging request sent to the forklift':'Queued · driver needed')}
-     }
+     if(!change(n,ctx.id))return false;
+     if(ready)toast(a.staged?(bar?'Queued · waiting for the waist rack':'Queued · waiting for the receiving dock'):
+         driveOK(s)?'Staging request sent to the forklift':'Queued · driver needed')
    });
    if(ready){
      const sync=()=>$('trips').textContent='  '+Math.ceil(val('stageQty')/maxLoad)+(Math.ceil(val('stageQty')/maxLoad)===1?' forklift trip':' forklift trips');
@@ -232,7 +230,7 @@ export function logistics(ctx,type,widgets,chosen){
     const n=structuredClone(p),v=n.bays[selected];
     try{orderMaterial(n,v,val('poQty'),bar?'buy':$('formChoice').value,bar?val('diameter'):a.diameter)}
     catch(e){$('poInfo').textContent=e.message;return false}
-    if(!change(n,ctx.id))return false;ctx.follow(m.id,true);toast('Vendor order sent · '+work(s,m)+' · shelf R'+(selected+1))
+    if(!change(n,ctx.id))return false;toast('Vendor order sent · '+work(s,m)+' · shelf R'+(selected+1))
  });
  receivingLinks();
  $('poJob').onchange=()=>intake(val('poJob'));
@@ -255,7 +253,7 @@ export function logistics(ctx,type,widgets,chosen){
  }
  field.oninput=()=>sync(!bar);
  if(!a.ordered){$('poQty').oninput=()=>sync();click('remaining',()=>sync(true))}
- else click('followVendor',()=>{$('modal').close();ctx.follow(m.id,true)});
+ else click('followVendor',()=>{$('modal').close();ctx.follow()});
  click('seeRack',()=>zoom(()=>bar?ctx.blanks(m.id,'rack'):ctx.view.stockView(selected)));
  click('toStage',()=>stage(m));click('sawSetup',sawPanel);sync(true)
 }

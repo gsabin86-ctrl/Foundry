@@ -358,7 +358,10 @@ input[type=range]:not([type=checkbox]){padding:0;min-height:21px}
 #cellTour button{font-size:13px;padding:6px 9px}
 #cellTour #cellDetail{display:grid;text-align:left;gap:2px;justify-items:start;min-width:170px}
 #tourState{font-size:11px;color:var(--success);font-weight:550}
-#cellTour[data-status=wait] #tourState{color:var(--amber)}
+#machineSignal{display:inline-flex;align-items:center;gap:6px;font-weight:650;white-space:nowrap;color:var(--success)}
+#machineSignal:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 7px color-mix(in srgb,currentColor 52%,transparent)}
+#cellTour[data-status=idle] #tourState,#machineSignal[data-status=idle]{color:var(--amber)}
+#cellTour[data-status=alarm] #tourState,#machineSignal[data-status=alarm]{color:var(--neg)}
 #tourGate{background:var(--pale);color:var(--blue)}
 #stage:has(#cellTour:not([hidden])) :is(#liftHUD,#legend,#hint){display:none}
 #stage:has(#cellTour:not([hidden])) #toast{bottom:148px}

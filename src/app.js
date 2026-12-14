@@ -3,7 +3,8 @@ import {showTools} from './tool-stations.js';
 import {difficulty,setupMode,previewMode,refreshLibrary,modeName,isCareer,costsUI,budgetNotice} from './management.js';
 import {bookChange} from './career.mjs';
 import {cycles} from './cycles.js';
-import {cellState,guardName,gateLabel} from './cells.js';
+import {machineState} from './machine-state.mjs';
+import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
 import {Shops,cameraState,emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
@@ -34,7 +35,7 @@ const modal=$('modal');
 function snapshot(){
  const shot=view.toolShot,stock=view.blankShot;
  const fixture=stock?{id:stock.m.id,type:stock.mill?'dock':'pallets'}:shot?{id:shot.id,type:shot.spot.type,unit:shot.spot.unit}:null;
- return {fixture,barTrip:view.deliveryWatch?.chain?view.deliveryWatch.id:null,target:view.target.toArray(),yaw:view.yaw,angle:view.angle,scale:view.scale,following:view.following,
+ return {fixture,barTrip:view.barTrip,target:view.target.toArray(),yaw:view.yaw,angle:view.angle,scale:view.scale,
   layers:{...layers},running,speed,tour,phases:[...view.armPhases].filter(([id])=>plan.bays.some(m=>m.id===id))}
 }
 function persist(){
@@ -48,7 +49,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
 let viewer;
 const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
   select,preview:(id,j)=>viewer.open(id,j),cell:id=>showCell(id),gate:id=>gate(id),duplicate:(m,i)=>add(m.kind,i,m),walk:()=>mode(true),
-  follow:(id,inbound)=>{follow(true);if(id)view.deliveryWatch={plan,id,inbound}},
+  follow:()=>follow(true),
   chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
   storage:()=>{select(null);layers.chips=true;view.setLayers(layers);layersUI();view.storageView()},
   blanks:(id,shot)=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
@@ -131,9 +132,7 @@ function change(next,id=null,fit=false){
 }
 function recall(from,to){
  if(!from.length||view.walk)return;
- const id=tour;
- to.push(plan);plan=from.pop();refresh(null,true);
- if(id!==null&&plan.bays.some(m=>m.id===id&&m.auto))showCell(id)
+ to.push(plan);plan=from.pop();refresh(null)
 }
 function add(kind,target,source){
  const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length),i=where(plan,kind,target);
@@ -142,8 +141,7 @@ function add(kind,target,source){
   return
  }
  const added=fresh.bays[i],grown=fresh.depth!==plan.depth;
- document.body.classList.remove('drawer');if(!change(fresh,added.id,grown))return;
- view.pointAt(i);
+ document.body.classList.remove('drawer');if(!change(fresh,added.id))return;
  toast(tag(added)+' added to '+catalog[kind].family+' · Choose a job, then order stock at Receiving'+(grown?' · +20 ft depth':''))
 }
 function library(){
@@ -171,7 +169,7 @@ function endDrag(){dragKind=null;view.guide.visible=false;$('dragTip').hidden=tr
 function clearBays(all=false){
  const next=clone(plan),n=removeBay(next,all);
  if(!n)return;
- change(next,null,true);
+ change(next);
  toast(n+' open '+(n===1?'bay':'bays')+' removed · '+fmt(next.depth)+' ft deep · Undo to restore')
 }
 function select(id){
@@ -265,19 +263,18 @@ function restoreShop(){
  try{
   refresh(null,true);
   if(c.tour&&plan.bays.some(m=>m.id===c.tour&&m.auto))showCell(c.tour);
-  if(c.fixture&&!c.tour&&!c.following){
+  if(c.fixture&&!c.tour){
     const {id,type,unit}=c.fixture;
     if(type==='pallets'||type==='dock')watchBlanks(view,id,type==='dock'?'mill':'rack',desk.panel);
     else showTools(view,id,type,unit)
   }
   // A saved close-up can point to a cabinet from a previous floor plan.
   const spot=view.toolShot?.spot||view.blankShot;
-  if(c.target&&(!spot||Math.hypot(c.target[0]-spot.x,c.target[2]-spot.z)<=1.18)){
+  if(c.target&&(!spot||Math.hypot(c.target[0]-spot.x,c.target[2]-spot.z)<=(view.blankShot?1.62:1.18))){
     view.target.fromArray(c.target);view.angle=c.angle;view.yaw=c.yaw;view.scale=c.scale;view.confine()
   }
-  view.following=c.following;
-  view.deliveryWatch=c.following&&c.barTrip&&plan.bays.some(m=>m.id===c.barTrip&&roundStock(m))?
-    {plan,id:c.barTrip,inbound:false,chain:true}:null;
+  // Keep the saved framing. A previous forklift request never opts into tracking.
+  view.barTrip=c.barTrip&&plan.bays.some(m=>m.id===c.barTrip&&roundStock(m))?c.barTrip:null;
  }finally{restoring=false}
  playback();persist()
 }
@@ -348,9 +345,9 @@ function createShop(copy,mode='creative'){
     const library=!copy&&mode==='creative'&&$('startWith').value==='library';
     const saw=!copy&&mode==='creative'&&$('startWith').value==='pickup';
     const bar=!copy&&mode==='creative'&&$('startWith').value==='bars';
-    const demo=bar?{running:false,following:true,barTrip:next.bays[0].id}:saw?{running:false,fixture:{type:'pallets',id:next.bays[0].id}}:null;
+    const demo=bar?{running:false,barTrip:next.bays[0].id}:saw?{running:false,fixture:{type:'pallets',id:next.bays[0].id}}:null;
     switchShop(book.create(next,copy?snapshot():demo||(isCareer(next)?{running:false}:{})));
-    if(bar)toast('Press Play to follow the brass from the flatbed to the Swiss feeder.');
+    if(bar)toast('Press Play to stay here or Follow delivery to ride along.');
     if(saw)toast('Paused at the saw · Press Play to watch the pickup, then select Mill dock.');
     if(library)toast('Open Cycles to compare all 12 drawings and their tools.');
     if(!copy&&isCareer(next))toast(modeName(next)+' · Clock paused. Buy a machine and order stock at Receiving.')
@@ -390,7 +387,7 @@ function dimension(){
    const next={...plan,name,width:+$('width').value,depth:+$('depth').value,grow:$('grow').checked};
    if(next.depth!==plan.depth||next.grow!==plan.grow){next.retired=0;next.minDepth=next.depth}
    if($('empty').checked){next.shop=clone(plan.shop);emptyFloor(next)}
-   if(!change(next,null,true))return false;document.body.classList.remove('drawer')
+   if(!change(next))return false;document.body.classList.remove('drawer')
  });
  const update=()=>{
    const w=+$('width').value,d=+$('depth').value,n=$('empty').checked?0:plan.bays.length;
@@ -408,11 +405,12 @@ function dimension(){
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
+ <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>
  <p>Each customer line gets its own cart dock and packing station. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
- <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell, then use the arrows to view the toolbox, holder cart and gauges. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
+ <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work as pieces come off each machine. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
@@ -453,32 +451,21 @@ function map(x,z,look){
  c.translate(x,z);c.scale(1/k,1/k);c.rotate(-look);c.beginPath();c.moveTo(0,-18);c.lineTo(12,12);c.lineTo(0,8);c.lineTo(-12,12);c.closePath();c.lineWidth=4;c.strokeStyle='#1056e1';c.stroke();c.fillStyle='white';c.fill()
 }
 function watchStock(){
- const pending=view.deliveryWatch;
- if(!pending)return;
- if(!view.following||pending.plan!==plan||view.walk){view.deliveryWatch=null;return}
- const {id,inbound}=pending,m=plan.bays.find(v=>v.id===id);
- if(m&&(plan.shop.line.haul?.id===id||(inbound?m.stock.ordered:m.stock.want&&!m.stock.staged)))return;
- if(m&&pending.chain&&!m.stock.staged&&!m.stock.local&&m.stock.autoStage&&(m.stock.ordered||m.stock.round))return;
- view.deliveryWatch=null;view.following=false;
- if(!m||modal.open||tour!==null||selected!=null)return;
- if(roundStock(m)){
-   watchBlanks(view,id,inbound?'rack':'mill',desk.panel);
-   $('toast').hidden=true;
-   return
- }
- if(!inbound){
-   watchBlanks(view,id,'mill',desk.panel);
-   toast(tag(m)+' · '+m.stock.staged+' blanks at dock'+(m.stock.want?' · '+m.stock.want+' queued':''));
-   return
- }
- select(id);const i=plan.bays.indexOf(m);
- view.stockView(i);
- toast('Received at R'+(i+1)+' · '+tag(m)+' stock is on the shelf')
+ // The optional guided Swiss demo ends alongside the hand loader.
+ if(!view.barTrip)return;
+ const m=plan.bays.find(v=>v.id===view.barTrip);
+ if(m&&(plan.shop.line.haul?.id===m.id||(!m.stock.staged&&!m.stock.local&&(m.stock.ordered||m.stock.want||m.stock.round))))return;
+ view.barTrip=null;
+ if(!m||!view.following||modal.open||tour!==null||selected!=null||view.walk)return;
+ view.following=false;
+ watchBlanks(view,m.id,'mill',desk.panel,true)
 }
 function follow(on){
- view.deliveryWatch=null;
- if(on){select(null);layers.flow=true;layers.chips=true;layersUI();view.setLayers(layers);running=true;playback();view.following=true}
- else view.fit()
+ view.following=on;
+ if(on){
+   select(null);layers.flow=true;layers.chips=true;layersUI();view.setLayers(layers);
+   running=true;playback()
+ }
 }
 function mode(walk){
  if(view.walk===walk)return;
@@ -503,10 +490,10 @@ function liveTour(){
  if(tour===null)return;
  const m=plan.bays.find(m=>m.id===tour),s=plan.shop;
  if(!m||!m.auto){endTour();return}
- const state=cellState(s,m);
- if($('tourState').textContent!==state){
-  $('tourState').textContent=state;
-  $('cellTour').dataset.status=state==='Running'?'run':'wait'
+ const {state,reason}=machineState(s,m);
+ if($('tourState').textContent!==reason){
+  $('tourState').textContent=reason;
+  $('cellTour').dataset.status=state
  }
  $('tourGate').hidden=!robotCell(m);$('cellTour').querySelector('.rule').hidden=!robotCell(m);
  $('tourGate').disabled=s.line.haul?.id===m.id;
@@ -534,7 +521,7 @@ function gate(id){
  view.gateMotion=running&&old!=='reset'?id:null;
  change(next,selected);view.gateMotion=null;
  if(tour!==null){$('tourGate').textContent=gateLabel(m);liveTour()}
- else toast(tag(m)+' · '+cellState(plan.shop,m))
+ else toast(tag(m)+' · '+machineState(plan.shop,m).reason)
 }
 function init(){
  click('cells',()=>{if(tour!==null){endTour();view.fit()}else showCell(selected)});
@@ -577,7 +564,7 @@ function init(){
    else if(tour!==null&&e.code==='Escape'){endTour();view.fit()}
    else if(tour!==null&&e.code==='ArrowLeft')stepCell(-1);
    else if(tour!==null&&e.code==='ArrowRight')stepCell(1);
-   else if(e.key==='Escape'&&view.following)view.fit();
+   else if(e.key==='Escape'&&view.following)follow(false);
    else if(e.key==='Escape')select(null)
  });
 }

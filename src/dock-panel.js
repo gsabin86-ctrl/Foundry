@@ -19,7 +19,8 @@ export function dockPanel(ctx,type,ui){
  const request=kind=>{
    const n=structuredClone(p);
    (kind==='customer'?n.shop.shipping:n.shop.freight).request=true;
-   change(n,null);$('modal').close();ctx.follow();
+   if(!change(n,ctx.id))return;
+   $('modal').close();
    toast(!driveOK(s)?'Pickup queued · assign a driver':r||s.line.haul||s.run||f.move?'Pickup queued for the shop forklift':'Flatbed requested')
  };
  if(type==='shipping'){

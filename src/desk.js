@@ -2,7 +2,8 @@ import {handBar,seatedBar} from './bar-stage.js';
 import {inventory} from './tool-panel.js';
 import {cribLoad} from './tooling.mjs';
 import {printView} from './drawing.js';
-import {drawing,stockFits,lengthYield} from './workpieces.mjs';
+import {machineState} from './machine-state.mjs';
+import {drawing,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
 import {lab} from './climate.mjs';
 import {finance,balance,qualityPanel,departments,isCareer,costsUI} from './management.js';
@@ -16,9 +17,9 @@ import {parts,perCarton,lotCapacity,manualCount,robotPacking,packRobotAmps,packi
 import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.mjs';
 import {robotCell,gateHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
-import {driveOK,switchLot,onShift,hasOperator,sourceOf,staffed} from './materials.mjs';
-import {callDue,roomFor,tagged,changeover,bagTotal,stopped,yardBalance} from './handling.mjs';
-import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishBlocked,finishReady,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
+import {driveOK,switchLot,onShift,sourceOf,staffed} from './materials.mjs';
+import {callDue,roomFor,tagged,changeover,bagTotal,yardBalance} from './handling.mjs';
+import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishReady,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
 import {catalog,tag,fmt,air,report,center,ft} from './shop.mjs';
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 const field=id=>+$(id).value;
@@ -32,17 +33,10 @@ const range=(id,label,n)=>`<label class="between" for="${id}">${label}<strong id
 const hasQC=m=>m.route.some(isQC)||!m.outside;
 const materials=metals.map((m,i)=>[i,m.name]);
 const choices=Object.entries(steps).map(([k,d])=>[k,d.name]);
-function jobStatus(s,m){
- if(!stockFits(m))return 'Change stock · new lot';
- if(gateHold(m))return m.guard==='open'?'Gate open':'Restart needed';
- if(m.done>=m.target)return 'Complete';
- if(!hasOperator(s,m))return onShift(s)?'Operator needed':'Off shift';
- if(finishBlocked(s,m))return onShift(s)?'Finishing needs staff':'Finishing off shift';
- if(stopped(s,m))return m.press?'Sack pickup':'Hopper service';
- if(dry(m))return 'Coolant needed';
- if(!m.stock.local)return 'Waiting for stock';
- if(!active(s,m))return 'Off shift';
- return onShift(s)?'Running':'Lights out'
+function indicator(m){
+   const state=m.state;
+   const label=state==='production'?'In production':state==='idle'?'Idle':'Alarm';
+   return '<span id="machineSignal" data-status="'+state+'" title="'+m.reason+'">'+label+'</span>'
 }
 function finishControls(m,j,icon){
  const f=m.finishing[j];
@@ -101,6 +95,7 @@ export function controls(ctx){
     if($('closeBag'))$('closeBag').disabled=pendingBag(s,m)||m.sack<=0;
     if($('sendHopper')){
       $('sendHopper').disabled=!going&&m.hopper<=0;
+      $('sendHopper').dataset.action=going||m.waiting?'follow':'send';
       $('sendHopper').textContent=going||m.waiting?'Follow forklift':'Send hopper'
     }
   }
@@ -110,8 +105,12 @@ export function controls(ctx){
     out.classList.toggle('short',!finishReady(s,m,j));
     out.textContent=!f.assigned?'Line paused · Assign an operator':!onShift(s)?'Line paused · Off shift':hours(s)+' h/day · '+money(f.wage*hours(s))+' labor/day'
   });
+  if(m&&$('machineSignal')){
+    const signal=machineState(s,m);
+    if($('machineSignal').title!==signal.reason)$('machineSignal').outerHTML=indicator(signal)
+  }
   if(m&&$('liveJob')){
-    const status=jobStatus(s,m);
+    const status=machineState(s,m).reason;
     $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(m.done-m.held)+' passed',fmt(m.held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
   }
  }
@@ -200,7 +199,7 @@ export function controls(ctx){
       <button type="submit" class="primary wide" id="cellSave">Apply setup</button>
      </form>`
    }
-   el.innerHTML=`<div class="panelTop"><div class="between"><div class="row"><h2>${c.title}</h2><span class="percent">${tag(m)}</span></div><button aria-label="Close inspector" id="closeInspect">${icon('X')}</button></div><div class="sub">Bay ${i+1} · ${c.example}</div>
+   el.innerHTML=`<div class="panelTop"><div class="between"><div class="row"><h2>${c.title}</h2><span class="percent">${tag(m)}</span></div><button aria-label="Close inspector" id="closeInspect">${icon('X')}</button></div><div class="between sub"><span>Bay ${i+1} · ${c.example}</span>${indicator(machineState(s,m))}</div>
     <div class="tabs">${[['job','Work order'],['route','Route'],['chips','Chips'],['setup','Setup']].map(([k,t])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${t}</button>`).join('')}</div></div>
     <div class="scrollBody">${content}</div>
     <div class="actions"><button id="focusCell" title="Focus on bay">${icon('Focus')}</button><button id="remove" class="danger" title="Remove machine">${icon('Trash2')}</button><button id="copy" title="Duplicate machine">${icon('Copy')}</button><button id="visit" class="primary">${icon('Footprints')} Walk here</button></div>`;
@@ -228,9 +227,10 @@ export function controls(ctx){
        const n=structuredClone(ctx.plan);changeover(n.shop,n.bays[i]);change(n,m.id);toast('Sack sealed · Forklift requested')
      });
      else click('sendHopper',()=>{
+       if($('sendHopper').dataset.action==='follow'){ctx.follow();return}
        if(!tagged(s,m)&&!roomFor(p,m)){panel('reclaim');return}
        if(!tagged(s,m)&&!m.waiting)set('waiting',true);
-       ctx.follow();if(!ctx.plan.shop.run)toast('Queued for the next available forklift.')
+       toast(tagged(ctx.plan.shop,m)?'Hopper pickup requested':'Queued for the next available forklift.')
      });
      $('batchConfig').onsubmit=e=>{
       e.preventDefault();
@@ -238,7 +238,7 @@ export function controls(ctx){
       const swap=q.press!==!!field('handling');
       if(swap)changeover(next.shop,q);
       Object.assign(q,{press:!!field('handling'),boxLimit:field('boxLimit'),boxPrice:field('boxPrice'),pressPrice:field('pressPrice'),pressAmps:field('pressAmps'),rate:field('rate')});
-      if(!change(next,m.id))return;ctx.chipFocus(ctx.plan.bays[i]);toast('Chip handling applied')
+      if(change(next,m.id))toast('Chip handling applied')
      }
    }
    if(tab==='route'){
@@ -464,7 +464,8 @@ export function controls(ctx){
     click('stacks',()=>{$('modal').close();ctx.storage()});
     click('callRig',()=>{
       const n=structuredClone(p);n.shop.freight.request=true;
-      change(n,null);$('modal').close();ctx.follow();toast('Flatbed pickup requested')
+      if(!change(n,ctx.id))return;
+      $('modal').close();toast('Flatbed pickup requested')
     });
     click('trackLift',()=>{$('modal').close();ctx.follow()});
     click('zoomYard',()=>{$('modal').close();ctx.yard()})

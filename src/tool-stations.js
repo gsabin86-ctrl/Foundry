@@ -37,17 +37,18 @@ export function placeTools(p,add,wall){
 
 // One camera for each physical position. Focus and drawer motion are
 // independent of the production clock, including a paused career.
-export function showTools(view,id,type='crib',unit=0,slot=-1){
+export function showTools(view,id,type='crib',unit=0,keepView=false){
  const {machines,cabinets,checkIn}=view.tooling;
  const list=[...cabinets,...(machines.get(id)||[]),checkIn];
- const spot=list.find(a=>a.type===type&&(type!=='crib'||a.unit===unit))||list[0];
+ const spot=list.find(a=>a.type===type&&(type!=='crib'||a.unit===unit))||(keepView?null:list[0]);
+ if(!spot)return;
  const counter=spot.type==='receiving',crib=spot.type==='crib',table=spot.type==='table',cart=spot.type==='cart';
  const height=counter?.726:crib?1.063:table?.909:cart?.663:.614;
  const angle=counter?.587:crib?(view.plan.shop.toolCrib==='vending'?.24:.473):table?.996:cart?.605:.56;
  const span=counter?1.85:crib?3.445:table?1.26:cart?1.52:1.59;
  const turn=counter?-.312:crib?.151:table?.156:cart?-.462:.375;
- view.frameArea(spot.x,height,spot.z,Math.max(crib?2.37:counter?2.16:1.44,span*view.width/view.height),angle,spot.yaw+turn);
- view.toolShot={spot,id,slot,time:0};
+ if(!keepView)view.frameArea(spot.x,height,spot.z,Math.max(crib?2.37:counter?2.16:1.44,span*view.width/view.height),angle,spot.yaw+turn);
+ view.toolShot={spot,id,slot:-1,time:0};
  const ui=document.getElementById('toolNav');
  ui.hidden=false;document.getElementById('toolPlace').textContent=spot.title;
  for(const [name,step] of [['toolPrev',-1],['toolNext',1]]){
@@ -57,7 +58,6 @@ export function showTools(view,id,type='crib',unit=0,slot=-1){
      showTools(view,id,next.type,next.unit)
    }
  }
- if(slot>=0)spot.root.userData.issue(0,slot);
  view.renderer.shadowMap.needsUpdate=true
 }
 export function closeTools(view){

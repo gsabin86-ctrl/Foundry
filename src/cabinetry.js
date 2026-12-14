@@ -138,14 +138,58 @@ function pendant(b,x,y,z,kind,Parts){
  p.box(0,-.387,.084,.462,.016,.152,iron);p.box(0,-.382,.164,.46,.023,.012,carbon);
  const g=p.done();g.rotation.y=-.17;g.position.set(x,y,z);b.root.add(g)
 }
-function tower(b,x,h,z){
- b.tube(x,h+.028,z,.098,.064,carbon);b.tube(x,h+.112,z,.034,.163,steel);
- for(const [i,c] of [0x18b47d,0xdd8213,0xbb251c].entries()){
-   const y=h+.222+i*.071;
-   b.tube(x,y,z,.078,.074,rubber);b.tube(x,y,z,.08,.061,c);
-   for(const t of [-1,0,1])b.tube(x,y+t*.016,z,.082,.004,c)
+// The molded lenses stay dark. A single illuminated sleeve moves between
+// them, so a change can never leave two signals lit at once.
+const lenses=[
+ ['production',0x06442e,0x17ff66],
+ ['idle',0x594310,0xffda0e],
+ ['alarm',0x571314,0xff3025]
+];
+const lampGeometry=new T.CylinderGeometry(.054,.054,.073,32);
+function haloTexture(){
+ const n=64,data=new Uint8Array(n*n*4);
+ for(let j=0;j<n*n;j++){
+   const r=Math.hypot(j%n+.5-n/2,Math.floor(j/n)+.5-n/2)/(n/2);
+   const alpha=.95*Math.exp(-22*r*r)+.29*Math.max(0,1-r)**2;
+   data.set([255,255,255,Math.min(255,255*alpha)],4*j)
  }
- b.tube(x,h+.411,z,.087,.019,carbon)
+ const tex=new T.DataTexture(data,n,n);
+ tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearFilter;tex.needsUpdate=true;
+ return tex
+}
+const haloMap=haloTexture();
+const signals=Object.fromEntries(lenses.map(([key,,color],i)=>[key,{
+ height:.239+i*.093,
+ lens:new T.MeshBasicMaterial({color,toneMapped:false}),
+ halo:new T.SpriteMaterial({color,map:haloMap,depthWrite:false,toneMapped:false})
+}]));
+function tower(b,x,h,z){
+ b.tube(x,h+.028,z,.129,.056,carbon);b.tube(x,h+.117,z,.04,.175,steel);
+ b.tube(x,h+.19,z,.116,.026,black);
+ for(const [key,c] of lenses){
+   const y=h+signals[key].height;
+   b.tube(x,y,z,.102,.093,rubber);b.tube(x,y,z,.104,.073,c);
+   for(const t of [-1,0,1])b.tube(x,y+t*.019,z,.11,.004,c)
+ }
+ b.tube(x,h+.479,z,.117,.024,black);
+ const lamp=new T.Mesh(lampGeometry,signals.idle.lens);
+ lamp.userData.sharedGeometry=true;
+ const halo=new T.Sprite(signals.idle.halo);
+ lamp.add(halo);b.root.add(lamp);lamp.visible=false;
+ return {
+   set(state){
+     const signal=signals[state];
+     if(lamp.visible&&lamp.material===signal.lens)return;
+     lamp.visible=true;lamp.position.set(x,h+signal.height,z);
+     lamp.material=signal.lens;halo.material=signal.halo
+   },
+   frame(cam,unitsPerPixel){
+     // A small, depth-tested bloom stays legible in the floor overview.
+     // The lens dimensions do not change with the zoom.
+     halo.position.set(0,0,.068).applyQuaternion(cam.quaternion);
+     halo.scale.setScalar(Math.max(.38,unitsPerPixel*32))
+   }
+ }
 }
 function decal(b,x,y,z){
  b.box(x,y,z,.134,.092,.004,ivory);
@@ -255,8 +299,9 @@ export function cabinet(b,m,Parts){
    for(let i=0;i<9;i++)front.box(-.111+i*.064,h+.222,-.106,.037,.013,.312,iron);
    for(const a of sides)front.box(a*.591,h+.053,.01,.071,.046,d*.794,steel)
  }
- tower(front,right-.132,h,0);
+ const signal=tower(front,right-.132,h,0);
  const cover=front.done();
+ cover.signal=signal;
  cover.open=value=>doors.forEach((o,i)=>o.position.x=(i?1:-1)*.58*value);
  cover.position.set(b.dx,0,b.dz);b.root.add(cover);
  return cover
