@@ -1,3 +1,5 @@
+import {warehousePanel} from './warehouse-panel.js';
+import {fromLot} from './warehouse.mjs';
 import {handBar,seatedBar} from './bar-stage.js';
 import {inventory} from './tool-panel.js';
 import {cribLoad} from './tooling.mjs';
@@ -79,6 +81,7 @@ export function controls(ctx){
     const bar=k==='round',qty=freeStock(p,m);
     const picked=bar?0:inCycle(m);
     $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Waist rack':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged-Number(bar&&(handBar(m)||seatedBar(m))))+(bar?' bars'+(handBar(m)?' · 1 in hand':''):' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    if(!bar&&fromLot(p,m))$('stockSummary').innerHTML+=itm('In blank reserve',fmt(fromLot(p,m))+' blanks');
     if(k==='cut'){
       const {order}=sawDemand(p,m);
       $('stockSummary').innerHTML+=itm('Flat bar on rack',fmt(a.square)+' lengths')+(order?itm('Order at Receiving',fmt(order)+' more length'+(order===1?'':'s')):'')
@@ -208,7 +211,7 @@ export function controls(ctx){
    click('closeInspect',()=>ctx.select(null));click('visit',()=>ctx.walk());
    click('focusCell',()=>ctx.view.focusCell(i));
    click('copy',()=>ctx.duplicate(m,i+1));
-   click('remove',()=>{if(busyLot(p,m)){toast('Finish pending material moves before removing this cell');return}const next=structuredClone(ctx.plan);archiveLot(next,next.bays[i]);next.shop.fluids.drained+=volume(m.tank);changeover(next.shop,next.bays[i]);next.bays.splice(i,1);change(next);toast(tag(m)+' removed'+(isCareer(p)?' · '+money(.6*machinePrice(m))+' returned':'')+(next.depth!==p.depth?' · Floor resized':' · Click Remove bay to close the gap'))});
+   click('remove',()=>{if(busyLot(p,m)){toast('Finish pending material moves before removing this cell');return}const next=structuredClone(ctx.plan);try{archiveLot(next,next.bays[i])}catch(error){toast(error.message);return}next.shop.fluids.drained+=volume(m.tank);changeover(next.shop,next.bays[i]);next.bays.splice(i,1);change(next);toast(tag(m)+' removed'+(isCareer(p)?' · '+money(.6*machinePrice(m))+' returned':'')+(next.depth!==p.depth?' · Floor resized':' · Click Remove bay to close the gap'))});
    if($('seeGuard')){
      click('seeGuard',()=>ctx.cell(m.id));click('changeGate',()=>ctx.gate(m.id))
    }
@@ -295,7 +298,7 @@ export function controls(ctx){
    }
  }
  function editJob(m,i){
-   pop('Work order · '+tag(m),`<p>Each lot reserves a single grade and stock form. A new lot closes the previous one and segregates leftover material.</p>
+   pop('Work order · '+tag(m),`<p>Each lot reserves a single grade and stock form. A new lot closes the previous one. Changeover puts unused blanks in the Receiving warehouse by lot.</p>
     ${opt('part','Workpiece',jobs[m.kind].map(([n,c],i)=>[i,c+' · '+n]),m.job)}
     ${opt('metal','Material and chip destination',materials,m.material)}
     <div id="jobPrint"></div>
@@ -308,7 +311,8 @@ export function controls(ctx){
       if(($('restart').checked||field('part')!==m.job||field('metal')!==m.material)&&busyLot(n,v)){
         $('orderPreview').textContent='Finish pending deliveries or saw work before starting a new lot.';return false
       }
-      switchLot(n,v,field('metal'),field('part'),$('restart').checked);
+      try{switchLot(n,v,field('metal'),field('part'),$('restart').checked)}
+      catch(e){$('orderPreview').textContent=e.message;return false}
       if($('restart').checked||field('part')!==m.job||field('metal')!==m.material)freshJob(v);
       if(field('metal')!==m.material)changeover(n.shop,v);
       v.material=field('metal');v.job=field('part');v.unitLb=field('unitLb')===parts(v)?0:field('unitLb');v.target=field('target');v.every=field('every');
@@ -334,6 +338,7 @@ export function controls(ctx){
    $('form').oninput=refresh;refresh()
  }
  function panel(type,chosen,unit){
+  if(type==='warehouse')return warehousePanel(ctx,chosen??ctx.id);
   if(type==='crib')return inventory(ctx,chosen,unit);
   if(type==='career')return finance(ctx);
   if(type==='qc')return qualityPanel(ctx,{opt,ints,pair});

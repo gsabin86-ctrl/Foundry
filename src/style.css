@@ -697,3 +697,15 @@ input[readonly]{opacity:.72;cursor:default}
  #blankCounts{font-size:10px;margin:4px 0}#blankCounts b{font-size:13px}
  #blankPhase{font-size:10px}
 }
+.reserveLink{display:flex;align-items:center;width:100%;gap:10px;padding:11px 13px;border-radius:9px;text-align:left;background:var(--pale);color:var(--blue);margin-top:9px}
+.reserveLink span{flex:1}
+.reserveLink small{display:block;margin-top:2px;color:var(--quiet);font-weight:500}
+.reserveItem{padding:12px 0;border-top:1px solid var(--bd);display:grid;gap:6px}
+.reserveItem .binRef{padding:2px 7px;border-radius:5px;background:var(--pale);color:var(--blue);font:700 13px Consolas,monospace}
+.reserveItem strong{font-variant-numeric:tabular-nums}
+#modal .issueRow{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+#modal .issueRow input,#modal .issueRow button{margin:0;height:36px;width:100%;min-width:0}
+#reserveList{margin-top:12px}
+.warehouseTotal .meter{margin:9px 0}
+#movePreview .between{line-height:1.9}
+#movePreview hr{border:0;border-top:1px solid var(--bd)}

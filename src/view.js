@@ -1,4 +1,7 @@
 import {machineState} from './machine-state.mjs';
+import {warehouseRack} from './warehouse-rack.js';
+import {warehouseColumns,warehouseSpot,rackPitch,rackCode} from './warehouse-layout.mjs';
+import {storageTrip} from './warehouse.mjs';
 import {cartCrew} from './materials.mjs';
 import {frameBarTrip,updateBlanks,closeBlanks,watchBlanks} from './blank-watch.js';
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
@@ -8,7 +11,7 @@ import {stagingPads,packingCount} from './shipping.mjs';
 import {fleet,sackYard} from './freight.mjs';
 function footprint(p){
  const f=p.shop.freight;
- return [f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p)].join('|')
+ return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p)].join('|')
 }
 import {attendants} from './attend.js';
 import {track} from './tracking.js';
@@ -212,6 +215,13 @@ export class View{
   // A close view from the infeed side looks through the north wall.
   // Cut away foreground structure at the edge of the station.
   c.near=.1;this.taskLight.intensity=0;
+  // Keep the chip yard and its door out of the close-up along the rack.
+  if(this.plan&&!this.following&&this.scale>1.4){
+    const {x,z}=warehouseSpot(this.plan,0),mid=x-(warehouseColumns(this.plan)-1)*rackPitch/2;
+    if(Math.abs(this.target.z-z-.1)<.32&&Math.abs(this.target.x-mid)<.35){
+      c.near=188-3.85;this.taskLight.position.set(mid,2.18,z+1.1);this.taskLight.intensity=.62
+    }
+  }
   if(this.plan&&this.span<=Math.max(6,3.9*q)){
     for(let i=0;i<packingCount(this.plan);i++){
       const {x,z}=packingSpot(this.plan,i);
@@ -252,7 +262,7 @@ export class View{
  pick(x,y){
    const ray=this.screen(x,y);let closest=null,min=Infinity;
    // Skip walls and machines cut away by the close-up camera.
-   if(this.toolShot||this.blankShot)ray.recast(this.buildCamera.near);
+   if(this.buildCamera.near>1)ray.recast(this.buildCamera.near);
    for(const box of this.hits){const p=ray.intersectBox(box,new V());if(p&&p.distanceTo(ray.origin)<min){min=p.distanceTo(ray.origin);closest=box.id}}
    return closest
  }
@@ -330,6 +340,7 @@ export class View{
       this.el.parentElement.appendChild(el);this.flags.push({x,y,z,el,missing,truck:label==='Driver'})
    };
    const onClick=id=>this.onSelect(id);
+   warehouseRack(p,add,moving,wall);
    stations(p,this,add,moving,wall,flag);finalGate(p,this,add,moving,wall);
    const b=new Parts();
    p.bays.forEach((m,i)=>{
@@ -384,7 +395,7 @@ export class View{
    if(shot)showTools(this,shot.id,shot.spot.type,shot.spot.unit,true);
    this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
-   this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
+   this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back+.16],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
  }
  trackPose(dt,x,y,z,width,angle,yaw){
@@ -417,6 +428,10 @@ export class View{
    if(i<0)i=0;
    const saw=i===sawBay(this.plan);
    this.frameArea(rackX(this.plan)+.85,1,rackZ(this.plan,i)-.26,Math.max(8.6,this.width/this.height*(saw?6.59:5.99)),.614,1.031)
+ }
+ warehouseView(){
+   const {x,z}=warehouseSpot(this.plan,0),n=warehouseColumns(this.plan);
+   this.frameArea(x-(n-1)*rackPitch/2,1.3,z+.1,Math.max(n*rackPitch+1.1,4.27*this.width/this.height),.28,-.12)
  }
  receivingView(){
    const west=-this.W/2,east=drums.x+1.51;
@@ -686,6 +701,7 @@ export class View{
    let status=pose.label;
    if(cargo.move)status+=' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg');
    else if(r)status+=' · '+(chipJob?tag(chipJob):'Staged')+' · '+(r.dumped?'Empty':Number(r.kg.toFixed(2))+' kg');
+   else if(storageTrip(h))status+=' · '+tag(source)+' · '+rackCode(h.slot)+' · '+(h.placed?'Empty':h.qty+' blanks');
    else if(round&&follow){
      const where=h.placed?(h.source==='round'?'on cart':'received'):h.picked?'on forks':h.source==='round'?'at pickup':'on flatbed';
      const qty=h.qty+(h.qty===1?' bar ':' bars ')+where;

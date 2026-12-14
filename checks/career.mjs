@@ -3,7 +3,7 @@ import {initial,readPlan,insert,unit} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
 import {emptyFloor,Shops} from '../src/shops.mjs';
 import {orderMaterial} from '../src/materials.mjs';
-import {startCareer,careerStatus as status,settleCareer,bookChange,repay,setupPrice,machinePrice,materialPrice,salePrice,costs} from '../src/career.mjs';
+import {startCareer,careerStatus as status,settleCareer,bookChange,moveQuote,repay,setupPrice,machinePrice,materialPrice,salePrice,costs} from '../src/career.mjs';
 
 const day=1440;
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
@@ -76,12 +76,81 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
  p=edit(p,route('grind','wash','grind'),0);
  p=edit(p,route('grind','wash'),-23400);
  p=edit(p,q=>{q.bays[0].auto=true;q.bays[0].tank.auto=true},52350);
- p=edit(p,q=>{q.shop.line.saw=true;q.depth+=20;q.shop.upgrade+=6500},65000);
- p=edit(p,q=>{q.shop.line.saw=false;q.depth-=20},-27900);
+ p=edit(p,q=>{q.shop.line.saw=true;q.shop.upgrade+=6500},53000);
+ p=edit(p,q=>{q.shop.line.saw=false},-27900);
  p=edit(p,q=>{q.bays[0].price=9999999},0);
  p=edit(p,q=>{q.bays=[]},-Math.round((89800+39000+8700+52350)*.6));
  assert.equal(status(p).net,0);
  assert.equal(status(p).funding,3000000)
+}
+{
+ // An old auto-growing career adopts its current dimensions at no charge.
+ const legacy=shop('medium');
+ legacy.grow=true;
+ delete legacy.shop.career.moves;delete legacy.shop.career.moving;
+ const restored=copy(legacy);
+ assert.equal(restored.grow,false);
+ assert.equal(status(restored).moves,0);assert.equal(status(restored).moving,0);
+ assert.equal(status(restored).cash,status(legacy).cash);
+ for(const mode of ['easy','medium','hard'])assert.equal(shop(mode).grow,false);
+ const creative=shop('creative');
+ assert.equal(creative.grow,true);
+ const larger=copy(creative);larger.depth+=20;
+ assert.equal(bookChange(creative,larger).cost,0);
+ // A manual resize, even one preserving the area, is never a relocation.
+ const p=add(restored,'mill');
+ for(const [width,depth] of [[101,100],[100,120],[80,125],[100,80]]){
+   const candidate={...copy(p),width,depth},before=structuredClone(candidate);
+   const bill=bookChange(p,candidate);
+   assert(!bill.ok&&bill.reason==='move');
+   assert.deepEqual(candidate,before)
+ }
+ for(const [width,depth] of [[100,100],[80,125],[100,80],[201,120],[100,421],[99.5,120]]){
+   assert(!moveQuote(p,width,depth).ok);
+   assert(!bookChange(p,{...copy(p),width,depth},{relocate:true}).ok)
+ }
+ // Keep the current site and ledger untouched when a move is unaffordable.
+ const hard=add(shop('hard'),'five'),dest={...copy(hard),width:200,depth:420};
+ const before=structuredClone(hard),after=structuredClone(dest);
+ const quote=moveQuote(hard,200,420),denied=bookChange(hard,dest,{relocate:true});
+ assert(!quote.ok&&denied.shortfall===quote.cost-status(hard).cash);
+ assert.deepEqual(hard,before);assert.deepEqual(dest,after);
+}
+{
+ // Move a live job twice. Purchased equipment, materials and invoices
+ // stay with the shop. Only the destination incurs future overhead.
+ let p=add(add(shop('medium'),'mill'),'turn');
+ p=edit(p,q=>{
+   q.bays[0].stock.autoStage=true;orderMaterial(q,q.bays[0],100)
+ },materialPrice(p.bays[0],100));
+ advance(p,60);p=copy(p);
+ assert(status(p).pending>0);
+ let total=0;
+ for(const [moves,width,depth] of [[1,100,120],[2,120,140]]){
+   const prior=status(p),quote=moveQuote(p,width,depth);
+   const q=copy(p);
+   Object.assign(q,{width,depth,minDepth:depth,retired:0});
+   const result=bookChange(p,q,{relocate:true});
+   assert.deepEqual(quote,{base:5000,rigging:7000,fit:6*width*depth,cost:12000+6*width*depth,
+     shortfall:0,cash:Math.round((prior.cash-12000-6*width*depth)*100)/100,ok:true});
+   assert(result.ok&&result.cost===quote.cost&&result.cash===quote.cash);
+   total+=result.cost;
+   const after=status(q);
+   assert.equal(after.moves,moves);assert.equal(after.moving,total);
+   assert.equal(after.investment,prior.investment+quote.cost);
+   assert.equal(after.cash,quote.cash);assert.equal(after.net,prior.net);
+   assert.equal(after.pending,prior.pending);assert.equal(after.overhead,prior.overhead);
+   assert.equal(after.dailyOverhead,.03*width*depth+36);
+   assert.deepEqual(q.bays,p.bays);assert.deepEqual(q.shop.shipping,p.shop.shipping);
+   assert.equal(q.grow,false);assert.deepEqual(status(p),prior);
+   p=copy(q);
+   assert.deepEqual(status(p),after);
+   assert.equal(bookChange(p,copy(p)).cost,0)
+ }
+ for(const [key,value] of [['moves',-1],['moves',2.5],['moving',1],['moving',1e9]]){
+   const bad=copy(p);bad.shop.career[key]=value;
+   assert.throws(()=>copy(bad),/career/)
+ }
 }
 {
  let p=add(shop('medium'),'mill');
@@ -191,4 +260,4 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
  assert(status(p).won);
  assert.equal(status(p).debt,0)
 }
-console.log('PASS · Creative, three career starts, annual funding, purchases, overdraft recovery and a debt-free Hard win')
+console.log('PASS · Creative, fixed careers, paid moves, annual funding, purchases, overdraft recovery and a debt-free Hard win')

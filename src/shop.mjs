@@ -58,7 +58,7 @@ export function removeBay(p,all=false){
  const free=report(p).slots-p.bays.length;
  if(free<1)return 0;
  const count=all?free:1;
- const trim=p.grow?Math.min(count,Math.floor((p.depth-40)/20)):0;
+ const trim=p.grow&&(!p.shop.career||p.shop.career.mode==='creative')?Math.min(count,Math.floor((p.depth-40)/20)):0;
  p.depth-=trim*20;
  if(p.minDepth)p.minDepth=Math.min(p.minDepth,p.depth);
  p.retired=(p.retired||0)+count-trim;
@@ -79,7 +79,7 @@ export function where(p,kind,target=p.bays.length){
 }
 export function insert(p,m,i){
  const need=20*(p.bays.length+2);
- if(need>p.depth&&(!p.grow||need>420))return false;
+ if(need>p.depth&&(!p.grow||p.shop.career&&p.shop.career.mode!=='creative'||need>420))return false;
  p.depth=Math.max(p.depth,need);
  if(p.retired&&p.bays.length>=report(p).slots)p.retired--;
  const stock=stockFor(m,p.shop.line.saw);

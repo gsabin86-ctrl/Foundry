@@ -347,7 +347,7 @@ export function factory(p,over){
  b.box(0,-.314,0,W+.163,.584,D+.163,steel);
  b.box(0,-.41,0,W+.193,.163,D+.193,nav);
  shell(b,W,D);
- for(const side of [-1,1])doorway(b,side*W/2,Z,side<0);
+ for(const side of [-1,1])doorway(b,side*W/2,Z+(side<0?.16:0),side<0);
  airPlant(b,p,over);doorway(b,W/2,Z+3.55,false,true);
  const end=p.bays.length?center(p,p.bays.length-1)+.466:Z+3.993;
  b.at(0,0);

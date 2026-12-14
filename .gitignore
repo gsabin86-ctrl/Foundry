@@ -12,6 +12,9 @@ checks/*
 !checks/model.mjs
 !checks/machine-state.mjs
 !checks/camera.mjs
+!checks/building.mjs
+!checks/warehouse.mjs
+!checks/warehouse-path.mjs
 !checks/shops.mjs
 !checks/milling.mjs
 !checks/turning.mjs

@@ -30,6 +30,12 @@ function scrap(){
  const p=initial(),s=p.shop;
  // Keep all four grades assigned during the replacement-bin exchange.
  for(const m of p.bays)Object.assign(m,{press:false,sack:0,hopper:0,done:m.target,seconds:0});
+ // These isolated truck limit cases start after all pallet returns.
+ for(const m of p.bays)if(m.kind==='mill'||m.kind==='five'){
+   const a=m.stock;
+   a.returned=a.local+a.staged+a.cut+a.bought;
+   a.local=a.staged=a.cut=a.bought=0
+ }
  s.line.sawId=0;s.shipping.request=false;s.shipping.auto=false;s.freight.request=true;
  return p
 }

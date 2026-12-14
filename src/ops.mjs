@@ -198,7 +198,9 @@ export function advance(p,mins){
      const left=(1-m.stock.transfer)*barLoadSeconds;
      if(left>1e-7)step=Math.min(step,left/60)
    }
-   for(const m of p.bays)if(canTransfer(s,m)){
+   for(const m of p.bays)if(m.done>=m.target&&!roundStock(m)&&m.stock.transfer){
+     step=Math.min(step,m.stock.transfer*shuttleSeconds/60)
+   }else if(canTransfer(s,m)){
      const left=(1-m.stock.transfer)*shuttleSeconds;
      if(left>1e-7)step=Math.min(step,left/60)
    }else if(m.stock.staged&&active(s,m)){
@@ -231,6 +233,12 @@ function advanceCells(p,mins,loaders){
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
    if(m.tank.auto&&low(m))fill(s,m);
+   if(!roundStock(m)&&m.done>=m.target&&m.stock.transfer){
+     const a=m.stock;
+     a.transfer=Math.max(0,a.transfer-mins*60/shuttleSeconds);
+     if(a.transfer<1e-8)a.transfer=0;
+     continue
+   }
    if(canTransfer(s,m)){
      const a=m.stock;
      a.transfer=Math.min(1,a.transfer+mins*60/shuttleSeconds);

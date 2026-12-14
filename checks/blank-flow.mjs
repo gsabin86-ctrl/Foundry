@@ -234,7 +234,8 @@ function trip(p,m,qty){
  m.stock.autoStage=true;dispatch(p);
  assert.equal(p.shop.line.haul.qty,5);
  advance(p,120);
- assert.equal(m.stock.bought,20);assert.equal(m.stock.used,5);
+ assert.equal(m.stock.bought,0);assert.equal(m.stock.used,5);
+ assert.equal(p.shop.warehouse.reduce((n,r)=>n+r.qty,0),20);
  assert.equal(m.stock.staged+m.stock.local,0)
 }
 

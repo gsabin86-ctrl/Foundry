@@ -1,10 +1,19 @@
-# Foundry · Revision N
+# Foundry · Revision O
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Shop floor and three tower lights showing production, idle and alarm](Workshop%20preview.png)
+![The shop forklift returning a pallet of titanium blanks to the Receiving rack](Workshop%20preview.png)
+
+## Store and reuse extra blanks
+
+Try **My shops → New shop → Creative → Blank reserve · 2 mills**. Set the service to 200 A. Open **Receiving → Blank reserve → View rack** and resume the simulation to watch the forklift bring nine titanium blanks back from the saw. W01 already holds 14 aluminum blanks. Open the rack again and choose **Stage at VM-01** to supply a repeat order without another purchase.
+
+- The shop's forklift clears surplus from the saw, purchased stock and mill docks. After the last piece, the working tray returns its leftovers to the dock. A staffed lift needs its driver on shift. Counts change at pickup and drop-off.
+- Each numbered position stores up to 120 blanks from one work order and lot. Issue all or part of a position to another order with the same drawing, alloy and compatible blank form. The forklift splits large requests across trips of up to 12 blanks, subject to its weight limit.
+- Closing a job or selling a machine includes immediate putaway as part of changeover. Long stock and saw remnants stay separate. When opening an older save, unused blanks from closed lots enter the available positions once. Any overflow stays in the closed lots.
+- **Departments** shows the rack footprint including forklift access. An 80 ft wide shop has three positions in 64 ft². At 100 ft wide, nine positions use 192 ft². When a fixed rack fills up, surplus waits at its source until you free space or move to a wider building.
 
 ## Read the tower lights
 
@@ -134,7 +143,7 @@ Existing stocked orders retain their previous piece yield until the next lot. If
 
 ## Start a career or build freely
 
-**Creative** has unlimited funds. Existing saves keep their shops in Creative. Choose **Start career** above the machine library or **My shops → New shop** to create a separate shop. The opening screen shows the cost of the floor, service, shared inspection kit and forklift before you commit. Run multiple shops independently.
+**Creative** has unlimited funds. With **Auto-size floor** enabled, extra machines can add depth and a full rack can add width. Saves from before careers were introduced open in Creative. Choose **Start career** above the machine library or **My shops → New shop** to create a separate shop. The opening screen shows the cost of the floor, service, shared inspection kit and forklift before you commit. Run multiple shops independently.
 
 | Mode | Starting funds | What happens next |
 | --- | ---: | --- |
@@ -142,6 +151,10 @@ Existing stocked orders retain their previous piece yield until the next lot. If
 | Easy | $10,000,000 | A billionaire contributes another $10 million every 365 shop days. |
 | Medium | $3,000,000 | One contribution. Grow the business with customer shipments. |
 | Hard | $750,000 borrowed | Every 30 days, pay $12,500 of principal plus 0.5% of the outstanding balance. Early repayments are available. |
+
+**Career buildings have a fixed footprint.** Existing careers keep their current dimensions. Select the floor area and choose **Price a move** to compare bay count, blank positions and remaining cash. More depth adds machine bays. More width adds shelving. A move requires a larger total area, enough room for the existing shop and enough cash to pay the bill.
+
+The game charges $5,000 for transport, $3,500 per installed CNC for rigging and $6 per square foot for the entire new fit-out. For example, moving one CNC from 3,200 to 6,000 ft² costs $44,500. Equipment, service, inventory, people and jobs move instantly. The bank records the charge and the old fit-out has no resale value.
 
 Careers start paused with one eight-hour shift. Try a vertical mill and order 120 pre-cut blanks at Receiving. Follow the delivery or advance an hour, then stage stock at the mill. Use **Shipping** to call a flatbed for a partial load. Shipping posts revenue when the truck leaves. Outside processing sends parts to a vendor and earns no customer revenue.
 
@@ -167,7 +180,7 @@ Sample sizes and review thresholds use the [AQL 1.0 general level II normal samp
 
 ## Scale departments
 
-**Departments** summarizes the current floor. Receiving adds a shelf per machine. **Auto-size floor** grows in 20-foot bays and contracts back to the depth you chose as machines leave. A fixed floor keeps its original shell. Packing stations line both sides of the shipping conveyor as needed. Additional stations use a return conveyor along the east wall. Customer staging uses two cells per lane, up to six. A reserved space and occupied pallets remain until dispatch.
+**Departments** summarizes the current floor. Receiving adds a shelf per machine. In Creative, **Auto-size floor** grows in 20-foot bays and contracts back to the depth you chose as machines leave. A fixed floor keeps its original shell. Packing stations line both sides of the shipping conveyor as needed. Additional stations use a return conveyor along the east wall. Customer staging uses two cells per lane, up to six. A reserved space and occupied pallets remain until dispatch.
 
 Machines sharing an alloy can share a scrap bin. Conventional hoppers use one bin per needed grade. Briquetting presses use sack pads. A new bin appears when a grade is needed. After a changeover the scrap company collects unused bins, including partially filled bins, on a weight-limited flatbed. The one shop forklift clears any remaining loose chips first. The yard retains occupied sack pads until pickup. Use **Chip yard** to adjust storage.
 
@@ -234,7 +247,7 @@ npm test
 npm run build
 ```
 
-For the optional camera tests, install Playwright and Chrome, then run `node checks/camera.mjs` after building. The test uses an isolated browser profile.
+For optional browser tests, install Playwright and Chrome, then run `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise the camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

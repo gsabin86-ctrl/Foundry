@@ -27,8 +27,8 @@ export function sawMotion(line,m){
 // remains part of the lot at the saw right up to the lift event.
 export function blankFlow(p,m){
  const a=m.stock,h=p.shop.line.haul;
- const assigned=h?.id===m.id&&(h.source==='cut'||h.source==='bought')&&!h.placed;
- const pickup=assigned&&!h.picked?h.qty:0;
+ const assigned=h?.id===m.id&&h.source!=='inbound'&&!h.placed;
+ const pickup=assigned&&!h.picked&&(h.source==='cut'||h.source==='bought'||h.source==='putaway'&&h.origin!=='staged')?h.qty:0;
  const forks=assigned&&h.picked?h.qty:0;
  const ready=a.method==='saw'?a.cut:a.bought;
  return {ready,pickup,forks,stack:ready-pickup,dock:a.staged,local:a.local,
@@ -39,8 +39,8 @@ export function blankFlow(p,m){
 // pickup it belongs to this lot in transit until it reaches the pallet.
 export function sawDemand(p,m){
  const a=m.stock,h=p.shop.line.haul;
- const moving=h?.id===m.id&&h.source==='cut'&&h.picked&&!h.placed?h.qty:0;
- const blanks=Math.max(0,m.target-m.done-a.local-a.staged-a.cut-moving);
+ const moving=h?.id===m.id&&!h.placed&&(h.source==='cut'&&h.picked||h.source==='reclaim')?h.qty:0;
+ const blanks=Math.max(0,m.target-m.done-a.local-a.staged-a.cut-moving-(a.pull?.qty||0));
  const order=Math.max(0,Math.ceil((blanks-a.remnant)/lengthYield(m))-a.square-a.ordered);
  return {blanks,order}
 }

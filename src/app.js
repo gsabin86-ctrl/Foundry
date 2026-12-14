@@ -1,12 +1,14 @@
 import {watchBlanks} from './blank-watch.js';
 import {showTools} from './tool-stations.js';
 import {difficulty,setupMode,previewMode,refreshLibrary,modeName,isCareer,costsUI,budgetNotice} from './management.js';
-import {bookChange} from './career.mjs';
+import {warehouseSlots,warehouseArea} from './warehouse-layout.mjs';
+import {fitsWarehouse,nextWidth} from './warehouse.mjs';
+import {moveQuote,bookChange} from './career.mjs';
 import {cycles} from './cycles.js';
 import {machineState} from './machine-state.mjs';
 import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor} from './shops.mjs';
+import {Shops,cameraState,emptyFloor,workpieceFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell} from './handling.mjs';
@@ -62,6 +64,7 @@ const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get
     layers.flow=true;view.setLayers(layers);layersUI();view.packView(i)},
   dock:gate=>{select(null);layers.flow=true;view.setLayers(layers);layersUI();gate?view.runwayView():view.dockView()},
   yard:()=>{select(null);layers.flow=true;layers.chips=true;view.setLayers(layers);layersUI();view.yardView()},
+  warehouse:()=>{document.body.classList.remove('drawer');select(null);if(view.walk)mode(false);view.warehouseView()},
   layout:dimension,panel:(...args)=>desk.panel(...args),
   enterLab:()=>{document.body.classList.remove('drawer');select(null);mode(true);view.enterLab()},
   quality:m=>{
@@ -92,7 +95,7 @@ function stats(){
  <div class="flowfig"><strong>${fmt(r.load)}</strong> / ${fmt(plan.supply)} SCFM<span class="percent">${plan.supply?Math.round(r.ratio*100)+'%':'Offline'}</span></div>${meter(r)}`;
  $('airCard').title='Edit compressor · '+plan.hp+' HP at 100 psi';
  $('trimOne').hidden=r.slots<=plan.bays.length;
- $('floor').innerHTML=`<span class="swatch">${icon('Scaling')}</span><span>${fmt(r.area)} ft² shop<span class="sub">${plan.width} × ${plan.depth} ft · ${plan.grow?'Auto-size':'Fixed size'}</span></span>${icon('Settings2')}`;
+ $('floor').innerHTML=`<span class="swatch">${icon('Scaling')}</span><span>${fmt(r.area)} ft² shop<span class="sub">${plan.width} × ${plan.depth} ft · ${isCareer(plan)?'Fixed · Move shop':plan.grow?'Auto-size':'Fixed size'}</span></span>${icon('Settings2')}`;
  const tracked=plan.utilities.map(u=>utilityReport(plan,u));
  $('services').innerHTML=tracked.map((report,i)=>{
    const u=plan.utilities[i];
@@ -116,14 +119,14 @@ function refresh(id,fit=false){
  if(tour!==null){const m=plan.bays.find(m=>m.id===tour);$('tourGate').textContent=gateLabel(m);liveTour()}
  if(!restoring)persist()
 }
-function change(next,id=null,fit=false){
+function change(next,id=null,fit=false,relocate=false){
  if(next.grow&&next.bays.length<plan.bays.length&&next.depth===plan.depth&&next.minDepth){
    next.depth=Math.max(next.minDepth,(next.bays.length+1)*20);
    next.retired=Math.min(next.retired,Math.max(0,Math.floor(next.depth/20)-1-next.bays.length))
  }
- const verified=readPlan(next),bill=bookChange(plan,verified);
+ const verified=readPlan(next),bill=bookChange(plan,verified,{relocate});
  if(!bill.ok){
-   const msg=money(bill.shortfall)+' short · '+money(bill.cost)+' required. Check the career budget.';
+   const msg=bill.reason==='move'?'Career buildings are fixed. Use Move shop.':money(bill.shortfall)+' short · '+money(bill.cost)+' required. Check the career budget.';
    if(modal.open)budgetNotice(msg);else toast(msg);
    return false
  }
@@ -137,6 +140,7 @@ function recall(from,to){
 function add(kind,target,source){
  const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length),i=where(plan,kind,target);
  if(!insert(fresh,m,i)){
+  if(isCareer(plan)){document.body.classList.remove('drawer');dimension('full');return}
   toast(plan.depth>=420?'Maximum of 20 bays reached.':'No open bay. Increase depth or enable auto-expand.');
   return
  }
@@ -314,11 +318,11 @@ function validateShopName(el,except=-1){
 }
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
- let pickup,bars;
+ let pickup,bars,reserve;
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
    const next=floor==='library'?workpieceFloor():
-     floor==='bars'?clone(bars??=barDeliveryFloor()):floor==='pickup'?clone(pickup??=sawPickupFloor()):initial();
+     floor==='reserve'?clone(reserve??=warehouseFloor()):floor==='bars'?clone(bars??=barDeliveryFloor()):floor==='pickup'?clone(pickup??=sawPickupFloor()):initial();
    if(floor==='empty')emptyFloor(next);
    next.width=+$('newWidth').value;next.depth=+$('newDepth').value;next.grow=$('newGrow').checked;
    next.minDepth=next.depth;
@@ -329,7 +333,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -344,10 +348,12 @@ function createShop(copy,mode='creative'){
     next.name=name;
     const library=!copy&&mode==='creative'&&$('startWith').value==='library';
     const saw=!copy&&mode==='creative'&&$('startWith').value==='pickup';
+    const warehouse=!copy&&mode==='creative'&&$('startWith').value==='reserve';
     const bar=!copy&&mode==='creative'&&$('startWith').value==='bars';
     const demo=bar?{running:false,barTrip:next.bays[0].id}:saw?{running:false,fixture:{type:'pallets',id:next.bays[0].id}}:null;
-    switchShop(book.create(next,copy?snapshot():demo||(isCareer(next)?{running:false}:{})));
+    switchShop(book.create(next,copy?snapshot():demo||(warehouse||isCareer(next)?{running:false}:{})));
     if(bar)toast('Press Play to stay here or Follow delivery to ride along.');
+    if(warehouse)toast('Open Receiving → Blank reserve to issue 14 blanks or watch the next return.');
     if(saw)toast('Paused at the saw · Press Play to watch the pickup, then select Mill dock.');
     if(library)toast('Open Cycles to compare all 12 drawings and their tools.');
     if(!copy&&isCareer(next))toast(modeName(next)+' · Clock paused. Buy a machine and order stock at Receiving.')
@@ -356,13 +362,14 @@ function createShop(copy,mode='creative'){
  if(!copy){
   const update=()=>{
     const floor=mode==='creative'?$('startWith').value:'empty';
-    const min=floor==='library'?260:floor==='example'?100:['pickup','bars'].includes(floor)?60:40;
+    const min=floor==='library'?260:floor==='example'?100:['pickup','bars','reserve'].includes(floor)?60:40;
     $('newDepth').min=min;
     if(min>40&&+$('newDepth').value<min)$('newDepth').value=min;
-    $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':['pickup','bars'].includes(floor)?'Try 200':'';
+    $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':['pickup','bars','reserve'].includes(floor)?'Try 200':'';
+    $('newGrow').parentElement.hidden=mode!=='creative';
     const draft=make(),d=draft.depth;
     $('newSize').textContent=fmt(draft.width*d)+' ft² · '+draft.bays.length+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps');
-    $('newSize').insertAdjacentHTML('beforeend',previewMode(mode,draft));
+    $('newSize').insertAdjacentHTML('beforeend','<div>'+warehouseSlots(draft)+' reserve positions · '+warehouseArea(draft)+' ft² with forklift access</div>'+(mode!=='creative'?'<p>Fixed building. A larger floor requires a paid move.</p>':'')+previewMode(mode,draft));
     $('budgetNotice').hidden=true;
     $('modalActions').querySelector('.primary').textContent=mode==='creative'?'Create shop':'Start career'
   };
@@ -372,12 +379,63 @@ function createShop(copy,mode='creative'){
  }
  $('newName').select()
 }
-function dimension(){
+function careerBuilding(reason){
+ const {width,depth,bays,shop}=plan,slots=Math.floor(depth/20)-1;
+ const current=`<div class="summary"><div class="between"><strong>${width} × ${depth} ft</strong><b>${fmt(width*depth)} ft²</b></div>
+ <div class="between"><span>${bays.length} / ${slots} bays in use</span><span>${shop.warehouse.length} / ${warehouseSlots(plan)} reserve positions</span></div>
+ <div class="between"><span>${capacity(plan).crew} people per shift</span><span>${shop.phase3} A service</span></div></div>`;
+ if(!['full','storage','move'].includes(reason)){
+   pop('Career · Building',current+`<p>The building has a fixed footprint. Move to a deeper shop for more machines or a wider one for more blank storage.</p>
+   <button id="moveShop" type="button" class="lightBtn">${icon('Truck')} Price a move</button>
+   <label for="name">Shop name</label><input id="name" maxlength="40" required value="${esc(plan.name)}">`,'Save name',()=>{
+     const name=validateShopName($('name'),book.active);
+     return !!name&&(name===plan.name||change({...plan,name},selected))
+   });
+   click('moveShop',()=>careerBuilding('move'));return
+ }
+ const needBay=reason==='full',wider=reason==='storage'||depth>=420;
+ const w=wider?(nextWidth(plan)??200):width,d=wider?depth:Math.min(420,(slots+2)*20);
+ const min=Math.max(40,(bays.length+Number(needBay)+1)*20);
+ const note=needBay?'No free bay. Choose a larger building, then add the machine after the move.':
+   reason==='storage'?'Width determines the number of reserve positions along the Receiving wall.':'Your equipment, service, crew, inventory and open orders move with you.';
+ const proposed=()=>({width:+$('moveWidth').value,depth:+$('moveDepth').value});
+ pop('Move shop',current+`<p>${note}</p><h3>New building</h3>
+   <div class="pair">${num('moveWidth','Width (ft)',w,200,80,1)}${num('moveDepth','Depth (ft)',d,420,Math.min(min,420),1)}</div>
+   <div id="movePreview" class="summary"></div><div id="moveWarning" class="loadWarning"></div>
+   <p>One-time game costs include transport, rigging for each installed CNC and fitting out the entire new floor. Your old fit-out has no resale value. The move takes no shop time.</p>`,'Move shop',()=>{
+     if(!preview())return false;
+     const next=clone(plan);
+     Object.assign(next,proposed(),{retired:0,grow:false});
+     next.minDepth=next.depth;
+     if(!change(next,selected,false,true))return false;
+     toast('Moved to '+fmt(next.width*next.depth)+' ft² · '+report(next).slots+' bays · '+warehouseSlots(next)+' reserve positions')
+   });
+ function preview(){
+   const {width:w,depth:d}=proposed(),bill=moveQuote(plan,w,d);
+   const count=Math.max(0,Math.floor(d/20)-1),positions=warehouseSlots({width:w});
+   const reasonText=min>420?'The largest building holds 20 machines. Sell a machine to free a bay.':
+     bill.reason?'Choose a larger floor between 80–200 ft wide and 40–420 ft deep.':
+     d<min?'Choose at least '+min+' ft of depth for the machine bays.':
+     !fitsWarehouse(plan,w)?'An occupied rack would be lost. Choose a wider building.':
+     bill.shortfall?money(bill.shortfall)+' short. Choose a lower cost move or raise more cash.':'';
+   const line=(label,n)=>'<div class="between"><span>'+label+'</span><b>'+money(n)+'</b></div>';
+   $('movePreview').innerHTML=`<div class="between"><strong>${fmt(w*d)} ft²</strong><span>${count} bays · ${positions} positions</span></div>
+     <hr>${line('Transport',bill.base)+line('Rigging · '+bays.length+(bays.length===1?' CNC':' CNCs'),bill.rigging)+line('Fit-out · $6 / ft²',bill.fit)}
+     <hr>${line('Moving cost',bill.cost)+line('Cash after move',bill.cash)}`;
+   $('moveWarning').textContent=reasonText;
+   const submit=$('modalActions').querySelector('.primary');
+   submit.disabled=!!reasonText;submit.textContent='Move shop · '+money(bill.cost);
+   return !reasonText
+ }
+ $('form').oninput=preview;preview()
+}
+function dimension(reason){
+ if(isCareer(plan))return careerBuilding(reason);
  const min=Math.max(40,(plan.bays.length+1)*20);
  pop('Shop layout',`<label for="name">Shop name</label><input id="name" maxlength="40" required value="${esc(plan.name)}">
  <div class="pair">${num('width','Width (ft)',plan.width,200,80,1)}${num('depth','Depth (ft)',plan.depth,420,40,1)}</div>
- <label class="check"><input type="checkbox" id="grow" ${plan.grow?'checked':''}>Auto-size for new machines</label>
- <p>Auto-size extends the floor by 20 ft per extra bay and returns to your chosen depth when those bays are removed.</p>
+ <label class="check"><input type="checkbox" id="grow" ${plan.grow?'checked':''}>Auto-size for machines and blank storage</label>
+ <p>Auto-size widens Receiving for extra pallets. It adds 20 ft per machine bay and returns to your chosen depth when those bays are removed.</p>
  <div class="summary" id="sizePreview"></div>
  <p>Remove an open bay on the floor. Auto-expand trims 20 ft per removal down to 40 ft. Fixed footprints keep the free space unmarked. Each bay reserves 20 ft of depth, plus a 20 ft strip for utilities and shipping. Width changes space outside the two main routes. Choose 80–200 ft wide and 40–420 ft deep.</p>
  <label class="check"><input type="checkbox" id="empty">Start empty with these dimensions</label>
@@ -387,24 +445,24 @@ function dimension(){
    const next={...plan,name,width:+$('width').value,depth:+$('depth').value,grow:$('grow').checked};
    if(next.depth!==plan.depth||next.grow!==plan.grow){next.retired=0;next.minDepth=next.depth}
    if($('empty').checked){next.shop=clone(plan.shop);emptyFloor(next)}
+   if(!fitsWarehouse(next,next.width)){budgetNotice('This width would remove an occupied rack position. Use a wider floor.');return false}
    if(!change(next))return false;document.body.classList.remove('drawer')
  });
  const update=()=>{
    const w=+$('width').value,d=+$('depth').value,n=$('empty').checked?0:plan.bays.length;
    $('depth').min=$('empty').checked?40:min;
    $('sizePreview').innerHTML=`<div class="between"><strong>${fmt(w*d)} ft²</strong><b>${n} / ${Math.max(0,Math.floor(d/20)-1-(d===plan.depth&&!$('empty').checked?plan.retired:0))} bays used</b></div>${d<+$('depth').min?'<p>Allow at least '+$('depth').min+' ft for this layout.</p>':''}`
-   if(isCareer(plan))$('sizePreview').insertAdjacentHTML('beforeend',`<div class="between"><span>Floor expansion</span><b>${money(Math.max(0,w*d-plan.width*plan.depth)*6)}</b></div>`)
+   $('sizePreview').insertAdjacentHTML('beforeend','<div>'+warehouseSlots({width:w})+' reserve positions · '+warehouseArea({width:w})+' ft² with access</div>');
+
  };
  for(const id of ['width','depth','empty'])$(id).oninput=update;
- if(isCareer(plan)){
-   $('empty').disabled=true;$('empty').parentElement.hidden=true;$('demo').hidden=true
- }
  if($('trimBays'))click('trimBays',()=>{modal.close();clearBays(true)});
  update();click('demo',()=>{const example=initial();example.name=plan.name;change(example,null,true);modal.close();document.body.classList.remove('drawer');toast('Example restored · Undo to return')})
 }
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
+ <h3>Blank reserve and buildings</h3><p>Open Receiving → Blank reserve. The forklift returns excess blanks from mill pallets and the saw. Select a matching work order to issue them from their numbered position. A full rack holds up returns. With auto-size on, Creative widens Receiving as needed. Career buildings stay fixed. Open the floor area and choose Price a move to compare the cost, spaces and cash left.</p>
  <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>

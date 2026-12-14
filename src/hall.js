@@ -65,7 +65,7 @@ export function shell(b,W,D){
    b.box(0,.317,start/2,.186,.634,length,frame);
    b.box(0,.655,start/2,.219,.064,length,flashing);
    b.box(-s*.094,.104,start/2,.054,.201,length,base);
-   const pier=s<0?pitch/2-receivingRadius:1.306;
+   const pier=s<0?pitch/2+.16-receivingRadius:1.306;
    b.box(0,1.98,-D/2+pier/2,.182,3.959,pier,wall);
    if(s>0)b.box(0,1.98,-D/2+5.02,.18,3.959,.315,wall);
    for(let z=-D/2+start;z<D/2-.15;z+=pitch){
@@ -99,7 +99,7 @@ export function doorway(b,x,z,loading,vendor=false){
    for(let j=0;j<4;j++)b.box(0,.186+j*.337,t*r,.356,.134,.257,base);
    b.box(0,.026,t*r,.465,.052,.329,base);
    if(!vendor){
-     const X=.643*side,Z=t*(r-(loading?.026:.298));
+     const X=(loading&&t<0?.443:.643)*side,Z=t*(r-(loading?.026:.298));
      b.box(X,.026,Z,.333,.052,.329,base);
      b.tube(X,.476,Z,.169,.934,amber);
      b.tube(X,.947,Z,.176,.023,base);

@@ -4,6 +4,7 @@ import {lengthYield,drawing} from './workpieces.mjs';
 // Scenario prices in dollars. All deadlines use the active shop's production
 // clock. Pausing, inspecting, switching shops and reopening a save cost nothing.
 export const costs={oil:1100,concentrate:1650,carton:1.25,fit:6,qc:90000};
+const movingBase=5000,rigPerCell=3500;
 const starts={easy:10000000,medium:3000000,hard:750000};
 const machines={swiss:190000,mill:88000,turn:115000,five:285000};
 export const stationPrices={cmm:68000,optical:19000,coat:46000,grind:39000,blast:17000,deburr:12500,wash:8700};
@@ -93,6 +94,16 @@ function decision(cost,remaining){
  const cash=cents(remaining),shortfall=cost>0?positive(-cash):0;
  return {ok:!shortfall,cost,cash,shortfall}
 }
+// Moving retains the equipment. Haul the shop, rig each existing CNC and
+// fit out the entire destination. The previous fit-out has no resale value.
+export function moveQuote(p,width,depth){
+ const valid=Number.isInteger(width)&&width>=80&&width<=200&&Number.isInteger(depth)&&depth>=40&&depth<=420;
+ const base=movingBase,rigging=rigPerCell*p.bays.length,fit=valid?costs.fit*width*depth:0;
+ const cost=base+rigging+fit;
+ const bill=decision(cost,careerStatus(p).cash-cost);
+ if(!valid||width*depth<=p.width*p.depth)return {base,rigging,fit,...bill,ok:false,reason:'larger'};
+ return {base,rigging,fit,...bill}
+}
 export function startCareer(p,mode='creative'){
  const s=p.shop;
  if(trading(s))fail();
@@ -102,8 +113,11 @@ export function startCareer(p,mode='creative'){
  }
  if(typeof mode!=='string'||!Object.hasOwn(starts,mode)||s.minutes||s.processed||p.bays.length||s.laborSpent)fail();
  const cost=setupPrice(p),result=decision(cost,starts[mode]-cost);
- if(result.ok)s.career={version:1,mode,through:0,investment:result.cost,supplies:0,resale:0,
-   overhead:0,revenue:0,paid:0,pending:{},interest:0,principal:0};
+ if(result.ok){
+   p.grow=false;
+   s.career={version:1,mode,through:0,investment:result.cost,supplies:0,resale:0,
+     moves:0,moving:0,overhead:0,revenue:0,paid:0,pending:{},interest:0,principal:0}
+ }
  return result
 }
 
@@ -135,7 +149,7 @@ export function careerStatus(p){
  const payment=cents(Math.min(installment,debt)+interestDue(debt));
  const pending=Object.values(c.pending).reduce((v,a)=>v+a.price*a.count,0);
  return {...dates,cash,debt,payment,daysToPayment:debt?30-dayIndex%30:0,
-   dailyOverhead:daily(p),funding,revenue,labor,supplies,investment,resale,overhead,
+   dailyOverhead:daily(p),funding,revenue,labor,supplies,investment,resale,overhead,moves:c.moves,moving:c.moving,
    pending,principal,interest,net,goal,progress:Math.min(1,positive(net/goal)),
    won:net>=goal&&!debt&&cash>=0,distress:cash<0}
 }
@@ -169,21 +183,28 @@ function suppliesBought(p,q){
 
 // Called on the validated candidate before dispatch. Denials leave both
 // snapshots untouched. Undo / redo restores the plan and its ledger together.
-export function bookChange(p,q){
+export function bookChange(p,q,{relocate=false}={}){
  const s=p.shop,t=q.shop;
  if((s.career?.mode??'creative')!==(t.career?.mode??'creative')||trading(s)&&t.minutes<s.minutes)fail();
  if(!trading(s))return decision(0,Infinity);
+ if(!relocate&&(p.width!==q.width||p.depth!==q.depth)){
+   return {...decision(0,careerStatus(p).cash),ok:false,reason:'move'}
+ }
+ const move=relocate?moveQuote(p,q.width,q.depth):null;
+ if(move&&!move.ok)return move;
  const before=equipment(p),after=equipment(q),c=s.career;
  const service=Math.max(t.upgrade-s.upgrade,servicePrice(t,s));
- let buy=service+costs.fit*positive(q.width*q.depth-p.width*p.depth),sell=0;
+ const moving=move?.cost??0;
+ let buy=service+moving,sell=0;
  for(const [k,n] of after)buy+=positive(n-(before.get(k)||0));
  for(const [k,n] of before)sell+=.6*positive(n-(after.get(k)||0));
  buy=cents(buy);sell=cents(sell);
  const supplies=suppliesBought(p,q);
- const ledger={...t.career,investment:cents(c.investment+buy),resale:cents(c.resale+sell),supplies:cents(c.supplies+supplies)};
+ const ledger={...t.career,investment:cents(c.investment+buy),resale:cents(c.resale+sell),supplies:cents(c.supplies+supplies),
+   moves:c.moves+Number(!!move),moving:c.moving+moving};
  const cash=careerStatus({...q,shop:{...t,career:ledger}}).cash;
  const result=decision(cents(buy+supplies-sell),cash);
- if(result.ok)t.career=ledger;
+ if(result.ok){t.career=ledger;q.grow=false}
  return result
 }
 
@@ -197,13 +218,20 @@ export function readCareer(raw,p){
  if(c.mode==='creative'){s.career={version:1,mode:'creative'};return}
  if(!Object.hasOwn(starts,c.mode)||c.through!==s.minutes||c.paid!==s.shipping.sent||
    !Number.isSafeInteger(c.paid)||!c.pending||typeof c.pending!=='object'||Array.isArray(c.pending))fail();
- const ledger={version:1,mode:c.mode,through:c.through,paid:c.paid,pending:{}};
+ const ledger={version:1,mode:c.mode,through:c.through,paid:c.paid,pending:{},moves:0,moving:0};
  for(const k of ['investment','supplies','resale','overhead','revenue','interest','principal']){
    const value=c[k];
    if(!Number.isFinite(value)||value<0||value>9e13||k!=='overhead'&&value!==cents(value))fail();
    ledger[k]=value
  }
- if(ledger.investment<costs.qc||ledger.resale>ledger.investment||ledger.principal>starts.hard||
+ // Older careers predate relocations. They keep their current building
+ // and all historical investment without an extra charge on import.
+ if(c.moves!==undefined||c.moving!==undefined){
+   if(!Number.isSafeInteger(c.moves)||c.moves<0||!Number.isSafeInteger(c.moving)||
+      c.moving<c.moves*(movingBase+costs.fit*80*40)||!c.moves&&c.moving)fail();
+   ledger.moves=c.moves;ledger.moving=c.moving
+ }
+ if(ledger.investment<costs.qc+ledger.moving||ledger.resale>ledger.investment||ledger.principal>starts.hard||
    !Number.isSafeInteger(ledger.revenue)||ledger.revenue<minSale*c.paid||ledger.revenue>maxSale*c.paid||
    ledger.interest>maxInterest||ledger.principal<(c.mode==='hard'?Math.min(starts.hard,periods(s.minutes,term)*installment):0)||
    c.mode!=='hard'&&(ledger.principal||ledger.interest))fail();
@@ -216,5 +244,5 @@ export function readCareer(raw,p){
    if(!invoice||invoice.count!==count||!count||!contractPrices.includes(invoice.price))fail();
    ledger.pending[k]={count,price:invoice.price}
  }
- s.career=ledger
+ s.career=ledger;p.grow=false
 }

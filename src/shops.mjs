@@ -2,8 +2,8 @@ import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
 import {newShipping} from './shipping.mjs';
-import {advance} from './ops.mjs';
-import {orderMaterial,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
+import {advance,freshJob} from './ops.mjs';
+import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
 
 export const shelfKey='foundry-shops-v1';
@@ -28,7 +28,7 @@ export function cameraState(state={}){
 }
 export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
- Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
+ Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],warehouse:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
  return p
 }
@@ -56,6 +56,20 @@ export function sawPickupFloor(){
    while(!m.stock.local&&p.shop.minutes<170)advance(p,.05)
  }
  requestStock(p,a,12);dispatch(p);
+ return p
+}
+// One completed purchased lot, one shortened saw lot. The previous mill
+// job left fourteen blanks that fit the repeat order without a purchase.
+export function warehouseFloor(){
+ const p=emptyFloor(initial());p.name='Blank reserve';p.shop.line.saw=true;
+ for(const kind of ['mill','five'])insert(p,unit(kind,p.next));
+ const [mill,five]=p.bays;
+ mill.target=8;mill.stock.autoStage=true;five.target=19;
+ orderMaterial(p,mill,22,'buy');orderMaterial(p,five,1,'saw');
+ advance(p,240);
+ switchLot(p,mill,mill.material,mill.job,true);freshJob(mill);
+ mill.target=14;five.target=10;
+ dispatch(p);
  return p
 }
 // Creative preset for reviewing every program without changing an existing shop.

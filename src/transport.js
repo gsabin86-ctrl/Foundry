@@ -1,5 +1,5 @@
 import {barBundle} from './round-bar.js';
-import {stockPath,roundStock} from './drive.mjs';
+import {stockPath,roundStock,receivingInset} from './drive.mjs';
 import {makeDock} from './dock.js';
 import * as T from 'three';
 import {Parts} from './models.js';
@@ -213,7 +213,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   if(vendor){
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;
-    local(rig,-5.25,0,-3.686-5.53+v.truckZ);
+    local(rig,-5.25,0,-receivingInset-5.53+v.truckZ);
     for(const tie of [...straps,...orderTies,...bagTies])tie.visible=false
   }
   if(r){

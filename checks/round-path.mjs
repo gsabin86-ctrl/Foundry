@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {barDockX,barReserveY,barStand,rackX,rackZ,stockPath} from '../src/drive.mjs';
+import {barDockX,barReserveY,barStand,rackX,rackZ,stockPath,receivingInset} from '../src/drive.mjs';
 import {bayZ,doorZ,gap,home} from '../src/handling.mjs';
 import {receivingRadius} from '../src/hall.js';
 import {barLength} from '../src/round-bar.js';
@@ -22,7 +22,7 @@ for(const depth of [40,41,60,100,420]){
    p.width=width;
    for(const i of new Set([0,Math.floor(n/2),n-1]))for(const side of [false,true]){
      const z=bayZ(p,i),X=rackX(p),Z=rackZ(p,i),edge=-width*.1524;
-     const door=doorZ(p)-3.686;
+     const door=doorZ(p)-receivingInset;
      const path=source=>stockPath(p,{source,id:bays[i].id,side});
      const inbound=path('inbound'),stage=path('round');
      atLoad(inbound.at(inbound.pick),edge-5.25,1.248,door,-Math.PI);
@@ -68,7 +68,7 @@ for(const depth of [40,41,60,100,420]){
              // Separate the rotated load from both bollard feet.
              const u=(lo+hi)/2,h=(hi-lo)/2;
              for(const side of [-1,1]){
-               const dx=edge+.643-a.x-u*c,dz=door+side*(receivingRadius-.026)-a.z-u*s;
+               const dx=edge+(side<0?.443:.643)-a.x-u*c,dz=door+side*(receivingRadius-.026)-a.z-u*s;
                const X=Math.abs(c),Y=Math.abs(s);
                assert(Math.abs(dx)>h*X+r*Y+.167||Math.abs(dz)>h*Y+r*X+.165||
                  Math.abs(dx*c+dz*s)>h+.167*X+.165*Y||Math.abs(dz*c-dx*s)>r+.167*Y+.165*X)

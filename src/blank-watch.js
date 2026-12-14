@@ -1,3 +1,5 @@
+import {fromLot,storageTrip} from './warehouse.mjs';
+import {rackCode} from './warehouse-layout.mjs';
 import {barShelves} from './bar-rack.js';
 import {handBar,seatedBar} from './bar-stage.js';
 import {barStand,stockPath} from './drive.mjs';
@@ -83,11 +85,13 @@ export function updateBlanks(view){
  const {stack,pickup,forks,dock,local,queued}=blankFlow(p,m);
  const picked=inCycle(m);
  const saw=sawing(p,m);
- const phase=m.stock.transfer?'Indexing pallet':dock&&local?'Waiting for tray':forks?'On forklift':pickup?'Awaiting pickup':
+ const h=l.haul,stored=fromLot(p,m);
+ const phase=storageTrip(h)&&h.id===m.id?(h.source==='putaway'?'Returning to ':'Issuing from ')+rackCode(h.slot):
+   m.stock.transfer?(m.done>=m.target?'Returning tray':'Indexing pallet'):dock&&local?'Waiting for tray':forks?'On forklift':pickup?'Awaiting pickup':
    saw&&m.stock.cut>=sawCapacity?'Pallet full':saw&&l.sawId===m.id?(staffed(s,'attendant')?Math.ceil(sawCycle(l,m)-l.cutTime)+' s to next blank':'Saw paused'):
    queued?'Queued':local?'At mill':stack?'Ready':'Waiting for stock';
  const fields=[[saw?'Stack':'Rack',stack],['Pickup',pickup],['Forks',forks],['Dock',dock],['Tray',local-picked],['Cycle',picked],['Used',m.stock.used]];
- display(shot,fields,phase+(queued?' · '+queued+' queued':''))
+ display(shot,fields,phase+(queued?' · '+queued+' queued':'')+(stored?' · '+stored+' in reserve':''))
 }
 function display(shot,fields,phase){
  const key=phase+'/'+fields.map(a=>a[1]).join('/');
@@ -106,7 +110,7 @@ export function frameBarTrip(v,h,pose,dt){
  let x=pose.x+.852*Math.cos(pose.a),z=pose.z+.852*Math.sin(pose.a);
  let y=.864+.264*pose.l,angle=.757,yaw=.428,width=6.25,span=5.48;
  if(bed){
-   x=mix(x,-v.W/2-4.42,bed);z=mix(z,-v.D/2+3.048,bed);
+   x=mix(x,-v.W/2-4.42,bed);z=mix(z,-v.D/2+3.208,bed);
    y=mix(y,1.07,bed);angle=mix(angle,.677,bed);
    yaw=mix(yaw,.82,bed);span=mix(span,5.966,bed)
  }

@@ -1,6 +1,8 @@
 import {handBar,seatedBar} from './bar-stage.js';
 import {inCycle} from './transfer.mjs';
 import {cribLoad} from './tooling.mjs';
+import {warehouseSlots} from './warehouse-layout.mjs';
+import {stored,availableReturn} from './warehouse.mjs';
 import {packingPreview} from './packing-preview.js';
 import {drawing,lengthYield,sawYield,stockFits} from './workpieces.mjs';
 import {sawCycle,sawDemand,sawCapacity,blankFlow} from './saw.mjs';
@@ -126,7 +128,7 @@ export function logistics(ctx,type,widgets,chosen){
  const m=p.bays.find(q=>q.id===chosen)||p.bays[0];
  if(chosen!=null&&type==='stock'&&m){
    const a=m.stock,bar=roundStock(m),units=bar?'bars':'blanks',free=freeStock(p,m),max=limit(p,m,false),dest=bar?'Waist rack':'Receiving dock';
-   const inFlight=l.haul?.id===m.id&&l.haul.source!=='inbound'&&!l.haul.placed?l.haul.qty:0;
+   const inFlight=(a.pull?.qty||0)+(l.haul?.id===m.id&&!['inbound','putaway'].includes(l.haul.source)&&!l.haul.placed?l.haul.qty:0);
    const room=Math.max(0,Math.ceil((m.target-m.done-a.local)/(bar?perBar(m):1))-a.staged-a.want-inFlight);
    const ready=stockFits(m)&&free>0&&max>0&&room>0;
    const qty=Math.min(free,room),maxLoad=bar?max:Math.min(batch,max);
@@ -202,8 +204,11 @@ export function logistics(ctx,type,widgets,chosen){
  if(type==='saw')return sawPanel();
  const archive=s.archive.length?`<details><summary>Closed lots · ${s.archive.length}</summary>${s.archive.map(q=>title(work(s,q)+' · '+metals[q.material].short,fmt(q.received-q.used)+' part equivalents')).join('')}<p>Surplus stays segregated from active work orders.</p></details>`:'';
  const crib=cribLoad(p);
- const bay=`<div class="row receivingLinks">${link('receivingCrib','Tool crib · '+crib.used+' / '+crib.capacity+' bins')}${btn('seeReceiving','View bay')}</div>`;
+ const matching=m&&stored(p).some(r=>availableReturn(p,m,r));
+ const bay=`<div class="row receivingLinks">${link('receivingCrib','Tool crib · '+crib.used+' / '+crib.capacity+' bins')}${btn('seeReceiving','View bay')}</div>
+ <button type="button" id="reserveBlanks" class="reserveLink">${icon('Warehouse')}<span>Blank reserve <small>${matching?'Matching blanks in stock':stored(p).reduce((n,r)=>n+r.qty,0)+' stored · '+stored(p).length+' / '+warehouseSlots(p)+' positions'}</small></span>${icon('ChevronRight')}</button>`;
  function receivingLinks(){
+   click('reserveBlanks',()=>ctx.panel('warehouse',m?.id));
    click('receivingCrib',()=>ctx.panel('crib',m?.id));
    click('seeReceiving',()=>zoom(ctx.receiving))
  }
@@ -237,7 +242,7 @@ export function logistics(ctx,type,widgets,chosen){
  const field=$(bar?'diameter':'formChoice');field.disabled=locked;if(bar)field.readOnly=true;
  function sync(match=false){
     const q={...m,stock:{...a,method:bar?'buy':field.value,diameter:bar?+field.value:a.diameter}};
-    const size=unitSize(q),saw=q.stock.method==='saw',needed=saw?sawDemand(p,q).order:Math.ceil((m.target-m.done-(a.received-a.used))/size);
+    const size=unitSize(q),saw=q.stock.method==='saw',needed=saw?sawDemand(p,q).order:Math.ceil((m.target-m.done-(a.received-a.used-(a.returned||0)))/size);
     const count=Math.max(1,needed);
     $('sawReport').innerHTML=saw?sawReport(q):'';
     if(match&&$('poQty'))$('poQty').value=count;

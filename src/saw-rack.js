@@ -57,7 +57,7 @@ export function sawRacks(p,scene,add,moving,wall){
    for(const m of jobs)scene.sawRacks.get(m.id).load=load;
    moving(load,o=>{
      const h=p.shop.line.haul;
-     const m=h?.source==='cut'&&!h.picked&&jobs.find(job=>job.id===h.id);
+     const m=(h?.source==='cut'||h?.source==='putaway'&&h.origin==='cut')&&!h.picked&&jobs.find(job=>job.id===h.id);
      o.visible=!!m;
      if(m)o.update(m,h.qty)
    })
