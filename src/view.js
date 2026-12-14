@@ -1,5 +1,5 @@
 import {closeFinish} from './finish.js';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {shopReflections} from './studio.js';
 import {milling} from './milling.js';
 import {turning} from './turning.js';
 import {productionBoard} from './board.js';
@@ -12,14 +12,32 @@ import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
 import {driveOK,hasOperator} from './materials.mjs';
 import {robotCell,pickupRate} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
-import {services,driver} from './amenities.js';
+import {services} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
-import {retint,Parts,release,body,cell,bin,worker,arm,carrier,forklift,clearLabels} from './models.js';
+import {retint,Parts,release,body,cell,worker,clearLabels} from './models.js';
 import {factory,slab,lines,walkRoof} from './factory.js';
-import {catalog,tag,mx,ft,out,raw,pitch,center,report} from './shop.mjs';
+import {catalog,tag,mx,ft,out,pitch,center,report} from './shop.mjs';
 const V=T.Vector3,pi=Math.PI,clamp=T.MathUtils.clamp;
 const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
+// Lens presets share a focal point with the work envelope. Use the same
+// framing on a phone by fitting the width when it is the limiting axis.
+const inside={
+ swiss:[-.1,1.238,0,.8,.138,.49],
+ turn:[-.16,1.238,0,1.02,.138,.305],
+ mill:[-.133,1.18,.024,1.063,.372,.34],
+ five:[-.133,1.238,.024,1.09,.421,.61]
+};
+function lens(m,j,z){
+ const {d,h}=catalog[m.kind];
+ if(j===-3)return [mx-2.53,1.57,z,2.465,.281,-.254];
+ if(j===-2)return [mx-.125,h*.483+.11,z+d*.162,(h+(roundStock(m)?.48:.61))*1.548,.166,-.325];
+ if(j===-1){
+   const [x,y,dz,...settings]=inside[m.kind];
+   return [mx+x,y,z+dz,...settings]
+ }
+ return [stageX(j,m.route.length),1.358,z,1.49,.36,.235]
+}
 export class View{
  constructor(el,onSelect,onDrop,leave,feedback){
   this.el=el;this.onSelect=onSelect;this.onDrop=onDrop;this.feedback=feedback;
@@ -32,9 +50,7 @@ export class View{
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=false;
   this.canvas=this.renderer.domElement;this.canvas.setAttribute('aria-label','Interactive 3D shop floor');this.canvas.tabIndex=0;
   el.prepend(this.canvas);
-  const studio=new RoomEnvironment(),env=new T.PMREMGenerator(this.renderer);
-  this.scene.environment=env.fromScene(studio,.038).texture;
-  this.scene.environmentIntensity=.55;env.dispose();studio.dispose();
+  this.scene.environment=shopReflections(this.renderer);
   this.closeCamera=new T.PerspectiveCamera(37,1,.04,10);
   const task=this.taskLight=new T.PointLight(0xe5f6ff,0,3.5,1.55);
   this.scene.add(task);
@@ -52,7 +68,7 @@ export class View{
     pinch.set(e.pointerId,[e.clientX,e.clientY]);gap=0
    }
    if(!this.walk&&e.button>2)return;
-   if(this.study){this.study.drag=[e.clientX,e.clientY];this.canvas.setPointerCapture(e.pointerId);return}
+   if(this.study){this.study.drag=[e.clientX,e.clientY,e.shiftKey||e.button>0];this.canvas.setPointerCapture(e.pointerId);return}
    this.following=false;
    this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
    this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
@@ -60,7 +76,21 @@ export class View{
   this.canvas.addEventListener('pointermove',e=>{
     if(this.study){
       const v=this.study;
-      if(v.drag){v.yaw=clamp(v.yaw+(v.drag[0]-e.clientX)*.006,-.95,.95);v.angle=clamp(v.angle+(e.clientY-v.drag[1])*.005,.035,1.21);v.drag=[e.clientX,e.clientY]}
+      if(pinch.has(e.pointerId)&&pinch.size===2){
+        pinch.set(e.pointerId,[e.clientX,e.clientY]);
+        const [a,b]=[...pinch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+        if(gap&&d)v.zoom=clamp(v.zoom*d/gap,.65,3.1);
+        v.drag=null;gap=d
+      }else if(v.drag){
+        const [x,y,pan]=v.drag,dx=e.clientX-x,dy=e.clientY-y;
+        if(pan){
+          const k=1/(this.height*v.zoom);
+          v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
+        }else{
+          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,.035,1.21)
+        }
+        v.drag=[e.clientX,e.clientY,pan]
+      }
       return
     }
     if(!this.walk&&pinch.has(e.pointerId)&&pinch.size===2){
@@ -202,7 +232,7 @@ export class View{
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
-   this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.delta=0;
+   this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -361,42 +391,51 @@ export class View{
  }
  startStudy(m,j,frame){
   this.endStudy();
-  const machine=j<0,bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
-  const frameHeight=machine?bar?(m.kind==='swiss'?.95:1.13):1.063:1.49;
-  const z=center(this.plan,i);
-  const target=new V(machine?mx+(bar?-.16:-.133):stageX(j,m.route.length),machine?bar?1.212:m.kind==='five'?1.312:1.212:1.384,z+(machine&&!bar?.024:0));
-  const v=this.study={m,j,machine,frame,engine,sample,target,frameHeight,phase:.035,speed:1,playing:true,
-    duration:machine?14:sample.duration(j),saved:{...sample},layers:this.layers};
-  v.home=()=>{v.angle=machine?bar?.209:.372:.36;v.yaw=machine?bar?.355:.34:.235;v.zoom=1};
+  const machine=j===-1,enclosure=j===-2,robot=j===-3,tender=this.tenders.get(m.id),bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
+  const {d}=catalog[m.kind],z=center(this.plan,i);
+  const [x,y,cz,frameHeight,angle,yaw]=lens(m,j,z),target=new V(x,y,cz);
+  const v=this.study={m,j,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:.035,speed:1,playing:true,
+    duration:robot?9:j<0?14:sample.duration(j),saved:{...sample},layers:this.layers};
+  v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   if(machine)engine.cover.visible=false;
+  this.roof.visible=enclosure||robot||j>=0;
+  if(robot){
+    v.hidden=tender.front.filter(o=>o.visible);
+    for(const o of v.hidden)o.visible=false
+  }
   if(engine.worker)engine.worker.visible=false;
   this.layers={...this.layers,flow:true};
   const sun=this.sun,cam=sun.shadow.camera;
   v.lighting={pos:sun.position.clone(),dir:sun.target.position.clone(),bounds:[cam.left,cam.top,cam.near,cam.far],bias:sun.shadow.bias,normal:sun.shadow.normalBias};
-  sun.position.copy(target).add(new V(-1.375,2.155,1.234));
+  const scale=enclosure?2.25:robot?1.42:1;
+  sun.position.copy(target).add(new V(-1.375,2.155,1.234).multiplyScalar(scale));
   sun.target.position.copy(target);sun.target.updateMatrixWorld(true);
-  Object.assign(cam,{left:-1.73,right:1.73,top:1.73,bottom:-1.73,near:.3,far:4.09});cam.updateProjectionMatrix();
+  Object.assign(cam,{left:-1.73*scale,right:1.73*scale,top:1.73*scale,bottom:-1.73*scale,near:.3,far:4.65*scale});cam.updateProjectionMatrix();
   sun.shadow.normalBias=.001;sun.shadow.bias=-.00014;
   this.renderer.shadowMap.needsUpdate=true;
-  this.delta=0;this.taskLight.intensity=machine?1.23:.91;
-  this.sky.intensity=.415;this.fill.intensity=.43;this.sun.intensity=1.87;this.scene.environmentIntensity=.53;
+  this.delta=0;this.taskLight.intensity=enclosure?2.55:robot?1.91:machine?1.38:1.14;
+  this.sky.intensity=.36;this.fill.intensity=.54;this.sun.intensity=1.72;this.scene.environmentIntensity=machine?.72:.62;
   this.scene.background=new T.Color(0x243240);this.scene.fog=new T.Fog(0x253645,2,3);
-  engine.cut.root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=true}});
-  this.taskLight.position.copy(target).add(new V(.38,.763,.47));
+  v.casters=robot?[tender.root]:j<0?[engine.cut.root]:sample.inspection(j);
+  for(const root of v.casters)root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=true}});
+  this.taskLight.position.copy(target).add(enclosure?new V(.55,bar?.314:.584,d*.24):robot?new V(-.56,1.06,1.24):new V(.424,.596,.54));
   return v
  }
  endStudy(){
   const v=this.study;if(!v)return;
   this.study=null;
+  this.roof.visible=this.walk;
   v.engine.cover.visible=true;
+  for(const o of v.hidden||[])o.visible=true;
+  if(v.robot)v.tender.restore();
   Object.assign(v.sample,v.saved);
   this.layers=v.layers;this.delta=0;this.taskLight.intensity=0;
   const sun=this.sun,cam=sun.shadow.camera,{pos,dir,bounds:[l,t,n,f],bias,normal}=v.lighting;
   sun.position.copy(pos);sun.target.position.copy(dir);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:l,right:-l,top:t,bottom:-t,near:n,far:f});cam.updateProjectionMatrix();
   sun.shadow.normalBias=normal;sun.shadow.bias=bias;
-  v.engine.cut.root.traverse(o=>{if(o.isMesh)o.castShadow=false});
+  for(const root of v.casters)root.traverse(o=>{if(o.isMesh)o.castShadow=false});
   this.scene.background=null;this.scene.fog=null;this.theme();
   v.engine.drawn=false;this.sim.forEach(fn=>fn(this.time));this.renderer.shadowMap.needsUpdate=true
  }
@@ -404,23 +443,24 @@ export class View{
   const v=this.study,c=this.closeCamera;
   if(v.playing)v.phase=(v.phase+dt*v.speed/v.duration)%1;
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
-  const frameKey=[phase,yaw,angle,zoom,this.width,this.height].join('/');
+  const frameKey=[phase,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
-  if(machine)result=engine.cut.update(phase,phase*v.duration,true);
+  if(v.robot)result=v.tender.update(phase,true);
+  else if(machine||v.enclosure)result=engine.cut.update(phase,phase*v.duration,true);
   else{
     v.sample.preview(v.j,phase);this.sim.forEach(fn=>fn(this.time));result=v.sample.probe
   }
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const range=Math.max(v.frameHeight,v.frameHeight*(machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
-  c.near=Math.max(.018,range-(machine?1.1:.69));c.far=range+(machine?2.51:5.15);
-  this.scene.fog.near=range+(machine?.45:.48);this.scene.fog.far=range+(machine?2.35:2.46);
+  const range=Math.max(v.frameHeight,v.frameHeight*(v.robot?1.485:machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
+  c.near=Math.max(.018,range-(v.enclosure?2.14:v.robot?1.26:machine?1.14:1.06));c.far=range+(machine?2.51:18);
+  this.scene.fog.near=range+(v.enclosure?1.28:v.robot?.81:.47);this.scene.fog.far=range+(v.enclosure?18:v.robot?15.36:machine?2.43:10.82);
   c.position.copy(target).add(new V(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle)).multiplyScalar(range));
-  c.lookAt(target);c.updateProjectionMatrix();
+  c.lookAt(target);c.translateX(v.panX*v.frameHeight);c.translateY(v.panY*v.frameHeight);c.updateProjectionMatrix();
   this.renderer.shadowMap.needsUpdate=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
-  this.finish(this.scene,c)
+  this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:v.robot?1.332:machine?.48:.788)
  }
  render(t){
   const dt=Math.min((t-this.clock)/1000,.087);this.clock=t;

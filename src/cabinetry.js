@@ -1,0 +1,301 @@
+import * as T from 'three';
+import {catalog,tag} from './shop.mjs';
+
+const black=0x10161c,rubber=0x1d252d,carbon=0x273341,iron=0x44505c,steel=0x9eaab4,
+ silver=0xc8d0d6,white=0xe7ebec,ivory=0xf3f4ef,seal=0x151b20,amber=0xf7b316;
+const glass=new T.MeshPhysicalMaterial({color:0x4d7a85,metalness:.26,roughness:.118,clearcoat:.9,clearcoatRoughness:.082,transparent:true,opacity:.238,side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+// Dried coolant on the lower edge of the window and narrow reflections
+// across the top of the glass. Positions stay attached to the door.
+glass.onBeforeCompile=shader=>{
+ shader.vertexShader='varying vec2 glassPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n glassPoint=position.xy;');
+ shader.fragmentShader='varying vec2 glassPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 cells=glassPoint*vec2(68.,59.);
+   vec2 id=floor(cells);
+   vec2 f=fract(sin(vec2(dot(id,vec2(12.31,34.7)),dot(id,vec2(35.62,19.28))))*43451.98);
+   vec2 p=fract(cells)-.15-.7*f;
+   float fade=1.-smoothstep(.1,.38,fwidth(cells.y));
+   float wet=fade*step(.66,f.x)*(1.-smoothstep(-.55,.22,glassPoint.y));
+   float edge=1.-smoothstep(.065,.118,length(p));
+   float bead=edge*wet;
+   diffuseColor.a+=bead*.22;
+   diffuseColor.rgb+=vec3(.69,.827,.9)*bead*(.58+p.y*5.);
+ `).replace('#include <opaque_fragment>',`
+   vec3 ray=reflect(-normalize(vViewPosition),normal);
+   float band=smoothstep(.36,.385,ray.y)*(1.-smoothstep(.395,.408,ray.y));
+   outgoingLight+=vec3(.54,.68,.81)*band*.52;
+   #include <opaque_fragment>
+ `)
+};
+const painted=new T.MeshStandardMaterial({color:white,roughness:.36,metalness:.15});
+const enamel=new T.MeshStandardMaterial({color:carbon,metalness:.24,roughness:.31});
+const gasket=new T.MeshStandardMaterial({color:seal,roughness:.69});
+const satin=new T.MeshStandardMaterial({color:silver,metalness:.83,roughness:.26});
+const sides=[-1,1];
+function fastener(b,x,y,z,r=.018){
+ b.tube(x,y,z,r,.006,steel,'z');b.tube(x,y,z+.003,r*.54,.003,rubber,'z')
+}
+function slot(b,x,y,z,w,n,step=.028){
+ for(let i=0;i<n;i++){
+   b.box(x,y+i*step,z,w,.009,.009,black);
+   b.box(x,y+i*step+.007,z+.006,w+.003,.008,.017,iron,.37)
+ }
+}
+function rounded(path,x,y,w,h,r){
+ const l=x-w/2,t=y+h/2,b=y-h/2,a=x+w/2;
+ path.moveTo(l+r,b);path.lineTo(a-r,b);path.quadraticCurveTo(a,b,a,b+r);
+ path.lineTo(a,t-r);path.quadraticCurveTo(a,t,a-r,t);
+ path.lineTo(l+r,t);path.quadraticCurveTo(l,t,l,t-r);
+ path.lineTo(l,b+r);path.quadraticCurveTo(l,b,l+r,b);
+ return path
+}
+function fitted(parent,shape,material,x,y,z,depth=0){
+ const geo=depth?new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,bevelThickness:.003,bevelSize:.004,curveSegments:6}):new T.ShapeGeometry(shape);
+ const mesh=new T.Mesh(geo,material);
+ mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=!!depth;
+ parent.add(mesh)
+}
+function door(b,x,bottom,z,w,h,dark,hand,paneHeight,paneWidth,pullHeight,swiss){
+ // One stamping per leaf, a recessed polycarbonate panel, rubber seal and
+ // separate metal retainer. The lip casts a real shadow into the aperture.
+ const y=bottom+h/2,dy=swiss?.021:.044,r=Math.min(.074,paneWidth*.137);
+ for(const [skin,offset,depth] of [[dark?enamel:painted,.049,.052],[satin,.036,.06],[gasket,.011,.068]]){
+   const shape=offset===.049?rounded(new T.Shape(),0,0,w,h,.016):rounded(new T.Shape(),0,dy,paneWidth+offset+.04,paneHeight+offset+.04,r+.017);
+   shape.holes.push(rounded(new T.Path(),0,dy,paneWidth+offset,paneHeight+offset,r+offset*.5));
+   fitted(b.root,shape,skin,x,y,z,depth)
+ }
+ fitted(b.root,rounded(new T.Shape(),0,0,paneWidth+.027,paneHeight+.027,r),glass,x,y+dy,z+.034);
+ for(const side of sides){
+   b.box(x+side*(w*.5-.014),y,z+.056,.01,h-.019,.009,dark?iron:silver);
+   for(const v of sides)fastener(b,x+side*(w*.5-.042),y+v*(h*.5-.038),z+.057,.014)
+ }
+ const px=x+hand*(w*.5-.054),py=swiss?y:1.277;
+ for(const side of sides){
+   b.soft(px,py+side*pullHeight*.5,z+.098,.052,.061,.105,rubber);
+   b.tube(px,py+side*pullHeight*.5,z+.146,.044,.064,steel);
+   b.tube(px,py+side*(pullHeight*.5-.041),z+.146,.037,.024,silver)
+ }
+ b.tube(px,py,z+.146,.033,pullHeight,rubber);
+ b.box(x,bottom+.058,z+.055,w-.184,.007,.003,dark?iron:steel);
+ if(!dark)b.box(x,bottom+.021,z+.056,w-.036,.016,.004,silver)
+}
+
+const screens=new Map();
+function controllerScreen(kind){
+ if(screens.has(kind))return screens.get(kind);
+ const c=document.createElement('canvas');c.width=640;c.height=436;
+ const g=c.getContext('2d'),rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+ const type=(s,x,y,f=18,color='#e6f5ff')=>{g.fillStyle=color;g.font='bold '+f+'px Consolas, monospace';g.fillText(s,x,y)};
+ rect(0,0,640,436,'#0e202b');rect(0,0,640,44,'#23536c');
+ type('POS    '+catalog[kind].code+'      WORK  G54',15,30,22);type('MEM    100%',476,30,21,'#a0ffba');
+ const axes={swiss:'XZCY',mill:'XYZ',turn:'XZ',five:'XYZBC'}[kind];
+ [...axes].forEach((key,i)=>{
+   rect(9,58+48*i,300,45,i%2?'#233744':'#2f4452');
+   type(key,21,90+i*48,29,'#91e2fc');type([' -23.500','  16.214','   0.000','   4.106','  90.000'][i],104,90+48*i,31)
+ });
+ rect(321,58,306,250,'#182c35');
+ for(const [i,line] of ['PROGRAM  /  0128','N40   G90 G54','N50   G00','N60   G01','N70   G03','N80   G01','N90   G00'].entries()){
+   if(i===3)rect(322,66+33*i,304,32,'#346a85');type(line,337,88+33*i,21,i===0?'#ffda84':'#d1e9eb')
+ }
+ rect(9,316,618,54,'#264459');type('T 04     F  100%     S  100%     AUTO',21,350,24);
+ ['POS','PROG','OFS','SYS','MSG','GRAPH'].forEach((k,i)=>{rect(10+i*105,384,96,42,i?'#375264':'#217e97');type(k,29+105*i,412,19)});
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+ const mat=new T.MeshBasicMaterial({map:tex,toneMapped:false});
+ screens.set(kind,mat);return mat
+}
+function pendant(b,x,y,z,kind,Parts){
+ const p=new Parts();
+ // Hinge and swing arm at the operator's right.
+ b.tube(x+.206,y+.054,z-.107,.073,.666,iron);
+ for(const a of sides)b.box(x+.094,y+a*.241,z-.124,.26,.064,.076,carbon);
+ p.fold(0,0,0,.472,.793,.149,carbon);
+ p.fold(0,.002,.077,.446,.774,.022,black);
+ p.fold(0,.201,.093,.408,.324,.012,rubber);
+ const screen=new T.Mesh(new T.PlaneGeometry(.369,.251),controllerScreen(kind));
+ screen.position.set(0,.222,.102);p.root.add(screen);
+ p.box(0,-.101,.09,.414,.215,.009,iron);
+ for(let i=0;i<10;i++)p.box((i-4.5)*.036,.065,.104,.029,.017,.014,i===0||i===9?steel:0x667887);
+ for(let j=0;j<6;j++)for(let i=0;i<13;i++){
+   const num=i>=7&&i<=9&&j<4;
+   const u=(i-6)*.0302+(i>6?.004:-.004),v=-.019-j*.032;
+   p.box(u,v,.101,.026,.025,.012,num?white:j===5?0x63849a:i>9?0x273440:0xb0bdc7);
+   p.box(u,v+.002,.108,.009,.004,.002,num||i<7?iron:steel)
+ }
+ p.box(0,-.3,.093,.409,.151,.01,0x394755);
+ for(const [i,u] of [-.15,-.055,.044,.15].entries()){
+   p.tube(u,-.294,.105,i===3?.087:.075,.017,i===3?amber:i===0?silver:black,'z');
+   p.tube(u,-.294,.123,i===0?.062:.047,.033,i===3?0xa21d13:rubber,'z');
+   if(i===3)p.tube(u,-.294,.155,.061,.038,0xec2f1a,'z');
+   else{
+     p.box(u,-.277,.14,.005,.021,.003,white);
+     for(let k=-4;k<=4;k++)p.box(u+Math.sin(k*.47)*.041,-.294+Math.cos(k*.47)*.041,.115,.002,.008,.002,silver,0,0,-k*.47)
+   }
+ }
+ for(const s of sides){
+   p.tube(.153+s*.024,-.232,.105,.022,.019,s===1?0x37b570:0xf49423,'z');
+   for(const a of sides)fastener(p,s*.211,a*.371,.09,.011)
+ }
+ p.box(0,-.387,.084,.462,.016,.152,iron);p.box(0,-.382,.164,.46,.023,.012,carbon);
+ const g=p.done();g.rotation.y=-.17;g.position.set(x,y,z);b.root.add(g)
+}
+function tower(b,x,h,z){
+ b.tube(x,h+.028,z,.098,.064,carbon);b.tube(x,h+.112,z,.034,.163,steel);
+ for(const [i,c] of [0x18b47d,0xdd8213,0xbb251c].entries()){
+   const y=h+.222+i*.071;
+   b.tube(x,y,z,.078,.074,rubber);b.tube(x,y,z,.08,.061,c);
+   for(const t of [-1,0,1])b.tube(x,y+t*.016,z,.082,.004,c)
+ }
+ b.tube(x,h+.411,z,.087,.019,carbon)
+}
+function decal(b,x,y,z){
+ b.box(x,y,z,.134,.092,.004,ivory);
+ b.sign('⚠  CAUTION',x,y+.028,z+.003,.134,.033,'#151718','#ffb418');
+ for(let j=0;j<4;j++)b.box(x-(j===3?.014:0),y+.003-j*.011,z+.003,j===3?.088:.114,.004,.002,rubber)
+}
+
+export function cabinet(b,m,Parts){
+ const {w,d,h,color,code}=catalog[m.kind],right=w/2,left=-right,f=d/2;
+ const swiss=m.kind==='swiss',turn=m.kind==='turn',five=m.kind==='five',mill=!turn&&!swiss;
+ const base=.578,high=h-base,cy=base+high/2;
+ b.shadow(0,0,w*1.7,d*1.74);
+ b.fold(0,.159,0,w*.949,.215,d*.914,black);
+ b.fold(0,.386,0,w,.354,d,rubber);
+ b.box(0,.558,0,w-.01,.035,d-.012,steel);
+ for(let i=0;i<4;i++){
+   const x=left+w*(i+.5)/4;
+   b.fold(x,.384,f,w/4-.009,.306,.03,carbon);
+   if(i===3)slot(b,x,.291,f+.016,w/4-.176,6);
+   if(i===1||i===2)b.soft(x,.444,f+.026,.153,.025,.041,black);
+   for(const a of sides)fastener(b,x+a*(w/8-.031),.487,f+.018)
+ }
+ b.sign(m.id?tag(m):code,left+.242,.382,f+.02,.34,.103,'#f1f7f8','');
+ for(const x of [left+.21,right-.21])for(const z of [-f+.15,f-.15]){
+   b.tube(x,.038,z,.175,.063,black);b.tube(x,.088,z,.107,.066,steel)
+ }
+ b.box(0,cy,-f+.027,w,high,.059,white);
+ b.box(0,cy,-f+.067,w-.09,high-.03,.019,0x778492);
+ for(let i=0;i<3;i++){
+   const x=left+w*(i+.5)/3;
+   b.fold(x,cy,-f-.039,w/3-.017,high-.039,.072,0xd0d5d7);
+   b.soft(x+w*.125,h*.56,-f-.086,.032,.198,.051,carbon);
+   for(let k=0;k<8;k++)b.box(x,.696+k*.04,-f-.081,w/5,.011,.013,iron)
+ }
+ for(const s of sides){
+   const x=s*(right-.038),access=s===-1&&mill&&m.auto;
+   if(access){
+     // A real aperture for the robot shuttle in the loading side wall.
+     for(const a of sides)b.fold(x,cy,a*(f+.47)/2,.08,high,f-.47,white);
+     b.box(x,.801,0,.08,.446,.945,white);b.box(x,(h+1.98)/2,0,.08,h-1.98,.945,white);
+     b.box(x+.31,1.502,0,.022,.958,.946,iron);
+     for(let i=0;i<9;i++){
+       b.box(x+.325,1.087+i*.104,0,.024,.099,.914,0x6a7b85);
+       b.box(x+.336,1.043+i*.104,0,.011,.008,.914,silver)
+     }
+     for(const a of sides){
+       b.box(x+.35,1.502,.451*a,.04,.957,.062,carbon);
+       for(const y of [1.126,1.52,1.91])b.tube(x+.371,y,.451*a,.022,.009,steel,'x')
+     }
+     for(const a of sides)b.box(x+.145,1.502,.472*a,.32,.955,.022,iron);
+     b.box(x+.145,1.977,0,.32,.019,.944,carbon)
+   }else{
+     b.box(x,cy,0,.073,high,d,iron);
+     b.box(x-s*.044,cy,0,.014,high-.026,d-.07,0x8e9ba4);
+     for(let j=0;j<3;j++){
+       const z=d*((j+.5)/3-.5);
+       b.fold(x+s*.043,cy,z,.023,high-.01,d/3-.007,j===0?0xcdd3d6:white);
+       for(const t of sides)for(const y of [h-.06,.654])b.tube(x+s*.057,y,z+t*(d/6-.037),.014,.01,iron,'x')
+     }
+   }
+   for(let i=0;i<10;i++)b.box(x+s*.057,.733+i*.033,-f*.67,.018,.012,d*.213,iron);
+   b.box(x+s*.055,h-.267,0,.019,.038,d*.998,color);
+   b.box(x-s*.063,cy,-f+.115,.071,high-.022,.066,steel)
+ }
+ const front=new Parts(),top=h-.291;
+ front.fold(0,h-.119,0,w,.238,d,white);
+ front.fold(0,h-.113,f+.033,w,.213,.068,carbon);
+ front.fold(0,h-.253,f+.046,w,.057,.09,color);
+ front.box(0,h-.225,f+.078,w,.009,.009,steel);
+ const name=swiss?'SL   /   SWISS':turn?'TC   /   TURN':five?'MT   /   5 AXIS':'VM   /   VERTICAL';
+ front.sign(name,left+.564,h-.114,f+.07,.933,.128,'#f5f7f9','');
+ front.sign('F O U N D R Y',right-.424,h-.115,f+.07,.664,.097,'#bdccd4','');
+ for(let i=0;i<2;i++)front.glow(0,h-.249,(i-.5)*d*.52,w*.562,.025,.092,0xefffff);
+ front.box(0,.602,f+.054,w,.045,.113,iron);
+ front.box(0,.643,f+.059,w,.037,.138,silver);
+ front.box(0,.665,f+.065,w,.016,.083,black);
+ const lip=swiss?.252:turn?.665:five?.226:.203,side=swiss?.529:turn?.739:.621;
+ const start=left+lip,end=right-side,mid=(start+end)/2;
+ const H=top-.675,Y=.675+H/2;
+ for(const [x,size] of [[left+lip/2,lip],[right-side/2,side]]){
+   front.fold(x,Y,f+.012,size-.005,H,.078,white);
+   for(const a of sides)for(const v of sides)fastener(front,x+a*(size/2-.034),Y+v*(H/2-.029),f+.053,.014)
+ }
+ if(turn){
+   for(const a of sides)front.box(left+.322,Y+.4*a,f+.057,.539,.017,.019,silver);
+   front.fold(left+.332,Y,f+.062,.493,.637,.021,0xd1d7db);
+   slot(front,left+.33,Y-.253,f+.076,.363,7);
+   front.soft(left+.508,Y+.132,f+.092,.023,.172,.051,carbon)
+ }else slot(front,left+lip/2,.736,f+.053,lip-.061,5);
+ decal(front,left+lip/2,top-.174,f+.061);
+ const twin=m.kind==='mill';
+ for(let i=0;i<(twin?2:1);i++){
+   const width=(end-start)/(twin?2:1);
+   door(front,start+(i+.5)*width,.68,f+.051,width-.016,H-.012,swiss||five,i===0?1:-1,
+     H*(swiss?.643:turn?.683:five?.74:.707),width*(twin?.745:five?.821:.78),mill?.601:.349,swiss)
+ }
+ front.box(mid,top+.001,f+.076,end-start,.018,.079,rubber);
+ const py=swiss?1.187:turn?1.312:1.435;
+ pendant(front,right-side*.5,py,f+.202,m.kind,Parts);
+ if(mill){
+   front.sign(five?'B   /   C':'X   Y   Z',right-.312,top-.192,f+.056,.35,.08,'#253342','');
+   slot(front,right-.314,top-.416,f+.055,.376,5)
+ }
+ front.fold(0,h+.011,-.02,w*.946,.053,d*.912,iron);
+ if(mill){
+   const u=five?.058:-.131;
+   front.fold(u,h+.114,-.197,five?1.055:1.319,.223,d*.646,white);
+   front.fold(u,h+.274,-.338,.721,.198,.722,iron);
+   front.fold(u,h+.38,-.338,.646,.035,.669,black);
+   front.tube(u,h+.422,-.338,.426,.084,silver);
+   front.tube(u,h+.465,-.338,.378,.012,rubber);
+   for(let j=0;j<7;j++)front.box(u,h+.478,-.338,.385,.009,.011,steel,0,Math.PI*j/7);
+   if(five){
+     front.tube(.779,h+.117,-.353,.896,.182,carbon);
+     front.tube(.779,h+.214,-.353,.772,.027,silver);
+     front.tube(.779,h+.242,-.353,.215,.043,iron)
+   }
+ }else{
+   front.fold(.146,h+.124,-.078,swiss?.716:1.021,.195,.49,white);
+   for(let i=0;i<9;i++)front.box(-.111+i*.064,h+.222,-.106,.037,.013,.312,iron);
+   for(const a of sides)front.box(a*.591,h+.053,.01,.071,.046,d*.794,steel)
+ }
+ tower(front,right-.132,h,0);
+ const cover=front.done();cover.position.set(b.dx,0,b.dz);b.root.add(cover);
+ return cover
+}
+
+export function magazine(b,m){
+ const c=catalog[m.kind].color;
+ b.shadow(-3.175,0,5.62,1.53);
+ for(const x of [-1.734,-3.2,-4.811]){
+   b.fold(x,.094,0,.464,.113,.916,carbon);b.fold(x,.538,0,.272,.833,.489,iron);
+   for(const d of sides){
+     b.tube(x,.054,d*.364,.123,.092,rubber);b.tube(x,.155,d*.364,.056,.023,steel);
+     b.box(x+d*.136,.542,0,.021,.773,.513,silver)
+   }
+   b.fold(x,.537,.253,.245,.698,.024,white);slot(b,x,.279,.269,.172,5)
+ }
+ b.fold(-3.12,1.067,0,3.92,.322,.86,carbon);
+ b.tube(-1.352,1.247,0,.186,.732,steel,'x');
+ b.fold(-3.191,1.162,.421,3.879,.487,.141,white);
+ b.box(-3.191,1.012,.495,3.872,.074,.013,c);
+ b.fold(-3.15,1.331,-.403,3.915,.356,.121,white);
+ b.box(-3.201,1.401,.389,3.853,.03,.155,carbon);
+ for(const x of [-4.88,-3.165,-1.541]){
+   b.fold(x,1.402,0,.067,.048,.733,steel);
+   b.tube(x,1.417,.359,.063,.11,iron,'x');
+   fastener(b,x,1.346,.495)
+ }
+ for(const x of [-4.303,-2.064])slot(b,x,1.123,.498,.478,6);
+ b.sign('BAR   /   12 FT',-3.154,1.233,.497,.941,.134,'white','#273341');
+ decal(b,-1.727,1.247,.497)
+}

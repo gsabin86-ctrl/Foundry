@@ -21,7 +21,7 @@ function machinedPlate(b,color){
  rim.moveTo(-.18,-.124);rim.lineTo(.18,-.124);rim.lineTo(.18,.124);rim.lineTo(-.18,.124);rim.closePath();
  rim.holes.push(loop(new T.Path(),cutterRadius));
  const island=loop(new T.Shape(),-cutterRadius);
- const finish={color,metalness:.55,roughness:.29};
+ const finish={color,metalness:.79,roughness:.248};
  surface(b.root,new T.BoxGeometry(.36,.08-depth,.248),{...finish,color:new T.Color(color).multiplyScalar(.83)},0,top-(depth+.08)/2);
  const cut=new T.ExtrudeGeometry([rim,island],{depth,bevelEnabled:false});
  surface(b.root,cut,finish,0,top-depth).rotation.x=-Math.PI/2;
@@ -54,7 +54,7 @@ function turned(b,profile,color){
      lathe.attributes.normal.setXYZ(k,nx*Math.sin(a),ny,nx*Math.cos(a))
    }
  }
- surface(b.root,lathe,{color,metalness:.57,roughness:.33})
+ surface(b.root,lathe,{color,metalness:.82,roughness:.223})
 }
 // Illustrative turned and prismatic parts. Hole and face locations are shared
 // with the probe motion, including a genuine open bore on the turned part.
@@ -141,14 +141,26 @@ function bridge(b,title,accent){
    const x=.483*d;
    b.soft(x,.942,-.155,d===-1?.16:.128,.072,.279,black);
    b.soft(x,1.004,-.155,d===-1?.17:.139,.087,.262,gray);
-   b.soft(x,1.498,-.155,d===-1?.147:.114,.968,.139,white);
+   b.fold(x,1.498,-.155,d===-1?.147:.114,.968,.139,white);
+   // Carriage bellows, scale strip and bearing covers.
+   b.box(x+d*.057,1.476,-.155,.015,.778,.075,0x737e87);
+   b.box(x,1.437,-.084,.049,.758,.009,0x374451);
+   for(let j=0;j<6;j++)b.box(x,.965+j*.012,-.017,.108,.006,.013,trim);
+   for(const sign of [-1,1]){
+     b.soft(x,.979,-.155+sign*.138,.131,.083,.043,trim);
+     b.box(x,.931,-.155+sign*.138,.12,.029,.024,black);
+     for(const y of [1.124,1.812])b.tube(x+sign*.039,y,-.083,.011,.009,gray,'z')
+   }
    b.box(x,1.426,-.082,.022,.734,.012,accent);
    b.soft(x,1.072,-.155,.134,.115,.175,rail);
    b.soft(x,1.895,-.155,.129,.162,.166,trim);
    b.tube(x,1.089,-.064,.014,.012,black,'z');
    b.tube(x,1.048,-.064,.014,.012,black,'z')
  }
- b.soft(0,1.964,-.155,1.129,.179,.159,white);
+ b.fold(0,1.964,-.155,1.129,.179,.159,white);
+ b.box(0,1.967,-.049,1.054,.01,.003,0x9cadaf);
+ for(let i=0;i<77;i++)b.box((i-38)*.013,1.967,-.047,.001,i%5?.005:.011,.002,black);
+ for(const x of [-.49,-.46,.46,.49])for(const y of [1.932,1.994])b.tube(x,y,-.036,.012,.01,black,'z');
  b.box(0,1.96,-.066,1.077,.103,.029,gray);
  for(const y of [1.936,1.982])b.box(0,y,-.048,1.066,.018,.009,rail);
  b.box(0,1.908,-.063,1.11,.011,.027,black);
@@ -169,6 +181,12 @@ function crossSlide(b){
    b.tube(.052*s,1.878,.121,.012,.01,black,'z');
    b.tube(.052*s,2.013,.121,.012,.01,black,'z')
  }
+ b.sign('F O U N D R Y',0,1.939,.121,.118,.024,'#edf2f7','');
+ for(let i=0;i<6;i++)b.box(0,1.875+i*.006,.12,.094,.002,.003,black);
+ for(const d of [-1,1]){
+   b.box(d*.111,1.974,.024,.012,.224,.108,0x8e9ba8);
+   b.box(d*.101,1.942,.108,.008,.239,.007,rail)
+ }
  b.glow(-.03,1.982,.123,.026,.012,.003,0xa7f8cf);
  b.box(0,1.812,0,.211,.026,.145,trim);
  b.box(0,2.126,0,.211,.026,.143,trim)
@@ -177,7 +195,20 @@ function body(b){
  // The quill and the articulated sensor head translate together in Z.
  b.box(0,.624,0,.088,.673,.092,0xced8de);
  b.box(.03,.627,.047,.014,.655,.003,0x5b7182);
+ for(let j=0;j<44;j++)b.box(.03,.341+j*.014,.0485,j%5?.006:.013,.0014,.002,rail);
+ b.soft(0,.338,0,.111,.031,.113,rail);
  b.tube(0,.303,0,.121,.05,trim);
+ for(let j=0;j<24;j++){
+   const a=tau*j/24;
+   b.box(.06*Math.sin(a),.301,.06*Math.cos(a),.0025,j%3?.009:.017,.0025,rail,0,a)
+ }
+ b.tube(0,.318,0,.123,.006,black);
+ b.tube(0,.234,0,.106,.008,rail);
+ for(const d of [-1,1]){
+   b.soft(.036*d,.211,.005,.031,.051,.074,trim);
+   b.tube(d*.051,.204,.005,.04,.009,rail,'x');
+   b.tube(d*.057,.204,.005,.032,.006,black,'x')
+ }
  b.tube(0,.277,0,.113,.012,rail);
  b.tube(0,.245,0,.103,.053,black);
  b.tube(0,.265,0,.105,.008,0xd18729);
@@ -192,12 +223,20 @@ function probe(b){
  b.tube(0,.115,0,.041,.043,trim);
  b.tube(0,.103,0,.043,.009,0xc3792d);b.tube(0,.088,0,.036,.015,rail);
  b.tube(0,.076,0,.022,.014,black);
- b.tube(0,.04,0,.0065,.067,0xa6b0b6);
+ b.tube(0,.061,0,.011,.018,0xddd6b5);b.tube(0,.034,0,.0065,.054,0xe0dcd1);
+ for(let j=0;j<8;j++)b.tube(.021*Math.cos(j*tau/8),.12,.021*Math.sin(j*tau/8),.004,.019,black);
  surface(b.root,new T.SphereGeometry(ruby,24,16),{color:0xde0037,roughness:.16,metalness:.23,emissive:0x9b001b,emissiveIntensity:.5});
  b.part('ball',-.004,.005,.008,.004,.004,.004,0xffccd5,0,0,0,false)
 }
 function camera(b){
  b.tube(0,.133,0,.092,.118,black);
+ for(const [y,d] of [[.15,.096],[.125,.1],[.107,.101],[.061,.115]])b.tube(0,y,0,d,.005,rail);
+ for(let j=0;j<40;j++){
+   const a=j*tau/40;
+   b.box(.047*Math.sin(a),.116,.047*Math.cos(a),.004,.014,.005,gray,0,a)
+ }
+ b.tube(0,.141,0,.097,.007,0xc58428);
+ b.tube(.041,.135,0,.021,.034,trim,'x');
  b.tube(0,.089,0,.097,.016,rail);
  b.tube(0,.057,0,.112,.038,trim);
  b.tube(0,.034,0,.152,.037,black);
@@ -285,5 +324,6 @@ export function inspectionMachine(originX,originZ,kind,title,add,final=false){
    display(mode,state)
  }
  update();
+ update.bridge=y;
  return update
 }

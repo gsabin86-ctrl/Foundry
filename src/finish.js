@@ -16,14 +16,14 @@ export function closeFinish(renderer){
    uniforms:{
      source:{value:target.texture},depthMap:{value:target.depthTexture},
      texel:{value:new T.Vector2()},lens:{value:new T.Vector2()},
-     limits:{value:new T.Vector2()},radius:{value:.17}
+     limits:{value:new T.Vector2()},radius:{value:.17},focus:{value:new T.Vector2()}
    },
    vertexShader:`varying vec2 uv0;
      void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`,
    fragmentShader:`varying vec2 uv0;
    uniform sampler2D source;
    uniform highp sampler2D depthMap;
-   uniform vec2 texel,lens,limits;
+   uniform vec2 texel,lens,limits,focus;
    uniform float radius;
    vec3 eye(vec2 uv){
      float z=texture2D(depthMap,uv).r;
@@ -49,24 +49,43 @@ export function closeFinish(renderer){
        v=mat2(-.73737,.67549,-.67549,-.73737)*v;
      }
      vec3 color=texture2D(source,uv0).rgb;
+     // Keep both the tool and stock sharp. Roll off clutter behind the
+     // active work envelope without bleeding it over the silhouette.
+     float coc=smoothstep(.38,1.78,(-p.z-focus.x)/focus.y);
+     if(coc>.01){
+       vec3 sum=color;
+       float weight=1.;
+       for(int i=0;i<13;i++){
+         float a=(float(i)+.65)/13.;
+         vec2 coord=uv0+v*texel*sqrt(a)*coc*min(6.,.0042/texel.y);
+         float valid=smoothstep(.18,.62,(-eye(coord).z-focus.x)/focus.y);
+         sum+=texture2D(source,coord).rgb*valid;
+         weight+=valid;
+         v=mat2(-.73737,.67549,-.67549,-.73737)*v;
+       }
+       color=sum/weight;
+     }
      float shade=smoothstep(.0,1.,min(1.,occlusion/7.));
-     color*=max(.24,1.-.118*occlusion-.19*shade);
+     color*=max(.24,1.-.142*occlusion-.203*shade);
      vec2 edge=uv0-.5;
-     color*=1.01-dot(edge,edge)*.36;
+     color*=1.032-dot(edge,edge)*.49;
+     color*=vec3(1.065,1.,.961);
+     color*=.94+.077*smoothstep(.014,.38,max(max(color.r,color.g),color.b));
      gl_FragColor=vec4(color,1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
    }`
  });
  pass.add(new T.Mesh(new T.PlaneGeometry(2,2),mat));
- return (scene,camera,walk=false)=>{
+ return (scene,camera,walk=false,distance=camera.far,depth=1)=>{
    renderer.getDrawingBufferSize(size);
-   const k=Math.min(1,1800/size.x,1160/size.y);
+   const k=Math.min(1,1920/size.x,1160/size.y);
    size.multiplyScalar(k).round();
    target.setSize(size.x,size.y);
    const u=mat.uniforms,t=Math.tan(camera.fov*Math.PI/360);
    u.texel.value.set(1/size.x,1/size.y);u.lens.value.set(t*camera.aspect,t);
-   u.limits.value.set(camera.near,camera.far);u.radius.value=walk?.37:.108;
+   u.limits.value.set(camera.near,camera.far);u.radius.value=walk?.335:.135;
+   u.focus.value.set(distance,depth);
    renderer.setRenderTarget(target);renderer.render(scene,camera);
    renderer.setRenderTarget(null);renderer.render(pass,cam)
  }

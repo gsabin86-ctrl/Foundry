@@ -9,6 +9,7 @@ checks/*
 !checks/milling.mjs
 !checks/turning.mjs
 !checks/probing.mjs
+!checks/robot.mjs
 !checks/examples.mjs
 .DS_Store
 Thumbs.db

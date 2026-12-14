@@ -1,23 +1,25 @@
-# Foundry · Revision A
+# Foundry · Revision B
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A vertical mill machining a contoured channel in the Foundry cycle viewer](Workshop%20preview.png)
+![A six-axis tending robot lifting a billet to a five-axis mill in the Foundry cycle viewer](Workshop%20preview.png)
 
 ## Look inside the equipment
 
 Choose **Cycles** above the shop floor to start with the vertical mill. Use the selector or arrows to change machines and inspections. **Watch cycle** in the work order opens the selected machine. An inspection's eye button in **Route** opens its own close-up.
 
-- Drag the view to change the angle. Use the wheel or + and − for magnification. The target icon restores the camera.
+- Switch between **Cutaway** and **Exterior** at the same point in the cycle. The starting shop includes two Swiss machines, a vertical mill and an automated five-axis mill. Add a **Turning center** from the library to see a conventional lathe.
+- Select **MT-04 · Tending robot** to follow a billet from the tray to the mill shuttle. Each of the six joint angles is shown in degrees. Robot views are available on automated mills. The preview hides the front fence for visibility. The gate and its state remain in the floor layout.
+- Drag to orbit, right-drag to pan, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
 - The Swiss lathe feeds a sliding headstock through a guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. The milled plate keeps the same channel dimensions at inspection. The displayed contacts illustrate motion and do not calculate actual dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-These are generic demonstration cycles. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. Generated jobs still use the work order's cycle time and inspection settings.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed and each model illustrates selected operations. The trunnion indexes between operations. The robot handoff finishes at the side shuttle. The internal fixturing sequence and simultaneous five-axis cutting are outside the scope of these example cycles. Generated jobs still use the work order's cycle time and inspection settings.
 
 ## Run a first job
 
@@ -63,7 +65,7 @@ The build bundles Three.js, the simulation, UI and notices into **Foundry.html**
 
 ## Equipment references
 
-The generic layouts draw on the [Haas VF-2 layout drawing](https://legacy-aem.haascnc.com/content/dam/haascnc/pdp_feed/mld/vf-2_mld__1_2023.pdf), [Haas UMC-500](https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html), [Star SR-20RIV](https://star-m.jp/eng/products/lathe/swiss_type/sr-20r_iv.html) and [Haas ST-20](https://www.haascnc.com/machines/lathes/st-series/models/standard/st-20.html). The inspection examples follow the bridge arrangement of the [Mitutoyo CRYSTA-Apex](https://www.mitutoyo.com/products/coordinate-measuring-machines/standard-coordinate-measuring-machines/crysta-apex/) and [Renishaw touch-probe principles](https://www.renishaw.com/cmmsupport/knowledgebase/en/probe-product-overview--27686). The models were built for this simulator. No manufacturer affiliation is implied.
+The generic layouts draw on the [Haas VF-2 layout drawing](https://legacy-aem.haascnc.com/content/dam/haascnc/pdp_feed/mld/vf-2_mld__1_2023.pdf), [Haas UMC-500](https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html), [Star SR-20RIV](https://star-m.jp/eng/products/lathe/swiss_type/sr-20r_iv.html) and [Haas ST-20](https://www.haascnc.com/machines/lathes/st-series/models/standard/st-20.html). The six-axis tender takes visual cues from the [FANUC M-20iD/25](https://www.fanuc.eu/eu-en/product/robot/m-20id25). The inspection examples follow the bridge arrangement of the [Mitutoyo CRYSTA-Apex](https://www.mitutoyo.com/products/coordinate-measuring-machines/standard-coordinate-measuring-machines/crysta-apex/) and [Renishaw touch-probe principles](https://www.renishaw.com/cmmsupport/knowledgebase/en/probe-product-overview--27686). The models were built for this simulator. No manufacturer affiliation is implied.
 
 ## Simulation limits
 

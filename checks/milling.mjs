@@ -28,8 +28,19 @@ for(const five of [false,true]){
    }
    if(pose.tilt||pose.rotate){
      assert(five&&axes.Z>=220&&!contact);
-     // Swept envelope below the tilted platter stays clear of the saddle.
-     assert(1.112-.275*Math.sin(Math.abs(pose.tilt))-.06>.929)
+     // Check the swept cradle, 400 mm platter and 360 × 248 × 80 billet.
+     // Clearance from both bearing housings and the retracted tool is
+     // required throughout the combined B/C move, including mid-index.
+     const b=Math.abs(pose.tilt),c=Math.abs(pose.rotate);
+     assert(1.112-.211*Math.sin(b)-.070>.929);
+     const halfWidth=.18*Math.cos(c)+.124*Math.sin(c);
+     const halfLength=.18*Math.sin(c)+.124*Math.cos(c);
+     assert(halfLength<.220);
+     assert(.158*Math.cos(b)+halfWidth*Math.sin(b)<.158+tip)
+   }
+   if(five){
+     assert(.373+Math.abs(table[2])<.46);
+     assert(.532+Math.abs(table[0])<.686)
    }
    travel+=Math.hypot(axes.X-prev.axes.X,axes.Y-prev.axes.Y);
    for(const axis of Object.keys(axes))assert(Math.abs(axes[axis]-prev.axes[axis])<1.6);
@@ -38,4 +49,4 @@ for(const five of [false,true]){
  assert(cut>1800&&travel>pathLength);
  for(const key of Object.keys(start.axes))near(start.axes[key],prev.axes[key])
 }
-console.log('PASS · channel geometry, tool engagement, X/Y slides, Z stroke, trunnion indexing and return')
+console.log('PASS · channel geometry, tool engagement, X/Y slides, Z stroke, trunnion clearance, indexing and return')

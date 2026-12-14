@@ -512,3 +512,13 @@ body.studying #stage{background:#121b23}
  .cycleCaption,.cycleTip{display:none}
  .cycleTimeline{margin:3px 0 0}.cycleConsole{padding:6px 12px}
 }
+#cycleModes{display:flex;gap:3px;flex-wrap:wrap;margin:5px -4px -2px;max-width:min(330px,85vw)}
+#cycleUI #cycleModes button{height:27px;font-size:12px;padding:0 9px;border-radius:6px;background:#243949}
+#cycleUI #cycleModes button[aria-pressed=true]{background:var(--cycle);color:#071f24;font-weight:650}
+#cycleUI #cycleModes button:hover{box-shadow:inset 0 0 0 1px var(--cycle)}
+#cycleAxes>span{white-space:nowrap}
+@media(max-width:750px){#cycleAxes{gap:4px 10px}.cycleCaption{max-width:calc(100% - 2 * var(--edge))}}
+@media(max-height:590px){.cycleCaption{display:block;top:calc(48px + var(--edge));background:none;box-shadow:none;border:0;padding:0 5px}.cycleCaption>:is(b,span){display:none}}
+#cycleUI.immersive{visibility:hidden}
+@media(max-width:440px){#cycleUI .cycleTools button,#cycleUI .cyclePicker button{min-width:27px;padding:0 4px}}
+@media(max-width:380px){.cyclePicker #cyclePrev{display:none}}

@@ -23,6 +23,14 @@ export function turningSpec(m){
  return {swiss,mm,radius,length,form:forms[m.job||0],cut:swiss?-.16:-.317,tilt:swiss?0:-.44,
     kerf:swiss?.009:.014,safe:swiss?.126:.153}
 }
+// Integrate ramp-up, constant spindle speed for the illustrative pass,
+// then coast to a stop before the chuck opens. Integer turns close the loop.
+export function spindleAngle(q,t){
+ const begin=.05,brake=.79,stop=.855,total=(brake+stop-begin)*.5;
+ const area=t<begin?t*t/(2*begin):t<brake?t-begin/2:
+    total-Math.max(0,stop-t)**2/(2*(stop-brake));
+ return Math.PI*2*(q.swiss?25:20)*area/total
+}
 export function pathAt(q,t){
  const {swiss,mm,radius:r,length:L,cut,kerf,safe}=q;
  const feed=clamp((t-.096)/.414),base=cut+kerf*.5,front=base+L;
@@ -44,7 +52,8 @@ export function pathAt(q,t){
  const detached=t>=.79;
  const reach=swiss?.283:0,delivery=slide(t,.802,.896);
  const chuck=swiss?front-.029+reach*(1-pickup):0;
- const release=slide(t,.896,.927),fall=clamp((t-(swiss?.915:.79))/(swiss?.074:.071));
+ const grip=swiss?slide(t,.666,.686)-slide(t,.896,.904):0;
+ const release=slide(t,.904,.928),fall=clamp((t-(swiss?.92:.79))/(swiss?.074:.071));
  if(detached&&swiss)xTip+=reach*delivery-.051*release;
  const reset=slide(t,.887,.987);
  const end=detached?cut-kerf*.5+(swiss?kerf:kerf+L)*reset:zOD;
@@ -56,7 +65,7 @@ export function pathAt(q,t){
    t<.689?(swiss?'Sub-spindle pickup':'Position catcher'):t<.79?'Part off':
    t<.89?(swiss?'Transfer to sub-spindle':'Catch part'):(swiss?'Eject · reset headstock':'Feed next blank');
  return {stage,axes:{X:x*2*scale,Z:swiss?-L*feed*(1-reset)*scale:(z-front)*scale},contact,
-   feed,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,
+   feed,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,
    head:swiss?L*feed*(1-reset):0,
    catchZ:slide(t,.575,.669)-slide(t,.86,.983),
    neck:r*(1-partOff),radius:shape,open:slide(t,.86,.887)-slide(t,.988,1)}
