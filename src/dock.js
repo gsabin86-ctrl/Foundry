@@ -1,3 +1,4 @@
+import {inspectionMachine} from './inspection.js';
 import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
 import {out} from './shop.mjs';
@@ -106,20 +107,15 @@ export function finalGate(p,scene,add,moving,wall){
  const b=new Parts(),z=doorZ(p)-2.096,c=p.shop.shipping;
  const routes=p.bays.filter(m=>!m.outside);
  const qc=routes.some(m=>m.inspection!=='direct')||sumLots(c,'check'),spur=routes.some(m=>m.assembly)||sumLots(c,'hold');
+ scene.gateQC=null;
  if(!qc&&!spur)return;
  b.at(out,z);
  if(qc){
-   for(const a of [-1,1])if(a===1||!spur)b.box(.583*a,1.314,0,.128,1.943,.644,slate);
-   if(spur)b.box(.583,1.437,0,.184,1.493,.672,slate);
-   b.soft(0,2.218,0,1.409,.287,.802,0x2077d1);
-   b.sign('FINAL QC',0,2.216,.408,1.297,.251,'white','#1458ac');
-   b.sign('FINAL QC',0,2.367,0,1.353,.506,'white','#1458ac',0,true);
-   const head=new Parts();
-   head.tube(0,.122,0,.194,.491,steel);head.tube(0,-.245,0,.05,.269,slate);head.tube(0,-.389,0,.088,.073,0xe31c57);
-   const light=new Parts();light.glow(0,0,0,.036,.015,.724,0x15fffc);
-   moving(head.done(),(o,t)=>{o.position.set(out,1.868-.242*Math.sin(t*2.32),z);o.visible=routes.some(m=>m.inspection==='cmm')||c.lots.some(v=>v.inspection==='cmm'&&v.check)});
-   moving(light.done(),(o,t)=>{o.position.set(out+.253*Math.sin(t*3.1),1.225,z);o.visible=routes.some(m=>m.inspection==='optical')||c.lots.some(v=>v.inspection==='optical'&&v.check)});
-   wall(out,z,1.466,.838,2.42,'shipping')
+   const mode=routes.some(m=>m.inspection==='cmm')||c.lots.some(v=>v.inspection==='cmm'&&v.check)?'cmm':'optical';
+   const pose=inspectionMachine(out,z,mode,'FINAL QC',add,true);
+   // One transfer through the final bridge at a time, including bypass traffic.
+   scene.gateQC={owner:null,queue:[],pose};
+   wall(out,z,1.36,1.15,2.43,'shipping')
  }
  if(spur){
    b.box(-1.65,.768,0,2.346,.251,.909,steel);

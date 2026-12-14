@@ -91,6 +91,7 @@ export function controls(ctx){
        <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${m.cycle} s cycle</div></div>
        <div class="summary" id="liveJob"></div>
        ${robotCell(m)?`<div class="gateTools"><button id="seeGuard">${icon('ScanLine')} View cell</button><button id="changeGate" class="${gateHold(m)?'hold':''}">${m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate'}</button></div>`:''}
+       <button class="primary wide" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
@@ -156,7 +157,7 @@ export function controls(ctx){
    if($('seeGuard')){
      click('seeGuard',()=>ctx.cell(m.id));click('changeGate',()=>ctx.gate(m.id))
    }
-   if(tab==='job'){live();click('matFocus',()=>panel(m.stock.ordered&&!freeStock(p,m)?'intake':'stock',m.id));click('tankFocus',()=>panel('fluid',m.id));click('editJob',()=>editJob(m,i))}
+   if(tab==='job'){live();click('showProcess',()=>ctx.preview(m.id));click('matFocus',()=>panel(m.stock.ordered&&!freeStock(p,m)?'intake':'stock',m.id));click('tankFocus',()=>panel('fluid',m.id));click('editJob',()=>editJob(m,i))}
    if(tab==='chips'){
      const render=()=>{
       const press=!!field('handling');$('pressFields').hidden=!press;$('hopperFields').hidden=press;

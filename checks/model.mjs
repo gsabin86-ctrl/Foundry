@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+
 import {initial,readPlan} from '../src/shop.mjs';
 import {advance,getJob,capacity} from '../src/ops.mjs';
 import {dispatch,shortages} from '../src/materials.mjs';
@@ -135,8 +135,11 @@ function testPath(p){
  for(const k of ['stock','hopper','sack','customer','scrap'])assert(observed.has(k),k);
  console.log('24h, one lift, pallets, mass balanced.',s.shipping.sent,'shipped,',s.freight.visits,'scrap trips')
 }
-for(const label of ['Flatbed arrival','Loading sacks','Sack pickup','Open bay']){
- const file='../Dispatch/'+label+'.foundry.json';if(!fs.existsSync(file))continue;
- const p=readPlan(JSON.parse(fs.readFileSync(file)));check(p);advance(p,100);check(readPlan(p))
+// Resume representative saved layouts without depending on neighboring projects.
+for(const empty of [true,false]){
+ const p=empty?scrap():initial();
+ dispatch(p);advance(p,.6);
+ const q=readPlan(JSON.parse(JSON.stringify(p)));
+ check(q);advance(q,100);check(readPlan(q))
 }
 console.log('PASS')

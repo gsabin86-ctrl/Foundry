@@ -1,3 +1,7 @@
+import {closeFinish} from './finish.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {milling} from './milling.js';
+import {turning} from './turning.js';
 import {productionBoard} from './board.js';
 import {guarding,bounds} from './cells.js';
 import {finalGate} from './dock.js';
@@ -12,7 +16,7 @@ import {services,driver} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
 import {retint,Parts,release,body,cell,bin,worker,arm,carrier,forklift,clearLabels} from './models.js';
-import {factory,slab,lines} from './factory.js';
+import {factory,slab,lines,walkRoof} from './factory.js';
 import {catalog,tag,mx,ft,out,raw,pitch,center,report} from './shop.mjs';
 const V=T.Vector3,pi=Math.PI,clamp=T.MathUtils.clamp;
 const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
@@ -23,9 +27,17 @@ export class View{
   this.player=new T.PerspectiveCamera(68,1,.048,310);
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));this.renderer.outputColorSpace=T.SRGBColorSpace;
+  this.renderer.toneMapping=T.NeutralToneMapping;this.renderer.toneMappingExposure=1.075;
+  this.finish=closeFinish(this.renderer);
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=false;
   this.canvas=this.renderer.domElement;this.canvas.setAttribute('aria-label','Interactive 3D shop floor');this.canvas.tabIndex=0;
   el.prepend(this.canvas);
+  const studio=new RoomEnvironment(),env=new T.PMREMGenerator(this.renderer);
+  this.scene.environment=env.fromScene(studio,.038).texture;
+  this.scene.environmentIntensity=.55;env.dispose();studio.dispose();
+  this.closeCamera=new T.PerspectiveCamera(37,1,.04,10);
+  const task=this.taskLight=new T.PointLight(0xe5f6ff,0,3.5,1.55);
+  this.scene.add(task);
   this.scene.add(this.sky=new T.HemisphereLight(0xf6fbff,0xd6e2f5,1.85));
   const sun=this.sun=new T.DirectionalLight(0xfff3df,2.025);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
   sun.shadow.bias=-.00038;sun.shadow.normalBias=.025;
@@ -40,11 +52,17 @@ export class View{
     pinch.set(e.pointerId,[e.clientX,e.clientY]);gap=0
    }
    if(!this.walk&&e.button>2)return;
+   if(this.study){this.study.drag=[e.clientX,e.clientY];this.canvas.setPointerCapture(e.pointerId);return}
    this.following=false;
    this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
    this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
   });
   this.canvas.addEventListener('pointermove',e=>{
+    if(this.study){
+      const v=this.study;
+      if(v.drag){v.yaw=clamp(v.yaw+(v.drag[0]-e.clientX)*.006,-.95,.95);v.angle=clamp(v.angle+(e.clientY-v.drag[1])*.005,.035,1.21);v.drag=[e.clientX,e.clientY]}
+      return
+    }
     if(!this.walk&&pinch.has(e.pointerId)&&pinch.size===2){
       pinch.set(e.pointerId,[e.clientX,e.clientY]);
       const [a,b]=[...pinch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -66,13 +84,14 @@ export class View{
     }
   });
   this.canvas.addEventListener('pointerup',e=>{
+   if(this.study){this.study.drag=null;return}
    const d=this.drag;this.drag=null;if(!d||this.walk||pinch.size>1||d.dist>5||d.pan)return;
    this.onSelect(this.pick(e.clientX,e.clientY))
   });
-  this.canvas.addEventListener('lostpointercapture',e=>{pinch.delete(e.pointerId);this.drag=null});
+  this.canvas.addEventListener('lostpointercapture',e=>{pinch.delete(e.pointerId);this.drag=null;if(this.study)this.study.drag=null});
   this.canvas.addEventListener('pointerleave',()=>this.highlight(null));
   this.canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
+  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
   addEventListener('keydown',e=>{
     if(noKey(e)||document.querySelector('dialog[open]'))return;
     if(e.code==='Escape'&&this.walk){e.stopImmediatePropagation();leave();return}
@@ -88,7 +107,8 @@ export class View{
  }
  theme(){
   this.dark=document.documentElement.dataset.theme==='dark';
-  this.sky.intensity=this.dark?1.23:1.85;this.sun.intensity=this.dark?1.72:2.025;
+  this.sky.intensity=this.dark?.91:1.17;this.sun.intensity=this.dark?1.46:1.58;
+  this.scene.environmentIntensity=this.dark?.414:.468;
   this.fill.intensity=this.dark?.59:.76;
   this.sky.color.set(this.dark?0xd5e9ff:0xf6fbff);
   this.sky.groundColor.set(this.dark?0x889dc1:0xd6e2f5);
@@ -182,7 +202,7 @@ export class View{
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
  reset(p,selected,fit=false){
-   this.plan=p;this.selection=selected;this.samples={};this.delta=0;
+   this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.delta=0;
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -225,7 +245,23 @@ export class View{
    const b=new Parts();
    p.bays.forEach((m,i)=>{
     const z=center(p,i),spec=catalog[m.kind],hw=spec.w/2;
-    b.at(mx,z);cell(b,m);
+    b.at(mx,z);
+    const cover=cell(b,m),cut=roundStock(m)?turning(m):milling(m);
+    cut.root.position.set(mx,0,z);add(cut.root);
+    cut.root.traverse(o=>o.castShadow=false);
+    const engine={cover,cut,seconds:0};
+    this.engines.set(m.id,engine);
+    this.sim.push(()=>{
+      if(this.study)return;
+      const run=active(p.shop,m);
+      if(run)engine.seconds+=this.delta;
+      // Interior motion is most useful on approach, in Walk and in the cutaway.
+      const close=this.walk||this.scale>1.65||this.selection===m.id;
+      if(!engine.drawn||run!==engine.live||close&&run){
+        cut.update((engine.seconds%14)/14,engine.seconds,run);
+        engine.drawn=true;engine.live=run
+      }
+    });
     wall(mx,z,spec.w+.076,spec.d+.377,spec.h+.22,m.id);
     wall(mx+.584,z-1.53,.917,2.671,1.538,m.id);
     if(m.press)wall(mx-.93,z-2.356,1.838,1.153,1.51,m.id);
@@ -240,7 +276,7 @@ export class View{
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);
     if(!m.auto){
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
-      moving(worker(),(o,t)=>{o.visible=hasOperator(p.shop,m);o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
+      engine.worker=moving(worker(),(o,t)=>{o.visible=hasOperator(p.shop,m);o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
       wall(X,Z,.471,.413,1.622,m.id)
     }
     routeLine(p,m,i,b,this,moving,add,wall);
@@ -252,20 +288,7 @@ export class View{
      area.id='removeBay';this.hits.push(area)
    }
    add(b.done());
-   const roof=new Parts();
-   roof.box(0,6.6,0,W,.174,D,0xe6eef0);
-   for(const s of [-1,1]){
-    const inset=s<0?8.48:pitch+2.013;
-    roof.box(s*W/2,2.77,inset/2,.141,5.83,D-inset,0xd7e0e4);
-    roof.box(s*W/2,5.15,0,.15,2.46,D,0xe4ebed);
-    roof.box(0,5.22,s*D/2,W,2.4,.16,0xc3d4d8)
-   }
-   roof.box(0,2,D/2,W,4,.15,0xdce6e7);
-   for(let z=-D/2+1;z<D/2;z+=pitch*.5){
-    roof.box(0,6.079,z,W,.308,.171,0x53697c);
-    for(let x=-W/2+3;x<W/2;x+=5.83)roof.glow(x,5.893,z,3.64,.074,.317,0xffffff)
-   }
-   this.roof=add(roof.done());this.roof.visible=this.walk;
+   this.roof=add(walkRoof(p));this.roof.visible=this.walk;
    this.roof.traverse(o=>{o.castShadow=false});
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
@@ -336,9 +359,73 @@ export class View{
   if(free(p.x,p.z+dz))p.z+=dz;
   this.feedback(p.x,p.z,this.look)
  }
+ startStudy(m,j,frame){
+  this.endStudy();
+  const machine=j<0,bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
+  const frameHeight=machine?bar?(m.kind==='swiss'?.95:1.13):1.063:1.49;
+  const z=center(this.plan,i);
+  const target=new V(machine?mx+(bar?-.16:-.133):stageX(j,m.route.length),machine?bar?1.212:m.kind==='five'?1.312:1.212:1.384,z+(machine&&!bar?.024:0));
+  const v=this.study={m,j,machine,frame,engine,sample,target,frameHeight,phase:.035,speed:1,playing:true,
+    duration:machine?14:sample.duration(j),saved:{...sample},layers:this.layers};
+  v.home=()=>{v.angle=machine?bar?.209:.372:.36;v.yaw=machine?bar?.355:.34:.235;v.zoom=1};
+  v.home();
+  if(machine)engine.cover.visible=false;
+  if(engine.worker)engine.worker.visible=false;
+  this.layers={...this.layers,flow:true};
+  const sun=this.sun,cam=sun.shadow.camera;
+  v.lighting={pos:sun.position.clone(),dir:sun.target.position.clone(),bounds:[cam.left,cam.top,cam.near,cam.far],bias:sun.shadow.bias,normal:sun.shadow.normalBias};
+  sun.position.copy(target).add(new V(-1.375,2.155,1.234));
+  sun.target.position.copy(target);sun.target.updateMatrixWorld(true);
+  Object.assign(cam,{left:-1.73,right:1.73,top:1.73,bottom:-1.73,near:.3,far:4.09});cam.updateProjectionMatrix();
+  sun.shadow.normalBias=.001;sun.shadow.bias=-.00014;
+  this.renderer.shadowMap.needsUpdate=true;
+  this.delta=0;this.taskLight.intensity=machine?1.23:.91;
+  this.sky.intensity=.415;this.fill.intensity=.43;this.sun.intensity=1.87;this.scene.environmentIntensity=.53;
+  this.scene.background=new T.Color(0x243240);this.scene.fog=new T.Fog(0x253645,2,3);
+  engine.cut.root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;o.castShadow=true}});
+  this.taskLight.position.copy(target).add(new V(.38,.763,.47));
+  return v
+ }
+ endStudy(){
+  const v=this.study;if(!v)return;
+  this.study=null;
+  v.engine.cover.visible=true;
+  Object.assign(v.sample,v.saved);
+  this.layers=v.layers;this.delta=0;this.taskLight.intensity=0;
+  const sun=this.sun,cam=sun.shadow.camera,{pos,dir,bounds:[l,t,n,f],bias,normal}=v.lighting;
+  sun.position.copy(pos);sun.target.position.copy(dir);sun.target.updateMatrixWorld(true);
+  Object.assign(cam,{left:l,right:-l,top:t,bottom:-t,near:n,far:f});cam.updateProjectionMatrix();
+  sun.shadow.normalBias=normal;sun.shadow.bias=bias;
+  v.engine.cut.root.traverse(o=>{if(o.isMesh)o.castShadow=false});
+  this.scene.background=null;this.scene.fog=null;this.theme();
+  v.engine.drawn=false;this.sim.forEach(fn=>fn(this.time));this.renderer.shadowMap.needsUpdate=true
+ }
+ renderStudy(dt){
+  const v=this.study,c=this.closeCamera;
+  if(v.playing)v.phase=(v.phase+dt*v.speed/v.duration)%1;
+  const {target,angle,yaw,zoom,engine,machine,phase}=v;
+  const frameKey=[phase,yaw,angle,zoom,this.width,this.height].join('/');
+  if(!v.playing&&v.frameKey===frameKey)return;
+  v.frameKey=frameKey;
+  let result;
+  if(machine)result=engine.cut.update(phase,phase*v.duration,true);
+  else{
+    v.sample.preview(v.j,phase);this.sim.forEach(fn=>fn(this.time));result=v.sample.probe
+  }
+  v.frame(v,result);
+  c.aspect=this.width/this.height;
+  const range=Math.max(v.frameHeight,v.frameHeight*(machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
+  c.near=Math.max(.018,range-(machine?1.1:.69));c.far=range+(machine?2.51:5.15);
+  this.scene.fog.near=range+(machine?.45:.48);this.scene.fog.far=range+(machine?2.35:2.46);
+  c.position.copy(target).add(new V(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle)).multiplyScalar(range));
+  c.lookAt(target);c.updateProjectionMatrix();
+  this.renderer.shadowMap.needsUpdate=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
+  this.finish(this.scene,c)
+ }
  render(t){
   const dt=Math.min((t-this.clock)/1000,.087);this.clock=t;
   if(!this.world)return;
+  if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
   if(this.walk)this.move(dt);
   this.delta=dt*this.speed;
   if(this.speed){
@@ -391,6 +478,6 @@ export class View{
     el.hidden=this.walk||(id==='chipdoor'&&!this.layers.chips)||!this.layers.flow||this.scale>1.39||top<93||top>this.height-70||left<0||left>this.width||this.width<540;
     if(!el.hidden)el.style.transform='translate('+clamp(left,65,this.width-65)+'px,'+top+'px) translate(-50%,-116%)'
   }
-  this.renderer.render(this.scene,cam);requestAnimationFrame(time=>this.render(time))
+  if(this.walk)this.finish(this.scene,cam,true);else this.renderer.render(this.scene,cam);requestAnimationFrame(time=>this.render(time))
  }
 }

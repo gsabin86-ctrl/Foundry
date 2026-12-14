@@ -6,6 +6,9 @@ checks/*
 !checks/receiving.mjs
 !checks/model.mjs
 !checks/shops.mjs
+!checks/milling.mjs
+!checks/turning.mjs
+!checks/probing.mjs
 !checks/examples.mjs
 .DS_Store
 Thumbs.db
