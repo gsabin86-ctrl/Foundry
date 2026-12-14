@@ -15,6 +15,10 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 5. At the machine, choose **Stage material**. Request a partial delivery or **All remaining**. With a full order, 24 bars fit the example magazine and one waits in the crate. On-shift support staff or an assigned machine operator refill the magazine. Turn on automatic requests to replenish from that same shelf at 25% remaining.
 6. Add a **Vertical mill** or **5-axis mill**. Choose pre-cut blanks, pre-machined blanks or install a shared CNC bandsaw at Receiving and order square stock. The example saw yields 12 blanks per 12-foot length. Stage cut blanks at the machine. Robot pallets hold 12 blanks, and surplus waits beside the cell.
 
+## Try a saved scenario
+
+From the offline bundle, open **Bar delivery.foundry.json** with the folder button and choose **Follow forklift** to see a load on its way to the rack. **Mixer check.foundry.json** starts with a low mill tank after about 49 hours of cutting at an accelerated loss rate. Open **Coolant**, take a reading and check the top-up recipe.
+
 ## Manage fluid
 
 **Coolant** shows machine tanks, oil and concentrate reserves, remaining mixing water, chip losses, evaporation and press recovery. The empty shop starts with two 55-gallon drums of oil and one drum of concentrate. **Drums & water** adds stock directly. The vendor flow handles job material.

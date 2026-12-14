@@ -1,5 +1,7 @@
 import fs from 'node:fs';
-import {initial,readPlan} from '../src/shop.mjs';
+import {initial,readPlan,unit,insert} from '../src/shop.mjs';
+import {emptyFloor} from '../src/shops.mjs';
+import {orderMaterial} from '../src/materials.mjs';
 import {dispatch} from '../src/materials.mjs';
 import {advance} from '../src/ops.mjs';
 import {schedule,rigSeconds} from '../src/freight.mjs';
@@ -30,4 +32,19 @@ function example(p,name){
  example(p,'Bin exchange');
  advance(p,(schedule(r).items.find(it=>it.type==='bag').pick-r.time-1)/rigSeconds);
  example(p,'Weight limited pickup');
+}
+{
+ const p=emptyFloor(initial());
+ insert(p,unit('swiss',1,1),0);
+ orderMaterial(p,p.bays[0],25,'buy',.25);
+ advance(p,3.7);
+ example(p,'Bar delivery')
+}
+{
+ const p=emptyFloor(initial());
+ insert(p,unit('mill',1),0);
+ const m=p.bays[0];m.fluid=.12;m.stock.autoStage=true;
+ orderMaterial(p,m,1200,'machined');
+ advance(p,50*60);
+ example(p,'Mixer check')
 }
