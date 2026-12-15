@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {Box3,Vector3} from 'three';
+import {Vector3} from 'three';
 import {initial} from '../src/shop.mjs';
 import {syncShift} from '../src/shift-roster.mjs';
 import {routeLine} from '../src/routes.js';
 import {finishDefaults} from '../src/ops.mjs';
 import {Parts} from '../src/models.js';
-import {features,seat,top} from '../src/probing.mjs';
+import {features,seat} from '../src/probing.mjs';
 
 const noop=()=>{},close=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' differs from '+b);
 globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
@@ -21,7 +21,8 @@ function build(kind,auto,postRobot,route,staffed=-1){
  const objects=[];
  routeLine(p,m,i,new Parts(),scene,noop,o=>objects.push(o),noop,noop);
  const sample=scene.samples[m.id],plan=scene.conveyors[0];
- assert.equal(objects.filter(o=>o.name==='Mill post-process rail').length,Number(!!plan.rail));
+ const railName=kind==='swiss'?'Swiss tray transfer rail':'Mill post-process rail';
+ assert.equal(objects.filter(o=>o.name===railName).length,Number(!!plan.rail));
  return {sample,plan,m}
 }
 for(const cell of [build('mill',true,false,['deburr']),build('five',true,true,['wash'],0),
@@ -29,8 +30,8 @@ for(const cell of [build('mill',true,false,['deburr']),build('five',true,true,['
  assert(!cell.sample.work);
  assert(!cell.plan.rail)
 }
-// Follow the actual jaw transforms, pallet and payload on the floor and
-// in a chapter preview. A person can tend a mill feeding an automated line.
+// Follow actual transforms on both the running shop floor and preview.
+// A person may tend the machining centre while a robot handles finishing.
 for(const {sample,plan,m} of [
  build('mill',true,undefined,['grind','deburr','cmm','optical','coat']),
  build('five',false,true,['blast','grind','wash','cmm'],1)
@@ -43,70 +44,97 @@ for(const {sample,plan,m} of [
    state.items=[{t,n:1,h:false}];
    plan.render()
  };
- const preview=(j,t)=>sample.preview(j,(t+Math.min(times[j].begin,plan.lead))/sample.duration(j));
+ const preview=t=>sample.preview(-3,(t+plan.offset)/sample.total);
  let dock=rail.home;
- for(const [j,v] of times.entries()){
-   if(!v.handle){
-     assert(m.finishing[j].staffed);
-     preview(j,v.duration/2);
-     const operator=v.finish.objects[2];
-     assert(operator.visible&&operator.position.z<z);
-     close(point(left).z,z+.83);
-     continue
-   }
-   assert(v.dock>=dock);
-   dock=v.dock;
-   for(const returning of [false,true]){
-     let previous,lifts=0;
-     for(let n=1;n<196;n++){
-       const t=returning?v.stop-v.begin-n/80:n/80;
-       preview(j,t);
-       const pallet=v.current.o,payload=pallet.payload;
-       const l=point(left),r=point(right),center=payload.localToWorld(new Vector3(0,(top+part.base)/2,0));
-       if(previous)assert(previous.distanceTo(l)<.07,'Jaw continuity across the stroke');
-       previous=l;
-       assert(r.x-l.x>=part.x*2-1e-7);
-       if(payload.position.y>1e-6){
-         // Full face contact during the lift, carry and seating motions.
-         lifts++;close(l.x,center.x-part.x);close(r.x,center.x+part.x);
-         for(const p of [l,r]){close(p.z,center.z);close(p.y,center.y)}
-       }
-       if(v.finish&&l.z-z<.73){
-         const [door,head]=v.finish.objects;
-         assert(door.position.y>.75&&head.position.y>.13,'Withdraw tool and open before entering');
-         if(l.z-z>.32){
-           assert(l.x-v.x>-.35&&r.x-v.x<.25,'Clear the upright and controls')
-         }
-       }
-       if(n===110){
-         assert(payload.position.z>0&&payload.position.z<.286);
-         close(payload.position.y,.076);close(arm.carriage.position.x,v.dock);
-         live(v.begin+t);
+ for(const [j,pass] of [...times.map(v=>v.pass),plan.delivery].entries()){
+   const v=times[j];
+   assert(pass.robot);
+   close(pass.fromDock,dock);
+   dock=pass.toDock;
+   const o=sample.inspection(-3)[0];
+   assert(!o.getObjectByName('Process locator')&&!o.getObjectByName('Pallet forks'));
+   let previous,contacts=0;
+   for(let t=pass.start+.001;t<pass.end;t+=.02){
+     preview(t);
+     const l=point(left),r=point(right);
+     if(previous)assert(previous.distanceTo(l)<.075,'Jaw continuity across transfer');
+     previous=l;
+     if(t>=pass.close&&t<=pass.release){
+       contacts++;
+       const center=o.partCenter(new Vector3());
+       close(l.distanceTo(r),2*part.x);
+       close(l.clone().lerp(r,.5).distanceTo(center),0);
+       close(o.payload.position.length(),0);
+       if(contacts===33){
+         live(t);
          close(point(left).distanceTo(l),0);
-         close(v.current.o.payload.position.distanceTo(payload.position),0)
+         const piece=sample.pallets.find(o=>o.visible&&o.serial===1);
+         close(piece.partCenter(new Vector3()).distanceTo(center),0)
        }
      }
-     assert(lifts>50)
+     const station=t<pass.across?times[j-1]:v;
+     if(station?.finish&&l.z-z<.71){
+       const [door,head]=station.finish.objects;
+       assert(door.position.y>.75&&head.position.y>.13,'Withdraw tool and open before entering');
+       if(l.z-z>.32)assert(l.x-station.x>-.35&&r.x-station.x<.25,'Clear the upright and controls')
+     }
    }
-   // Only the carrier fixture touches the part under the spindle or probe.
-   preview(j,v.handle+v.duration/2);
-   const o=v.current.o,datum=o.getObjectByName('Process locator');
-   close(o.payload.position.length(),0);
-   close(o.getObjectByName('Pallet forks').position.z,0);
-   close(new Box3().setFromObject(datum).max.y,seat+part.base);
+   assert(contacts>75);
+   if(!v)continue;
+   // A stationary locator supports the loose workpiece until pickup.
+   preview(v.begin+v.duration/2);
+   assert.equal(v.current.o,o);
+   close(o.partCenter(new Vector3(),0,0).distanceTo(new Vector3(v.x,seat+part.base,z)),0);
    close(point(left).z,z+.83);
-   if(v.finish)close(v.finish.objects[0].position.y,0);
+   close(arm.carriage.position.x,dock);
+   if(v.finish){
+     close(v.finish.objects[0].position.y,0);
+     const locator=v.finish.objects.at(-1);
+     assert.equal(locator.name,'Process locator');
+     close(point(locator).distanceTo(new Vector3(v.x,seat,z)),0);
+     if(m.finishing[j].staffed){
+       const operator=v.finish.objects[2];
+       assert(operator.visible&&operator.position.z<z)
+     }
+   }
    if(v.program){
      let contact=false;
      for(let t=0;t<v.duration;t+=.08){
-       preview(j,v.handle+t);
+       preview(v.begin+t);
        if(sample.probe?.contact){contact=true;close(point(left).z,z+.83)}
      }
      assert(contact)
    }
-   live(v.stop+.01);
-   close(sample.pallets.find(o=>o.visible&&o.serial===1).payload.position.length(),0)
  }
  close(dock,rail.end)
 }
-console.log('PASS · mill and five-axis process rail, mixed tending, shuttle transfer, jaw contact, door clearance, probing and live release');
+// A rejected serial is placed once, on the drawer beside the locator.
+// Its support moves back under it while the empty jaws withdraw.
+for(const kind of ['mill','five','swiss']){
+ const {sample,plan,m}=build(kind,true,true,['cmm']);
+ const {state,reject:pass,z}=plan,drawer=sample.rejects;
+ const slots=m.tray?.size??3;
+ for(const count of [0,slots-1,slots]){
+   state.sent=m.done=m.held=count+1;
+   const item={t:pass.release,h:true,n:count+1};
+   if(m.tray){m.tray.picks=[item];m.tray.rejects=count}
+   else state.items=[item];
+   const [dx,dz]=drawer.pocket(count%slots);
+   for(const dt of [.001,.34,.72,pass.end-pass.release-.001]){
+     item.t=pass.release+dt;plan.render();
+     const o=sample.pallets.find(o=>o.visible&&o.serial===item.n);
+     assert(o);
+     const position=drawer.position.clone().add(new Vector3(dx,drawer.bed,dz));
+     close(o.partCenter(new Vector3(),0,0).distanceTo(position),0);
+     close(drawer.filled,count%slots);
+     if(dt>.6)assert(drawer.position.z<z-.2)
+   }
+   if(m.tray){m.tray.picks=[];m.tray.rejects++}
+   else state.items=[];
+   plan.render();
+   assert(!sample.pallets.some(o=>o.visible&&o.serial===item.n));
+   close(drawer.position.z,z-1.032);
+   close(drawer.filled,1+count%slots)
+ }
+}
+console.log('PASS · mill and five-axis rail, loose parts, jaw contact, door clearance, probing and Swiss and mill reject drawers');

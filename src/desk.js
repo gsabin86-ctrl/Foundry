@@ -13,7 +13,7 @@ import {roster,stationLabel} from './roster.js';
 import {drawing,lengthYield,cycleTimes,retime} from './workpieces.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {trayLayout} from './tray-layout.mjs';
-import {exchangeSeconds} from './outfeed.mjs';
+import {exchangeSeconds,pieceRoute} from './outfeed.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
 import {lab} from './climate.mjs';
 import {transportPanel,transportSummary,cellTransfer} from './transport-panel.js';
@@ -73,6 +73,13 @@ function trayButton(m,icon){
    ${icon(m.auto?'Bot':'User')}<span id="trayCrew"></span><b>Setup ${icon('ChevronRight')}</b>
  </button>`
 }
+// A simulated defect is scheduled at cutoff. Report the result only
+// after the local handler has actually delivered it to the right tray.
+function seatedTotals(m){
+ const loose=m.tray?.picks.filter(a=>a.h!=null)??[];
+ const held=m.held-loose.filter(a=>a.h).length;
+ return {held,good:m.done-loose.length-held}
+}
 const atOutfeed=(m,load)=>load.waiting||!m.auto&&load.size>1&&load.t<exchangeSeconds;
 function showTray(p,m){
  const crew=$('trayCrew');
@@ -86,7 +93,8 @@ function showTray(p,m){
  // A closed load still owns the outfeed until the transfer clears it.
  const {seated:count,behind}=outfeedPockets(m,waiting);
  const size=waiting?.size??m.tray.size,held=waiting?.bad??m.tray.held;
- const pockets=$('trayPockets'),mark=[m.done,size,count,held,loads.length,waiting?.n,waiting?.waiting].join('/');
+ const routed=pieceRoute(m),rejects=m.tray.rejects||0;
+ const pockets=$('trayPockets'),mark=[m.done,size,count,held,behind,rejects,loads.length,waiting?.n,waiting?.waiting].join('/');
  if(pockets.dataset.mark===mark)return;
  pockets.dataset.mark=mark;
  const single=size===1,bin=!single&&(waiting?!!waiting.bin:!m.auto);
@@ -96,19 +104,19 @@ function showTray(p,m){
    pockets.className=single?'single':bin?'molded':'';
    pockets.style.setProperty('--tray-side',side);
    pockets.innerHTML='<i></i>'.repeat(cells);
-   $('trayHeading').textContent=single?'Single fixture':bin?'Molded parts bin':'Outfeed tray';
-   $('trayAction').textContent=single?'Watch fixture':bin?'Watch bin':'Watch tray'
+   $('trayHeading').textContent=single?'Single part':bin?'Molded parts bin':routed?'Good tray':'Outfeed tray';
+   $('trayAction').textContent=single?'Watch part':bin?'Watch bin':'Watch tray'
  }
  for(const [i,dot] of [...pockets.children].entries())dot.className=i<count?'filled':i<size?'':'unused';
  const partial=count+behind+m.target-m.done;
  $('trayCount').textContent=size===1?'1 part':count+' / '+size;
  const status=$('trayStatus');
- status.classList.toggle('flagged',held>0);
+ status.classList.toggle('flagged',held>0||rejects>0);
  const sent=last+(last===1?' part':' parts');
- status.textContent=behind?m.tray.picks.length+' at pickup':waiting?(waiting.waiting?'At outfeed':'Placing bin'):held?held+' flagged':partial===0?(last?'Final sent · '+sent:'Lot complete'):
+ status.textContent=routed&&(behind||rejects)?[behind?'1 in cell':'',behind>1?(behind-1)+' queued':'',rejects?rejects+' held':''].filter(Boolean).join(' · '):behind?m.tray.picks.length+' at pickup':waiting?(waiting.waiting?'At outfeed':'Placing bin'):held?held+' flagged':partial===0?(last?'Final sent · '+sent:'Lot complete'):
    size===1?'Each cutoff':partial<size?'Sends at '+partial:loads.length?fmt(loads.length)+' in transit':
    last&&!count?'Last sent · '+sent:(size-count)+' to go';
- status.title=waiting?'At outfeed · '+count+' total · '+held+' held':last?'Last transfer · '+last+' total · '+lastHeld+' held':''
+ status.title=routed?'Seated · '+count+'   /   In cell · '+behind+'   /   Hold trays · '+rejects:waiting?'At outfeed · '+count+' total · '+held+' held':last?'Last transfer · '+last+' total · '+lastHeld+' held':''
 }
 const two=n=>String(n).padStart(2,'0');
 function countdown(seconds){
@@ -168,7 +176,8 @@ export function controls(ctx){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
   showTime(true);
   if($('cellWorker')&&m)$('cellWorker').textContent=stationLabel(p,m.id);
-  $('partCount').textContent=fmt(s.processed-s.hold)+' good';
+  const unseated=p.bays.reduce((n,v)=>n+(v.tray?.picks.filter(a=>a.h===false).length||0),0);
+  $('partCount').textContent=fmt(s.processed-s.hold-unseated)+' good';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
   const L=s.line,sackLimit=sackSize(s);
@@ -246,7 +255,8 @@ export function controls(ctx){
       rate?.rapid?title('Rapid '+(rate.rapidAxis||'travel'),Math.round(rate.ipm)+' / '+Math.round(rate.rapidIPM)+' ipm'):
       rate?.feedRate?title(rate.contact?'Cutting feed':'Entry feed',(turning?rate.ipr.toFixed(4)+' in/rev':rate.ipm.toFixed(1)+' ipm')+' · '+rate.rpm+' rpm'):
       title('Rapid limit',Math.round(limit)+' ipm');
-    $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(m.done-m.held)+' passed',fmt(m.held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
+    const {good,held}=seatedTotals(m);
+    $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(good)+' passed',fmt(held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
   }
  }
  function update(t,changed){
@@ -317,7 +327,7 @@ export function controls(ctx){
       <button class="primary wide" id="applyChips">Apply chip handling</button></form>`
    }else if(tab==='route'){
     const first=m.route.findIndex(isQC),post=m.route.findIndex(k=>!isQC(k));
-    const handling=millRail(m)?'A rail robot serves each automatic station. Staffed stations keep their operators.':m.tray?.size>1?m.auto?'One robot travels on a rail between the Swiss outfeed, inspection and automated finishing. Cutoffs wait in separate pickup pockets until it returns.':'The operator collects parts in a molded bin with one pocket per part.':'Stations run in order.';
+    const handling=millRail(m)?'A rail robot serves each automatic station. Staffed stations keep their operators.':m.tray?.size>1?m.auto?'One robot travels on a rail between the Swiss outfeed, inspection and automated finishing. Cutoffs wait in separate pickup pockets until it returns.':'The operator moves each cutoff through its checks and finishing steps, then seats it in a separate pocket.':!roundStock(m)&&m.route.length?'An operator carries each part between stations and loads the finished parts for transport.':'Stations run in order.';
     content=`<button type="button" class="lightBtn" id="cellTransport">${icon('Waypoints')} Part transport · ${s.transport==='cart'?'Shop cart':'Conveyors'} ${icon('ChevronRight')}</button><p class="mini">${handling} ${s.personnel?.flex?'Assign staffed steps in Personnel. Parts wait at each step until someone arrives.':'A staffed finishing step pauses the line when its operator is absent.'}</p>
      <div class="routeList">${m.route.map((k,i)=>`<section class="routeStep"><div class="stageLine">
       <b style="background:${steps[k].color}">${i+1}</b>
@@ -332,7 +342,7 @@ export function controls(ctx){
      ${opt('destination','Outbound door',[[0,'Customer shipping'],[1,'Outside processing']],+m.outside)}
      ${m.outside?`<button class="lightBtn" id="editOutsource">${icon('Package')} Outside packing · ${perCarton(s.shipping,m)||'Check'} pcs / box</button>`:`<button class="lightBtn" id="editRunway">${icon('Route')} Shipping · ${m.assembly?'Assembly':laneTypes[m.inspection]}</button>`}
      ${hasQC(m)?`<button class="lightBtn" id="fail" ${m.done>=m.target||m.force?'disabled':''}>${icon('Scan')} ${m.force?'Next piece flagged':'Fail next inspection'}</button>
-     <p class="mini">A failed piece enters the red hold bin at the first check. ${m.every?'Every '+m.every+'th piece fails in this scenario.':'Automatic defects are off.'}</p>`:''}`;
+     <p class="mini">A failed piece goes to the red hold tray at the first check. ${m.every?'Every '+m.every+'th piece fails in this scenario.':'Automatic defects are off.'}</p>`:''}`;
    }else{
      const tending=m.kind==='swiss'?opt('tending','Swiss cell tending',[[1,'Automated'],[0,'Operator attended']],+m.auto)+'<p id="tendingNote" class="mini"></p>':'';
      content=`<form id="cellForm">
@@ -343,7 +353,7 @@ export function controls(ctx){
       <p class="mini" id="sizeWarning" role="status"></p>
       ${tending?'':opt('tending','Machine tending',[[1,'Automated'],[0,'Operator attended']],+m.auto)}
       ${roundStock(m)?opt('barLoader','Bar magazine loading',[[0,'Hand load from rack'],[1,'Robot gantry from rack']],+barRobot(m)):
-        opt('postHandling','Post-process handling',[['match','Match machine tending'],['robot','Rail robot'],['pallet','Conveyor fixtures']],m.postRobot==null?'match':m.postRobot?'robot':'pallet')}
+        opt('postHandling','Post-process handling',[['match','Match machine tending'],['robot','Rail robot'],['pallet','Hand transfer']],m.postRobot==null?'match':m.postRobot?'robot':'pallet')}
       <p class="mini" id="automationNote"></p>
       <p class="mini" id="guardsNote">Opening the robot gate holds this cell until you close the gate and restart.</p>
       <div id="lightsRow" ${m.auto?'':'hidden'}>${check('lights','Allow lights-out production',m.lights)}</div>
@@ -470,12 +480,12 @@ export function controls(ctx){
         'The gantry loads one staged bar at a time. Lights-out cells can reload between shifts.':
         'A machinist or support worker moves each bar from the waist rack into the magazine.':
         millRail(q)?'One rail robot serves all automatic steps on this line. Staffed steps still need an operator.':
-        (q.postRobot??q.auto)?'Add an automatic process or an inline check to install the rail robot.':'The part stays on its fixture at automatic stations.';
+        (q.postRobot??q.auto)?'Add an automatic process or an inline check to install the rail robot.':'An operator moves loose parts between stations. Assign in-cell handling in Personnel.';
       $('guardsNote').hidden=!robotCell(q);$('lightsRow').hidden=!q.auto;$('wageRow').hidden=q.auto||!!s.personnel;$('wageOut').textContent=money(q.wage)+'/hr';
       if($('tendingNote')){
         const {capacity,side}=trayLayout(q);
         const fit=side+' × '+side+' pockets · '+capacity+' parts maximum. ';
-        $('tendingNote').textContent=fit+(q.tray.size===1?'Single fixtures carry one part at a time. Set a larger batch in the work order to use '+(q.auto?'trays.':'molded bins.'):
+        $('tendingNote').textContent=fit+(q.tray.size===1?'One part travels at a time. Set a larger batch in the work order to use '+(q.auto?'trays.':'molded bins.'):
           q.auto?'One rail-mounted robot serves the tray, inline checks and automated finishing.':'An operator is required each shift. A molded bin keeps each part in a separate pocket.');
         if(!q.auto&&s.personnel&&q.auto!==m.auto)$('tendingNote').textContent+=' Apply setup, then check coverage in Personnel.'
       }
@@ -552,11 +562,12 @@ export function controls(ctx){
       $('trayFit').textContent=side+' × '+side+' pockets · Ø'+fmt(diameter)+' mm parts'+
         (next.auto?' · '+fmt(width)+' mm square insert · '+fmt(clearance)+' mm gripper clearance':' · Molded bin');
       const size=field('traySize'),changed=size!==m.tray.size&&m.tray.count;
-      const count=fresh||$('restart').checked?field('target'):field('target')-m.done+(changed?0:m.tray.count);
+      const pending=m.tray.picks.filter(a=>a.h===false).length;
+      const count=fresh||$('restart').checked?field('target'):field('target')-m.done+pending+(changed?0:m.tray.count);
       const extra=count%size;
       $('trayNote').textContent=!input.checkValidity()?'Choose a whole number from 1 to '+capacity+'.':
         (changed?'Changing the size sends the current '+container+' first. ':'')+
-        (size===1?'Each part travels on its own fixture.':extra>0?'The final '+container+' leaves with '+extra+(extra===1?' part.':' parts.'):'Each '+container+' moves down the line when full.')+
+        (size===1?'Each part travels separately.':extra>0?'The final '+container+' leaves with '+extra+(extra===1?' part.':' parts.'):'Each '+container+' moves down the line when full.')+
         ' Shipping cartons fill separately.'
     }
     const pack=perCarton(ctx.plan.shop.shipping,{...next,unitLb:field('unitLb')});
@@ -721,7 +732,7 @@ export function controls(ctx){
     click('zoomYard',()=>{$('modal').close();ctx.yard()})
   }else if(type==='time'){
     const trays=p.bays.filter(m=>m.kind==='swiss');
-    let atCell=trays.reduce((n,m)=>n+m.tray.count-m.tray.held,0),onLine=0;
+    let atCell=trays.reduce((n,m)=>n+m.tray.count-m.tray.held+m.tray.picks.filter(a=>a.h===false).length,0),onLine=0;
     for(const m of trays)for(const load of m.tray.loads){
       if(atOutfeed(m,load))atCell+=load.qty-load.bad;
       else onLine+=load.qty-load.bad

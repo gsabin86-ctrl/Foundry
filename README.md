@@ -1,4 +1,4 @@
-# Foundry · Revision AD
+# Foundry · Revision AE
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -6,11 +6,19 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 
+## Follow an individual part
+
+Start **My shops → New shop → Creative → Swiss sleeves** and enter **200 A**. Press **Play** to see the next sleeve come off the Swiss, go through the CMM and deburring, then fill the last of 16 pockets. Use **Watch tray** on the work order to follow it again. Select **Route** and use the eye by a station for a closer view of the handoff.
+
+The 3D models use one metre per 1,000 drawing millimetres. The camera moves closer for inspection. The locating hardware stays at the station. For a failed inline inspection, the handler deposits the loose part into a separate red hold tray beside the gauge. Full hold trays are exchanged when the next reject arrives. Held totals cover the whole lot.
+
+For a comparison, choose **Mill cart · operator** or **Mill cart · robot** in the same menu. Both start with 11 plates on the deck and a twelfth at optical inspection. Press **Play** to load that last plate and send the cart to final QC. For the reject path, choose **Swiss sleeves → Route → Fail next inspection** before pressing Play.
+
 ## Move parts between departments
 
 Choose **My shops → New shop → Creative → Shop carts · mill to final QC**. Enter 350 A and create the shop. Press Play to watch Maya push three deburred plates from VM-03 to the inspection room. **Cinema → Machinist** follows a named employee. The offline example is **Shop carts.foundry.json**.
 
-Inside a cell, the machine operator or process robot handles the work on the local fixtures. The shop cart picks up after the last station. A customer order goes to final QC, then packing or an assembly hold. An outsourced order goes directly to outside packing. The empty cart returns to its own cell.
+Inside a mill cell, the operator or rail robot carries each loose workpiece between stations and places it on the cart after the last operation. The default trip size uses the deck layout, spacing and weight limit, up to 12 pieces. A robot at a mill without any downstream stations can load the cart directly. While the cart is at final QC, only the part being checked leaves its slot. A customer order goes to final QC, then packing or an assembly hold. An outsourced order goes directly to outside packing. The empty cart returns to its own cell.
 
 - In **Shop utilities → Part transport**, check the pickup queue, load, destination, deliveries and crew time. Set **Parts / trip** for mills and turning centers. A Swiss cart carries one separated tray or bin. When cutting ends, the last short batch waits for the remaining pieces to finish their in-cell steps.
 - In **Personnel**, check **Push shop cart** for each cell an employee covers. A machinist can push their own cart or share the work with a floater. The trip and empty return count as work. The walk to the handle counts as walking. Loads wait when the handler is busy or off shift. A full exit can eventually hold up production.
@@ -77,13 +85,13 @@ The simulation adds chip weight when a part finishes. The conveyor clears a back
 
 Open **My shops → New shop → Creative → Mixed automation · Swiss & mills**, enter **350 A** for the sample and press **Play**. Use **Cells** and the arrows to compare the three lines. The example is also in `Mixed automation.foundry.json` in the offline package.
 
-- **Swiss lathe** — Choose **Work order → Watch bar loader**. A three-gripper gantry lifts one 12-foot bar from the waist rack into an open magazine slot. At the other end, one rail robot fills the last pocket of a 25-pin tray and serves the optical check and wash.
+- **Swiss lathe** — Choose **Work order → Watch bar loader**. A three-gripper gantry lifts one 12-foot bar from the waist rack into an open magazine slot. At the other end, one rail robot takes a pin through an optical check and a wash before filling the last pocket of a 25-pin tray.
 - **Vertical mill** — One arm tends the vise. A second travels between deburring and optical inspection. Select the mill, open **Route** and click the station name to replay **Load station**, **Process** or **Inspect**, and **Return part**.
 - **Five-axis mill** — An operator tends the vise, grinding is staffed and a robot loads the inline CMM. Turn individual finishing steps on or off for staffing in **Route**.
 
 On a Swiss lathe or turning center, choose **Setup → Bar magazine loading**. Hand loading is the default. The optional gantry works independently of machine tending. The forklift still delivers to the waist rack, and the loader waits for the forklift to clear. It stops when the magazine is full, staged stock runs out or the order has enough material. Eligible lights-out cells can top off overnight. Switching loaders during a lift returns the bar to its rack position.
 
-On a vertical or five-axis mill, choose **Setup → Post-process handling**. **Match machine tending** adds a process robot to an automated mill with at least one automatic finishing or inline inspection step. **Rail robot** also works with a human at the vise. **Conveyor fixtures** carries parts through automatic stations on their fixtures. A staffed station still needs its operator.
+On a vertical or five-axis mill, choose **Setup → Post-process handling**. **Match machine tending** adds a process robot to an automated mill with at least one automatic finishing or inline inspection step. **Rail robot** also works with a human at the vise. **Hand transfer** calls for an operator between stations. On a robot-tended mill, assign **In-cell part handling** in Personnel. A staffed station still needs its operator.
 
 Yellow mesh follows the travel of the tray and process robots. The bar feeder remains accessible. Open a gate in **Cells** to hold the bay, then close it and choose **Restart**. The Swiss headstock cover has its own control. The cycle viewer cuts away the near screens for a clear view.
 
@@ -114,16 +122,16 @@ Open **My shops → New shop → Creative**. Choose a starting floor, enter **20
 | --- | --- | --- |
 | Swiss sleeves | 15 of 16 stainless sleeves | Rail robot, CMM and deburring |
 | Swiss trays | 24 of 25 brass pins | Rail robot, optical check and wash |
-| Swiss bins | 24 of 25 brass pins | Operator loads a divided bin, optical check and wash |
+| Swiss bins | 24 of 25 brass pins | Operator, optical check, wash and divided bin |
 
 Select a Swiss machine and choose **Watch tray** or **Watch bin** to follow the load. Drag, zoom or press **Esc** to stop following it. **Setup → Tending** switches the cell between attended and automated. Staffed finishing stations keep their own workers.
 
-- **One robot per automated Swiss tray line** rides the linear rail alongside the rollers. It places each cutoff in an open pocket, follows the load to its automated stations and returns to the machine. New cutoffs wait in six separate pickup slots. A full rack pauses the Swiss until a slot opens. A staffed station along the rail loads from the opposite side.
-- **An attended cell** needs a Swiss operator. The operator takes each part from a receiving cup, seats it in an individual molded well and transfers the full bin to the rollers by its grips. The named crew system reserves that worker for the handoff, including the last bin of the order.
-- **Edit work order** sets the transfer quantity. The automated insert uses an 80 mm square working area with 8 mm of gripper clearance added to the largest finished diameter. Parts stand upright. The simulation fits five Ø6 mm pins or four Ø12 mm sleeves or bushings across each row. Those dimensions are game assumptions. The hand bin has 25 wells. Choose a smaller batch if needed or enter 1 for single-fixture flow.
+- **One robot per automated Swiss tray line** rides the linear rail alongside the rollers. It brings each new cutoff through the local operations, places it in the good or hold tray and returns to the machine. New cutoffs wait in six separate pickup slots. A full rack pauses the Swiss until a slot opens. A staffed station along the rail loads from the opposite side.
+- **An attended cell** needs a Swiss operator. The operator carries each part to the local stations and places it in a separate molded well. The named crew system reserves that worker for the handoff, including the last bin of the order.
+- **Edit work order** sets the transfer quantity. The automated insert uses an 80 mm square working area with 8 mm of gripper clearance added to the largest finished diameter. Parts stand upright. The simulation fits five Ø6 mm pins or four Ø12 mm sleeves or bushings across each row. Those dimensions are game assumptions. The hand bin has 25 wells. Choose a smaller batch if needed or enter 1 for individual transfers.
 - **The last load leaves short**. A 28-pin job sends 25 and 3 to the same packing lot. Carton weight, volume and quantity limits still apply independently. The trays can share a carton or fill several cartons. Running out of stock midway through an unfinished order leaves the open tray in place.
 
-The machine counts every cutoff. The animation presents one representative part per load at an inline check or automated finishing station. Small parts enlarge at the fixture for visibility. Held pieces are excluded from the packing count. Accepted Swiss parts enter the packing or final-release queue at the physical handoff. Customer orders still incur the per-piece final QC service time. The downstream QC room and packing equipment remain independent of the cell robot.
+The machine counts every cutoff. Each cutoff has its own transfer and processing times. The good tray count advances when the handoff finishes. Held pieces are excluded from the packing count. Accepted Swiss parts enter the packing or final-release queue at the physical handoff. Customer orders still incur the per-piece final QC service time. The downstream QC room and packing equipment remain independent of the cell robot.
 
 Loads queue at merges and final QC. Saving preserves the pickup queue, robot travel and parts in transit. Hiding **Flow** leaves the simulation running. Cycle previews pause live traffic and use a separate sample. Removing a machine, changing lots or changing shipping destinations closes out remaining work under the old order.
 
@@ -292,7 +300,7 @@ In any shop with saw-fed mills, open **Receiving → CNC bandsaw → Pallets**. 
 - Each cut adds one drawing-sized blank to its work order. Two lots share a rack, with one pallet per lot above a shared pickup shelf. More pairs get their own racks near the corresponding stock. For those pairs the model posts the blank to the correct rack after takeoff and skips the walk over to it.
 - **Stack** includes queued blanks until a load is assigned. **Pickup** shows that load on the bottom shelf. When the forks lift it, the count moves from **Pickup** to **Forks** and the saw balance falls by the same amount. A load of 12 picked from 16 leaves four. Other lots stay untouched.
 - The forklift puts the pallet on the **Dock**. It waits there until the forklift has cleared the station and the **Tray** is empty. The shuttle then takes nine simulated seconds to feed the tray. A second delivery cannot land on an occupied dock. The empty skid returns on the lower rollers.
-- A blank moves from **Tray** to **Cycle** when the operator or robot picks it up. **Used** counts completed cycles. The close-up mill illustration enlarges the blank as it enters the machine to match the tooling.
+- A blank moves from **Tray** to **Cycle** when the operator or robot picks it up. **Used** counts completed cycles. The blank keeps its drawing dimensions on the way into the vise.
 
 The game allows 12 blanks per layer and 10 layers at the saw per job. The saw stops at 120 blanks for that job and can cut for another order. A delivery takes at most one layer, subject to the forklift weight limit. Requesting 31 blanks queues loads of 12, 12 and seven when weight permits. Larger balances from older saves and purchased stock keep their full counts on the labels, with up to 120 individual blanks drawn per pallet.
 
@@ -375,7 +383,7 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 
 The two front holders face the material from the X1/Y1 gang. They share a slide with a five-position radial gang. On the sleeve and bushing it carries the parting blade, finishing insert and separate roughing insert, with two spare pockets. The pin leaves the roughing pocket empty. The left-fed Swiss keeps the independent back-working bank low against the operator side of the casting. Its four upper stations sit parallel to the guide on the same horizontal centerline. On the bushing, Y2 raises the lower row 12.5 mm as X2 moves the subspindle across. The bank returns after Z2 clears. The [Star ECAS-20](https://starcnc.com/product/ecas-20/) provides a reference for independent backworking. Foundry uses a generic eight-position bank.
 
-This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
+This is a generic Swiss layout with simplified mounts and a separate view of the cutting area. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 
 ## Follow a drawing
 
@@ -442,8 +450,8 @@ Machines sharing an alloy can share a scrap bin. Conventional hoppers use one bi
 Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the five-axis robot. Use the selector or arrows to change machines and inspections. **Watch cycle** in the work order opens the selected machine. An inspection's eye button in **Route** opens its own close-up.
 
 - Switch between **Cutaway** and **Exterior** at the same point in the cycle. The starting shop includes two Swiss machines, a vertical mill and an automated five-axis mill. Add a **Turning center** from the library to see a conventional lathe.
-- **MT-04 · Robot · Full cycle** follows a rail-mounted arm as it picks a blank, seats it in the vise and retreats. The doors close, the mill cuts a channel, then the robot grips the plate, waits for the vise to release and sets the part on a conveyor pallet. Follow the pallet through staffed grinding, automated coating and optical inspection. The camera hides the front fence for visibility. The gate remains in the floor layout.
-- **VM-03 · Operator · Full cycle** shows an operator carrying stock with both hands. After milling, the plate goes through CMM inspection and staffed deburring. Jump to **Load**, **Cut**, **Unload**, **Conveyor** or **Route** to review a handoff. **Route** appears when the machine has downstream steps.
+- **MT-04 · Robot · Full cycle** follows a rail-mounted arm as it picks a blank, seats it in the vise and retreats. The doors close, the mill cuts a channel, then the robot grips the plate, waits for the vise to release and sets the part on the discharge locator. Follow the loose plate through staffed grinding, automated coating and optical inspection. The camera hides the front fence for visibility. The gate remains in the floor layout.
+- **VM-03 · Operator · Full cycle** shows an operator carrying stock with both hands. After milling, the plate goes through CMM inspection and staffed deburring. Jump to **Load**, **Cut**, **Unload**, **Set down** or **Route** to review a handoff. **Route** appears when the machine has downstream steps.
 - To compare both modes on the same mill, select it on the floor and open **Setup → Machine tending**. Choose **Automated** or **Operator attended**, check the shift assignment and choose **Apply setup**. Open **Watch cycle** in the work order.
 - Drag to orbit, pan with a right-drag or two fingers, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
@@ -452,7 +460,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. The simulated toolpath sets the time for each work order. Inspection settings control how the parts are checked.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. The close-up view uses camera framing to show the drawing-scale stock and probe. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. The simulated toolpath sets the time for each work order. Inspection settings control how the parts are checked.
 
 ## Run a first job
 

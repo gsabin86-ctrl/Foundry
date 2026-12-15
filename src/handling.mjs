@@ -30,9 +30,12 @@ export const binFields=()=>({press:false,hopper:0,sack:0,chipBuffer:0,chipCarry:
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
 // Count installed arms, not feeders. An old tray can still be in transit
 // when the next order switches over to individual fixtures.
-export const swissRobot=m=>!!(m.auto&&m.kind==='swiss'&&(m.tray?.size>1||m.tray?.loads?.some(a=>a.size>1)));
+export const swissRobot=m=>!!(m.auto&&m.kind==='swiss'&&(m.tray?.size>1||m.tray?.picks?.some(a=>a.h!=null)||m.tray?.loads?.some(a=>a.size>1)));
 export const millTender=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
 export const millRail=m=>!!((m.kind==='mill'||m.kind==='five')&&(m.postRobot??m.auto)&&m.route?.some((_,i)=>!m.finishing?.[i]?.staffed));
+// A spindle tender may load the vise while a person handles the rest
+// of the line. Never advance those handoffs on an unattended roller.
+export const handPost=m=>millTender(m)&&!!m.route?.length&&!millRail(m);
 export const barRobot=m=>!!m.barRobot&&(m.kind==='swiss'||m.kind==='turn');
 export const handLoading=m=>!!m.stock?.transfer&&!barRobot(m);
 export const robotCell=m=>millTender(m)||swissRobot(m)||millRail(m);

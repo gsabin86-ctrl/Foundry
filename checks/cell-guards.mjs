@@ -71,7 +71,8 @@ cell('mill',{},['deburr'],[0]);
 cell('mill',{auto:false,postRobot:false});
 for(const kind of ['mill','five']){
  const {m,plan}=cell(kind,{},['wash','blast','deburr'],[0,2]);
- assert(plan.times[1].x<bounds(m,plan).right&&bounds(m,plan).right<plan.times[2].x)
+ // The arm now hands a loose part to the last staffed station too.
+ assert(plan.times[2].x<bounds(m,plan).right&&bounds(m,plan).right<plan.times[2].x+.61)
 }
 
 // On a hand-tended mill with a downstream robot, check the operator's

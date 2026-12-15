@@ -2,18 +2,18 @@ import {mx} from './shop.mjs';
 import {ease,interpolate,beltTime,millTime,sites} from './transfer.mjs';
 import {isQC,finishStaffed} from './ops.mjs';
 
-// Keep both fingers, the transfer fixture and the carriage in view
+// Keep both fingers, the workpiece and the carriage in view
 // during handoff. Move closer once the robot leaves the inspection area.
 export function processShot(m,sample,j,time){
  const v=sample.times[j],manual=finishStaffed(m,j);
  if(manual){
-   const side=sample.times.some((next,k)=>k>j&&next.handle)?-1:1;
+   const side=sample.times.some((next,k)=>k>j&&next.pass?.robot)?-1:1;
    return [1.283,.633*side,2.295,.302,side<0?Math.PI+.69:.865]
  }
- const target=isQC(m.route[j])?[1.352,0,1.638,.328,.267]:[1.283,0,2.58,.289,.432];
- if(!v.handle)return target;
+ const target=isQC(m.route[j])?[1.271,0,m.tray?.size>1?.46:.83,.328,.267]:[1.283,0,2.58,.289,.432];
+ if(v.pass?.robot==null)return target;
  const stroke=Math.min(time-v.begin,v.stop-time);
- const wide=[1.25,.759,2.465,.463,.877],u=ease(stroke,v.handle-.56,v.handle+.43);
+ const wide=[1.25,.759,2.465,.463,.877],u=ease(stroke,-.26,.67);
  return wide.map((a,i)=>interpolate(a,target[i],u))
 }
 
@@ -46,6 +46,10 @@ export function track(v,seconds){
        state=current.map((v,i)=>interpolate(last[i],v,u));break
      }
      last=current;end=step.stop
+   }
+   if(!state&&sample.delivery){
+     const pass=sample.delivery,u=pass.transit(flow),rear=pass.rear;
+     state=[interpolate(pass.fromX,pass.toX,u)-mx,1.16,rear?1.58*u:.36,2.74,.51,.44]
    }
    if(!state)state=[last[0]+Math.min(outSpan(last[0]),(flow-end)*1.22),1.26,0,2.084,.5,.257]
  }else{

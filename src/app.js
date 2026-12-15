@@ -10,9 +10,10 @@ import {moveQuote,bookChange} from './career.mjs';
 import {cartPrice} from './transport-cost.mjs';
 import {cycles} from './cycles.js';
 import {machineState} from './machine-state.mjs';
+import {cartStop} from './cart-path.mjs';
 import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor,cartFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
+import {Shops,cameraState,emptyFloor,cartFloor,plateFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell,cellArms} from './handling.mjs';
@@ -356,7 +357,7 @@ function validateShopName(el,except=-1){
 }
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
- const presets={carts:cartFloor,robots:automationFloor,night:nightShiftFloor,trays:swissTrayFloor,sleeves:()=>swissTrayFloor(true,0),bins:()=>swissTrayFloor(false),crew:sharedCrewFloor,packing:packingFloor,sorting:sortingFloor,loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
+ const presets={hand:plateFloor,arm:()=>plateFloor(true),carts:cartFloor,robots:automationFloor,night:nightShiftFloor,trays:swissTrayFloor,sleeves:()=>swissTrayFloor(true,0),bins:()=>swissTrayFloor(false),crew:sharedCrewFloor,packing:packingFloor,sorting:sortingFloor,loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
  const drafts={};
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
@@ -374,7 +375,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="carts">Shop carts · mill to final QC</option><option value="example">Example production line</option><option value="robots">Mixed automation · Swiss &amp; mills</option><option value="night">Lights out · 6 seconds to closing</option><option value="trays">Swiss trays · robot · 24 of 25 pins</option><option value="sleeves">Swiss sleeves · robot · 15 of 16 sleeves</option><option value="bins">Swiss bins · operator · 24 of 25 pins</option><option value="crew">Shared crew · mill, Swiss &amp; bandsaw</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="packing">Outside packing · 25 lb cartons</option><option value="sorting">Hand sorting · 2 lots</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="hand">Mill cart · operator · 11 of 12 plates</option><option value="arm">Mill cart · robot · 11 of 12 plates</option><option value="carts">Shop carts · mill to final QC</option><option value="example">Example production line</option><option value="robots">Mixed automation · Swiss &amp; mills</option><option value="night">Lights out · 6 seconds to closing</option><option value="trays">Swiss trays · robot · 24 of 25 pins</option><option value="sleeves">Swiss sleeves · robot · 15 of 16 sleeves</option><option value="bins">Swiss bins · operator · 24 of 25 pins</option><option value="crew">Shared crew · mill, Swiss &amp; bandsaw</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="packing">Outside packing · 25 lb cartons</option><option value="sorting">Hand sorting · 2 lots</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -388,7 +389,7 @@ function createShop(copy,mode='creative'){
     }
     next.name=name;
     const floor=!copy&&mode==='creative'?$('startWith').value:'';
-    const state=copy?snapshot():{running:!isCareer(next)&&!['carts','robots','night','trays','sleeves','bins','crew','bars','reserve','loading','pickup','packing','sorting'].includes(floor)};
+    const state=copy?snapshot():{running:!isCareer(next)&&!['hand','arm','carts','robots','night','trays','sleeves','bins','crew','bars','reserve','loading','pickup','packing','sorting'].includes(floor)};
     if(floor==='bars')state.barTrip=next.bays[0].id;
     if(floor==='loading'||floor==='pickup')state.fixture={type:floor==='loading'?'infeed':'pallets',id:next.bays[0].id};
     switchShop(book.create(next,state));
@@ -404,6 +405,12 @@ function createShop(copy,mode='creative'){
       view.watchTray(plan.bays[0]);persist();
       toast(floor==='sleeves'?'Press Play to follow the 16th sleeve through the CMM and deburring.':
         'Press Play to follow the 25th pin through inspection and washing.')
+    }
+    if(floor==='hand'||floor==='arm'){
+      const m=plan.bays[0],{x,z}=cartStop(plan,m,-1);
+      const mid=(z+center(plan,0))/2,robot=floor==='arm';
+      view.frameArea(x,1.12,mid,Math.max(3.38,(robot?3.62:2.81)*view.width/view.height),robot?.95:.82,robot?-1.06:-1.1);
+      persist();toast('Press Play to watch the '+(robot?'robot':'operator')+' load plate 12 and the cart leave for final QC.')
     }
     if(floor==='carts'){
       view.frameArea(5.98,.99,center(plan,2)+1.48,Math.max(5.2,4.48*view.width/view.height),.43,.456);persist();
@@ -541,8 +548,8 @@ function help(){
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Check In-process inspection in Personnel for each cell that needs sampling. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Live production</h3><p>Select a machine in Build to see its current operation and elapsed time. Machine timing shows tool contact, other machine motion and, on mills, tending. Those durations come from the actual simulated program for the selected part, machine and alloy. A pickup leaves the machine cutting. Open Chips to see the stored weight and conveyor status.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit. Pan with two fingers or a right-drag. Pinch or scroll to zoom. Drag the timeline to study tool contact. On a staffed mill, choose Full cycle and Watch operator for a fixed view. On a Swiss machine, Exterior lets you swing the headstock door open during the preview. Cutaway → View headstock follows the separate Z1 slide. On the live floor, use the work order panel or approach the door in Walk. Opening the door holds that machine. Close it and choose Restart after service to continue. Chapter buttons jump to roughing, finishing and handoffs. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Mill Cutaway → Watch changer frames the arm during the tool swap. The mill readout shows travel and cutting speeds in inches per minute, cut depth, engaged width and estimated removal rate. Turning cycles show feed per revolution, spindle speed and travel in inches per minute. Swiss OD cuts show how much full-diameter stock remains in the guide. Choose View gang, then Rough OD and Finish OD, to see the Y1 slide index the tools. Heavier profiles finish one section before advancing. Short moves can end before an axis reaches full rapid. Axis positions are relative to the example part, in millimetres or degrees.</p>
- <h3>Swiss outfeed</h3><p>Press Play in Swiss trays or Swiss bins to see pin 25 complete a load. Swiss sleeves starts one sleeve short of a 16-piece load for the CMM. Watch tray or Watch bin follows its trip to inspection and packing. Change tending in Setup. An operator fills the divided bin by hand and places it on the rollers. One robot runs on a rail from the Swiss outfeed to each inline check and automated finishing station. It presents a sample part, returns it to its pocket, and follows the tray to the next station. New cutoffs wait in six separate pickup slots. When all six are occupied, the Swiss waits for the robot to return. Staffed finishing steps keep their own operators.</p>
- <p>In Edit work order, the drawing determines how many upright parts fit. The automated insert has 80 mm of usable width and allows 8 mm between diameters for the gripper. Select a smaller batch or set 1 for individual fixtures. The last load leaves even when short. Shipping cartons fill across transfers within a lot.</p>
+ <h3>Swiss outfeed</h3><p>In Swiss trays, Swiss sleeves or Swiss bins, press Play to follow the next cutoff. Each loose part travels through the local stations with a robot or operator. Passing parts fill the tray at the end of the cell. The first inline check diverts failed parts to a separate red tray. A full pickup rack pauses cutting until the handler clears a slot. Watch tray or Watch bin follows the current part and the load it completes.</p>
+ <p>In Edit work order, the drawing determines how many upright parts fit. The automated insert has 80 mm of usable width and allows 8 mm between diameters for the gripper. Select a smaller batch or set 1 for individual transfers. The last load leaves even when short. Shipping cartons fill across transfers within a lot.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Fences follow the robots along the Swiss outfeed and mill stations. The bar feeder stays outside the fence. In Setup you can choose hand loading or a robot gantry for the bar magazine. On mills you can use a downstream rail robot even with a human at the vise. Use the arrows to visit each cell. Opening a service gate holds the bay until you close the gate and press Restart. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
  <h3>Lights out</h3><p>Set the schedule in Staff &amp; costs. After the final shift, staff leave and the room goes dark. A green lamp means the cell is running. Amber means it is powered and waiting. An unlit tower means the machine is off. Enable lights-out work on an automated cell with an automated route to keep cutting while supplies last. After an overnight stop the first 15 minutes of the next shift are for spindle warm-up. Open the clock to advance to closing, reopening or the end of warm-up.</p>
  <h3>Personnel</h3><p>Select a name and check any combination of shop and cell tasks. Give one person all tasks to cover new cells automatically. Under Shift options you can start a one-person shift or reset time records. Compare work, walking and idle time with waits at each task. Staff &amp; costs sets the schedule. For an older layout, save the team once to start tracking task time.</p>

@@ -8,6 +8,7 @@ import {fixture} from './robot-path.mjs';
 import {buildTender} from './robot.js';
 import {gateHold,swissRobot,millRail,millTender,barRobot} from './handling.mjs';
 import {routePlan} from './process-route.mjs';
+import {directCart} from './carts.mjs';
 import {source} from './transfer.mjs';
 
 const black=0x14202b,iron=0x314050,zinc=0xa5bac6,paint=0xffb91c,bright=0xffcb29;
@@ -19,11 +20,12 @@ export const gateLabel=m=>m.guard==='open'?'Close gate':m.guard==='reset'?'Resta
 const tenderEdge=m=>mx+machineSize(m).w/2+.73;
 const railFront=2.30,railHeight=2.14;
 function railBounds(m,plan){
- const bar=roundStock(m),last=plan.times.findLast(v=>v.handle);
+ const bar=roundStock(m),last=plan.times.findLast(v=>v.pass?.robot);
  // The operator side of the stations forms the back of the enclosure.
  // Leave the next staffed operation and the return belt outside it.
  const left=bar?mx+machineSize(m).w/2+.04:tenderEdge(m);
- const right=last?last.x+.587:plan.rail.home+.475;
+ const right=Math.max(last?last.x+.587:plan.rail.home+.475,
+   plan.delivery?.rear?plan.exitX+.54:0);
  return {bar,left,right,d:railFront,h:railHeight}
 }
 export function bounds(m,plan){
@@ -72,15 +74,16 @@ export function guarding(p,m,i,scene,add,moving,wall){
  if(swissRobot(m)||millRail(m))guardRail(p,m,i,scene,add,moving,wall)
 }
 function guardTender(p,m,i,scene,add,moving,wall){
- const z=center(p,i),{left:L,right:R,d,h}=bounds(m),w=R-L,mid=(R+L)/2;
+ const direct=directCart(p,m),extra=direct?1.25:0;
+ const z=center(p,i),{left:L,right,d,h}=bounds(m),R=right+extra,w=R-L,mid=(R+L)/2;
  const width=machineSize(m).w;
- const arm=buildTender(width);
+ const arm=buildTender(width+2*extra);
  arm.root.position.set(mx,0,z);
  scene.tenders.set(m.id,arm);add(arm.root);
- wall(mx+(fixture.railLeft+width/2+.65)/2,z+fixture.railZ,width/2+.65-fixture.railLeft,.879,.52,m.id);
+ wall(mx+(fixture.railLeft+width/2+extra+.65)/2,z+fixture.railZ,width/2+extra+.65-fixture.railLeft,.879,.52,m.id);
 
- // Fence around the rail and both handoff points. The machine enclosure
- // closes the back of the cell. Only the belt passes through the right side.
+ // The rail tender needs room for its forearm above the cart deck.
+ // The shorter rail uses a smaller opening for the regular outfeed.
  const front=new Parts().at(0,z),rear=new Parts().at(0,z);
  const n=Math.ceil(w/1.265),pitch=w/n;
  for(let j=0;j<n;j++){
@@ -90,9 +93,14 @@ function guardTender(p,m,i,scene,add,moving,wall){
  post(front,R,d,h);wall(mid,z+d,w,.081,h,m.id);
  front.sign('ROBOT CELL',L+pitch*.5,1.421,d+.042,Math.min(.936,pitch-.111),.211,'#14212e','#ffca2a');
  front.box(mid,.018,d+.076,w,.03,.034,bright);
- const rightBack=-.577,exit=1.074,exitMid=(rightBack+exit)/2;
- panel(front,R,exitMid,exit-rightBack-.022,1.542,h,true);
- panel(front,R,exitMid,exit-rightBack-.022,.132,.553,true);
+ const rightBack=-.577,exit=direct?2.06:1.074,exitMid=(rightBack+exit)/2;
+ if(direct){
+   panel(front,R,.132,1.39,.132,h,true);
+   front.box(R,h-.022,exitMid,.061,.044,exit-rightBack,paint)
+ }else{
+   panel(front,R,exitMid,exit-rightBack-.022,1.542,h,true);
+   panel(front,R,exitMid,exit-rightBack-.022,.132,.553,true)
+ }
  panel(front,R,(exit+d)/2,d-exit-.022,.132,h,true);
  post(front,R,exit,h);post(front,R,rightBack,h);
  wall(R,z+(d+rightBack)/2,.082,d-rightBack,h,m.id);
@@ -239,11 +247,19 @@ function guardRail(p,m,i,scene,add,moving,wall){
  if(!shared)railGate(b,L,z,h,d,bar,m,scene,moving,wall,screens);
  // A fully automated mill shares its existing partition and gate. The
  // robot loading a vise and the one serving the line have separate tracks.
- const front=bar?L-.076:L,width=R-front,count=Math.ceil(width/1.265),pitch=width/count;
+ const loading=plan.delivery?.rear,front=bar?L-.076:L,width=R-front;
+ const opening=loading?Math.max(front,plan.exitX-1.06):R,span=opening-front;
+ const count=Math.ceil(span/1.265),pitch=span/(count||1);
  for(let j=0;j<count;j++){
    const x=front+j*pitch;
    panel(b,x+pitch/2,d,pitch-.018,.136,h);
    post(b,x,d,h)
+ }
+ if(loading){
+   const mid=(opening+R)/2;
+   post(b,opening,d,h);
+   for(const [bottom,top] of [[.136,.805],[1.86,h]])panel(b,mid,d,R-opening-.018,bottom,top);
+   b.sign('CART LOAD',mid,.645,d+.04,.818,.128,'#14212e','#ffca2a')
  }
  post(b,R,d,h);
  if(!shared)gateSignal(b,front,z,d,h,p.shop,m,moving,screens,true);

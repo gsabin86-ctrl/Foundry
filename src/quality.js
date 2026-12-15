@@ -1,8 +1,10 @@
 import {Parts} from './models.js';
+import {swissTray} from './swiss-tray.js';
+import {laneFor} from './conveyor.mjs';
 import {sampleX} from './cart-floor.mjs';
 import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
-import {inspectionMachine,workpiece} from './inspection.js';
+import {inspectionMachine,workpiece,fixture} from './inspection.js';
 import {features,seat} from './probing.mjs';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
 import {roundBay,floorWalker,sampleSeconds} from './quality-rounds.mjs';
@@ -60,6 +62,20 @@ export function qualityDepartment(p,scene,add,moving,wall){
    wall(out+positions.cmm,z,1.154,1.34,2.44,'qc')
  }
  const inspector=person(2),gage=handGage();
+ // One fixed support per bench. Switch the locating head to match
+ // the drawing. Swiss indexing trays already have their own lift pin.
+ const rests=new Map();
+ for(const m of p.bays){
+   if(m.outside)continue;
+   const key=m.inspection,job=features(m).job;
+   if(!rests.has(key))rests.set(key,new Map());
+   const variants=rests.get(key);
+   if(variants.has(job))continue;
+   const rest=fixture(m);
+   rest.position.set(out+positions[key],seat,z);
+   rest.visible=!m.tray&&variants.size===0;
+   variants.set(job,rest);add(rest)
+ }
  // Leave the caliper in its rest when using another instrument.
  add(gage.tool);add(inspector.root);
  const hand=out+positions.direct;
@@ -69,6 +85,9 @@ export function qualityDepartment(p,scene,add,moving,wall){
    b.box(.107*d,1.044,.326,.019,.078,.048,ink)
  }
  const update=(kind='direct',state=null)=>{
+   if(state)rests.get(kind)?.forEach((rest,job)=>{
+     if(state.tray||state.shape)rest.visible=!state.tray&&job===state.shape.job
+   });
    room.pose(kind,state);
    lens?.(kind==='optical'?state:null);
    cmm?.('cmm',kind==='cmm'&&state?.shape?state:null);
@@ -91,13 +110,37 @@ export function qualityDepartment(p,scene,add,moving,wall){
    // The far stop is reserved for failed pieces, past every gauge.
    const x=out+quarantine;
    b.at(x,z);b.shadow(0,0,1.33,1.381);
-   b.fold(0,.432,0,.912,.818,.919,0xa72e41);
-   b.box(0,.861,0,.915,.08,.848,ink);
+   const jobs=p.bays.filter(m=>m.tray&&!m.outside&&!m.route.some(isQC));
+   // One labelled hold tray per Swiss job. The cabinet gains another
+   // open shelf for every nine inserts, within the same footprint.
+   const levels=Math.max(1,Math.ceil(jobs.length/9)),gap=.178;
+   const h=.818-gap*(levels-1);
+   b.fold(0,.023+h/2,0,.912,h,.919,0xa72e41);
+   for(let i=0;i<levels;i++){
+     b.box(0,seat-.019-i*gap,0,.915,.038,.848,ink);
+     for(const d of [-1,1])b.box(d*.439,seat-.055-i*gap,0,.032,.162,.844,0xa72e41)
+   }
    b.box(-.427,.961,0,.06,.148,.882,0xdf4253);
    b.box(0,.945,-.404,.903,.128,.05,0xdf4253);
-   for(let j=0;j<5;j++)b.tube(-.298+j*.156,.879,0,.056,.686,steel,'z');
-   b.sign('QC HOLD',0,.685,.464,.734,.141,'white','#892438');
-   b.sign('QUARANTINE',0,.912,.011,.746,.139,'white','#892438',0,true);
+   b.sign('QC HOLD',0,h-.128,.464,.734,.141,'white','#892438');
+   if(!jobs.length)b.sign('QUARANTINE',0,seat+.001,.011,.746,.139,'white','#892438',0,true);
+   jobs.forEach((m,i)=>{
+     const tray=swissTray(m,true,'hold'),slot=i%9,level=Math.floor(i/9);
+     const count=Math.min(9,jobs.length-9*level),row=Math.floor(slot/3);
+     const col=slot%3-(Math.min(3,count-row*3)-1)/2;
+     const index=p.bays.indexOf(m);
+     tray.position.set(x+.02+col*.228,seat-tray.bottom-level*gap,z+.016+(row-Math.floor((count-1)/3)/2)*.228);
+     moving(tray,o=>{
+       o.visible=!!scene.layers.flow;
+       if(!o.visible)return;
+       // Cutoff has already counted bad parts which have not reached
+       // final inspection. They must stay in the production tray until QC.
+       const t=m.tray,{gate,dwell}=laneFor(p,m,index);
+       let held=m.held-t.held-t.picks.filter(a=>a.h).length;
+       for(const a of t.loads)if(a.waiting||a.t<gate+dwell-1e-7)held-=a.bad;
+       o.fill(held>0?1+(held-1)%t.size:0)
+     })
+   });
    wall(x,z,.925,.933,1.277,'qc')
  }
  scene.sim.push(()=>{
@@ -108,11 +151,13 @@ export function qualityDepartment(p,scene,add,moving,wall){
  add(b.done())
 }
 
-function sampleBench(b,m,x,z){
+function sampleBench(b,m,x,z,yaw=Math.PI/2){
  b.at(x,z);b.shadow(0,0,1.067,1.354);
+ const rest=fixture(m);
+ rest.position.set(x,seat,z);rest.rotation.y=yaw;b.root.add(rest);
  b.fold(0,.476,0,.694,.763,.765,blue);
  b.box(0,.118,0,.71,.067,.775,ink);
- b.fold(0,.853,0,.752,.108,.886,steel);
+ b.fold(0,.854,0,.752,.108,.886,steel);
  b.box(.355,.672,0,.018,.217,.64,ink);
  b.sign('IPQC   /   '+tag(m),.365,.673,0,.621,.143,'white','#1d4c68',Math.PI/2);
  b.box(.366,.546,0,.017,.021,.626,jade);
@@ -127,7 +172,7 @@ function samplePosts(p,scene,moving,wall,b){
    const post='round:'+m.id;
    if(!coversPost(s,post))return;
    const z=center(p,i),shape=features(m);
-   sampleBench(b,m,x,z);
+   sampleBench(b,m,x,z,carts?0:Math.PI/2);
    wall(x,z,.759,.882,1.295,'qc');
    const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
    const piece=workpiece(m);piece.position.set(x,seat,z);

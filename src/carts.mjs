@@ -2,13 +2,13 @@ import {envelope} from './shipping.mjs';
 import {drawing} from './workpieces.mjs';
 import {taskRoster,reconcile} from './task-catalog.mjs';
 import {coversPost,workerFor,onShift} from './presence.mjs';
-import {cartTrip} from './cart-path.mjs';
+import {cartTrip,cartStop} from './cart-path.mjs';
 import {laneFor} from './conveyor.mjs';
 import {routePlan} from './process-route.mjs';
 import {credit} from './trays.mjs';
 import {climateReady} from './climate.mjs';
 
-// One serial per fixture, or the final serial on a Swiss tray. Never
+// One serial per loose part, or the final serial on a Swiss tray. Never
 // copy parts into a second inventory when transferring the load.
 const eps=1e-7;
 const items=m=>m.tray?.loads??m.conveyor?.items??[];
@@ -39,11 +39,33 @@ export function cartLayout(m){
  return {capacity,columns,pitchX,pitchZ,rotated}
 }
 export const cartCapacity=m=>m.tray?.size??cartLayout(m).capacity;
-const target=m=>m.tray?m.tray.size:Math.min(cartCapacity(m),m.cartBatch??Math.max(1,Math.ceil(180/m.cycle)));
+export const millCart=m=>m.kind==='mill'||m.kind==='five';
+export const directCart=(p,m)=>p?.shop?.transport==='cart'&&millCart(m)&&m.auto&&!m.route.length;
+const target=m=>m.tray?m.tray.size:Math.min(cartCapacity(m),m.cartBatch??(millCart(m)?cartCapacity(m):Math.max(1,Math.ceil(180/m.cycle))));
+// The support and the robot share one slot map. X and Z are relative
+// to the cart centre, with the handle behind the last row.
+export function deckSlot(layout,j){
+ const {columns,pitchX,pitchZ}=layout;
+ return [(j%columns-(columns-1)*.5)*pitchX*.001,-.475+pitchZ*.001*(.5+Math.floor(j/columns))]
+}
+export function millSlot(p,m,index){
+ const stop=cartStop(p,m,-1),layout=cartLayout(m);
+ const [x,z]=deckSlot(layout,Math.min(index,layout.capacity-1));
+ return [stop.x-z,.901,stop.z+x,layout.rotated?0:-Math.PI/2]
+}
+export function deckCount(p,m){
+ const c=m.cart;
+ if(!millCart(m)||!c||c.from!==-1)return 0;
+ if(c.ids.length)return c.qty;
+ const lane=key(p,m);
+ return items(m).filter(a=>atExit(lane,a)).length
+}
+export const cartAway=m=>!!m.cart&&(m.cart.from!==-1||m.cart.to!==-1);
 // Enough room for two batches at the output. An attended machine
 // finishes its current cycle before waiting for an empty landing.
 export function cartFull(s,m){
  if(s.transport!=='cart'||!m.cart||m.seconds>eps)return false;
+ if(millCart(m)&&cartAway(m))return true;
  const atMachine=Math.max(0,m.done-(m.conveyor?.sent??m.done));
  return atMachine+items(m).length-m.cart.ids.length>=(m.tray?2:2*cartCapacity(m))
 }
@@ -86,11 +108,11 @@ function startLoad(p,lane,queue){
    if(first.t>=checkEnd(lane)-eps)finishQC(p,lane);
    return
  }
- const load=queue.filter(a=>a.t<lane.gate-eps).slice(0,m.tray?1:target(m));
+ const load=queue.filter(a=>a.t<lane.gate-eps).slice(0,m.tray?1:millCart(m)?cartCapacity(m):target(m));
  if(!m.tray&&load.length<target(m)){
    // Cutting can finish several pieces before the last local operation.
    // Flush a short load only after the last eligible fixture catches up.
-   if(m.done<m.target&&m.stock.local||m.conveyor.sent<m.done||
+   if(m.done<m.target&&(millCart(m)||m.stock.local)||m.conveyor.sent<m.done||
       items(m).some(a=>a.n<=m.done&&!atExit(lane,a)&&!(a.h&&lane.first>=0)))return
  }
  c.ids=load.map(a=>a.n);
@@ -155,7 +177,7 @@ export function prepareCarts(p){
    const lane=key(p,m);
    // A bay move changes the distance to the lab. Keep the actual load
    // at its current stop, preserving time already spent on the gauge.
-   if(c.ids.length&&c.gate!=null&&c.gate!==lane.gate){
+   if(c.ids.length&&(m.outside||c.gate!=null&&c.gate!==lane.gate)){
      for(const a of items(m))if(heldHere(m,a)){
        const inspected=c.from!==-1&&(c.to!==c.from||c.ids.indexOf(a.n)<c.index);
        a.t=onGauge(m,a)?lane.gate+Math.max(0,a.t-c.gate):inspected?checkEnd(lane):lane.collectAt
@@ -180,17 +202,33 @@ export function cartBoundary(p){
  return next
 }
 
+// Docked carts use ids and index for inspection. The travel quantity is
+// zero until the next leg. Only checked failures have left the lot, and
+// the one serial on the gauge is rendered separately from the deck.
+export function millInspection(m){
+ if(!millCart(m)||!atQC(m))return null;
+ const {ids,index}=m.cart;
+ let passed=0;
+ for(let j=0;j<index;j++){
+   const part=items(m).find(a=>a.n===ids[j]);
+   if(part&&good(part))passed++
+ }
+ const next=index+1;
+ return {passed,next,qty:passed+Math.max(0,ids.length-next)}
+}
 export function cartStatus(p,m){
  const c=m.cart||fresh(),n=m.route.length;
  const lane=key(p,m);
  const waiting=staged(lane).reduce((v,a)=>v+remaining(lane,a),0);
  const idle=c.from===c.to,back=!idle&&c.to===-1;
- const onBoard=!idle&&c.elapsed>=trip(p,m).pickup;
+ const deck=millCart(m)?deckCount(p,m):0;
+ const onBoard=!idle&&(deck>0||millCart(m)&&c.from===n||c.elapsed>=trip(p,m).pickup);
  const state=atQC(m)?'At final QC':idle?waiting?'Building batch':'At cell':
    back?'Empty return':c.elapsed?'In transit':!cartDemand(p,m)?'Dock occupied':
    !coversPost(p.shop,task(m))?'Unassigned':workerFor(p,task(m))?'Loading':'Awaiting worker';
  const destination=idle?'':back?'Cell':c.to===n?'Final QC':m.outside?'Outside packing':m.assembly?'Assembly':'Packing';
- return {state,destination,qty:onBoard?c.qty:0,waiting:waiting+(!idle&&!onBoard&&c.from===-1?c.qty:0),
+ const qty=millInspection(m)?.qty??(deck||(onBoard?c.qty:0));
+ return {state,destination,qty,waiting:Math.max(0,waiting-(idle?deck:0))+(!idle&&!onBoard&&c.from===-1?c.qty:0),
    trips:c.trips,seconds:c.seconds,capacity:cartCapacity(m),target:target(m)}
 }
 
@@ -201,7 +239,17 @@ function retimeLocal(m,before,after){
    if(a.waiting||a.t<before.exchange)continue;
    const j=before.times.findIndex(v=>a.t<v.stop);
    if(j<0){
-     a.t+=after.atGate-before.atGate;
+     if(a.h&&before.first>=0)continue;
+     // Keep checks on the gauge. An already loaded cart or a part on
+     // the outgoing belt cannot be sent through local operations again.
+     const end=before.delivery?.end??before.times.at(-1)?.stop??before.exchange;
+     const dest=after.delivery?.end??after.times.at(-1)?.stop??after.exchange;
+     if(a.t>=before.atGate-eps)a.t=after.atGate+Math.max(0,a.t-before.atGate);
+     else if(a.t>=end-eps)a.t=dest+Math.max(0,a.t-end);
+     else if(before.delivery){
+       const u=(a.t-before.delivery.start)/(end-before.delivery.start);
+       a.t=after.delivery?after.delivery.start+(dest-after.delivery.start)*u:dest
+     }
      continue
    }
    const old=before.times[j],next=after.times[j];
@@ -217,7 +265,7 @@ export function switchTransport(p,mode){
  const s=p.shop;
  if(mode!=='cart'&&mode!=='belt')throw Error('Unknown transport method');
  if((s.transport||'belt')===mode)return;
- const original=!s.transport?p.bays.map((m,i)=>items(m).length?routePlan(p,m,i):null):null;
+ const original=p.bays.map((m,i)=>items(m).length?routePlan(p,m,i):null);
  const roster=taskRoster(p),prior=new Map();
  for(const m of p.bays){
    prior.set(m.id,roster.workers.find(w=>w.tasks.includes(m.id))||
@@ -225,12 +273,12 @@ export function switchTransport(p,mode){
  }
  s.transport=mode;
  for(const [i,m] of p.bays.entries()){
+   if(original[i])retimeLocal(m,original[i],routePlan(p,m,i));
    if(mode==='belt'){
-     // The fixtures keep their original serials and progress. They feed
+     // The parts keep their original serials and progress. They feed
      // onto the new belt in order, including a partially checked tray.
      delete m.cart
    }else{
-     if(original?.[i])retimeLocal(m,original[i],routePlan(p,m,i));
      m.cart=fresh();
      const w=prior.get(m.id);
      if(w&&!w.tasks.includes(task(m)))w.tasks.push(task(m))
@@ -284,8 +332,8 @@ export function cartDisplay(p,lane,itemsToDraw){
  const showLoad=c.from!==c.to&&c.ids.length&&c.elapsed<trip(p,m).pickup;
  const atShelf=itemsToDraw.find(a=>atExit(lane,a)&&!heldHere(m,a));
  const pickup=showLoad&&c.from===-1?itemsToDraw.find(a=>c.ids[0]===a.n):atShelf;
- if(pickup)list.push({...pickup,t:lane.collectAt});
- if(showLoad&&c.from===m.route.length){
+ if(pickup&&!millCart(m))list.push({...pickup,t:lane.collectAt});
+ if(showLoad&&c.from===m.route.length&&!millCart(m)){
    const a=itemsToDraw.find(a=>c.ids[0]===a.n);
    if(a)list.push({...a,t:checkEnd(lane)})
  }

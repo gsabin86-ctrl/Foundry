@@ -24,6 +24,7 @@ export function transportSummary(p){
 export function cellTransfer(p,m){
  if(!coversPost(p.shop,task(m)))return 'Shop cart · Unassigned';
  const v=cartStatus(p,m);
+ if(v.state==='Building batch')return 'Cart · '+fmt(v.qty)+' / '+fmt(v.target)+' loaded';
  return 'Cart · '+v.state+(v.qty?' · '+fmt(v.qty)+' pcs':v.waiting?' · '+fmt(v.waiting)+' waiting':'')
 }
 function handler(p,m){

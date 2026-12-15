@@ -1,3 +1,4 @@
+import {handPost} from './handling.mjs';
 import {manualPosts,sorterStaffed} from './shipping.mjs';
 export {workerFor,coversPost} from './presence.mjs';
 
@@ -20,7 +21,7 @@ function positions(p,post){
  const s=p.shop,l=s.line;
  if(s.personnel?.flex)return;
  if(!s.personnel){
-   for(const m of p.bays)if(!m.auto&&m.stock.operator)post(m.id,m.wage);
+   for(const m of p.bays)if((!m.auto||handPost(m))&&m.stock.operator)post(m.id,m.wage);
    if(l.saw&&l.attendant)post('saw',l.sawWage)
  }
  for(let i=0;i<s.qc.people;i++)post('qc:'+i,s.qc.wage);

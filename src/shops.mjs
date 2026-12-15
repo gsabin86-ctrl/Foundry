@@ -1,5 +1,6 @@
-import {readPhases} from './conveyor.mjs';
-import {switchTransport} from './carts.mjs';
+import {onePerson,newWorker} from './task-catalog.mjs';
+import {readPhases,laneFor} from './conveyor.mjs';
+import {switchTransport,cartCapacity} from './carts.mjs';
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,productionLayout,demoCrew,unit,insert} from './shop.mjs';
@@ -48,6 +49,28 @@ export function cartFloor(){
  mill.cartBatch=3;five.cartBatch=6;
  mill.target=five.target=240;
  while(s.minutes<35&&mill.cart.elapsed<3&&!mill.cart.trips)advance(p,1/30);
+ return p
+}
+// Start on the final handoff, with the preceding plates already placed
+// by the same handler. This runs actual production, including the walk.
+export function plateFloor(auto=false){
+ const p=emptyFloor(productionLayout());
+ p.name=auto?'Robot cart loading':'Operator cart loading';
+ p.shop.transport='cart';onePerson(p);
+ const route=['wash','optical'];
+ insert(p,{...unit('mill',1),auto,route,finishing:route.map(finishDefaults)});
+ const m=p.bays[0];m.stock=stockFor(m,false,true);
+ const machinist=p.shop.personnel.workers[0];
+ machinist.all=false;machinist.tasks=machinist.tasks.filter(k=>k!=='driver'&&k!=='round:1');
+ newWorker(p).tasks=['driver','round:1'];
+ m.every=0;m.target=cartCapacity(m);
+ const pass=laneFor(p,m,0).delivery;
+ while(p.shop.minutes<100){
+   const last=m.conveyor?.items.find(a=>a.n===m.target);
+   const left=last?pass.arrive-.35-last.t:Math.min(12,m.cycle-m.seconds);
+   if(left<=1e-6)break;
+   advance(p,left/60)
+ }
  return p
 }
 // Brass pin order on the flatbed. The second Swiss is already running
@@ -104,7 +127,13 @@ export function swissTrayFloor(auto=true,job=1){
  m.auto=auto;m.target=m.tray.size+3;m.every=0;m.outside=true;m.post=true;
  m.route=job?['optical','wash']:['cmm','deburr'];m.finishing=m.route.map(finishDefaults);
  m.stock=stockFor(m,false,true);
- advance(p,(m.cycle*m.tray.size-2)/60);
+ // Let the real route seat every pocket but the last. Only start the
+ // next cut once the rail has returned so the first handoff is in view.
+ const ready=m.tray.size-1,local=m.stock.local;
+ m.stock.autoStage=false;m.stock.local=ready;
+ advance(p,ready*(m.cycle+90)/60);
+ m.stock.local=local-ready;m.stock.autoStage=true;
+ advance(p,(m.cycle-2)/60);
  return p
 }
 // The Swiss has a second device at its magazine. At the mills, compare

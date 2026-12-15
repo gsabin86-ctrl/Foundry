@@ -145,14 +145,16 @@ function wash(b){
 }
 
 const processes={blast,grind,coat,deburr,wash};
-export function finishingStation(b,k,x,z,idx,staff,add){
+export function finishingStation(b,k,x,z,idx,staff,add,rear=false){
  const {abbr,color}=steps[k],skin=k==='wash'?steel:ivory;
  b.at(x,z);b.shadow(0,0,1.637,1.993);
- // Keep the full 600 mm carrier and its load clear between the roller
- // surface at .908 and the lowest tool. The posts straddle the conveyor.
+ // Four corner uprights leave the centre open for the station fixture.
  b.fold(0,.114,0,1.011,.144,1.023,seal);
  b.fold(0,.464,0,1.082,.613,1.082,iron);
  b.fold(0,.761,0,1.108,.064,1.108,graphite);
+ b.fold(0,.842,0,.553,.098,.525,iron);
+ b.fold(0,.899,0,.512,.018,.484,steel);
+ for(const d of sides)b.box(d*.194,.908,0,.019,.001,.481,graphite);
  for(const side of sides){
    const sx=side*.465;
    for(const dz of [-.469,.469]){
@@ -168,8 +170,16 @@ export function finishingStation(b,k,x,z,idx,staff,add){
    pane(b,side*.516,1.667,0,.799,.608,side*Math.PI/2);
  }
  for(let j=0;j<6;j++)b.box(.292,.285+.04*j,.565,.321,.018,.007,iron);
- b.fold(0,1.426,-.491,.838,1.145,.091,steel);
- // The lower gate rises with the window to uncover the transfer slide.
+ // When the operator works across the rail, the gripper enters
+ // through a second shutter at the back, clear of the control panel.
+ const hatch=rear?new Parts():null;
+ if(hatch){
+   b.fold(0,1.926,-.491,.838,.145,.091,steel);
+   for(const d of sides)b.fold(.39*d,1.353,-.491,.068,1,.091,graphite);
+   hatch.fold(0,1.389,-.551,.764,.946,.046,steel);
+   hatch.box(0,.969,-.576,.743,.03,.009,color);
+   for(const d of sides)hatch.box(.356*d,1.389,-.58,.034,.946,.016,iron)
+ }else b.fold(0,1.426,-.491,.838,1.145,.091,steel);
  const frame=b,window=new Parts();
  b=window;
  b.fold(0,1.125,.518,1.082,.383,.082,skin);
@@ -232,7 +242,8 @@ export function finishingStation(b,k,x,z,idx,staff,add){
  b.tube(.416,1.477,.594,.093,.021,0xe8b01e,'z');
  b.tube(.416,1.477,.618,.059,.045,0xd52b32,'z');
  b.glow(.414,2.036,.571,.119,.023,.01,0x41c9a6);
- const leaf=window.done();leaf.position.set(x,0,z);add(leaf);
+ if(hatch)frame.root.add(window.done());
+ const leaf=(hatch||window).done();leaf.position.set(x,0,z);add(leaf);
  const tool=new Parts();processes[k](tool);
  const head=tool.done();head.position.set(x,0,z);add(head);
  const nozzle=['wash','blast','coat'].includes(k);
@@ -250,12 +261,11 @@ export function finishingStation(b,k,x,z,idx,staff,add){
      b.box(.284*side,.444,.802,.063,.839,.055,graphite)
    }
  }
- return {leaf,head,update(open,lift,phase,tray=false){
+ return {leaf,head,update(open,lift,phase){
     leaf.position.y=1.022*open;
     head.position.y=-lift;
     if(head.spin)head.spin(phase);
     effect.visible=nozzle&&lift>.005;
-    effect.scale.y=tray?2.55:1;
-    effect.position.set(head.position.x+.021*Math.sin(phase*274),1.421*(1-effect.scale.y)+.012*Math.cos(phase*112),head.position.z)
+    effect.position.set(head.position.x+.021*Math.sin(phase*274),.012*Math.cos(phase*112),head.position.z)
  }}
 }

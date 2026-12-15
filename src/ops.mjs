@@ -2,7 +2,7 @@ import {handCall} from './cell-pass.mjs';
 import {readCarts,cartFull} from './carts.mjs';
 import {transportCost} from './transport-cost.mjs';
 import {advanceInspections} from './inspection-tasks.mjs';
-import {advanceTraffic,creditCut,readTraffic} from './conveyor.mjs';
+import {advanceTraffic,creditCut,readTraffic,prepareHands,cutoffBoundary} from './conveyor.mjs';
 import {hours,finishStaffed,finishReady,finishBlocked,cuttingHours,poweredDown,warming,warmWindow,warmupSeconds} from './shift.mjs';
 import {pickupSlots,rackFull,seatingSeconds,binInHand,exchangeSeconds} from './outfeed.mjs';
 import {trayLayout} from './tray-layout.mjs';
@@ -137,7 +137,7 @@ export function runHours(s,m){
  if(!s.personnel?.flex&&m.finishing?.some(f=>f?.staffed&&!f.assigned))return 0;
  return cuttingHours(s,m)
 }
-const cuttingShift=(s,m)=>!handCall(m)&&!cartFull(s,m)&&!(s.personnel?.flex&&binInHand(m))&&!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
+const cuttingShift=(s,m)=>(m.auto||!handCall(m))&&!cartFull(s,m)&&!(s.personnel?.flex&&binInHand(m))&&!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
 export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){delete m.conveyor;delete m.cart;if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
@@ -212,6 +212,7 @@ export function advance(p,mins){
  const packing=packingCount(p),outside=outsourceActive(p),sorting=sorterStaffed(s.shipping);
  while(mins>1e-9){
    dispatch(p);
+   if(!s.personnel?.flex)prepareHands(p);
    let step=crewBoundary(p,Math.min(mins,.25));
    const runningTruck=driveOK(s);
    if(runningTruck&&s.run){
@@ -239,11 +240,14 @@ export function advance(p,mins){
    step=Math.min(step,boundary-today);
    // Do not cut past the last vacant receiver position while the arm
    // is away. At capacity, retry as soon as a pickup can clear a slot.
-   for(const m of p.bays)if(m.auto&&m.tray?.size>1&&m.done<m.target&&!poweredDown(s,m)&&!warming(s,m)){
+   for(const [i,m] of p.bays.entries())if(m.tray){
+     const left=cutoffBoundary(p,m,i);
+     if(left>1e-7)step=Math.min(step,left/60);
+     if(!m.auto||m.tray.size===1||m.done>=m.target||poweredDown(s,m)||warming(s,m))continue;
      const free=pickupSlots-m.tray.picks.length;
      if(free<=0){
        const pick=m.tray.picks[0];
-       step=Math.min(step,(pick.t>0?Math.max(.001,seatingSeconds-pick.t):.4)/60)
+       if(pick.h==null)step=Math.min(step,(pick.t>0?Math.max(.001,seatingSeconds-pick.t):.4)/60)
      }else if(free*m.cycle>m.seconds+1e-6)step=Math.min(step,(free*m.cycle-m.seconds)/60)
    }
    const loaders=barLoaders(p);
@@ -288,6 +292,7 @@ export function advance(p,mins){
  // Keep their accumulated rounding error out of the saved shop clock.
  s.minutes=end;
  if(s.personnel)assignCrew(p);
+ if(!s.personnel?.flex)prepareHands(p);
  if(packing!==packingCount(p)||outside!==outsourceActive(p)||sorting!==sorterStaffed(s.shipping))syncShift(p);
  settleCareer(p);
  return old!==check()

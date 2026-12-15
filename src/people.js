@@ -425,13 +425,13 @@ export function person(variant=0){
      if(onBar){
        hand.position.fromArray(target);hand.rotation.set(0,0,0);
        hand.morphTargetInfluences[0]=clamp(barGrip.closed,0,1)
-     }else if(packing){
+     }else if(packing&&target){
        hand.position.fromArray(target);
        if(pinch){
          hand.rotation.set(packing.tilt,0,0);
          hand.morphTargetInfluences[0]=clamp(packing.pinch/.08,0,1)
        }else if(packing.pinch)hand.rotation.set(0,0,-pi/2);
-       else hand.rotation.set(packing.tilt,0,0)
+       else hand.rotation.set(packing.tilt,packing.twist??0,0)
      }else{
        // Counter-swing the arms when walking. As the wrists rise towards
        // a target, uncurl into a level two-sided grip rather than snapping.

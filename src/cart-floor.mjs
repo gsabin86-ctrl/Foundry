@@ -5,7 +5,7 @@ import {mx,out,stageX} from './floor.mjs';
 // Global X along the cell and local Z from its machine centre, in metres.
 // The push handle trails the top tray by 1.05 m. A rail guard leaves the
 // wider aisle behind the fence open, with the tool chests on the far side.
-export const cartBayZ=m=>millRail(m)||swissRobot(m)?2.72:1.81;
+export const cartBayZ=m=>millRail(m)||swissRobot(m)?2.72:millTender(m)&&!m.route.length?1.34:1.81;
 const finalX=m=>stageX(m.route.length-1,m.route.length,m);
 // A rail leaves no way past a parked cart if this is the final bay
 // against the end wall. Put the handle beyond the last fence post.

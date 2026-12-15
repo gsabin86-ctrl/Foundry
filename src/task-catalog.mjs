@@ -1,5 +1,5 @@
 import {manualPosts,manualStaging} from './shipping.mjs';
-import {barRobot} from './handling.mjs';
+import {barRobot,handPost} from './handling.mjs';
 import {roundStock} from './drive.mjs';
 import {nextName,shiftRoster,coversPost} from './shift-roster.mjs';
 
@@ -44,6 +44,7 @@ export function tasksFor(p){
  if(s.shipping.sorter.manual||manualStaging(s.shipping))add('sort','Lot staging');
  for(const m of p.bays){
    if(!m.auto)add(m.id,'Machine tending',m);
+   else if(handPost(m))add(m.id,'In-cell part handling',m);
    if(s.transport==='cart')add('cart:'+m.id,'Push shop cart',m);
    if(roundStock(m)&&!barRobot(m))add('bar:'+m.id,'Bar cart & magazine',m);
    add('round:'+m.id,'In-process inspection',m,true);

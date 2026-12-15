@@ -43,7 +43,7 @@ function until(p,condition){
  assert.equal(p.bays[0].cart.trips,0);
  advance(p,30);
  let m=p.bays[0],v=cartStatus(p,m);
- assert.equal(m.done,3);assert.equal(v.state,'Unassigned');assert.equal(v.waiting,3);
+ assert.equal(m.done,3);assert.equal(v.state,'Unassigned');assert.equal(v.qty,3);
  assert.deepEqual(m.cart.ids,[1,2,3]);assert.equal(v.trips,0);
  assert.equal(inspectionQueue(p),0);close(w.time.by[finish],3*8.2);
  assert(m.conveyor.items.every(a=>a.t>laneFor(p,m,0).times.at(-1).stop));
@@ -77,6 +77,38 @@ function until(p,condition){
  assert.equal(m.cart.trips,2);assert.equal(m.cart.from,-1);
  close(operator(p).time.by[qc],3*checkSeconds.cmm);
  assert.equal(p.shop.line.packed,3)
+}
+{
+ // Every serial requires its own local operation, including a rejected
+ // serial when the first check comes after deburring. No plate rides
+ // the cart before that operation and the first inspection are complete.
+ for(const kind of ['swiss','mill','five'])for(const auto of [true,false]){
+   const p=floor(kind,4,route,auto),m=p.bays[0];
+   m.every=3;
+   if(!m.tray)delete m.cartBatch;
+   until(p,m=>cartStatus(p,m).qty>0);
+   if(!m.tray){
+     const load=cartStatus(p,m);
+     assert.equal(load.qty,1);assert.equal(load.trips,0);assert.equal(load.target,load.capacity);
+     assert.equal(m.cart.to,-1)
+   }
+   const resumed=readPlan(p);advance(resumed,55);
+   const v=resumed.bays[0];
+   close(operator(resumed).time.by[finish],4*8.2);
+   assert.equal(v.held,1);assert.equal(resumed.shop.line.packed,3);
+   assert.equal(v.cart.trips,2);
+   if(v.tray)assert.equal(v.tray.rejects,1)
+ }
+}
+{
+ // A separate machine tender cannot substitute for an absent handler.
+ const p=floor('mill',1,['optical'],true),m=p.bays[0],w=operator(p);
+ m.postRobot=false;w.all=false;w.tasks=[push,qc,'pack:1'];
+ advance(p,5);assert.equal(m.done,1);
+ assert.equal(m.conveyor.items[0].t,0);
+ assert.equal(cartStatus(p,m).qty,0);
+ w.tasks.push(m.id);advance(p,10);
+ assert(w.time.by[m.id]>0);assert.equal(p.shop.line.packed,1)
 }
 {
  const p=floor('turn',5,route,false,true);

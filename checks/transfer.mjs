@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {Vector3} from 'three';
 import {tendAt,sites,loadTime,beltTime,depositTime,source,millTime,cycleSecond,handlingSeconds,inCycle} from '../src/transfer.mjs';
 import {minimumCycle} from '../src/workpieces.mjs';
 import {millPose,millCutSeconds,millScale} from '../src/mill-path.mjs';
@@ -17,8 +18,8 @@ const close=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
 for(const kind of ['mill','five']){
  const {vise,belt}=sites(kind),at=t=>tendAt(kind,t);
  const five=kind==='five';
- close(vise[0],-.133);close(vise[1],(five?1.112:.994)+.118);
- close(belt[0],catalog[kind].w/2+.36);close(belt[1],seat+top-.04);
+ close(vise[0],-.133);close(vise[1],(five?1.112:.994)+.059);
+ close(belt[0],catalog[kind].w/2+.36);close(belt[1],seat+top-.02);
  at(0).tcp.forEach((value,i)=>close(value,at(loadTime).tcp[i]));
  assert.deepEqual(at(1.23).tcp,source);
  assert.deepEqual(at(9.17).tcp,vise);
@@ -29,7 +30,7 @@ for(const kind of ['mill','five']){
    // Exactly one owner before the second blank is presented.
    assert.equal(Number(a.stock&&!a.deposit)+Number(a.held)+Number(a.loaded)+Number(a.deposit),1);
    if(a.held){
-     close(a.gap,.18);assert(!a.milling);
+     close(a.gap,.09);assert(!a.milling);
      if(a.tcp[0]===vise[0]&&a.tcp[2]<1.45){close(a.door,1);close(a.table,1)}
    }
    if(a.milling){
@@ -54,7 +55,7 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
  close(duration+handlingSeconds,m.cycle);
  const stroke=(sites(m).vise[2]-tableDatum)/millScale;
  const {rapidIPM}=millPose(0,m);
- for(const [from,to] of [[4.67,6.59],[11.32,13.14],[22.79,24.5],[28.35,30.09]]){
+ for(const [from,to] of [[3.66,6.59],[10.4,13.14],[22.79,25.5],[27.36,30.09]]){
    let last=tendAt(m,from).table,peak=0;
    for(let i=1;i<=Math.round((to-from)*100);i++){
      const table=tendAt(m,from+i*.01).table;
@@ -127,6 +128,17 @@ for(const kind of ['mill','five']){
  }}};
  attendants(m,0,engine,{plan:p,tenders:new Map(),trays:new Map([[m.id,{update:t=>tray=t}]])},noop);
  const person=engine.attendant.root;
+ const blank=cut.root.getObjectByName('Mill workpiece');
+ for(const t of [1.23,4.4,7,9.17,18,26.21,29.1,32.09]){
+   engine.run(cycleSecond(m,t),true,true);
+   assert(blank.visible);
+   const unit=blank.getWorldScale(new Vector3());
+   close(unit.x,1);close(unit.y,1);close(unit.z,1);
+   if(transfer.held){
+     const at=blank.getWorldPosition(new Vector3());
+     close(at.x,transfer.tcp[0]);close(at.y,transfer.tcp[1]+.02);close(at.z,transfer.tcp[2])
+   }
+ }
  const seconds=m.cycle/2,live=engine.run(seconds,true,true);
  assert(live.contact);
  engine.poweredDown=true;

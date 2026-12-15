@@ -3,40 +3,54 @@ import {ease,interpolate} from './transfer.mjs';
 
 const eps=1e-8;
 const travel=(home,from)=>.32+Math.abs(from-home)/1.85;
-// The carriage follows one load as far as its last automatic operation.
+// The carriage follows one loose part to its destination.
 // Mill pallets arrive from a separate tending arm. Start the second rail
 // .485 m beyond its guard line, leaving room for the .38 m track end.
-export function railPlan(start,times,first,mill=false){
- const home=start+(mill?.855:.31),stops=times.filter(v=>v.handle);
- let prev=home,depart=0;
- for(const v of stops){
-   v.from=prev;v.depart=depart;v.dock=mill?Math.max(home,v.x-.28):v.x-.28;
-   prev=v.dock;depart=v.stop-.27
- }
- const last=a=>a.h&&first>=0?times[first]:stops.at(-1);
- const finish=a=>mill||a.size>1?last(a)?.stop??0:0;
- const release=stops.at(-1)?.stop??0;
- const returnAt=mill?release+travel(home,prev):0;
- function position(t){
-   for(const v of stops){
-     if(t<v.stop-.27)return interpolate(v.from,v.dock,ease(t,v.depart,v.begin+.27))
+export function railPlan(start,times,first,mill=false,delivery,reject,exitX){
+ if(delivery){
+   const home=start+(mill?.855:.31),moves=[...times.map(v=>v.pass),delivery];
+   let prev=home;
+   for(const [j,pass] of moves.entries()){
+     pass.fromDock=prev;
+     pass.toDock=Math.max(home,(times[j]?.x??exitX)-.28);
+     if(times[j])times[j].dock=pass.toDock;
+     prev=pass.toDock
    }
-   return mill?interpolate(prev,home,ease(t,release,returnAt)):prev
+   if(reject)reject.fromDock=reject.toDock=times[first].dock;
+   const last=a=>a.h&&reject?reject:delivery;
+   const finish=a=>last(a).end;
+   const returnAt=delivery.end+travel(home,prev);
+   function position(t,held=false){
+     if(held&&reject&&t>=reject.start)return reject.toDock;
+     for(const pass of moves){
+       if(t<pass.start)return pass.fromDock;
+       if(t<pass.end)return interpolate(pass.fromDock,pass.toDock,pass.transit(t))
+     }
+     return interpolate(prev,home,ease(t,delivery.end,returnAt))
+   }
+   return {home,end:Math.max(...moves.map(v=>v.toDock)),mill,returnAt,finish,position,individual:true,
+     last:a=>({dock:last(a).toDock})}
  }
- return {home,end:prev,finish,position,last,mill,returnAt}
+ // A Swiss with no local processes only needs the pickup position.
+ const home=start+.31;
+ return {home,end:home,mill,returnAt:0,finish:()=>0,position:()=>home,last:()=>null}
 }
-// A second mill pallet may sit on the discharge rollers at t=0 while
+// A second plate may sit on the discharge rollers at t=0 while
 // its predecessor still owns the arm or the carriage is returning.
 export const riding=(rail,a)=>!a.waiting&&(!rail.mill||a.t>0)&&a.t<rail.finish(a)-eps;
 export function carriageX(rail,state){
  const back=state.back;
  if(back)return interpolate(back.from,rail.home,ease(back.t,0,travel(rail.home,back.from)));
+ if(rail.individual&&!rail.mill){
+   const pick=state.picks[0];
+   return pick?rail.position(pick.t,pick.h):rail.home
+ }
  const item=(rail.mill?state.items:state.loads).find(a=>riding(rail,a));
- return item?rail.position(item.t):rail.home
+ return item?rail.position(item.t,item.h):rail.home
 }
 export function railReleased(lane,a,old){
  const {rail,m}=lane;
- if(!rail||!rail.mill&&(!a.qty||!a.size||a.size===1))return;
+ if(lane.single||!rail||!rail.mill&&(!a.qty||!a.size||a.size===1))return;
  const until=rail.finish(a);
  const state=rail.mill?lane.state:m.tray;
  if(old<until-eps&&a.t>=until-eps)state.back={from:rail.last(a).dock,t:old-until}
@@ -79,6 +93,7 @@ export function advanceRail(lane,elapsed,delta){
 }
 export function outfeedPockets(m,waiting){
  const {picks,count}=m.tray;
+ if(picks[0]?.h!=null)return {phase:null,behind:picks.length,seated:count,visible:count};
  const qty=waiting?.qty??count;
  const pending=waiting?picks.filter(a=>a.n<=waiting.n).length:picks.length;
  const phase=pending?picks[0].t:null;

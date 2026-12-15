@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import {initial,insert,unit,mx} from '../src/shop.mjs';
-import {emptyFloor,Shops,swissTrayFloor} from '../src/shops.mjs';
+import {emptyFloor,Shops} from '../src/shops.mjs';
 import {advance,finishDefaults} from '../src/ops.mjs';
 import {stockFor} from '../src/materials.mjs';
 import {laneState,registerLane} from '../src/conveyor.mjs';
 import {routePlan} from '../src/process-route.mjs';
 import {carriageX,riding} from '../src/rail.mjs';
 import {sizes} from '../src/sizes.mjs';
-import {seatingSeconds} from '../src/outfeed.mjs';
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' differs from '+b);
 const tick=(p,seconds)=>advance(p,seconds/60);
@@ -41,8 +40,9 @@ for(const kind of ['mill','five']){
    const fence=mx+size.w/2+.73;
    assert(rail.home-.38>fence+.1);
    for(const v of times){
-     near(v.stop-v.begin,v.duration+2*v.handle);
-     near(v.handle,2.45);
+     assert(v.pass.robot);
+     near(v.pass.end,v.begin);
+     near(v.stop-v.begin,v.duration);
      assert(v.dock>=rail.home&&v.dock<=rail.end);
      near(rail.position(v.begin+1.2),v.dock)
    }
@@ -61,9 +61,9 @@ for(const kind of ['mill','five']){
 for(const kind of ['mill','five']){
  const p=floor(kind),m=p.bays[0];
  m.finishing[2].staffed=true;
- const start=connect(p),check=start.times[1],last=start.times.at(-1);
- assert(!start.times[2].handle);
- tick(p,start.offset+check.begin+1.24);
+ const start=connect(p),check=start.times[1],last=start.delivery;
+ assert(start.times[2].pass.robot);
+ tick(p,start.offset+check.pass.release-.15);
  near(start.x(),check.dock);
  const scan=reopen(start),item=scan.state.items[0];
  near(scan.x(),start.x());
@@ -73,8 +73,8 @@ for(const kind of ['mill','five']){
    near(item.t,t);near(scan.x(),check.dock)
  }
  scan.m.guard='run';
- tick(scan.p,last.stop+.48-item.t);
- assert(scan.state.back&&scan.x()<last.dock&&scan.x()>scan.rail.home);
+ tick(scan.p,last.end+.48-item.t);
+ assert(scan.state.back&&scan.x()<last.toDock&&scan.x()>scan.rail.home);
  const back=reopen(scan);
  near(back.x(),scan.x());
  back.m.guard='open';tick(back.p,9);near(back.x(),scan.x());
@@ -87,7 +87,7 @@ for(const kind of ['mill','five']){
  const p=floor(),m=p.bays[0];m.cycle=40;m.every=2;
  const lane=connect(p),{rail,state}=lane;
  let queued=false,rejected=false;
- for(let i=0;i<900;i++){
+ for(let i=0;i<1300;i++){
    tick(p,.25);
    const active=state.items.filter(a=>riding(rail,a));
    assert(active.length+Number(!!state.back)<=1);
@@ -102,18 +102,18 @@ for(const kind of ['mill','five']){
  assert.equal(state.items.length,0);near(lane.x(),rail.home)
 }
 
-// Swiss service-door and guard holds also freeze a live tray transfer.
+// Swiss service-door and guard holds also freeze a live single cutoff.
 {
- const p=swissTrayFloor(),m=p.bays[0],{rail,times}=routePlan(p,m,0);
- tick(p,2+seatingSeconds+times[0].begin+1.4);
- const t=m.tray.loads[0].t;
+ const p=floor('swiss'),m=p.bays[0],{rail,times}=routePlan(p,m,0);
+ tick(p,m.cycle+times[0].pass.release-.15);
+ const t=m.tray.picks[0].t;
  for(const hold of ['guard','headDoor']){
    for(const state of ['open','reset']){
-     m[hold]=state;tick(p,5);near(m.tray.loads[0].t,t);
+     m[hold]=state;tick(p,5);near(m.tray.picks[0].t,t);
      near(carriageX(rail,m.tray),times[0].dock)
    }
    if(hold==='guard')m.guard='run';else delete m.headDoor
  }
- tick(p,.5);near(m.tray.loads[0].t,t+.5)
+ tick(p,.5);near(m.tray.picks[0].t,t+.5)
 }
 console.log('PASS · mill post-process rails, mixed staffing, one arm, rejects, clearance, gate holds and reloads');

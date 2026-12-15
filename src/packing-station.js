@@ -255,7 +255,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
        const [dx,dz]=cart.pocket(remaining-1),u=1-ease(v.pick,0,.14);
        box.piece.position.x+=u*(dx*Math.cos(yaw)-dz*Math.sin(yaw));
        box.piece.position.z+=u*(dz*Math.cos(yaw)+dx*Math.sin(yaw));
-       box.piece.position.y+=.033*u+.064*Math.sin(Math.PI*u)
+       box.piece.position.y+=(cart.bed-cart.bottom)*u+.064*Math.sin(Math.PI*u)
      }
      box.piece.visible=true
    }

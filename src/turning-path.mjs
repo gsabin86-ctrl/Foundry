@@ -62,8 +62,8 @@ export function turningSpec(m){
  if(!d)throw Error('Invalid turning job');
  const roller=!swiss&&job===2;
  const mm=d.stock,lengthMM=d.contour.at(-1)[0],diameterMM=Math.max(...d.contour.map(a=>a[1]));
- // Use one Swiss scale so the same stock and tool spacing stay the same
- // across jobs. The conventional turning center has its own magnification.
+ // The cutting models have their own local units per millimetre. All
+ // stock, tooling and slides share a single model-to-metres transform.
  const scale=swiss?.0064:.188/mm,radius=mm*scale/2;
  const form=d.contour.map(([x,od])=>[x/lengthMM,od/mm]);
  const shape={swiss,mm,radius,form,lengthMM};

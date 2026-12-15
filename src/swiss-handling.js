@@ -8,22 +8,28 @@ import {person} from './people.js';
 import {workerFor} from './shift-roster.mjs';
 import {cartCrew} from './materials.mjs';
 import {machineSize} from './sizes.mjs';
-import {seat} from './probing.mjs';
+import {seat,features} from './probing.mjs';
 import {ease,interpolate,walkProgress} from './transfer.mjs';
 import {exchangeSeconds,returnSeconds,seatingSeconds,shelfOffset,rollerOffset,pickupSlots,gripStart,gripEnd} from './outfeed.mjs';
 
 // The short pickup rack keeps cutoffs apart while the rail is away.
-function pickupRack(x,z,m,b,add){
+function pickupRack(x,z,m,b,add,single){
  b.at(x,z);
- b.fold(-.268,1.002,-.12,.106,.035,.30,0x374657);
- const part=finishedTurn(m,metals[m.material].metal,.003);
+ const cx=single?0:-.235,cy=seat+(single?features(m).base:.12);
+ b.fold(cx,cy-.025,-.12,.106,.035,.30,0x374657);
+ if(single){
+   for(const dz of [-.218,-.022])b.fold(0,(seat+cy-.042)/2,dz,.064,cy-.042-seat,.064,0x546476);
+   b.box(0,seat+.006,-.12,.104,.012,.298,0x243442);
+   b.box(.054,cy-.024,-.12,.004,.009,.28,0xea9c22)
+ }
+ const part=finishedTurn(m,metals[m.material].metal);
  const pins=new InstancedMesh(part.geometry,part.material,pickupSlots);
  pins.userData.own=true;
  for(let i=0;i<pickupSlots;i++){
    const dz=-i*.048;
-   b.tube(-.235,1.021,dz,.046,.014,0x9fafbb);
-   b.tube(-.235,1.028,dz,.041,.002,0x243442);
-   pins.setMatrixAt(i,new Matrix4().makeRotationZ(Math.PI/2).setPosition(x-.235,seat+.12,z+dz))
+   b.tube(cx,cy-.008,dz,.046,.014,0x9fafbb);
+   b.tube(cx,cy-.001,dz,.041,.002,0x243442);
+   pins.setMatrixAt(i,new Matrix4().makeRotationZ(Math.PI/2).setPosition(x+cx,cy,z+dz))
  }
  add(pins);pins.count=0;return pins
 }
@@ -38,21 +44,6 @@ function reach(arm,z,tray,inward,closed,down){
  point.z=interpolate(z+.83,point.z,inward);
  point.y=interpolate(1.30,interpolate(1.30,point.y,down),inward);
  arm.pose(point,closed,interpolate(.03,tray.gripRadius,inward))
-}
-
-// Reverse the same approach at unload. The probe only runs during
-// the interval between the two handling strokes.
-export function stationMotion(v,elapsed){
- const t=Math.min(elapsed,v.duration+2*v.handle-elapsed);
- return {
-   process:Math.max(0,Math.min(v.duration,elapsed-v.handle)),
-   open:ease(t,0,.33)-ease(t,2.12,2.45),
-   inward:ease(t,.32,.89)-ease(t,1.67,2.12),
-   down:ease(t,.89,1.15)-ease(t,1.55,1.67),
-   grip:ease(t,1.15,1.23)-ease(t,1.47,1.55),
-   lift:.4*ease(t,0,.31)+.6*ease(t,1.23,1.47),
-   taking:elapsed<v.handle,returning:elapsed>v.handle+v.duration
- }
 }
 
 // Work is collected on the operator side, clear of the machine control.
@@ -75,32 +66,37 @@ function sideBench(b,x,z,wall,id){
 
 export function swissOutfeed(plan,p,b,add,wall,engine){
  const {start:x,z,m}=plan;
+ const rack=plan.single||m.auto?pickupRack(x,z,m,b,add,plan.single):null;
+ function queue(flow,preview,front){
+   const taken=plan.single||front;
+   rack.position.z=taken?-.048:0;
+   rack.count=flow&&preview==null?Math.max(0,m.tray.picks.length-Number(taken)):0
+ }
  if(m.auto){
    const {rail}=plan,arm=swissArm(x,z,add,rail.end);
-   const rack=pickupRack(x,z,m,b,add);
    wall((rail.home+rail.end)/2,z+1.72,rail.end-rail.home+.76,.62,2.14,m.id);
    return {arm,pose(o,t,exchange,clock,task,flow,preview){
+     queue(flow,preview,!!o&&t!=null);
+     if(task){
+       const {carriage,tcp,grip,radius,turn}=task.motion;
+       arm.move(carriage);arm.pose(tcp,grip,radius,turn);
+       return
+     }
      const at=preview==null?carriageX(rail,m.tray):rail.position(preview);
      arm.move(at);
-     // The front pickup is drawn in the gripper's part instance.
-     const front=!!o&&t!=null;
-     rack.position.z=front?-.048:0;
-     rack.count=flow&&preview==null?Math.max(0,m.tray.picks.length-Number(front)):0;
-     if(task){
-       const {motion,object}=task;
-       reach(arm,z,object,motion.inward,motion.grip,motion.down)
-     }else if(o&&t!=null&&t>0){
+     if(o&&t!=null&&t>0){
        reach(arm,z,o,ease(t,.06,.81)-ease(t,1.95,2.4),
          ease(t,.99,gripStart)-ease(t,gripEnd,1.89),ease(t,.81,.99)-ease(t,1.89,1.95))
      }else arm.pose(null)
    }}
  }
- sideBench(b,x,z,wall,m.id);
+ if(!plan.single)sideBench(b,x,z,wall,m.id);
  const operator=person(m.id),root=operator.root;
  const X=x-.765,Z=z+machineSize(m).d/2+.902;
  add(root);if(engine)engine.worker=root;
  wall(X,Z,.471,.413,1.622,m.id);
- return {root,pose(o,t,exchange,clock){
+ return {root,pose(o,t,exchange,clock,task,flow=true,preview){
+   if(plan.single)queue(flow,preview,false);
    const worker=workerFor(p,m.id);
    root.visible=!!worker&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
    if(!root.visible)return;

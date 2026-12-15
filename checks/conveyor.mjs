@@ -6,15 +6,18 @@ import {swissTrayFloor,Shops} from '../src/shops.mjs';
 import {advance} from '../src/ops.mjs';
 import {climateDefaults} from '../src/climate.mjs';
 import {routeLine} from '../src/routes.js';
+import {routePlan} from '../src/process-route.mjs';
+import {syncShift} from '../src/shift-roster.mjs';
+import {features,seat,top} from '../src/probing.mjs';
 import {Parts} from '../src/models.js';
 
-// Keep the one-piece fixture available alongside batch transfers.
+// Keep single-piece orders available alongside batch transfers.
 function individual(){
  const p=initial();
  for(const m of p.bays)if(m.tray)m.tray.size=1;
  return p
 }
-// Use the shop's actual optical station and pallets. Only the 2D label
+// Use the shop's actual optical station and parts. Only the 2D label
 // textures on the inspection equipment need a canvas in this Node check.
 const noop=()=>{};
 globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
@@ -157,7 +160,7 @@ function reopen({p,s}){
    const parts=tick(.05);
    if(parts.length===2){
      const [a,b]=parts;
-     assert(Math.abs(a.x-b.x)>=.59||Math.abs(a.z-b.z)>=.597,'Pallets overlap at the merge at '+i*.05+' s')
+     assert(Math.abs(a.x-b.x)>=.59||Math.abs(a.z-b.z)>=.597,'Parts overlap at the merge at '+i*.05+' s')
    }
    const inspecting=[sleeve,pin].filter(m=>s.samples[m.id].pallets.some(({visible,position:v})=>
      visible&&v.x<out-.5&&Math.abs(v.z-bench)<.01));
@@ -166,29 +169,89 @@ function reopen({p,s}){
  }
  assert.equal(seen.size,2);assert.equal(tick().length,0)
 }
-// All robot operations belong to the same carriage. A separate worker
-// loads the intermediate staffed station from the other side of the lane.
+// One carriage loads all the stations, including the far side of a
+// staffed washer. Its operator starts the process with the door closed.
 {
  const p=swissTrayFloor(true,0),m=p.bays[0];
  m.route=['cmm','wash','deburr'];
  m.finishing=[null,{staffed:true,assigned:true,wage:26},{staffed:false,assigned:true,wage:26}];
+ syncShift(p);
+ const {rail,delivery,period}=routePlan(p,m,0);
  const {tick,s}=line(p,[],[0]);
  const sample=s.samples[m.id],arm=sample.work.arm,stations=sample.times;
  tick(0);
  assert.equal(sample.loading.filled,15);
  assert.equal(sample.loading.capacity,16);
  assert.equal(sample.inspection(-3).filter(o=>o===arm.root).length,1);
- const atHome=arm.carriage.position.x;
  const [check,manual,deburr]=stations;
- assert(!manual.handle&&manual.finish.objects[2].rotation.y===Math.PI);
- tick(4.4+check.begin+1.4);near(arm.carriage.position.x,check.dock);
+ const [hatch,,worker]=manual.finish.objects;
+ assert.equal(worker.rotation.y,Math.PI);
+ let time=-2;
+ function at(t){assert(t>time);tick(t-time);time=t}
+ at((check.pass.across+check.pass.align)/2);
  assert.equal(sample.probe.caption,'Robot transfer');
- tick(deburr.begin-check.begin);
- near(arm.carriage.position.x,deburr.dock);
- assert(deburr.finish.objects[0].position.y>1);
- tick(deburr.stop-deburr.begin+5);
- near(arm.carriage.position.x,atHome);
- assert.equal(m.done,17);assert.equal(m.tray.count,1)
+ const loose=sample.pallets.find(o=>o.serial===16);
+ assert(loose.visible&&!loose.fill);
+ for(const station of stations){
+   at(station.pass.release);
+   near(arm.carriage.position.x,station.dock);
+   assert.equal(sample.probe.caption,'Robot transfer');
+   if(station.finish)assert(station.finish.objects[0].position.y>1);
+   at(station.begin+1);
+   assert.equal(sample.loading.filled,15);
+   assert.equal(m.tray.loads.length,0);
+   const center=loose.partCenter();
+   near(center.x,station.x);near(center.y,seat+(features(m).base+top)/2);
+   if(station.finish)near(station.finish.objects[0].position.y,0);
+   if(station===manual){
+     assert(worker.visible);near(hatch.position.y,0);
+     assert.equal(sample.probe.caption,'Staffed')
+   }
+ }
+ at(delivery.release+.01);
+ const [dx,dz]=sample.loading.pocket(15),center=loose.partCenter();
+ near(center.x,sample.loading.position.x+dx);near(center.z,sample.loading.position.z+dz);
+ at(delivery.end+.1);
+ const full=sample.pallets.find(o=>o.serial===16);
+ assert(full!==loose&&full.visible&&full.filled===16);
+ assert.equal(sample.loading.filled,0);
+ assert(m.tray.back&&m.tray.picks[0].n===17);
+ near(arm.carriage.position.x,rail.position(delivery.end+.1));
+ at(rail.returnAt+.05);near(arm.carriage.position.x,rail.home);
+ assert.equal(m.done,17);assert.equal(p.shop.vendor,0);
+ at(period+.05);assert.equal(p.shop.vendor,16)
+}
+
+// A flagged pin leaves the first inspection in the same hand or jaws.
+// The held piece occupies a real pocket after the drawer returns, never
+// the last empty pocket of the good tray. Washing is bypassed.
+for(const auto of [true,false]){
+ const p=swissTrayFloor(auto,1),m=p.bays[0];
+ m.force=true;m.target=25;
+ syncShift(p);
+ const {times,reject}=routePlan(p,m,0);
+ const {tick,s}=line(p,[],[0]);
+ const sample=s.samples[m.id],hold=sample.rejects;
+ tick(2+times[0].begin+.1);
+ assert.equal(m.held,1);assert.equal(hold.filled,0);
+ assert.equal(sample.loading.filled,24);
+ tick(reject.release+.01-times[0].begin-.1);
+ const part=sample.pallets.find(o=>o.serial===25);
+ assert.equal(sample.probe.caption,auto?'Robot transfer':'Hand transfer');
+ assert(part.visible&&!part.fill);
+ const [dx,dz]=hold.pocket(0),center=part.partCenter();
+ near(center.x,hold.position.x+dx);near(center.z,hold.position.z+dz);
+ near(center.y,hold.position.y+hold.bed+(top-features(m).base)/2);
+ tick(reject.end-reject.release);
+ assert.equal(hold.filled,1);assert.equal(sample.loading.filled,0);
+ // The last cutoff closes the order, releasing the 24 good pins.
+ assert.equal(m.tray.loads.length,1);assert.equal(m.tray.loads[0].qty,24);
+ assert.equal(m.tray.loads[0].bad,0);assert(!part.visible);
+ assert.equal(sample.pallets.find(o=>o.visible).filled,24);
+ assert(hold.position.z<sample.loading.position.z-1);
+ assert.deepEqual(hold.pocket(0),sample.loading.pocket(0));
+ near(hold.partCenter().y,center.y);
+ assert.equal(hold.capacity,sample.loading.capacity)
 }
 delete globalThis.document;
 console.log('PASS · overlapping Swiss cutoffs, frame skips, flow visibility, save and restore, individual rejects and final QC queues');

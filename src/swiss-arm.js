@@ -6,7 +6,7 @@ import {articulatedArm} from './robot.js';
 const steel=0x8798a6,bright=0xc4cdd3,graphite=0x35434e,ink=0x182129,
  amber=0xffbd06,teal=0x39dfb6,blue=0x196eb2;
 const scale=.792,shoulderY=1.20,mountZ=1.72;
-const nose=.416,drop=.245;
+const drop=.245;
 
 function linearAxis(left,right,z){
  const mid=(left+right)/2,length=right-left+.76,b=new Parts().at(mid,z);
@@ -105,7 +105,7 @@ function slide(){
 // the head. The parallel slide approaches the stock from above. The pads
 // close on the OD, including on parts with a through bore. Plate tooling
 // uses a longer cross-slide and two broad contact faces on each side.
-function endEffector(plate){
+function endEffector(plate,nose){
  const tool=new T.Group(),b=new Parts();
  const coupling=drop-.168*scale-.011;
  const half=plate?plate+.062:.1195;
@@ -140,28 +140,27 @@ function endEffector(plate){
    const jaw=new Parts();
    if(plate){
      jaw.fold(.011*side,.064,0,.042,.018,.058,steel);
-     jaw.fold(.012*side,.044,0,.019,.025,.086,bright);
-     jaw.box(.012*side,.014,0,.016,.038,.164,graphite);
+     jaw.fold(.008*side,.044,0,.013,.025,.086,bright);
+     jaw.box(.006*side,.021,0,.008,.034,.099,graphite);
      for(const end of [-1,1]){
-       jaw.fold(.012*side,0,end*.063,.016,.048,.042,steel);
-       jaw.box(.002*side,0,end*.063,.004,.044,.039,ink);
-       jaw.tube(.021*side,.007,end*.063,.011,.003,ink,'x')
+       jaw.fold(.006*side,0,end*.034,.008,.026,.027,steel);
+       jaw.box(.001*side,0,end*.034,.002,.023,.024,ink);
+       jaw.tube(.0105*side,.006,end*.034,.006,.001,ink,'x')
      }
    }else{
-     // Thin tips clear the adjacent pockets. The thicker slides stay
-     // above the work even at the enlarged inspection scale.
-     jaw.fold(.005*side,.066,0,.018,.016,.033,steel);
-     jaw.box(.0024*side,.033,0,.0032,.059,.018,bright);
-     jaw.box(.0024*side,0,0,.0032,.019,.016,steel);
-     jaw.box(.0004*side,0,0,.0008,.018,.014,ink);
-     jaw.tube(.006*side,.066,.017,.006,.003,ink,'z')
+     // The narrow closing surfaces fit between 16 mm pitch wells.
+     jaw.fold(.008*side,.066,0,.015,.016,.033,steel);
+     jaw.box(.002*side,.033,0,.003,.059,.008,bright);
+     jaw.box(.0015*side,.001,0,.002,.006,.005,steel);
+     jaw.box(.00025*side,0,0,.0005,.004,.004,ink);
+     jaw.tube(.009*side,.066,.017,.006,.003,ink,'z')
    }
    const pad=jaw.done();
    pad.name=(side<0?'Left':'Right')+(plate?' plate jaw':' OD pad');
    pad.position.z=-nose;head.add(pad);pads.push(pad)
  }
  return {tool,close(grip,radius){
-   const gap=plate?plate+(1-grip)*.022:radius+(1-grip)*(.003+.005*T.MathUtils.smoothstep(radius,.021,.045));
+   const gap=plate?plate+(1-grip)*.006:radius+(1-grip)*(.002+.005*T.MathUtils.smoothstep(radius,.021,.045));
    pads[0].position.x=-gap;pads[1].position.x=gap
  }}
 }
@@ -174,7 +173,9 @@ export function swissArm(start,z,add,endX=start){
 export function transferArm(left,endX,z,add,plate=0){
  const right=Math.max(left,endX),axisZ=z+mountZ;
  const root=linearAxis(left,right,axisZ),chain=cableChain(root,left,right,axisZ);
- const carriage=slide(),base=new T.Group(),{tool,close}=endEffector(plate);
+ // The plate gripper also has to reach the mill's guarded landing.
+ const nose=plate?.495:.416;
+ const carriage=slide(),base=new T.Group(),{tool,close}=endEffector(plate,nose);
  const {platform,rotor,setJoints}=articulatedArm(tool);
  const {arm,fore,offset,shoulder}=fixture;
  const name=plate?'Mill post-process':'Swiss tray transfer';
@@ -186,7 +187,7 @@ export function transferArm(left,endX,z,add,plate=0){
  carriage.add(base);root.add(carriage);add(root);
  const park=new T.Vector3(left,1.30,z+.83);
  const previous=new T.Vector3(Infinity,0,0);
- let position;
+ let position,previousTurn;
  function move(x){
    x=T.MathUtils.clamp(x,left,right);
    if(x===position)return;
@@ -195,18 +196,21 @@ export function transferArm(left,endX,z,add,plate=0){
    chain(x);park.x=x
  }
  // J5 cancels forearm pitch and J6 keeps the jaws parallel with machine X.
- function pose(target,grip=0,radius=.03){
-   const p=target??park,dx=p.x-position,dz=axisZ-p.z-nose;
+ function pose(target,grip=0,radius=.03,turn=0){
+   const p=target??park;
+   // Retain the same grip while turning the work to fit a cart slot.
+   // Offset the wrist by the rotated extension before solving the arm.
+   const dx=p.x-position+nose*Math.sin(turn),dz=axisZ-p.z-nose*Math.cos(turn);
    close(target?grip:0,radius);
    // On a rail move in the folded position only the cable chain flexes.
-   if(previous.x===dx&&previous.y===p.y&&previous.z===dz)return;
-   previous.set(dx,p.y,dz);
+   if(previous.x===dx&&previous.y===p.y&&previous.z===dz&&previousTurn===turn)return;
+   previous.set(dx,p.y,dz);previousTurn=turn;
    const yaw=Math.atan2(dz,dx),reach=Math.hypot(dx,dz)/scale-offset;
    const dy=(p.y+drop-shoulderY)/scale;
    const cosine=(reach*reach+dy*dy-arm*arm-fore*fore)/(2*arm*fore);
    const bend=Math.acos(T.MathUtils.clamp(cosine,-1,1));
    const lift=Math.atan2(dy,reach)+Math.atan2(fore*Math.sin(bend),arm+fore*Math.cos(bend));
-   setJoints({yaw,lift,bend,roll:0,pitch:bend-lift-Math.PI/2,twist:-yaw})
+   setJoints({yaw,lift,bend,roll:0,pitch:bend-lift-Math.PI/2,twist:turn-yaw})
  }
  move(left);pose(null);
  return {root,pose,move,carriage}

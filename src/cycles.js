@@ -33,7 +33,7 @@ export function cycles(ctx){
    overlay.classList.remove('immersive');overlay.hidden=true;view.resize();source?.focus({preventScroll:true})
  }
  function draw(v,result){
-   const r=result||{stage:v.phase>.5?'Release pallet':'Locate pallet'},g=el('cycleAction');
+   const r=result||{stage:v.phase>.5?'Release part':'Locate part'},g=el('cycleAction');
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
    const tool=el('cycleTool'),label=[r.tool||r.feature,
@@ -107,15 +107,15 @@ export function cycles(ctx){
    const row=el('cycleChapters');row.replaceChildren();
    let chapters=v.machine?v.engine.cut.chapters:null;
    if(v.robot){
-     chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],['Conveyor',30.39,31.42]]
+     chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],[v.sample.direct?'Load cart':'Set down',30.39,31.42]]
        .map(([title,start,seek])=>[title,cycleSecond(m,start),cycleSecond(m,seek)]);
      if(m.route.length)chapters.push(['Route',v.sample.offset,v.sample.offset+v.sample.times[0].begin+.46]);
    }
    const station=v.sample.times[j];
-   if(station?.handle){
-     const lead=Math.min(.355,station.begin),start=lead+station.handle,end=start+station.duration;
-     chapters=[['Load station',0,lead+1.365],[isQC(m.route[j])?'Inspect':'Process',start,start+station.duration*.48],
-       ['Return part',end,end+station.handle-1.365]]
+   if(station?.arrival!=null){
+     const start=station.begin-station.open,end=station.stop-station.open;
+     chapters=[['Load station',0,station.arrival-station.open],[isQC(m.route[j])?'Inspect':'Process',start,start+station.duration*.48],
+       ['Return part',end,station.pickup-station.open]]
    }
    row.hidden=!chapters;
    if(chapters){
@@ -128,7 +128,7 @@ export function cycles(ctx){
    }
    el('cycleSelect').value=idx;last=null;
    el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+machineSize(m).label:j<0?machineSize(m).label+'  ·  '+orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
-   if(station?.handle)el('cycleInfo').textContent+='   ·   Rail robot';
+   if(station?.arrival!=null)el('cycleInfo').textContent+=station.pass.robot?'   ·   Rail robot':'   ·   Hand transfer';
    el('cyclePart').textContent=job[1]+' · '+job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }

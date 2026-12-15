@@ -63,7 +63,7 @@ export function measuringTable(b,x,z){
    for(const side of [-1,1])b.tube(.683*d,.052,.408*side,.102,.103,ink)
  }
  b.box(0,.753,0,1.568,.102,1.041,ink);
- b.fold(0,.841,0,1.664,.131,1.153,0x394452);
+ b.fold(0,.842,0,1.664,.132,1.153,0x394452);
  b.box(0,.793,.579,1.659,.012,.006,0x818e9a);
  b.sign('HAND GAUGES',0,.844,.579,.618,.077,'white','#284d77');
  b.box(0,.913,.454,1.592,.012,.23,0x2c4253);
@@ -95,17 +95,22 @@ export function measuringTable(b,x,z){
 // of the work, close onto its two faces, then release before lifting.
 export function handGage(){
  const {tool,jaw}=caliper();
+ // A 300 mm beam. Keep both inside faces exactly on the measured
+ // dimension, including a 3.6 mm nose, without enlarging the part.
+ const size=.54;
+ tool.scale.setScalar(size);
  const pose=(who,w,u,time,step={})=>{
    const extend=ease(u,.02,.26)-ease(u,.76,.98);
    const lower=ease(u,.25,.41)-ease(u,.64,.77);
    const close=ease(u,.42,.496)-ease(u,.568,.636);
-   const gap=interpolate(.271,w+.054*(1-close),extend);
+   const gap=interpolate(.214,w+Math.min(.027,w*.25+.004)*(1-close),extend);
    const reach=.378+.326*extend;
-   const height=interpolate(1.064,seat+top+.18,extend)-(.0795+Math.min(.058,step.jawDepth??.058))*lower;
+   const depth=Math.min(.027,step.jawDepth??.02);
+   const height=interpolate(1.064,seat+top+.1005*size+.065,extend)-(.065+depth)*lower;
    tool.position.set(-gap/2,height,-reach);
-   jaw.position.x=gap;
-   const left=[-gap/2,height+.018,-reach+.035];
-   const right=[gap/2+.063,height+.029,-reach+.035];
+   jaw.position.x=gap/size;
+   const left=[-gap/2-.016,height+.018,-reach+.027];
+   const right=[gap/2+.05,height+.021,-reach+.027];
    who.pose({time,bend:.179+.35*extend,look:.55-.298*extend,left,right,...step})
  };
  return {tool,pose}
@@ -176,7 +181,7 @@ export function comparator(b,x,z,add){
  b.fold(0,.423,.469,1.053,.518,.048,iron);
  b.sign('OPTICAL COMPARATOR',0,.542,.5,.898,.123,'white','#204d78');
  for(let i=0;i<9;i++)b.box(0,.261+i*.02,.493,.686,.009,.004,ink);
- b.fold(0,.848,0,1.197,.116,1.026,ink);
+ b.fold(0,.849,0,1.197,.118,1.026,ink);
  b.box(0,.894,0,1.211,.014,.689,steel);
  b.fold(0,1.47,-.486,.585,1.36,.19,white);
  b.fold(0,1.93,-.462,.975,.895,.259,white);

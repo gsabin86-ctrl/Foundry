@@ -36,7 +36,7 @@ try{
  await pick('#cinemaShot','overhead');await hit('#cinemaRate');await hit('#cinemaNext');
  await pick('#cinemaLine','2');assert.equal(await el('#cinemaShot').inputValue(),'line');
  if(await show('#cinemaRecord')){
-   await hit('#cinemaRecord');await hit('#cinemaPlay');await page.waitForTimeout(1400);
+   await hit('#cinemaRecord');await hit('#cinemaPlay');await frame();await page.waitForTimeout(2400);
    const download=page.waitForEvent('download');await hit('#cinemaRecord');
    const video=await download,file=await readFile(await video.path());
    const name=video.suggestedFilename();

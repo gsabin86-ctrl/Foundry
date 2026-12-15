@@ -50,7 +50,7 @@ export const occupied=c=>c.slots.filter(Boolean).length;
 export const sumLots=(c,key)=>c.lots.reduce((n,v)=>n+v[key],0);
 const packState=()=>({open:null,filled:0,pick:0,close:0,pad:-1});
 const design=m=>m?{kind:m.kind,job:m.job,material:m.material}:null;
-const finished=m=>m.done>=m.target&&!m.tray?.loads.length&&!m.tray?.count&&!m.conveyor?.pending;
+const finished=m=>m.done>=m.target&&!m.tray?.loads.length&&!m.tray?.count&&!m.tray?.picks.length&&!m.conveyor?.pending;
 function passGate(c,v,count){
  v.check-=count;v[v.assembly?'hold':'ready']+=count;c.inspected+=count
 }

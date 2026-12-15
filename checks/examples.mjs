@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,cartFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
+import {emptyFloor,cartFloor,plateFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -19,6 +19,13 @@ function beforePickup(p,type,lead){
  if(!item||item.pick-lead<r.time)throw Error('Missing upcoming '+type+' pickup');
  advance(p,(item.pick-lead-r.time)/rigSeconds);
  if(r!==p.shop.freight.rig||r.time<item.start||r.time>=item.pick)throw Error('Check '+type+' pickup timing')
+}
+for(const auto of [false,true]){
+ const p=plateFloor(auto),m=p.bays[0];
+ if(m.done!==12||m.cart.trips||m.conveyor.items.length!==12)throw Error('Check final plate example');
+ const q=readPlan(p);advance(q,1);
+ if(q.bays[0].cart.from!==2)throw Error('Mill cart did not reach QC');
+ example(p,p.name)
 }
 example(cartFloor(),'Shop carts');
 example(swissTrayFloor(),'Swiss trays');

@@ -1,5 +1,5 @@
 // Program X/Y describe the drawing, in mm, with Y away from the operator.
-// Scene +Y is up. The stock and tool train are magnified together 2:1.
+// Scene +Y is up. All linear axes use the same scale as the stock.
 import {millScale,cutData,flutes,rapidLimit,traverse,removal} from './mill-rates.mjs';
 export {millScale};
 const rad=Math.PI/180,tau=Math.PI*2,park=112.5,pivot=79;
@@ -105,7 +105,7 @@ function changer(t){
    t<1.9?'Clamp drawbar':t<ungrip?'Clear changer arm':'Stow tool pocket';
  return {stage,flip,
    arm:flip+Math.PI/2*(1-motion(engage,.9)+motion(1.9,ungrip)),
-   drop:.101*(motion(.98,1.15)-motion(1.65,1.82)),
+   drop:.0505*(motion(.98,1.15)-motion(1.65,1.82)),
    pocket:-Math.PI/2*(1-motion(.045,.53)+motion(2.27,2.755)),
    manifold:Math.PI/2*(motion(.045,.47)-motion(2.33,2.755))}
 }

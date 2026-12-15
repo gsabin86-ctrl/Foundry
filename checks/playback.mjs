@@ -2,7 +2,7 @@
 // keeps a slow GPU or an irregular frame rate from changing the test result.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {nightShiftFloor,swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
+import {nightShiftFloor,plateFloor,swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
 import {packingSpot} from '../src/pack-layout.mjs';
 import {clock} from '../src/ops.mjs';
 import {initial,center,mx} from '../src/shop.mjs';
@@ -101,18 +101,32 @@ try{
  near((await morning.saved()).plan.bays[2].seconds,next.bays[2].seconds+1,'Resumes at spindle ready');
  await morning.close();
  console.log('PASS 1× lights out, automated Swiss, stopped mill, next opening, 15-minute warm-up and restart');
+ for(const robot of [false,true]){
+   const demo=await open(plateFloor(robot),{running:true});
+   const m=(await demo.saved()).plan.bays[0];
+   assert.equal(m.conveyor.items.length,12);assert.equal(m.cart.trips,0);
+   await demo.step(60000);
+   const arrived=(await demo.saved()).plan.bays[0];
+   assert.equal(arrived.cart.from,2);assert.equal(arrived.cart.to,2);
+   assert.equal(arrived.cart.ids.length,12);
+   await demo.close()
+ }
+ console.log('PASS · hand and robot mill demos deliver one full 12-plate cart to final QC');
  const tray=await open(swissTrayFloor(),{running:true});
  await tray.step(1900);
  assert.equal((await tray.saved()).plan.bays[0].tray.count,24);
- await tray.step(5300);
+ await tray.step(6900);
  const transfer=await tray.saved();
  assert.equal(transfer.plan.shop.vendor,0);
- assert.equal(transfer.plan.bays[0].tray.loads[0].qty,25);
+ const route=transfer.plan.bays[0].tray;
+ assert.equal(route.count,24);
+ assert.equal(route.picks[0].n,25);
+ assert.equal(route.loads.length,0);
  await tray.close();
  const washin=await open(transfer.plan,transfer.state);
  await washin.step(24000);
  assert.equal((await washin.saved()).plan.shop.vendor,25);
- await washin.step(32000);
+ await washin.step(82000);
  const cart=await washin.saved();
  assert.equal(cart.plan.shop.vendor,28);
  assert.equal(cart.plan.shop.shipping.outsource.lots[0].cassettes[1][1],3);

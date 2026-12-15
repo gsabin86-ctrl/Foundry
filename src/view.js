@@ -1,5 +1,5 @@
 import {outfeedPockets} from './rail.mjs';
-import {exchangeSeconds} from './outfeed.mjs';
+import {exchangeSeconds,pieceRoute} from './outfeed.mjs';
 import {hallLighting} from './night.js';
 import {warmupSeconds,warmRemaining} from './shift.mjs';
 import {machineState,spindleStart} from './machine-state.mjs';
@@ -59,8 +59,8 @@ const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
 const inside={
  swiss:[-.19,1.247,0,.934,.407,.414],
  turn:[-.16,1.238,0,1.02,.138,.305],
- mill:[-.133,1.18,.024,1.063,.372,.34],
- five:[-.133,1.238,.024,1.09,.421,.61]
+ mill:[-.133,1.087,.024,.54,.372,.34],
+ five:[-.133,1.175,.024,.56,.421,.61]
 };
 function lens(m,j,z){
  const {d,h}=installed(m);
@@ -592,24 +592,26 @@ export class View{
    const i=this.plan.bays.indexOf(m);
    const bin=!m.auto&&m.tray.size>1;
    this.frameArea(mx+installed(m).w/2+.44,1.05,center(this.plan,i)+(bin?.65:.05),bin?2.65:2.23,bin?.92:1.05,bin?1.18:1.1);
-   this.trayFollow={id:m.id,n:m.tray.loads.at(-1)?.n??null}
+   this.trayFollow={id:m.id,n:(pieceRoute(m)?m.tray.picks[0]?.n:null)??m.tray.loads.at(-1)?.n??null}
  }
  followTray(dt){
    const f=this.trayFollow,s=this.samples[f.id],m=this.plan.bays.find(v=>v.id===f.id);
    if(!s||!m?.tray||this.walk||this.following||!this.layers.flow){this.trayFollow=null;return}
-   f.n??=m.tray.loads[0]?.n??null;
+   const cutoff=pieceRoute(m)?m.tray.picks[0]:null;
+   f.n??=cutoff?.n??m.tray.loads[0]?.n??null;
    if(f.n==null){if(m.done===m.target)this.trayFollow=null;return}
-   const load=m.tray.loads.find(a=>a.n===f.n);
+   const load=cutoff?.n===f.n?cutoff:m.tray.loads.find(a=>a.n===f.n);
    if(!load){this.trayFollow=null;return}
    const tray=s.pallets.find(o=>o.serial===f.n);
-   if(!tray||load.waiting)return;
+   if(!tray?.visible||load.waiting)return;
    const side=this.width>700&&this.selection?330:0;
-   const span=Math.max(3.17,2.42*this.width/this.height)*this.width/(this.width-side);
+   const loose=load===cutoff;
+   const span=Math.max(loose?1.98:3.17,(loose?1.4:2.42)*this.width/this.height)*this.width/(this.width-side);
    const shift=side*span/this.width*.5;
    const x=tray.position.x+tray.payload.position.x,z=tray.position.z+tray.payload.position.z;
    // Stay on this serial through every station and stop at the handoff.
    const hand=load.bin&&load.t<exchangeSeconds;
-   const yaw=hand?1.13:-.27;
+   const yaw=hand?1.13:loose?.31:-.27;
    this.trackPose(dt,x+Math.cos(yaw)*shift,1.19,z-Math.sin(yaw)*shift,span,hand?.81:.57,yaw)
  }
  watch(m,j){
@@ -818,31 +820,30 @@ export class View{
     if(v.robot){
       const time=phase*v.duration;
       if(time<v.sample.offset)result=v.sample.tending;
-      else if(!result)result={stage:'Convey to next station',axes:{}};
+      else if(!result)result={stage:'Transfer part',axes:{}};
       for(const o of v.hidden||[])o.visible=false
     }
   }
   this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const swiss=v.gang?{inside:true,x:-.105,z:-.034,height:.485}:
-    machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
-    machine?engine.cut.camera?.(phase):null;
-  if(swiss)target.set(mx+swiss.x,v.gang?1.262:1.247,v.z+swiss.z);
+  const swiss=machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
+    machine?engine.cut.camera?.(phase,v.gang):null;
+  if(swiss)target.set(mx+swiss.x,swiss.y??1.247,v.z+swiss.z);
   // The tool pocket sits in the upper left of the regular cutting view.
   // Frame it beside the readout on a wide screen or below it on a phone.
   let changer;
   if(machine&&v.service&&engine.cut.findChange){
     const edge=this.width>945&&c.aspect>1.29?462:0;
-    const height=edge?Math.max(.89,1.22*this.height/(this.width-edge)):.96;
-    target.set(mx-.542-.5*edge*height/this.height,v.m.kind==='five'?1.552:1.434,v.z+.024);
+    const height=edge?Math.max(.55,.96*this.height/(this.width-edge)):.75;
+    target.set(mx-.52-.5*edge*height/this.height,v.m.kind==='five'?1.332:1.214,v.z+.024);
     changer={inside:true,height}
   }
   // A steady aisle view keeps the operator in frame while the spindle cuts.
   const aisle=v.robot&&v.service;
   if(aisle)target.set(mx-.83,1.27,v.z+1.29);
   let transfer;
-  if(v.j>=0&&(v.sample.times[v.j].handle||finishStaffed(v.m,v.j)&&v.sample.times.slice(v.j+1).some(a=>a.handle))){
+  if(v.j>=0&&v.sample.times[v.j].pass?.robot!=null){
     const [y,d,height,tilt,az]=processShot(v.m,v.sample,v.j,v.sample.time);
     target.set(v.sample.times[v.j].x,y,v.z+d);
     transfer={height,tilt:tilt-v.angleHome,yaw:az-v.yawHome}
@@ -929,8 +930,8 @@ export class View{
   if(this.trayFollow){
    const m=this.plan.bays.find(m=>m.id===this.trayFollow.id),a=m.tray.loads.find(a=>a.n===this.trayFollow.n);
    const {seated,behind}=outfeedPockets(m,a?.waiting?a:null);
-   const label=a&&!a.waiting?a.qty+(a.size===1?' on fixture':a.bin?' in bin':' on tray'):
-     seated+' / '+(a?.size??m.tray.size)+(behind?' · '+behind+' at pickup':' at cell');
+   const label=a&&!a.waiting?a.qty+(a.size===1?' in transit':a.bin?' in bin':' on tray'):
+     seated+' / '+(a?.size??m.tray.size)+(pieceRoute(m)&&behind?' · Part '+m.tray.picks[0].n:behind?' · '+behind+' at pickup':' at cell');
    document.getElementById('tripState').textContent=tag(m)+' · '+label
   }else if(pose){
    const r=this.plan.shop.run,chipJob=r&&this.plan.bays.find(m=>m.id===r.id);

@@ -76,6 +76,11 @@ const elapsed=w=>w.time.work+w.time.walk+w.time.idle;
  assert(insert(p,{...unit('mill',2),auto:false}));
  assert(w.tasks.includes('pack:2'));assert(!backup.tasks.includes(2));
  p.bays[0].auto=true;p.bays[0].packMode='robot';
+ // The two staffed steps still require a hand transfer until a process
+ // arm can serve them. Automation at the vise alone leaves that task.
+ assignCrew(p);assert.deepEqual(backup.tasks,[1]);
+ assert.equal(tasksFor(p).find(t=>t.key===1).label,'In-cell part handling');
+ p.bays[0].finishing[0].staffed=false;
  assignCrew(p);assert.deepEqual(backup.tasks,[]);
  assert.deepEqual(shiftTotals(p),{count:2,pay:w.wage+20});
  assert.deepEqual(readPlan(p).shop.personnel.workers[0].tasks,tasksFor(p).map(t=>t.key))

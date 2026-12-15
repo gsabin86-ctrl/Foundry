@@ -5,7 +5,7 @@
 import {machineSize} from './sizes.mjs';
 
 const inch=25.4;
-export const millScale=.002;
+export const millScale=.001; // metres per drawing millimetre
 const limits={vf1:1000,vf2:1000,vf3:1000,vf4:1000,vf5:710,vf6:600,umc500:900,umc750:900,umc1000:900};
 export const rapidLimit=m=>limits[machineSize(m).id];
 

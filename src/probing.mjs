@@ -1,17 +1,15 @@
 import {drawing} from './workpieces.mjs';
-import {millScale} from './mill-path.mjs';
-// Local axes use scene coordinates. Positions are sphere centres relative
-// to the moving pallet. The body, seat and inspection use the same dimensions.
-export const seat=.908,top=.358,ruby=.011,side=.298,land=.223;
+// One scene metre per 1,000 drawing millimetres, from cutoff to carton.
+// Probe positions are the centres of a Ø2 mm ruby, relative to the seat.
+const scale=.001;
+export const seat=.908,top=.358,ruby=.001,side=.298,land=.223;
 export function features(m){
  const job=drawing(m),g=job.geometry;
  if(!job.round){
-   return {round:false,job,x:g.width*millScale/2,z:g.height*millScale/2,bore:0,
-     scale:millScale,base:top-g.thickness*millScale,measure:g.width,depth:.041,
-     datums:g.datums.map(([x,y])=>[x*millScale,-y*millScale])}
+   return {round:false,job,x:g.width*scale/2,z:g.height*scale/2,bore:0,
+     scale,base:top-g.thickness*scale,measure:g.width,depth:g.thickness*scale/2,
+     datums:g.datums.map(([x,y])=>[x*scale,-y*scale])}
  }
- // Keep small turning work legible without changing the dimensional readout.
- const scale=Math.min(.195/g.lengthMM,.273/g.diameterMM);
  const x=g.diameterMM*scale/2,bore=g.boreMM*scale/2,face=g.form[0][1]*g.mm*scale/2;
  const depth=g.lengthMM*scale*(g.form[1][0]+g.form[2][0])*.5;
  const datums=[0,1,2].map(j=>{
@@ -70,7 +68,7 @@ export function inspectionProgram(m,kind,final=false){
        touch({x:a*r,y:top-depth,z:b*r},-a,0,-b,'Bore diameter');
        line(.145,{x:0,y:top-depth,z:0},'Centre in bore')
      }else{
-       const pos={x:a*((round?measure*scale/2:x)+ruby),y:round?top-depth:top-.04,z:b*((round?measure*scale/2:z)+ruby)};
+       const pos={x:a*((round?measure*scale/2:x)+ruby),y:top-depth,z:b*((round?measure*scale/2:z)+ruby)};
        travel(pos.x+a*.04,pos.z+b*.04);
        line(.22,{...at,y:pos.y},'Lower past edge');
        touch(pos,a,0,b,round?'Outer diameter':a?'X faces':'Y faces');

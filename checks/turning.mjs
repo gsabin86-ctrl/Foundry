@@ -304,6 +304,28 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  assert(strokes.every(s=>s.through&&s.clear),'Each axial tool must cut through and clear the bar')
 }
 assert.equal(shapes.size,6);
+// Measure only the live triangles. The reusable buffer also contains
+// vertices from previous passes after a feature has been finished.
+for(const kind of ['swiss','turn'])for(let job=0;job<3;job++){
+ const m={kind,job,material:1},q=turningSpec(m),scene=turning(m);
+ const work=scene.root.getObjectByName('Workpiece'),stock=scene.root.getObjectByName('Feed stock');
+ const size=mesh=>{
+   const {geometry:g}=mesh,box=new Box3(),p=new Vector3();
+   for(let i=0;i<g.drawRange.count;i++){
+     p.fromBufferAttribute(g.attributes.position,g.index.getX(i));
+     box.expandByPoint(p.multiply(mesh.getWorldScale(new Vector3())))
+   }
+   return box.getSize(p)
+ };
+ for(const time of [0,q.part.end+.001,q.swiss?q.send.start+.1:q.cross.start+.1]){
+   scene.update(time/q.duration,time,true);
+   const cut=size(work),raw=size(stock);
+   close(raw.y,q.mm*.001);
+   close(cut.x,q.lengthMM*.001);
+   close(cut.y,(time?q.diameterMM:q.mm)*.001);
+   close(cut.z,cut.y)
+ }
+}
 // Walk past a closed Swiss door at the 1.675 m player eye height. Trace
 // the centre and edges of the sightline through the actual panel and
 // gasket geometry. Labels and the LCD only need a dummy canvas in Node.
@@ -338,6 +360,7 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  const m={kind:'swiss',job,material},q=turningSpec(m),scene=turning(m);
  const find=name=>scene.root.getObjectByName(name);
  const xyz=o=>o.matrixWorld.elements.slice(12,15);
+ const unit=.001/q.scale,toX=x=>-.24+(x+.24)*unit;
  const gang=find('Main gang'),front=find('Front tool block'),work=find('Workpiece'),main=find('Headstock');
  const profiler=find('Gang profiling tool'),blade=find('Gang cutoff'),rougher=find('Gang rougher');
  const rear=find('Rear countersink'),slide=find('Y2 tool slide'),sub=find('X2 carriage');
@@ -377,24 +400,24 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  const frame=new Box3().setFromObject(find('Guide bushing casting'),true);
  assert(Math.abs(frame.max.x-post.min.x)<.01);
  const center=xyz(main)[1];
- assert(post.min.z>.2&&post.max.z<.58&&post.max.y<center+.16);
+ assert(post.min.z>.2*unit&&post.max.z<.58*unit&&post.max.y<center+.16*unit);
  assert.equal(bank.length,8);
  for(const [i,tool] of bank.entries()){
    assert.equal(tool.parent,slide);
    const [,level,z]=xyz(tool);
-   close(level,center-(i<4?0:.08));
-   close(z,.262+i%4*.08);
+   close(level,center-(i<4?0:.0125));
+   close(z,(.262+i%4*.08)*unit);
    const bounds=new Box3().setFromObject(tool,true);
-   assert(bounds.max.x>bounds.min.x&&bounds.max.x<=q.rearTip+1e-7)
+   assert(bounds.max.x>bounds.min.x&&bounds.max.x<=toX(q.rearTip)+1e-7)
  }
  const tray=new Box3().setFromObject(chute,true);
  const bridge=new Box3().setFromObject(find('Z2 saddle'),true);
- assert(tray.max.x<bridge.min.x-q.subHome+q.front-q.noseGrip,'The Z2 slide clears the pan even at pickup');
+ assert(tray.max.x<bridge.min.x+unit*(-q.subHome+q.front-q.noseGrip),'The Z2 slide clears the pan even at pickup');
  for(const tool of tools){
    assert.equal(tool.parent,front);
    // The cutting lip is the leftmost point, facing the main spindle.
    const bounds=new Box3().setFromObject(tool,true);
-   close(bounds.min.x,q.drillZ);assert(bounds.max.x>q.drillZ+q.length)
+   close(bounds.min.x,toX(q.drillZ));assert(bounds.max.x>toX(q.drillZ+q.length))
  }
  const tip=rear.geometry.attributes.position;
  let apex=-Infinity;for(let k=0;k<tip.count;k++)apex=Math.max(apex,tip.getX(k));
@@ -402,53 +425,53 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
    const phase=i/1000,a=pathAt(q,phase),result=scene.update(phase,phase*scene.duration,true);
    scene.root.updateMatrixWorld(true);
    const [face,y,z]=xyz(work);
-   close(face,a.xTip);close(z,a.receiveZ+a.fall*.018+.125*a.discharge);
-   close(xyz(main)[0]+.06,a.head);
+   close(face,toX(a.xTip));close(z,(a.receiveZ+a.fall*.018+.125*a.discharge)*unit);
+   close(xyz(main)[0]+.06,a.head*unit);
    const [base,height,cross]=xyz(gang);
-   close(base,q.base);close(height,xyz(main)[1]+a.gangY);close(cross,-a.x);
+   close(base,toX(q.base));close(height,xyz(main)[1]+a.gangY*unit);close(cross,-a.x*unit);
    for(const [j,b] of pocketsAtHome.entries()){
-     if(pockets[j].userData.tool===a.toolIndex||base+b.min.x>a.end)continue;
-     const dy=Math.max(0,b.min.y+a.gangY,-b.max.y-a.gangY);
+     if(pockets[j].userData.tool===a.toolIndex||base+b.min.x>toX(a.end))continue;
+     const dy=Math.max(0,b.min.y+a.gangY*unit,-b.max.y-a.gangY*unit);
      const dz=Math.max(0,b.min.z+cross,-b.max.z-cross);
-     assert(Math.hypot(dy,dz)>q.radius,'Stock clears inactive gang pocket '+(j+1))
+     assert(Math.hypot(dy,dz)>q.radius*unit,'Stock clears inactive gang pocket '+(j+1))
    }
    for(const [j,tool] of tools.entries()){
      const [tip,level,offset]=xyz(tool);
-     close(tip,q.drillZ);close(level-height,q.frontOffset+j*q.frontPitch);close(offset-cross,q.safe);
-     if(face>=tip&&(!a.axial||j!==a.toolIndex))assert(Math.hypot(level-y,offset-z)>q.radius+q.bore)
+     close(tip,toX(q.drillZ));close(level-height,(q.frontOffset+j*q.frontPitch)*unit);close(offset-cross,q.safe*unit);
+     if(face>=tip&&(!a.axial||j!==a.toolIndex))assert(Math.hypot(level-y,offset-z)>(q.radius+q.bore)*unit)
    }
-   close(xyz(sub)[0],a.chuck);close(xyz(sub)[2],a.subY);
+   close(xyz(sub)[0],toX(a.chuck));close(xyz(sub)[2],a.subY*unit);
    close(result.axes.X1,2*a.x/q.scale);close(result.axes.Y1,a.gangY/q.scale);close(result.axes.Z1,-a.head/q.scale);
    close(result.axes.X2,-a.subY/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
    close(result.axes.Y2,a.backY/q.scale);
-   close(xyz(slide)[1]-center,a.backY);
-   close(xyz(rear)[1]-center,q.rearTool.y+a.backY);
-   close(xyz(rear)[2],q.rearTool.z);
+   close(xyz(slide)[1]-center,a.backY*unit);
+   close(xyz(rear)[1]-center,(q.rearTool.y+a.backY)*unit);
+   close(xyz(rear)[2],q.rearTool.z*unit);
    close(result.feedRate,a.feedRate);close(result.rpm,a.rpm);
-   close(scene.partition.tube.position.x,a.head);
-   if(a.axial&&(a.contact||face>=q.drillZ)){
+   close(scene.partition.tube.position.x,a.head*unit);
+   if(a.axial&&(a.contact||face>=toX(q.drillZ))){
      const tool=xyz(tools[a.toolIndex]);
-     close(tool[0],q.drillZ);close(tool[1],y);
+     close(tool[0],toX(q.drillZ));close(tool[1],y);
      if(q.ops[a.toolIndex].type==='bore'){
        const lip=new Vector3(0,q.bore,0).applyMatrix4(tools[a.toolIndex].matrixWorld);
-       close(lip.x,q.drillZ);close(lip.y,y);
-       if(a.contact)close(lip.z,z-a.width);
-       else assert(lip.z>=z-a.width-1e-7)
+       close(lip.x,toX(q.drillZ));close(lip.y,y);
+       if(a.contact)close(lip.z,z-a.width*unit);
+       else assert(lip.z>=z-a.width*unit-1e-7)
      }else close(tool[2],z);
-     if(a.contact)close(face-tool[0],a.depth);
+     if(a.contact)close(face-tool[0],a.depth*unit);
      close(result.axes.X2,0);close(result.axes.Z2,0)
    }
    if(a.contact&&!a.axial&&!a.back){
      const holder=a.feed<1?a.finish?profiler:rougher:blade;
      assert.equal(holder.userData.tool,a.toolIndex);
      const tool=xyz(holder);
-     close(tool[0],a.z);close(tool[1],y);close(tool[2],-a.x)
+     close(tool[0],toX(a.z));close(tool[1],y);close(tool[2],-a.x*unit)
    }
    if(a.back){
      const tool=xyz(rear);
      close(result.axes.Y2,12.5);
      close(tool[1],y);close(tool[2],z);
-     assert(Math.abs(tool[0]+apex-(face-q.length)-q.bore-a.backDepth)<1e-7);
+     assert(Math.abs(tool[0]-face+(apex+q.length-q.bore-a.backDepth)*unit)<1e-7);
      close(work.rotation.x,a.subAngle)
    }
  }

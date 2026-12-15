@@ -86,6 +86,9 @@ for(const seconds of [4.2,33.75,191,221]){
 // boundaries. Frequent saves must never round the counter or the period.
 {
  let p=automationFloor();
+ // Isolate uninterrupted spindle clocks. A slow process rail fills all
+ // six Swiss pickup slots in the mixed demo and intentionally stops it.
+ p.bays[0].route=[];p.bays[0].finishing=[];
  const initialState=p.bays.map(m=>({cycle:m.cycle,done:m.done,seconds:m.seconds}));
  let elapsed=0;
  for(let i=1;i<=900;i++){

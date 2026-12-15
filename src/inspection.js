@@ -2,95 +2,71 @@ import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {finishedTurn} from './turning-metal.js';
 import {finishedMill} from './mill-stock.js';
+import {millScale} from './mill-path.mjs';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
 import {features,seat,top,ruby,park} from './probing.mjs';
 
 const white=0xe6ebee,trim=0x39414c,black=0x141b24,rail=0xb7c3ce,gray=0x647587,blue=0x1f66af;
 const tau=2*Math.PI;
-function plateFixture(b,indexed){
- // Dowel-located raised fixture leaves the side faces accessible.
- b.soft(0,.186,0,.45,.072,.429,0x4f606f);
- for(const a of [-1,1]){
-   b.box(0,.225,.18*a,.286,.007,.007,black);
+// A compact pedestal lives on each table. The interchangeable locating
+// head sets the top datum without carrying a base plate with the work.
+export function fixture(m){
+ const b=new Parts(),{round,x,z,base,bore}=features(m);
+ const r=round?.065:.105;
+ b.fold(0,.014,0,2*r+.058,.028,2*r+.04,trim);
+ b.fold(0,.031,0,2*r+.042,.006,2*r+.024,rail);
+ for(const d of [-1,1])for(const a of [-1,1]){
+   b.tube(d*r,.036,a*(r-.004),.012,.004,gray);
+   b.tube(d*r,.038,a*(r-.004),.006,.001,black)
+ }
+ const h=base-.07;
+ if(round){
+   b.tube(0,.034+h*.5,0,.088,h,gray);
+   b.tube(0,.058,0,.113,.047,trim);
+   for(const dy of [.042,.067,base-.052])b.tube(0,dy,0,.116,.004,rail);
+   b.tube(0,base-.028,0,.112,.016,trim);
+   b.tube(0,base-.019,0,.094,.004,rail);
+   b.tube(0,base-.012,0,.051,.01,black);
+   // The part sits on a short stepped rest with an open centre.
+   const outer=x*.91,inner=bore?bore+.0005:outer*.51;
+   const ring=new T.LatheGeometry([[inner,0],[outer,0],[outer,.007],[inner,.007],[inner,0]].map(pair=>new T.Vector2(...pair)),48);
+   surface(b.root,ring,{color:0xc9d4db,metalness:.67,roughness:.32,side:T.DoubleSide},0,base-.007,0)
+ }else{
+   b.fold(0,.034+h*.5,0,.142,h,.092,gray);
    for(const d of [-1,1]){
-     b.tube(.186*a,.226,.178*d,.036,.009,rail);
-     b.tube(.186*a,.232,.178*d,.024,.006,black);
-     b.tube(.186*a,.236,.178*d,.014,.003,gray)
+     b.box(d*.06,.034+h*.5,.046,.012,h,.003,trim);
+     b.box(0,.034+h*.5,d*.047,.066,h*.8,.002,trim)
+   }
+   b.fold(0,base-.026,0,2*x,.02,2*z,trim);
+   b.fold(0,base-.013,0,1.76*x,.006,1.76*z,rail);
+   for(const a of [-1,1])for(const d of [-1,1]){
+     b.tube(a*x*.7,base-.005,d*z*.66,.018,.01,gray)
    }
  }
- if(!indexed){
-   b.soft(0,.234,0,.374,.024,.281,0x25303a);
-   b.box(0,.262,0,.312,.032,.226,rail);
-   return
- }
- // On the robot route the transport forks straddle a separate locator.
- // The broad faces stay clear of the jaws, leaving the part accessible
- // both on the extended slide and on the raised processing nest.
- const slide=new Parts(),pads=new Parts(),nest=new Parts();
- nest.fold(0,.246,0,.168,.044,.191,trim);
- nest.box(0,.273,0,.184,.01,.206,rail);
- for(const d of [-1,1]){
-   b.box(.124*d,.224,0,.061,.004,.35,black);
-   b.box(.124*d,.228,0,.042,.004,.35,rail);
-   slide.fold(.124*d,.239,-.058,.049,.018,.326,trim);
-   slide.box(.124*d,.254,-.058,.036,.012,.318,gray);
-   for(const a of [-1,1]){
-     pads.fold(.124*d,.267,.076*a,.038,.014,.047,trim);
-     pads.box(.124*d,.276,.076*a,.036,.004,.045,rail);
-   }
- }
- const forks=slide.done(),tips=pads.done(),datum=nest.done();
- forks.add(tips);
- forks.name='Pallet forks';datum.name='Process locator';
- b.root.add(forks,datum);
- return (extension=0,raised=0)=>{
-   forks.position.z=extension;
-   tips.position.y=-.016*raised;
-   datum.position.y=-.034*(1-raised)
- }
+ const rest=b.done();
+ rest.name='Process locator';
+ return rest
 }
 function surface(parent,geometry,options,x=0,y=0,z=0){
  const o=new T.Mesh(geometry,groundMetal(new T.MeshStandardMaterial(options)));
  o.position.set(x,y,z);o.userData.own=true;o.receiveShadow=true;
  parent.add(o);return o
 }
-// Fixtures stay on the pallet while the actual job geometry is transferred.
-export function workpiece(m,indexed=false){
- const b=new Parts(),payload=new T.Group(),metal=metals[m.material].metal,{round,x,scale,base}=features(m);
- b.soft(0,.046,0,.59,.082,.597,0x18515b);
- b.box(0,.092,0,.56,.018,.565,0x89a2b0);
- b.soft(0,.117,0,.546,.034,.545,trim);
- b.soft(0,.142,0,.482,.016,.468,gray);
- for(const a of [-1,1])for(const d of [-1,1]){
-   b.tube(.245*a,.141,.24*d,.025,.018,rail);b.tube(.245*a,.151,.24*d,.014,.003,black);
-   b.tube(.245*a,.122,.26*d,.016,.012,black,'z')
- }
- for(const d of [-1,1]){
-   b.box(d*.242,.16,0,.039,.05,.084,black);
-   b.box(d*.231,.186,0,.053,.009,.084,rail);
-   b.tube(d*.242,.192,0,.018,.004,trim)
- }
- let locate;
- if(round){
-   // A raised collet nest supports the flange from below. The bore stays open.
-   const r=Math.max(.055,x+.026),h=base-.15;
-   b.tube(0,.15+h/2,0,r*2,h,trim);
-   b.tube(0,base-.004,0,2*r+.006,.008,rail);
-   b.tube(0,base+.0002,0,2*x-.003,.0004,black);
-   for(let k=0;k<6;k++){
-     const a=k*tau/6,d=r-.009;
-     b.tube(d*Math.sin(a),base+.0004,d*Math.cos(a),.009,.001,black)
-   }
-   const body=finishedTurn(m,metal,scale);
-   body.position.y=base;payload.add(body)
- }else{
-   locate=plateFixture(b,indexed);
-   const body=finishedMill(m,metal);body.position.y=top;payload.add(body)
- }
- const part=b.done();part.add(payload);part.payload=payload;
- if(locate){part.locate=locate;locate()}
- // Dynamic elements do not cast a stale silhouette into the static shop map.
+
+// The same physical part is held in the fingers, seated on the station
+// and released. Only translation and rotation change during a handoff.
+export function workpiece(m){
+ const part=new T.Group(),payload=new T.Group(),metal=metals[m.material].metal;
+ const {round,x,scale,base,measure,job}=features(m);
+ const body=round?finishedTurn(m,metal,scale):finishedMill(m,metal);
+ if(!round)body.scale.setScalar(scale/millScale);
+ body.position.y=round?base:top;
+ part.name=job.code+' · loose part';
+ part.add(payload);payload.add(body);part.payload=payload;
+ part.partRadius=x;part.gripRadius=measure*scale/2;
+ part.partCenter=(out=new T.Vector3(),index=0,along=.5)=>
+   payload.localToWorld(out.set(0,base+(top-base)*along,0));
  part.traverse(o=>o.castShadow=false);
  return part
 }
@@ -134,8 +110,8 @@ function table(b){
      b.tube(.089*k*d,.903,.518*s,.007,.001,black)
    }
  }
- b.soft(0,.907,0,.651,.009,.651,0x626e78);
- b.soft(0,.911,0,.62,.002,.62,black)
+ b.soft(0,.9035,0,.651,.005,.651,0x626e78);
+ b.soft(0,.907,0,.62,.002,.62,black)
 }
 function bridge(b,title,accent){
  for(const d of [-1,1]){
@@ -224,10 +200,11 @@ function probe(b){
  b.tube(0,.115,0,.041,.043,trim);
  b.tube(0,.103,0,.043,.009,0xc3792d);b.tube(0,.088,0,.036,.015,rail);
  b.tube(0,.076,0,.022,.014,black);
- b.tube(0,.061,0,.011,.018,0xddd6b5);b.tube(0,.034,0,.0065,.054,0xe0dcd1);
+ // The slim stem fits inside the 6 mm bore at all four touch points.
+ b.tube(0,.061,0,.011,.018,0xddd6b5);b.tube(0,.043,0,.004,.018,0xe0dcd1);
+ b.tube(0,.017,0,.0013,.034,0xd9ddd8);
  for(let j=0;j<8;j++)b.tube(.021*Math.cos(j*tau/8),.12,.021*Math.sin(j*tau/8),.004,.019,black);
  surface(b.root,new T.SphereGeometry(ruby,24,16),{color:0xde0037,roughness:.16,metalness:.23,emissive:0x9b001b,emissiveIntensity:.5});
- b.part('ball',-.004,.005,.008,.004,.004,.004,0xffccd5,0,0,0,false)
 }
 function camera(b){
  b.tube(0,.133,0,.092,.118,black);
@@ -301,7 +278,7 @@ export function inspectionMachine(originX,originZ,kind,title,add,final=false){
    const g=c.getContext('2d'),falloff=g.createRadialGradient(24,24,0,24,24,24);
    falloff.addColorStop(0,'rgba(12,19,30,.76)');falloff.addColorStop(1,'rgba(12,19,30,0)');
    g.fillStyle=falloff;g.fillRect(0,0,48,48);
-   spot=new T.Mesh(new T.PlaneGeometry(.052,.052),new T.MeshBasicMaterial({
+   spot=new T.Mesh(new T.PlaneGeometry(.005,.005),new T.MeshBasicMaterial({
      map:new T.CanvasTexture(c),transparent:true,depthWrite:false
    }));
    spot.userData.own=true;spot.rotation.x=-Math.PI/2;spot.position.y=seat+top+.0003;x.add(spot)

@@ -9,7 +9,7 @@ import {swissTray} from './swiss-tray.js';
 import {person} from './people.js';
 import {workerFor} from './presence.mjs';
 import {cartTrip} from './cart-path.mjs';
-import {cartLayout} from './carts.mjs';
+import {cartLayout,deckSlot,deckCount,millCart,millInspection} from './carts.mjs';
 
 const steel=0xa0a39b,zinc=0x878e8e,rim=0xc6cbc7,iron=0x535c5f,rubber=0x20272d;
 const deck=.9,gripY=1.014,gripZ=.665,radius=.014;
@@ -119,29 +119,42 @@ function load(m){
  const cargo=new T.Group(),job=drawing(m),metal=metals[m.material].metal;
  cargo.name='Lot · '+job.code;
  if(m.tray&&m.tray.size>1){
-   const tray=swissTray(m);
-   tray.position.set(0,m.auto?-.004:-tray.bottom,-.113);cargo.add(tray);
+   const tray=swissTray(m,true);
+   tray.position.set(0,-tray.bottom,-.113);cargo.add(tray);
    return {cargo,fill:n=>tray.fill(n,-1,0,1,m.tray.size)}
  }
  const turned=job.round,part=turned?finishedTurn(m,metal):finishedMill(m,metal);
  const spec=job.geometry,s=turned?1:.001/millScale;
- const {capacity,columns,pitchX,pitchZ,rotated}=cartLayout(m);
- const matrix=new T.Matrix4(),size=new T.Vector3(s,s,s);
+ const layout=cartLayout(m),{capacity,rotated}=layout;
+ const size=new T.Vector3(s,s,s);
+ const slots=Array.from({length:capacity},(_,j)=>{
+   const matrix=new T.Matrix4(),[x,z]=deckSlot(layout,j);
+   if(turned)matrix.makeRotationZ(pi/2);
+   else matrix.makeRotationY(rotated?pi/2:0);
+   return matrix.scale(size).setPosition(x,turned?.001:spec.thickness*.001+.001,z)
+ });
  const children=turned?[part]:part.children;
  for(const mesh of children){
    const copies=new T.InstancedMesh(mesh.geometry,mesh.material,capacity);
-   for(let j=0;j<capacity;j++){
-     if(turned)matrix.makeRotationZ(pi/2);
-     else matrix.makeRotationY(rotated?pi/2:0);
-     matrix.scale(size);
-     matrix.setPosition((j%columns-(columns-1)*.5)*pitchX*.001,turned?.001:spec.thickness*.001,
-       -.475+pitchZ*.001*(.5+Math.floor(j/columns)));
-     copies.setMatrixAt(j,matrix)
-   }
+   slots.forEach((matrix,j)=>copies.setMatrixAt(j,matrix));
    copies.computeBoundingSphere();copies.receiveShadow=true;copies.userData.own=true;
    cargo.add(copies)
  }
- return {cargo,fill:n=>{for(const mesh of cargo.children)mesh.count=Math.min(capacity,n)}}
+ // Keep unmeasured parts in their original pockets. As each part
+ // passes, the inspector sets it in the first available cleared slot.
+ let first=0,skip=0;
+ return {cargo,fill(n,check){
+   const passed=check?.passed??0,gap=(check?.next??0)-passed;
+   const count=Math.min(capacity,n);
+   for(const mesh of cargo.children){
+     if(first!==passed||skip!==gap){
+       for(let j=0;j<capacity;j++)mesh.setMatrixAt(j,slots[j<passed||j>=count?j:j+gap]);
+       mesh.instanceMatrix.needsUpdate=true
+     }
+     mesh.count=count
+   }
+   first=passed;skip=gap
+ }}
 }
 
 export function workCart(p,m,i,b,scene,moving,add,wall,flag){
@@ -156,11 +169,13 @@ export function workCart(p,m,i,b,scene,moving,add,wall,flag){
    const leg=cartTrip(p,m,a,to),at=leg.at(c?.elapsed??0);
    root.position.set(at.x,0,at.z);root.rotation.y=at.yaw;
    for(const rotate of wheels)rotate(at);
-   cargo.visible=!!(at.loaded&&c?.qty&&scene.layers.flow);
+   const check=millInspection(m),qc=m.route.length;
+   const stacked=check?.qty??(millCart(m)&&a===qc?c.qty:deckCount(p,m));
+   cargo.visible=!!((stacked||at.loaded&&c?.qty)&&scene.layers.flow);
    if(cargo.visible){
-     fill(c.qty);
-     const take=1-smooth(c.elapsed,leg.pickup,leg.launch);
-     const give=smooth(c.elapsed,leg.drop,leg.duration);
+     fill(stacked||c.qty,check);
+     const take=stacked?0:1-smooth(c.elapsed,leg.pickup,leg.launch);
+     const give=a===to||millCart(m)&&to===qc?0:smooth(c.elapsed,leg.drop,leg.duration);
      // A slight lift over the pan lip at each handoff.
      const side=to===m.route.length||m.assembly&&!m.outside?-1:1;
      const reach=a===-1?.42:.245;

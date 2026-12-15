@@ -4,7 +4,8 @@ import './people-floor.mjs'; // Floor labels in a headless scene.
 import {initial,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {onePerson} from '../src/task-catalog.mjs';
-import {cartCapacity,prepareCarts} from '../src/carts.mjs';
+import {cartCapacity,prepareCarts,cartStatus,cartDisplay,onGauge,cartLayout,deckSlot} from '../src/carts.mjs';
+import {laneFor} from '../src/conveyor.mjs';
 import {cartTrip,cartStop,cartHome} from '../src/cart-path.mjs';
 import {cartPickupX,cartBayZ} from '../src/cart-floor.mjs';
 import {bayZ} from '../src/handling.mjs';
@@ -109,4 +110,52 @@ function fixture(kind,job,auto,steps=0){
 fixture('swiss',1,false);fixture('swiss',0,true);
 fixture('turn',0,false);fixture('five',1,true);
 fixture('mill',0,false);fixture('mill',2,true,5);
-console.log('Cart motion, hand placement, payload bounds, part counts and staff visibility passed.');
+
+// The second and fourth serials will fail final QC. Neither may leave
+// the deck before being measured. Only one part can occupy the gauge.
+for(const kind of ['mill','five']){
+ const p=emptyFloor(initial());
+ p.shop.transport='cart';
+ insert(p,{...unit(kind,1),auto:true,route:[],finishing:[],outside:false});
+ onePerson(p);prepareCarts(p);
+ const m=p.bays[0],c=m.cart,lane=laneFor(p,m,0),layout=cartLayout(m);
+ const ids=[1,2,3,4,5],items=ids.map(n=>({n,t:lane.collectAt,h:n===2||n===4}));
+ m.done=ids.length;m.conveyor={items};
+ const scene={layers:{flow:true}};
+ let draw;
+ const {cargo}=workCart(p,m,0,null,scene,(o,f)=>draw=()=>f(o,c.elapsed),()=>{});
+ function verify(slots,gauge){
+   draw();
+   const shown=cartDisplay(p,lane,items);
+   assert.deepEqual(shown.map(a=>a.n),gauge?[gauge]:[]);
+   assert(shown.every(a=>onGauge(m,a)));
+   assert.equal(cartStatus(p,m).qty,slots.length);
+   assert.equal(cargo.visible,!!slots.length);
+   if(!slots.length)return;
+   loadCheck(m,cargo,slots.length);
+   near(cargo.position.x,0);near(cargo.position.y,.9);
+   const matrix=new Matrix4();
+   for(const mesh of cargo.children)slots.forEach((j,i)=>{
+     mesh.getMatrixAt(i,matrix);
+     const [x,z]=deckSlot(layout,j);
+     near(matrix.elements[12],x);near(matrix.elements[14],z)
+   })
+ }
+ Object.assign(c,{ids,from:-1,to:0,qty:5,elapsed:cartTrip(p,m,-1,0).duration-.01});
+ verify([0,1,2,3,4]);
+ Object.assign(c,{from:0,to:0,qty:0,elapsed:0});
+ const expected=[[1,2,3,4],[0,2,3,4],[0,3,4],[0,1,4],[0,1]];
+ for(const [i,slots] of expected.entries()){
+   c.index=i;
+   if(i)items[i-1].t=lane.gate+lane.dwell;
+   items[i].t=lane.gate;
+   verify(slots,ids[i])
+ }
+ Object.assign(c,{index:0,to:1,ids:[1,3,5],qty:3});
+ items.splice(3,1);items.splice(1,1);
+ verify([0,1,2]);
+ Object.assign(c,{to:0,ids:[1],qty:0});
+ items.length=1;
+ verify([],1)
+}
+console.log('Cart motion, hand placement, payload bounds, QC slot ownership and staff visibility passed.');

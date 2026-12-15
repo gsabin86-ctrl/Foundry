@@ -151,11 +151,11 @@ for(const kind of ['swiss','turn']){
  assert(!canLoadBar(p.shop,m))
 }
 
-// An employee can carry a bin while the separate bar loader is working.
+// An employee can carry a cutoff while the separate bar loader is working.
 {
  const p=swissTrayFloor(false),m=p.bays[0];
  tick(p,2+seatingSeconds+.33);
- const item=m.tray.loads[0],t=item.t;
+ const item=m.tray.picks[0],t=item.t;
  m.stock.staged=1;m.stock.transfer=.5;
  advanceTraffic(p,.5,true);near(item.t,t);
  m.barRobot=true;advanceTraffic(p,.5,true);near(item.t,t+.5)

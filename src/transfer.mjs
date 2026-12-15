@@ -1,7 +1,7 @@
 import {machineSize} from './sizes.mjs';
 import {millScale,rapidLimit,slideProfile} from './mill-rates.mjs';
 // A single reversible clock owns the part. Local X runs along the cell,
-// +Z faces the aisle. All targets are the centre of the 360 × 248 × 80 billet.
+// +Z faces the aisle. All targets are the centre of the 180 × 124 × 40 billet.
 export const pickTime=1.23,loadTime=40,seatTime=32.05,depositTime=32.1,releaseTime=32.48,beltTime=34.05;
 // The 40 s reference path has a closed-door interval from 13.2 to
 // 22.71. Only this interval grows with the part program. Keep the
@@ -32,7 +32,7 @@ export const source=[-3.69,1.105,.394];
 export const tableDatum=.024;
 export function sites(m){
  const five=(m.kind??m)==='five';
- return {vise:[-.133,five?1.23:1.112,five?.79:.693],belt:[machineSize(m).w/2+.36,1.226,.55]}
+ return {vise:[-.133,five?1.171:1.053,five?.79:.693],belt:[machineSize(m).w/2+.36,1.246,.55]}
 }
 // Short acceleration and deceleration, with a steady pace down the aisle.
 export function walkProgress(t,a,b){
@@ -55,14 +55,14 @@ function path(m){
    [9.57,v,'Clear vise'],[10.18,clear(v),'Withdraw'],[11.28,carry(v),'Close doors'],
    [cutStart,park,'Machine part'],[22.94,park,'Open doors'],[24.15,carry(v),'Reach for part'],
    [25.12,clear(v),'Lower to part'],[25.84,v,'Grip finished part'],[26.24,v,'Release vise'],
-   [26.6,v,'Lift from vise'],[27.23,clear(v),'Clear mill'],[28.24,carry(v),'Carry to conveyor'],
-   [30.24,carry(b),'Position on pallet'],[31.37,clear(b),'Set down part'],[seatTime,b,'Release part'],
-   [releaseTime,b,'Clear conveyor'],[33.12,clear(b),'Dispatch pallet'],[34.14,carry(b),'Return to stock'],
+   [26.6,v,'Lift from vise'],[27.23,clear(v),'Clear mill'],[28.24,carry(v),'Carry to outfeed'],
+   [30.24,carry(b),'Position at outfeed'],[31.37,clear(b),'Set down part'],[seatTime,b,'Release part'],
+   [releaseTime,b,'Clear part'],[33.12,clear(b),'Clear outfeed'],[34.14,carry(b),'Return to stock'],
    [38.77,carry(s),'Reach over tray'],[loadTime,clear(s),'Approach blank']
  ]
 }
 const paths=new Map();
-export function tendAt(m,t){
+export function tendAt(m,t,slot=null){
  const id=machineSize(m).id+(m.auto===false?'-hand':'');
  if(!paths.has(id)){
    const mm=(sites(m).vise[2]-tableDatum)/millScale;
@@ -79,12 +79,30 @@ export function tendAt(m,t){
  const door=e(4.82,6.58)-e(11.34,12.67)+e(22.95,24.13)-e(28.3,29.95);
  // Run the Y slide at machine speed between the load and cut stations.
  // Extra time stays parked at the handoff, outside the actual traverse.
- const table=slide.at(t-4.67)-slide.at(t-13.14+slide.time)
+ const table=slide.at(t-3.66)-slide.at(t-13.14+slide.time)
    +slide.at(t-22.79)-slide.at(t-30.09+slide.time);
  const clamped=e(8.84,9.14)-e(26.25,26.58);
  const cut=Math.min(1,Math.max(0,(t-cutStart)/(cutEnd-cutStart)));
- return {t,tcp,stage,door,table,clamped,cut,gap:.219-.039*(first+last),
+ const a={t,tcp,stage,door,table,clamped,cut,gap:.1095-.0195*(first+last),
    held:(t>=pickTime&&t<9.17)||(t>=26.21&&t<depositTime),
    stock:t<pickTime||t>=35.2,loaded:t>=9.17&&t<26.21,finished:t>=cutEnd,
-   milling:t>=cutStart&&t<cutEnd,deposit:t>=depositTime}
+   milling:t>=cutStart&&t<cutEnd,deposit:t>=depositTime};
+ if(slot&&t>28.24&&t<38.77){
+   // Lift clear of the vise before moving the rail. Approach a slot
+   // vertically and leave it vertically, then rejoin the empty return.
+   const [x,y,z,yaw]=slot,aisle=p[4][1][2],high=p[4][1][1];
+   const {vise,belt}=sites(m),via=belt[0]+1.27;
+   const outbound=walkProgress(t,28.24,30.96),back=walkProgress(t,beltTime,38.77);
+   const clear=e(33.12,beltTime),lower=e(30.96,seatTime)-e(releaseTime,33.12);
+   a.tcp=[interpolate(interpolate(interpolate(vise[0],x,outbound),via,clear),source[0],back),
+     interpolate(high,y,lower),interpolate(aisle,z,outbound-clear)];
+   a.yaw=yaw*(e(28.24,30.96)-clear);
+   a.cartReach=e(28.24,30.96)-e(beltTime,35.7);
+   // A jaw occupies 18 mm of the 20 mm lane between adjacent parts.
+   // Crack it open on contact, spreading fully only above the deck.
+   if(t>=depositTime)a.gap=.09+.0015*e(depositTime,releaseTime)+.018*e(32.66,33.12);
+   if(t>=depositTime&&t<beltTime)a.placed=slot;
+   a.stage=t<30.96?'Carry to cart':t<seatTime?'Lower to cart':t<releaseTime?'Release part':t<beltTime?'Clear cart':'Return to stock'
+ }
+ return a
 }

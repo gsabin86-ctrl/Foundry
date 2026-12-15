@@ -38,6 +38,7 @@ function clearance(p,spec){
 let paths=0,hits=0;
 for(const kind of ['swiss','turn','mill','five'])for(let job=0;job<3;job++){
  const m={kind,job},spec=features(m),g=spec.job.geometry;
+ near(spec.scale,.001);near(ruby,.001);
  for(const mode of ['optical','cmm'])for(const final of [false,true]){
    const c=inspectionProgram(m,mode,final),optical=mode==='optical';paths++;
    const beginning=c.at(0),end=c.at(c.duration);

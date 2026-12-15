@@ -4,8 +4,8 @@ import {emptyFloor,Shops,swissTrayFloor} from '../src/shops.mjs';
 import {advance,freshJob} from '../src/ops.mjs';
 import {archiveLot,shortages,stockFor,switchLot} from '../src/materials.mjs';
 import {editTrays,emptyTray,seatingSeconds,trayGood} from '../src/trays.mjs';
-import {carriageX,outfeedPockets,riding} from '../src/rail.mjs';
-import {binInHand,exchangeSeconds} from '../src/outfeed.mjs';
+import {carriageX,outfeedPockets,backSeconds} from '../src/rail.mjs';
+import {binInHand,exchangeSeconds,pickupSlots} from '../src/outfeed.mjs';
 import {swissTray} from '../src/swiss-tray.js';
 import {trayLayout} from '../src/tray-layout.mjs';
 import {routePlan} from '../src/process-route.mjs';
@@ -95,23 +95,24 @@ for(const [index,capacity] of [16,25,16].entries()){
  assert.equal(o.queue,0);assert.equal(o.boxes,1);assert.equal(o.last.qty,7)
 }
 
-// A staffed wash station holds an in-progress tray overnight. An
+// A staffed wash station holds a loose piece overnight. An
 // automated one can still finish and queue the tray for hand packing.
 for(const staffed of [true,false]){
  const p=job(1,{auto:true,lights:true,outside:true,route:['wash'],
    finishing:[{staffed,assigned:true,wage:26}]}),s=p.shop,m=p.bays[0];
- const [wash]=routePlan(p,m,0).times,until=m.cycle+seatingSeconds+wash.begin+1;
+ const [wash]=routePlan(p,m,0).times,until=m.cycle+wash.begin+1;
  s.shifts=1;s.shiftHours=8;s.minutes=480-until/60;
  tick(p,until);
- const age=m.tray.loads[0].t;
+ assert.equal(m.tray.loads.length,0);assert.equal(m.tray.count,0);
+ const age=m.tray.picks[0].t;
  assert(age>wash.begin&&age<wash.stop);
  tick(p,180);
  assert.equal(s.vendor,staffed?0:1);assert.equal(s.shipping.outsource.boxes,0);
  if(staffed){
-   close(m.tray.loads[0].t,age);
+   close(m.tray.picks[0].t,age);
    const q=reopen(p);
    tick(q,(1440-q.shop.minutes)*60+1);
-   close(q.bays[0].tray.loads[0].t,age+1)
+   close(q.bays[0].tray.picks[0].t,age+1)
  }
 }
 
@@ -144,24 +145,29 @@ for(const staffed of [true,false]){
 // completed pins wait in the pickup rack during service and return.
 {
  let p=swissTrayFloor(),m=p.bays[0];
- const {rail,times}=routePlan(p,m,0);
+ const {rail,times,delivery}=routePlan(p,m,0);
  const pos=()=>carriageX(rail,m.tray);
  close(pos(),rail.home);
- tick(p,2+seatingSeconds+times[0].begin/2);
- assert(pos()>rail.home&&pos()<times[0].dock);
+ const [first,wash]=times,across=(first.pass.across+first.pass.align)/2;
+ tick(p,2+across);
+ assert(pos()>rail.home&&pos()<first.dock);
  const onRail=pos();
  p=reopen(p);m=p.bays[0];close(pos(),onRail);
- tick(p,1.55);
- close(pos(),times[0].dock);
- tick(p,15.5);
- close(pos(),times[1].dock);
- assert.deepEqual(m.tray.picks,[{n:26,t:0},{n:27,t:0}]);
+ tick(p,first.begin-across+.25);
+ close(pos(),first.dock);
+ tick(p,wash.begin-first.begin);
+ close(pos(),wash.dock);
+ assert.equal(m.tray.count,24);assert.equal(m.tray.loads.length,0);
+ tick(p,delivery.end-wash.begin);
+ assert.deepEqual(m.tray.picks,[{n:26,t:0,h:false},{n:27,t:0,h:false}]);
  assert.equal(outfeedPockets(m).seated,0);
- tick(p,3);
+ assert.equal(m.tray.loads[0].qty,25);
  assert(m.tray.back&&pos()<rail.end&&pos()>rail.home);
  const returning=pos();
  p=reopen(p);m=p.bays[0];close(pos(),returning);
- tick(p,5);close(pos(),rail.home);
+ tick(p,backSeconds(rail,m.tray)+.02);close(pos(),rail.home);
+ assert.equal(m.tray.picks[0].n,26);
+ tick(p,delivery.end);
  assert.equal(outfeedPockets(m).seated,1);
  assert.equal(m.tray.picks[0].n,27);
  tick(p,180);assert.equal(p.shop.vendor,28)
@@ -175,15 +181,17 @@ for(const staffed of [true,false]){
    {staffed:i===1,assigned:true,wage:25})});
  const m=p.bays[0];m.tray.size=2;
  const {rail,times}=routePlan(p,m,0);
- assert(!times[1].handle&&times[2].handle);
+ assert(times.every(v=>v.pass?.robot));
  let full=false;
- for(let i=0;i<1700;i++){
+ const timeout=m.cycle+20*rail.returnAt+60;
+ for(let t=0;t<timeout;t+=.5){
    tick(p,.5);
-   if(m.tray.picks.length===6)full=true;
-   assert(m.tray.picks.length<=6);
-   const loads=m.tray.loads.filter(a=>riding(rail,a));
-   assert(loads.length<=1);
-   if(loads.length||m.tray.back)assert(!m.tray.picks.some(a=>a.t>0))
+   const {picks,loads,back}=m.tray;
+   if(picks.length===pickupSlots)full=true;
+   assert(picks.length<=pickupSlots);
+   assert(picks.slice(back?0:1).every(a=>a.t===0));
+   assert(loads.every(a=>a.routed&&a.t>=rail.finish(a)));
+   if(picks[0]?.t>0)close(carriageX(rail,m.tray),rail.position(picks[0].t))
  }
  assert(full);assert.equal(p.shop.vendor,20);
  assert.equal(copy(p).shop.shipping.outsource.last.qty,20)
@@ -200,22 +208,27 @@ for(const staffed of [true,false]){
  assert.equal(m.tray.count,24);assert.equal(m.tray.loads.length,0);
  assert.equal(p.shop.vendor,0);assert.equal(p.shop.line.cartons,cartons);
  tick(p,.1);
- assert.equal(m.done,25);assert.equal(m.tray.count,0);
- assert.equal(m.tray.loads[0].qty,25);assert(m.tray.loads[0].waiting);
+ assert.equal(m.done,25);assert.equal(m.tray.count,24);
+ assert.equal(m.tray.loads.length,0);
+ assert.deepEqual(m.tray.picks,[{n:25,t:0,h:false}]);
  p=reopen(p);
  const halfway=path.times[1].begin+1;
- m=tick(p,seatingSeconds+halfway);
- close(m.tray.loads[0].t,halfway);
- assert(!m.tray.loads[0].waiting);
+ m=tick(p,halfway);
+ close(m.tray.picks[0].t,halfway);
+ assert.equal(m.tray.count,24);assert.equal(m.tray.loads.length,0);
  p=reopen(p);
- m=tick(p,path.period-halfway-.05);
- assert.equal(m.tray.count,Math.floor((seatingSeconds+path.period-.05)/m.cycle),'Next tray fills during transport');
+ m=tick(p,path.exit-halfway+.01);
+ assert.equal(m.tray.count,0);assert.equal(m.tray.loads[0].qty,25);
+ assert(m.tray.loads[0].routed&&!m.tray.loads[0].waiting);
+ p=reopen(p);
+ m=tick(p,path.period-path.exit-.06);
+ assert.equal(m.tray.picks.length,2,'Later pins wait their turn on the rail');
  assert.equal(p.shop.vendor,0);assert.equal(p.shop.line.cartons,cartons);
  tick(p,.1);
  assert.equal(p.shop.vendor,25);
  assert.equal(p.shop.shipping.outsource.queue,25);
  assert.deepEqual(p.shop.shipping.outsource.lots[0].cassettes,[[25,25]]);
- tick(p,3*m.cycle-path.period-seatingSeconds);
+ tick(p,3*path.rail.returnAt+path.exit-path.period);
  assert.equal(m.done,28);
  assert.equal(m.tray.loads[0].qty,3);assert.equal(m.tray.count,0);
  assert.equal(p.shop.shipping.outsource.lots[0].closed,false);
@@ -227,7 +240,7 @@ for(const staffed of [true,false]){
  tick(copy(p),600)
 }
 
-// A mixed tray still leaves on cutoff 25. Only passed pieces become
+// With no inline inspection mixed trays leave on cutoff 25. Only passed pieces become
 // billable, and every one still needs a final release before assembly.
 {
  let p=job(26,{assembly:true,every:17,force:true},true);
@@ -299,12 +312,18 @@ for(const staffed of [true,false]){
 }
 
 // A route edit preserves all work under its previous destination. At
-// cutoff 51 there is one tray on the cart, one en route and one new pin.
+// cutoff 51, three holds leave exactly two full 24-pin trays, one en route.
 {
  const p=job(52,{every:13,outside:true,route:['optical'],finishing:[null]});
  p.shop.line.packer=false;
- const m=tick(p,51*p.bays[0].cycle);
- assert.equal(m.tray.loads.length,1);assert.equal(m.tray.count,1);
+ const m=p.bays[0];
+ m.tray.size=24;
+ m.stock.local=m.stock.received=51;m.stock.round=0;m.stock.autoStage=false;
+ const {rail}=routePlan(p,m,0);
+ for(let t=0;t<52*rail.returnAt&&!(m.tray.loads.length&&p.shop.vendor);t++)tick(p,1);
+ assert.equal(m.done,51);assert.equal(m.tray.rejects,3);
+ assert.equal(m.tray.loads.length,1);assert.equal(m.tray.count,0);
+ assert.equal(m.tray.loads[0].qty,24);assert.equal(m.tray.loads[0].bad,0);
  assert.equal(p.shop.vendor,24);
  const changed=structuredClone(p);
  changed.bays[0].outside=false;editTrays(p,changed);
@@ -313,6 +332,7 @@ for(const staffed of [true,false]){
  assert.equal(q.shop.shipping.outsource.queue,48);
  assert.equal(trayGood(q.bays[0].tray),0);
  // The final lone pocket fails. It cannot open a new carton or a sale.
+ q.bays[0].stock.local++;q.bays[0].stock.received++;
  tick(q,60);
  assert.equal(q.shop.vendor,48);assert.equal(q.shop.hold,4);
  assert.equal(q.shop.line.queue,0);assert.equal(q.shop.shipping.lots.length,0);

@@ -17,6 +17,8 @@ const normal=(angle=0,C=0)=>new T.Vector3(
 function geometry(m,s){
  const body=finishedMill(m,0xa9b0b3);
  body.updateMatrixWorld();
+ const size=new T.Box3().setFromObject(body,true).getSize(new T.Vector3());
+ near(size.x,s.width*.001);near(size.y,s.thickness*.001);near(size.z,s.height*.001);
  const hit=([x,y],n=normal())=>{
    const origin=new T.Vector3(x*mm,0,-y*mm).addScaledVector(n,.15);
    const ray=new T.Raycaster(origin,n.clone().negate());
@@ -98,17 +100,17 @@ function motion(m,s){
    assert(pose.done>=prev.done&&pose.done<=prev.done+1);
    assert.equal(pose.tool,millTools(m)[pose.toolIndex]);
    if(pose.toolIndex!==prev.toolIndex){changes++;assert(pose.exchange!=null)}
-   if(pose.exchange!=null)assert(tip>=.22&&!contact);
+   if(pose.exchange!=null)assert(tip>=.11&&!contact);
    if(contact){
      const c=s.cuts[pose.op],hole=c.type==='hole';
      visited.add(pose.op);assert.equal(pose.op,pose.done);
      assert.equal(pose.toolIndex,hole?1:0);
      assert(pose.tool.includes('Ø'+c.diameter+' mm'));
      const [x,y]=hole?[c.x,c.y]:c.trace(pose.travel);
-     const point=new T.Vector3(x*mm,.158,-y*mm);
+     const point=new T.Vector3(x*mm,.079,-y*mm);
      const euler=new T.Euler(0,pose.rotate,pose.tilt,'ZYX');
      point.applyEuler(euler).add(new T.Vector3(...table));
-     near(point.x,0);near(point.z,0);near(point.y,.158+pose.surface);
+     near(point.x,0);near(point.z,0);near(point.y,.079+pose.surface);
      const n=normal(c.angle,c.C).applyEuler(euler);
      near(n.x,0);near(n.y,1);near(n.z,0);
      const entry=c.diameter*.5*Math.abs(Math.tan(pose.tilt));
@@ -119,11 +121,11 @@ function motion(m,s){
      assert(.532+Math.abs(table[0])<.686);
      const b=Math.abs(pose.tilt),c=pose.rotate;
      assert(1.112-.211*Math.sin(b)-.070>.929);
-     const halfLength=.18*Math.abs(Math.sin(c))+.124*Math.abs(Math.cos(c));
+     const halfLength=.09*Math.abs(Math.sin(c))+.062*Math.abs(Math.cos(c));
      assert(halfLength<.220);
      if(pose.tilt!==prev.tilt||pose.rotate!==prev.rotate){
-       const halfWidth=.18*Math.abs(Math.cos(c))+.124*Math.abs(Math.sin(c));
-       assert(!contact&&.158*Math.cos(b)+halfWidth*Math.sin(b)<.158+tip)
+       const halfWidth=.09*Math.abs(Math.cos(c))+.062*Math.abs(Math.sin(c));
+       assert(!contact&&.079*Math.cos(b)+halfWidth*Math.sin(b)<.079+tip)
      }
    }else assert.deepEqual(Object.keys(axes),['X','Y','Z']);
    prev=pose
@@ -172,13 +174,13 @@ function toolChanges(m,program){
        // Each lifted holder follows its own physical fork. Neither
        // swaps sides in one frame or detaches while the arm rotates.
        for(const [k,holder] of holders.entries()){
-         mount.set((k?1:-1)*arm.position.x,0,0).applyMatrix4(arm.matrixWorld);
+         mount.set((k?1:-1)*arm.position.x/arm.scale.x,0,0).applyMatrix4(arm.matrixWorld);
          near(mount.x,holder.position.x);near(mount.z,holder.position.z);
-         near(mount.y,holder.position.y+.1415);
-         const halfWidth=.18*Math.abs(Math.cos(p.rotate))+.124*Math.abs(Math.sin(p.rotate));
-         const height=.158*(Math.cos(p.tilt)-1)+halfWidth*Math.abs(Math.sin(p.tilt));
-         assert(holder.position.y>height+.04);
-         if(t>1.15&&t<1.65)assert(holder.position.y+.258<.225+.182)
+         near(mount.y,holder.position.y+.07075);
+         const halfWidth=.09*Math.abs(Math.cos(p.rotate))+.062*Math.abs(Math.sin(p.rotate));
+         const height=.079*(Math.cos(p.tilt)-1)+halfWidth*Math.abs(Math.sin(p.tilt));
+         assert(holder.position.y>height+.02);
+         if(t>1.15&&t<1.65)assert(holder.position.y+.129<.1125+.091)
        }
      }else{
        const active=t<.9?out:next,idle=t<.9?next:out;
@@ -212,7 +214,7 @@ for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries
      assert(b.seconds>0&&mid.rpm<=8100);
      assert.equal(mid.rapid,!!b.motion);
      if(b.exchange){
-       near(mid.rpm,0);near(mid.change.drop,.101);
+       near(mid.rpm,0);near(mid.change.drop,.0505);
        assert.equal(mid.stage,'Swap tools');
        assert(motors[b.tool].stop<=b.start+.61+1e-7)
      }

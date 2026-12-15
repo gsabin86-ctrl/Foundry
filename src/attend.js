@@ -4,19 +4,12 @@ import {mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {tendAt,ease,interpolate,loadTime,millTime,walkProgress} from './transfer.mjs';
 import {workerFor} from './shift-roster.mjs';
-// The stock on the skid is actual size. Match the larger tooling
-// illustration only as the lifted stock approaches the enclosure.
-function loadPose(m,t){
- const a=tendAt(m,t);
- a.scale=.5+.5*ease(t,3.33,6.72);
- a.gap*=a.scale;
- return a
-}
+import {directCart,millSlot,deckCount} from './carts.mjs';
 
 // During a carry, pivot the part and both wrists together. A walking
 // operator faces the direction of travel, then squares up to the vise.
 function stance(m,t){
- const a=loadPose(m,t),e=(l,r)=>ease(t,l,r),spec=machineSize(m);
+ const a=tendAt(m,t),e=(l,r)=>ease(t,l,r),spec=machineSize(m);
  const [x,y,z]=a.tcp;
  const mix=(a,b)=>interpolate(a,b,watch);
  const watch=e(10.6,11.38)-e(24.1,24.85);
@@ -95,7 +88,12 @@ export function attendants(m,z,engine,view,add){
  engine.attendant=attendant;
  engine.run=(seconds,enabled,staff,preview=false)=>{
    const t=Math.min(loadTime,Math.max(0,millTime(m,seconds)));
-   const transfer=loadPose(m,t);
+   let slot;
+   if(arm&&t>28.24&&t<38.77&&directCart(view.plan,m)){
+     const [x,deck,at,yaw]=millSlot(view.plan,m,deckCount(view.plan,m));
+     slot=[x-mx,deck+.02,at-z,yaw]
+   }
+   const transfer=tendAt(m,t,slot);
    const down=!preview&&engine.poweredDown,warm=preview?null:engine.warmElapsed;
    // A cycle preview may turn on motion, but it cannot borrow a
    // machinist who's off shift, walking, or working at another post.
@@ -104,7 +102,7 @@ export function attendants(m,z,engine,view,add){
    // The operator waits at the window on restart. While no one is
    // carrying it, a raw blank stays on the skid and a finished part
    // stays in the vise. Never change the live transfer clock or stock.
-   const a=parked?loadPose(m,18):transfer;
+   const a=parked?tendAt(m,18):transfer;
    if(parked){
      a.cut=transfer.cut;a.poweredDown=down;
      a.loaded=transfer.loaded||transfer.held&&transfer.finished;

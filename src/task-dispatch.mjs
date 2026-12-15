@@ -27,7 +27,8 @@ export function taskDemand(p,key){
     (m.stock.remnant>0||m.stock.square>0&&(i<2||l.sawReady===m.id)&&h?.source!=='feed')&&sawDemand(p,m).blanks>0));
  if(typeof key==='number'){
    const m=p.bays.find(m=>m.id===key);
-   if(!m||m.auto)return false;
+   if(!m)return false;
+   if(m.auto)return !!handCall(m);
    if(binInHand(m)||handCall(m))return true;
    return !cartFull(s,m)&&!warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
      !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!(h?.id===m.id&&h.source!=='inbound'))
@@ -54,7 +55,7 @@ function engaged(p,key){
  if(typeof key==='number'){
    const m=p.bays.find(m=>m.id===key);
    const pass=handCall(m);
-   return m.seconds>1e-7||binInHand(m)||pass&&pass.a.t>pass.pass.start+1e-8||!roundStock(m)&&!!m.stock.transfer
+   return !m.auto&&m.seconds>1e-7||binInHand(m)||pass&&pass.a.t>pass.pass.start+1e-8||!roundStock(m)&&!!m.stock.transfer
  }
  if(key.startsWith('bar:')){
    const m=cell(p,key);

@@ -1,10 +1,11 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
 import {handCall,setHandCall} from './cell-pass.mjs';
-import {advanceCart,cartOwns,onGauge} from './carts.mjs';
+import {advanceCart,cartOwns,onGauge,cartAway} from './carts.mjs';
+import {localItems,advanceCutoffs,lastStroke,transferAt} from './local-flow.mjs';
 import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs';
 import {routePlan} from './process-route.mjs';
-import {gateHold,handLoading} from './handling.mjs';
+import {gateHold,handLoading,handPost} from './handling.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
 import {finishReady,finishStaffed} from './shift.mjs';
 import {workerFor} from './shift-roster.mjs';
@@ -132,12 +133,18 @@ function move(fleet,unit,dt,ready){
  let time=item.t+dt;
  if(lane.collectAt!=null&&!(item.h&&lane.first>=0))time=Math.min(time,lane.collectAt);
  // Do not roll a fixture into the next station without its handler.
- for(const v of lane.times)if(v.pass&&item.t<v.begin-eps){
+ for(const v of lane.times)if(v.pass&&!v.pass.robot&&item.t<v.begin-eps){
    const attending=handCall(lane.m);
    if(item.h&&lane.first>=0&&v.pass.start>=lane.times[lane.first].stop-eps)break;
    if(attending?.a!==item||!lane.tender)time=Math.min(time,Math.max(item.t,v.pass.start));
    else time=Math.min(time,v.begin);
    break
+ }
+ const finish=lastStroke(lane,item);
+ if(finish&&time>=finish.start-eps&&item.t<finish.end-eps){
+   const blocked=lane.collectAt!=null&&finish===lane.delivery&&cartAway(lane.m);
+   if(blocked||!finish.robot&&(handCall(lane.m)?.a!==item||!lane.tender))
+     time=Math.min(time,Math.max(item.t,finish.start))
  }
  // Roll up to the next unstaffed station, or hold the current operation
  // at its exact progress if the shift ended partway through it.
@@ -180,7 +187,7 @@ function step(p,lanes,delta,ready){
  for(const lane of lanes){
    const {m,state}=lane;
    lane.hold=lane.rail&&gateHold(m);
-   lane.tender=!!workerFor(p,m.id);
+   lane.tender=handPost(m)?!!workerFor(p,m.id):!tenderAway(p.shop,m);
    lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
    if(lane.collectAt!=null)advanceCart(p,lane,delta);
    if(!m.tray)arrivals(lane,delta);
@@ -189,6 +196,7 @@ function step(p,lanes,delta,ready){
      lane.blocked=lane.hold||lane.exchange>0&&tenderAway(p.shop,m);
      lane.pending=[];
      for(const item of m.tray.loads){
+       if(item.routed&&item.t<lane.exit)item.t=lane.exit;
        if(item.waiting)lane.pending.push(item);
        else if(!cartOwns(lane,item))fleet.push({lane,item,pos:lane.position(item.t,item.h)})
      }
@@ -198,7 +206,7 @@ function step(p,lanes,delta,ready){
  // Leading carriers move first. Downstream progress takes precedence
  // over new launches when a full belt backs up into a machine lane.
  fleet.sort((a,b)=>a.pos[1]-b.pos[1]||b.pos[0]-a.pos[0]);
- const robots=lanes.filter(l=>l.rail&&!l.hold&&!l.mill&&(l.m.tray.loads.length||l.m.tray.picks.length||l.m.tray.back));
+ const robots=lanes.filter(l=>l.rail&&!l.single&&!l.hold&&!l.mill&&(l.m.tray.loads.length||l.m.tray.picks.length||l.m.tray.back));
  const mills=lanes.filter(l=>l.rail&&!l.hold&&l.mill&&(l.state.back||l.state.items.length||l.state.sent<l.last));
  let elapsed=0;
  do{
@@ -247,6 +255,7 @@ function step(p,lanes,delta,ready){
    for(const l of mills)returnHome(l.rail,l.state,dt)
  }while(elapsed<delta-eps);
  for(const lane of robots)for(const pick of lane.m.tray.picks)if(pick.t<0)pick.t=0;
+ for(const lane of lanes)if(lane.single)advanceCutoffs(p,lane,delta);
  for(const lane of lanes)if(lane.m.tray)for(const item of lane.pending){
    item.t=lane.blocked?Math.max(-seatingSeconds,item.t):Math.min(0,item.t+delta)
  }
@@ -254,7 +263,7 @@ function step(p,lanes,delta,ready){
 
 function modelLane(p,m,i){
  let plan=plans.get(m);
- const key=[i,p.width,p.depth,p.bays.length,p.shop.personnel?.flex,p.shop.transport,m.auto,m.tray?.size,m.size,m.job,m.material,m.outside,m.inspection,
+ const key=[i,p.width,p.depth,p.bays.length,p.shop.personnel?.flex,p.shop.transport,m.auto,m.postRobot,m.tray?.size,m.tray?.picks[0]?.h!=null,m.size,m.job,m.material,m.outside,m.inspection,
    m.assembly,m.route,m.finishing.map(v=>v?.staffed),p.bays.map(v=>v.outside)].join('/');
  if(plan?.key!==key){
    plan={...routePlan(p,m,i),key,state:{items:[]}};
@@ -264,21 +273,35 @@ function modelLane(p,m,i){
  return plan
 }
 export const laneFor=(p,m,i)=>liveBelts.get(p)?.conveyors.find(l=>l.m===m)??modelLane(p,m,i);
+// Stop at the exact gripper return or placement, including at night
+// and during long skips. A loaded pickup rack can wait for a slow CMM.
+export function cutoffBoundary(p,m,i){
+ const t=m.tray,a=t.picks[0];
+ if(a?.h==null&&!t.back)return Infinity;
+ const lane=laneFor(p,m,i);
+ if(!lane.single||gateHold(m))return Infinity;
+ if(t.back&&lane.rail)return backSeconds(lane.rail,t);
+ if(!a)return Infinity;
+ const pass=transferAt(lane,a);
+ if(pass)return pass.end-a.t;
+ const stage=lane.times.find(v=>a.t<v.stop-eps);
+ return stage&&finishReady(p.shop,m,lane.times.indexOf(stage))?stage.stop-a.t:Infinity
+}
 // A transfer starts only when the machine tender has returned from
 // the cut and any Swiss bin exchange has cleared the receiving shelf.
 export function prepareHands(p){
  for(const [i,m] of p.bays.entries()){
    setHandCall(m,null);
-   if(!p.shop.transport||m.auto||m.seconds>eps||!m.route.length)continue;
-   const list=m.tray?.loads??m.conveyor?.items;
+   if(m.auto?!handPost(m):m.seconds>eps)continue;
+   const list=localItems(m)??liveBelts.get(p)?.conveyors.find(l=>l.m===m)?.state.items;
    if(!list?.length)continue;
    const lane=laneFor(p,m,i);
    if(lane.rail)continue;
    for(const a of list){
-     if(a.waiting||a.n>m.done||a.h&&lane.first>=0&&a.t>=lane.times[lane.first].stop-eps)continue;
-     const v=lane.times.find(v=>a.t<v.stop-eps);
-     if(!v)continue;
-     if(v.pass&&a.t>=v.pass.start-eps&&a.t<v.begin-eps)setHandCall(m,{a,pass:v.pass});
+     if(a.waiting||a.n>m.done||a.routed||gateHold(m)||cartOwns(lane,a))continue;
+     const pass=transferAt(lane,a);
+     if(!pass&&a.t>=(lastStroke(lane,a)?.end??lane.times.at(-1)?.stop??0)-eps)continue;
+     if(pass&&!pass.robot&&!(pass===lane.delivery&&cartAway(m)))setHandCall(m,{a,pass});
      break
    }
  }
@@ -304,7 +327,7 @@ export function timeAtPost(p,key,startedOnly=false){
  let left=Infinity;
  for(const [i,m] of p.bays.entries()){
    if(final?m.outside:m.id!==+plus[1]||!finishStaffed(m,j))continue;
-   const items=m.tray?.loads??m.conveyor?.items;
+   const items=localItems(m);
    if(!items?.length)continue;
    const lane=laneFor(p,m,i);
    const {begin,stop}=final?{begin:lane.gate,stop:lane.gate+lane.dwell}:lane.times[j];
@@ -321,7 +344,7 @@ export function timeAtPost(p,key,startedOnly=false){
 export function nextInspection(p){
  let next=Infinity;
  for(const [i,m] of p.bays.entries()){
-   const items=m.tray?.loads??m.conveyor?.items;
+   const items=localItems(m);
    // A mill deposits the next fixture while its gripper is returning,
    // just before the production counter increments.
    const early=m.done<m.target&&m.conveyor?.sent===m.done&&m.seconds>m.cycle-15;
@@ -334,6 +357,11 @@ export function nextInspection(p){
    for(const a of items){
      if(a.waiting||cartOwns(lane,a))continue;
      const held=a.h&&lane.first>=0;
+     const pass=transferAt(lane,a);
+     if(pass){
+       if(pass.robot||handCall(m)?.a===a&&workerFor(p,m.id))next=Math.min(next,pass.end-a.t);
+       continue
+     }
      for(const [j,v] of lane.times.entries()){
        if(held&&j>lane.first)break;
        if(v.pass&&a.t<v.stop-eps){
@@ -382,7 +410,7 @@ export function registerLane(p,scene,lane,ready){
  // at the mill with any recorded inspection holds intact.
  const {state,rail}=lane;
  if(rail?.mill){
-   if(state.back&&!lane.times.some(v=>v.handle&&v.dock===state.back.from))state.back=null;
+   if(state.back&&state.back.from!==lane.delivery?.toDock&&!lane.times.some(v=>v.dock===state.back.from))state.back=null;
    let occupied=false;
    for(const [i,a] of state.items.entries()){
      if(!riding(rail,a))continue;

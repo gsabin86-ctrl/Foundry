@@ -5,7 +5,8 @@ import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
-import {gateHold,barRobot,handLoading} from './handling.mjs';
+import {handCall} from './cell-pass.mjs';
+import {gateHold,barRobot,handLoading,handPost} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits,lengthYield} from './workpieces.mjs';
 import {onShift as working,warming} from './shift.mjs';
@@ -18,7 +19,7 @@ const skills=[...Object.keys(codes),'saw'];
 const maxCrew=50;
 export function stations(p){
  const result=[];
- for(const m of p.bays)if(!m.auto||roundStock(m))result.push({
+ for(const m of p.bays)if(!m.auto||roundStock(m)||handPost(m))result.push({
    id:m.id,label:codes[m.kind]+'-'+String(m.id).padStart(2,'0'),skill:m.kind,auto:m.auto
  });
  if(p.shop.line.saw)result.push({id:'saw',label:'CNC bandsaw',skill:'saw',auto:false});
@@ -120,7 +121,7 @@ export function crewNeeded(p,key){
  if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some(m=>
    (m.stock.remnant>0||m.stock.square>0)&&m.stock.cut<sawCapacity&&sawDemand(p,m).blanks>0));
  const m=p.bays.find(v=>v.id===key);
- if(m&&binInHand(m))return true;
+ if(m&&(binInHand(m)||handCall(m)))return true;
  if(!m||m.done>=m.target||!stockFits(m)||gateHold(m))return false;
  const a=m.stock,h=l.haul;
  if(roundStock(m)&&!barRobot(m)){
@@ -138,7 +139,7 @@ export function crewNeeded(p,key){
 function busy(p,id){
  if(id==='saw')return p.shop.line.cutTime>1e-8;
  const m=p.bays.find(m=>m.id===id),h=p.shop.line.haul;
- return binInHand(m)||handLoading(m)||!m.auto&&m.seconds>1e-8||
+ return !!handCall(m)||binInHand(m)||handLoading(m)||!m.auto&&m.seconds>1e-8||
    h?.id===id&&h.crew==='operator'&&h.picked
 }
 export function served(s,id,when){
