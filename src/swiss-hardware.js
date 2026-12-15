@@ -114,7 +114,78 @@ function housing(){
  const root=b.done();root.name='Subspindle housing';return root
 }
 
-function chuck(nose,units){
+// L32 standard 32 mm configuration. Catalog dimensions in mm, measured
+// from the working face back into the spindle. Only the bore follows the job.
+const tf37={name:'TF37SP',head:47,shank:36.98,length:92};
+const td32={name:'TD32',head:48,shank:42,length:82};
+function sleeve(b,spec,x,mm,radiusMM,facingRight){
+ const {head,shank,length}=spec,R=head/2,r=shank/2;
+ const taperEnd=2+(R-r)/Math.tan(16*Math.PI/180);
+ const profile=[[length,r],[taperEnd,r],[2,R],[.7,R],[0,R-.7],
+   [0,R-2.4],[.14,R-2.55],[.14,R-2.84],[0,R-3],[0,radiusMM+.3],
+   [.3,radiusMM],[6,radiusMM],[6.5,radiusMM+.5],[length,radiusMM+.5],[length,r]];
+ const jaws=revolve(b,bright,profile.map(([d,h])=>[d*mm,h*mm]),24,3,.036);
+ const slots=revolve(b,seal,[[.4*mm,(R-1)*mm],[.4*mm,(radiusMM+.35)*mm]]);
+ for(const part of [jaws,slots]){
+   part.position.x=x;
+   if(facingRight)part.rotation.y=Math.PI
+ }
+ jaws.name=spec.name;
+ return jaws
+}
+
+export function mainCollet(rotor,nose,stockMM){
+ // The spindle has a 39 mm through-hole behind the tapered seat.
+ revolve(rotor,bright,[...nose,[-.538,.029],[-.539,.028],[-.539,.024],
+   [-.541,.024],[-.557,.0195],[-.62,.0195]]);
+ revolve(rotor,seal,[[-.54,.028],[-.5385,.028],[-.5385,.0238],[-.541,.0238]]);
+ sleeve(rotor,tf37,-.538,.001,stockMM/2,true)
+}
+
+export function guideBushing(guide,q){
+ // Recess most of the bushing into the casting. The lip ends 1 mm
+ // behind the parting blade. This assembly lives in cutting coordinates.
+ const mm=q.scale;
+ const ring=(color,section)=>revolve(guide,color,section.map(([x,r])=>[-.24+x*mm,r*mm]));
+ ring(steel,[[0,31.5],[5.8,31.5],[6.6,30.7],[6.6,26.1],[7.4,25.3],[7.4,24.6],[0,24.6]]);
+ flange(guide,-.24+6.6*mm,28.3*mm,10,.87);
+ ring(seal,[[6,24.7],[8.5,24.7],[8.5,24.1],[5,24.1]]);
+ sleeve(guide,td32,-.24+10.75*mm,mm,q.mm/2,true)
+}
+
+function pickupCollet(rotor,radiusMM,units){
+ // Estimated stepped nose from the collet seat out to the existing
+ // bearing. Hold the small diameter through the gang and over the chute.
+ const section=[[.101,.063],[.092,.063],[.085,.057],[.085,.05],
+   [.08,.048],[.079,.043],[.079,.034],[.069,.034],[.063,.032],
+   [.047,.032],[.046,.031],[.039,.031],[.038,.030],[.021,.030],
+   [.0205,.0295],[.0195,.0295],[.019,.030],[.017,.030],[.015,.028],
+   [.004,.028],[.003,.027],[.003,.024],[.019,.0195],[.101,.0195]];
+ // Match the fine turning marks on the guide and tool holders.
+ const nose=revolve(rotor,0x98a7b0,section.map(([x,r])=>[x/units,r/units]),80);
+ nose.scale.setScalar(units);
+ nose.material.roughness=.34;
+ flange(rotor,.079,.041,8,.52,-1);
+ revolve(rotor,seal,[[.005,.027],[.002,.027],[.002,.0238],[.004,.0238]]);
+ const b=new Parts(),fingers=sleeve(b,tf37,0,.001,radiusMM,false);
+ // Open only the gripping land, leaving the outside of the nose and
+ // shank at their nominal sizes even on a small-diameter job.
+ const g=fingers.geometry,open=g.attributes.position.clone();
+ for(let i=0;i<open.count;i++){
+   const y=open.getY(i),z=open.getZ(i),r=Math.hypot(y,z);
+   if(r<=(radiusMM+.31)*.001){
+     const scale=1+.00018/r;
+     open.setY(i,y*scale);open.setZ(i,z*scale)
+   }
+ }
+ g.morphAttributes.position=[open];fingers.updateMorphTargets();
+ const collet=b.done();collet.name='Subspindle collet';
+ return {collet,grip(value){fingers.morphTargetInfluences[0]=1-value}}
+}
+
+function chuck(rotor,nose,units){
+ flange(rotor,.079,.04,8,.52,-1);
+ rotor.tube(.075,0,0,.064,.004,cast,'x');
  const b=new Parts();
  // Form the taper and collet in the same local units so the finish
  // has one grain pitch all the way back to the bearing.
@@ -129,16 +200,14 @@ function chuck(nose,units){
  const fingers=revolve(b,bright,[[.065,.044],[.029,.044],[.024,.048],[.01,.048],[0,.041],
    [0,nose+.003],[.002,nose],[.032,nose]],10,6,.083);
  const collet=b.done();collet.scale.setScalar(units);collet.name='Subspindle collet';
- return {collet,fingers}
+ return {collet,grip(value){fingers.scale.y=fingers.scale.z=1+.086*(1-value)}}
 }
 
-export function swissReceiver(nose,units,offset){
+export function swissReceiver(q,nose,units,offset){
  const root=new T.Group(),body=new T.Group(),rotor=new Parts();
  // Keep the working end slim through the gang and chute. The spindle
  // flares behind the collet, with its bearing inside the head casting.
- const {collet,fingers}=chuck(nose,units);
- flange(rotor,.079,.04,8,.52,-1);
- rotor.tube(.075,0,0,.064,.004,cast,'x');
+ const {collet,grip}=q.tf37?pickupCollet(rotor,nose/q.scale,units):chuck(rotor,nose,units);
  const spindle=rotor.done();
  spindle.add(collet);body.add(housing(),spindle);
  root.name='Subspindle';body.name='X2 carriage';
@@ -147,6 +216,6 @@ export function swissReceiver(nose,units,offset){
    root.position.x=offset+a.chuck*units;
    body.position.z=a.subY*units;
    spindle.rotation.x=a.subAngle;
-   fingers.scale.y=fingers.scale.z=1+.086*(1-a.grip)
+   grip(a.grip)
  }}
 }

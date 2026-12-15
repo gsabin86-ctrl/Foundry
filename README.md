@@ -1,4 +1,4 @@
-# Foundry · Revision AR
+# Foundry · Revision AS
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -434,6 +434,8 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 The two front holders face the material from the X1/Y1 gang. They share a slide with a five-position radial gang. On the sleeve and bushing it carries the parting blade, finishing insert and separate roughing insert, with two spare pockets. The pin leaves the roughing pocket empty. The left-fed Swiss has a recessed back-working tool bank on the operator side of the guide casting. Only the tool block indexes inside the fixed opening. The Y2 ways, ball screw and live-tool drive are concealed behind the wall. The four upper stations sit parallel to the guide on the same horizontal centerline. On the bushing, Y2 raises the lower row 12.5 mm as X2 moves the subspindle across. The bank returns after Z2 clears. The [Star ECAS-20](https://starcnc.com/product/ecas-20/) provides a reference for independent backworking. Foundry uses a generic eight-position bank.
 
 Build, Walk, Cinema and Watch Cycle share one Swiss assembly. The subspindle housing, saddle, rails and gang carrier use the scale of the enclosure. The collet, tools and workpiece keep their drawing dimensions. The saddle follows Z2 while the spindle crosses on X2. The bed and the bracket for the receiving chute leave the chip conveyor clear.
+
+The 32 mm Swiss uses the [L32 standard workholding](https://marucit.com/products/l32.html) as a scale reference. Its [TF37SP collets](https://pronix-tools.com/more-machine-models-collets-guide-bushes/) have a 47 mm head and a 36.98 mm shank over 92 mm overall. Its [TD32 guide bushing](https://selicatooling.com/guide-bushings/) measures 48 mm at the head, 42 mm at the shank and 82 mm overall. The main collet and guide fit the incoming bar. The pickup collet fits the turned diameter. The surrounding spindle noses, housings and clearances are visual estimates.
 
 This is a generic Swiss layout with simplified mounts and a separate view of the cutting area. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 
