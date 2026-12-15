@@ -94,6 +94,22 @@ function frame(c){
  return {X:rx*Math.cos(b)-pivot*Math.sin(b),Y:ry,
     Z:pivot*(Math.cos(b)-1)+rx*Math.sin(b),B,C}
 }
+// These mills all have the 40-taper side-mount double arm. Haas lists
+// 2.8 s tool-to-tool for this option. Presenting and stowing the pocket
+// takes part of that interval. Only the middle half-second is the swap.
+const changeSeconds=2.8,engage=.61,ungrip=2.19;
+function changer(t){
+ const motion=(a,b)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u)};
+ const flip=Math.PI*motion(1.15,1.65);
+ const stage=t<engage?'Present tool pocket':t<.9?'Grip holders':t<.98?'Release drawbar':
+   t<1.15?'Withdraw tools':t<1.65?'Swap tools':t<1.82?'Seat tools':
+   t<1.9?'Clamp drawbar':t<ungrip?'Clear changer arm':'Stow tool pocket';
+ return {stage,flip,
+   arm:flip+Math.PI/2*(1-motion(engage,.9)+motion(1.9,ungrip)),
+   drop:.101*(motion(.98,1.15)-motion(1.65,1.82)),
+   pocket:-Math.PI/2*(1-motion(.045,.53)+motion(2.27,2.755)),
+   manifold:Math.PI/2*(motion(.045,.47)-motion(2.33,2.755))}
+}
 // Compile the actual block times. The spindle starts during the first
 // positioning move. Every engagement begins at full spindle speed, and
 // the spindle stops at an integral turn before the changer takes over.
@@ -114,16 +130,20 @@ function timeline(m){
  const feed=(target,stage,rate,length,params)=>{
    move(length*60/rate,target,stage,{rate,length,...params})
  };
- const start=rpm=>motors.push({start:clock,rpm,ramp:.18+rpm/7100});
+ const start=rpm=>motors.push({start:tool?clock-changeSeconds+ungrip:clock,rpm,ramp:.16+rpm/10100});
  const exchange=()=>{
-   const motor=motors[tool],turns=(clock-motor.start)*motor.rpm/60;
+   // Brake during the final retract and orient while the next pocket
+   // comes down. Restart only after both holders are clear of the arm.
+   const motor=motors[tool],cutEnd=blocks.at(-1).start;
+   const turns=(cutEnd-motor.start)*motor.rpm/60;
    motor.stop=motor.start+Math.ceil(turns)*60/motor.rpm+motor.ramp;
-   move(motor.stop-clock,{},'Orient spindle');
-   move(2.8,{},'Exchange tool',{exchange:true});tool=1-tool
+   move(motor.stop-clock-engage,{},'Orient spindle');
+   move(changeSeconds,{},'Exchange tool',{exchange:true,chapter:tool?null:'Tool change'});
+   tool=1-tool
  };
- const approach=(z,rate,info)=>{
+ const approach=(z,rate,info,xy)=>{
    // End G00 in air. The last millimetre into the stock is a feed move.
-   rapid({Z:z+1},'Approach stock',info);
+   rapid({...xy,Z:z+1},'Approach stock',info);
    const motor=motors[tool];
    move(motor.start+motor.ramp-clock,{},'Spindle up to speed',info);
    feed({Z:z},'Feed to entry',rate,1,info)
@@ -155,8 +175,11 @@ function timeline(m){
    const pos=frame(c),j=paths.length+i;
    const index=pos.B!==at.B||pos.C!==at.C;
    const entry=c.diameter*.5*Math.abs(Math.tan(pos.B*rad));
-   rapid({...pos,Z:park},index?'Index trunnion':'Position table');
-   approach(pos.Z+entry,speeds.drill);
+   // Over the flat blank, move to the first hole during the clear Z
+   // approach. A trunnion index needs full retraction until it ends.
+   const together=!i&&m.kind==='mill';
+   if(!together)rapid({...pos,Z:park},index?'Index trunnion':'Position table');
+   approach(pos.Z+entry,speeds.drill,null,together?pos:undefined);
    feed({Z:pos.Z-c.depth},c.angle?'Drill inclined hole':'Drill blind hole',
      speeds.drill,c.depth+entry,{op:j,plunge:true,chapter:i===0?'Drill':null});
    done++;
@@ -207,17 +230,18 @@ export function millPose(phase,m=false){
  const c=spec.cuts[s.op];
  if(s.mill)[axes.X,axes.Y]=c.trace(t);
  const toolIndex=s.exchange&&t>.5?1-s.tool:s.tool;
+ const change=s.exchange?changer(elapsed):null;
  const contact=(s.plunge&&t>0)||!!s.mill;
  const {spin,rpm}=spindle(motors[toolIndex],time);
  const {X,Y,Z,B,C}=axes;
  const depth=c?.levels?clamp(-Z/c.depth):s.plunge?mix:0;
  const feedRate=s.rate||0;
  return {axes,table:[-X*millScale,0,Y*millScale],tip:Z*millScale,tilt:five?-B*rad:0,rotate:five?C*rad:0,
-   tool:tools[toolIndex],toolIndex,spin,contact,stage:s.stage,progress:clamp(time/last.start),
+   tool:tools[toolIndex],toolIndex,spin,contact,stage:change?.stage||s.stage,progress:clamp(time/last.start),
    surface:c?frame(c).Z*millScale:0,done:s.done,op:s.op,travel:s.mill?t:s.swept?1:0,depth,
    pass:s.pass,finish:s.finish,plunge:s.plunge?t:s.mill||s.swept?1:0,
    rpm:Math.round(rpm),feedRate,rapid,rapidIPM,ipm:(rapid?s.motion.linear.speed(elapsed)*60:feedRate)/25.4,
    rotaryDps:rapid?s.motion.rotary.speed(elapsed):0,
    docMM:s.docMM||0,widthMM:s.mill?c.diameter:0,mrr:contact?removal(c,s,t):0,
-   exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
+   change,changeSeconds,exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
 }

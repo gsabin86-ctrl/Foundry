@@ -47,7 +47,7 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {...(spec.travel?{timedMill:true}:{}),guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {timing:2,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 // Revision S used fixed sheet times per drawing and alloy. Upgrade those
@@ -55,6 +55,14 @@ export function baseCell(kind,idx=0){
 const sheetTimes={
  mill:[[225,257,225,313],[215,215,215,251],[250,250,250,293]],
  five:[[360,360,360,360],[305,305,305,305],[400,400,400,400]]
+};
+const revT={
+ swiss:[[90,90,90,98],[60,60,60,60],[80,83,80,99]],
+ turn:[[145,145,145,145],[108,108,108,108],[170,170,170,175]],
+ mill:[[78,193,86,266],[73,219,92,303],[69,197,86,267]],
+ vf5:[[79,194,87,267],[74,220,93,304],[70,198,88,268]],
+ vf6:[[80,195,88,268],[75,221,93,305],[71,199,89,269]],
+ five:[[80,204,94,270],[77,214,95,288],[89,212,97,291]]
 };
 export function withOps(raw,target,n,flag){
  const legacy=raw.version===1;
@@ -103,9 +111,10 @@ export function withOps(raw,target,n,flag){
    if(!['open','reset','run'].includes(m.guard))bad();
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
-   const oldTime=sheetTimes[m.kind]?.[m.job][m.material];
-   if(oldTime)m.timedMill=true;
-   retime(m,v.timedMill!==true&&m.cycle===oldTime);
+   const oldTime=m.kind==='mill'||m.kind==='five'?
+     v.timedMill?(revT[m.size]??revT[m.kind]):sheetTimes[m.kind]:revT[m.kind];
+   m.timing=2;
+   retime(m,v.timing!==2&&m.cycle===oldTime[m.job][m.material]);
    if(m.kind==='swiss'&&v.headDoor!=null){
      if(!['open','reset'].includes(v.headDoor))bad();
      m.headDoor=v.headDoor

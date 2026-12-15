@@ -6,11 +6,19 @@ import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
 import {schedule,rigSeconds} from '../src/freight.mjs';
+import {low,dry} from '../src/fluids.mjs';
+import {perCarton} from '../src/shipping.mjs';
 
 function example(p,name){
  p=readPlan(p);p.name=name;
  fs.writeFileSync(name+'.foundry.json',JSON.stringify(p,null,2));
  const q=readPlan(p);advance(q,400);readPlan(q)
+}
+function beforePickup(p,type,lead){
+ const r=p.shop.freight.rig,item=schedule(r).items.find(it=>it.type===type);
+ if(!item||item.pick-lead<r.time)throw Error('Missing upcoming '+type+' pickup');
+ advance(p,(item.pick-lead-r.time)/rigSeconds);
+ if(r!==p.shop.freight.rig||r.time<item.start||r.time>=item.pick)throw Error('Check '+type+' pickup timing')
 }
 example(warehouseFloor(),'Blank reserve');
 example(packingFloor(),'Outside packing');
@@ -21,11 +29,15 @@ example(workpieceFloor(),'Workpiece library');
  // A real delivery supplies the 100th sleeve. Open the station to see the
  // last piece trigger sealing, then watch the second box start to fill.
  const p=emptyFloor(initial());insert(p,unit('swiss',1));
- const m=p.bays[0];m.every=0;m.stock.autoStage=true;p.shop.qc.people=2;
+ const m=p.bays[0],c=p.shop.shipping;m.every=0;m.stock.autoStage=true;p.shop.qc.people=2;
  orderMaterial(p,m,2,'buy');
  while(m.done<99&&p.shop.minutes<360)advance(p,.25);
- advance(p,.6);
- if(p.shop.shipping.lots[0]?.filled!==99)throw Error('Check packing demonstration');
+ // Wait for QC to release the last sleeve. Cutting time depends on the program.
+ while((c.lots[0]?.ready??0)<100&&p.shop.minutes<360)advance(p,1/60);
+ if(c.lots[0]?.filled!==99||c.lots[0].ready!==100)throw Error('Check packing demonstration');
+ const resumed=readPlan(p);advance(resumed,2);
+ const next=resumed.shop.shipping;
+ if(next.slots[0]?.boxes[0]!==100||!next.lots[0]?.filled)throw Error('Check first carton transfer and restart');
  example(p,'First full carton')
 }
 {
@@ -47,13 +59,14 @@ example(workpieceFloor(),'Workpiece library');
  const p=initial();
  p.shop.shipping.request=false;p.shop.shipping.auto=false;
  p.bays[0].inspection='optical';p.bays[2].assembly=true;
- advance(p,6.4);
+ const waiting=()=>p.shop.shipping.lots.some(v=>v.id===p.bays[2].id&&v.assembly&&v.hold);
+ while(!waiting()&&p.shop.minutes<60)advance(p,.25);
+ if(!waiting())throw Error('Check assembly hold demonstration');
  example(p,'Assembly hold')
 }
 {
  const p=initial();dispatch(p);
- const r=p.shop.freight.rig;
- advance(p,(schedule(r).items[0].pick-.52)/rigSeconds);
+ beforePickup(p,'order',.52);
  example(p,'Loading orders')
 }
 {
@@ -61,10 +74,10 @@ example(workpieceFloor(),'Workpiece library');
  p.shop.shipping.limits.deck=15000;p.shop.freight.request=true;
  // Give the scrap truck the first turn before the mill requests a load.
  p.shop.shipping.turn=0;
- dispatch(p);const r=p.shop.freight.rig;
- advance(p,(schedule(r).items[0].pick-.58)/rigSeconds);
+ dispatch(p);beforePickup(p,'full',.58);
  example(p,'Bin exchange');
- advance(p,(schedule(r).items.find(it=>it.type==='bag').pick-r.time-1)/rigSeconds);
+ beforePickup(p,'bag',1);
+ if(!p.shop.freight.request)throw Error('Expected material left for another truck');
  example(p,'Weight limited pickup');
 }
 example(barDeliveryFloor(),'Bar delivery');
@@ -72,8 +85,12 @@ example(barDeliveryFloor(),'Bar delivery');
  const p=emptyFloor(initial());
  insert(p,unit('mill',1),0);
  const m=p.bays[0];m.fluid=.12;m.stock.autoStage=true;
- orderMaterial(p,m,1200,'machined');
+ // Supply enough blanks and cartons for a 50-hour run at this cycle time.
+ m.target=Math.ceil(50*3600/m.cycle);
+ p.shop.line.cartons=Math.ceil(m.target/perCarton(p.shop.shipping,m));
+ orderMaterial(p,m,m.target,'machined');
  advance(p,50*60);
+ if(!low(m)||dry(m)||m.tank.hours<48)throw Error('Check mixer demonstration');
  example(p,'Mixer check')
 }
 {

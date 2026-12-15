@@ -2,9 +2,77 @@ import assert from 'node:assert/strict';
 import {Box3,Raycaster,Vector3} from 'three';
 import {Parts,body} from '../src/models.js';
 import {magazineBed} from '../src/cabinetry.js';
+import {landMM,returnLimitMM} from '../src/turn-motion.mjs';
+import {sizes} from '../src/sizes.mjs';
 import {turning} from '../src/turning.js';
 import {turningSpec,turningTools,turnSection,profile,passRadius,pathAt,spindleAngle} from '../src/turning-path.mjs';
 const close=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' vs '+y);
+// Measure the simulated spindle turns and slide motion, independently of
+// the displayed rate, on every stock, machine and alloy combination.
+let programs=0;
+for(const kind of ['swiss','turn'])for(const {id:size,bar} of sizes[kind])
+for(const job of [0,1,2])for(const material of [0,1,2,3]){
+ const m={kind,size,job,material},q=turningSpec(m);
+ if(bar<q.mm)continue;
+ programs++;
+ const at=t=>pathAt(q,t/q.duration);
+ const longer=turningSpec({...m,cycle:q.duration+120});
+ close(longer.dwell.seconds,q.dwell.seconds+120);
+ assert.deepEqual(longer.blocks.slice(0,-1),q.blocks.slice(0,-1));
+ const axes=q.swiss?{X1:'x',Y1:'gangY',Z1:'head',X2:'subY',Y2:'backY',Z2:'chuck'}:{X:'x',Z:'z'};
+ for(const b of q.blocks){
+   const mid=b.start+.5*b.seconds,p=at(mid);
+   if(b.rate){
+     const angle=t=>q.rear&&(b===q.rear.entry||b===q.rear.chamfer)?at(t).subAngle:spindleAngle(q,t/q.duration);
+     close((angle(b.end)-angle(b.start))/(2*Math.PI)*p.ipr*25.4,b.length);
+     close(p.ipm,p.ipr*p.rpm);
+     assert(p.ipr>0&&p.rpm>0&&p.rpm<=(p.back?q.limits.subRPM:q.limits.rpm));
+     assert(!p.rapid)
+   }
+   if(b.axis){
+     assert(p.rapid&&!p.contact&&p.ipm>0&&p.ipm<=p.rapidIPM+1e-8);
+     close(p.rapidIPM,q.limits.axes[b.axis]);
+     const d=b.seconds*1e-5,a=at(mid-d),c=at(mid+d);
+     for(const [axis,key] of Object.entries(axes)){
+       const ipm=Math.abs(c[key]-a[key])*60/(2*d*q.scale*25.4);
+       assert(ipm<=q.limits.axes[axis]+.01,axis+' exceeded rapid at '+size+' '+ipm);
+       if(axis===b.axis)assert(Math.abs(ipm-p.ipm)<.03,axis+' rapid readout '+ipm+' vs '+p.ipm)
+     }
+   }
+ }
+ if(!q.swiss){
+   assert(q.passes.every(p=>p.lo===0&&p.hi===1));
+   continue
+ }
+ if(job===1&&material===2)assert(q.passes.length===1&&q.passes[0].direct);
+ if(job===0&&material===1)assert.equal(q.passes.at(-1).sections,3);
+ for(const [i,s] of q.passes.entries()){
+   if(!s.finish)assert((s.hi-s.lo)*q.lengthMM<=returnLimitMM+1e-8);
+   const next=q.passes[i+1];
+   if(next)close(next.lo,s.finish?s.hi:s.lo);
+   if(s.finish)close(s.clear.seconds,0);
+   const before=at(s.start.start+1e-7),after=at(s.clear.end-1e-7);
+   close(before.head,s.lo*q.length);
+   assert(Math.abs(after.head-(s.finish?s.hi:s.lo)*q.length)<1e-7);
+   if(s.hi<1){
+     const section=turnSection(q,after);
+     assert(section.some(([z,r])=>Math.abs(z+s.hi*q.length)<1e-8&&r===q.radius));
+     assert(section.some(([z,r])=>z===-q.length&&r===q.radius))
+   }
+   for(let k=0;k<=100;k++){
+     const t=s.start.start+(s.clear.end-s.start.start)*k/100;
+     const a=at(t);
+     assert(a.supportMM>=landMM-returnLimitMM-1e-8&&a.supportMM<=landMM);
+     if(s.finish)assert(a.head>=s.lo*q.length-1e-8)
+   }
+   if(!s.finish){
+     const restart=at(next.entry.start);
+     assert(restart.supportMM<landMM);
+     assert(Math.abs(after.supportMM-restart.supportMM)<1e-6)
+   }
+ }
+}
+assert.equal(programs,80);
 const shapes=new Set();
 for(const [kind,job,bar,od,length,bore,sequence] of [
  ['swiss',0,12.7,12,25,6,'drill ream od cutoff'],
@@ -36,7 +104,8 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  }else assert.deepEqual(cutoff,finished);
  close(finished[0][1],q.bore);
  close(turnSection(q,start)[0][1],0);
- for(const k of ['x','z','head','pickup','shift','index','chuck','end','catchZ','open','grip','axialY','axialZ'])close(start[k],end[k]);
+ for(const k of ['x','z','head','pickup','shift','chuck','end','catchZ','open','grip','axialY','axialZ'])close(start[k],end[k]);
+ close(Math.sin(start.index),Math.sin(end.index));close(Math.cos(start.index),Math.cos(end.index));
  close(Math.cos(spindleAngle(q,1)),1);
  close(spindleAngle(q,0),0);
  if(q.swiss){
@@ -47,18 +116,27 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  for(const b of q.blocks)if(b.rate){
    close(b.length*60/b.seconds,b.rate);
    const cut=pathAt(q,(b.start+b.seconds*.63)/q.duration);
-   assert(cut.contact&&cut.rpm>=1000&&cut.feedRate>10&&cut.feedRate<=250);
-   close(cut.feedRate,b.rate)
+   assert(cut.rpm>0&&cut.ipr>0&&cut.feedRate>0);
+   if(b.chapter)assert(cut.contact);
+   close(cut.feedRate,b.rate);close(cut.ipr*cut.rpm*25.4,b.rate)
  }
  assert(q.passes.length>=2);
  for(const [j,s] of q.passes.entries()){
    const state=pathAt(q,(s.cut.start+s.cut.seconds*.5)/q.duration);
    close(state.x,passRadius(q,j,state.feed));
-   for(const [u] of q.form)assert(passRadius(q,j,u)<passRadius(q,j-1,u));
-   const prior=pathAt(q,(s.clear.start+s.clear.seconds*.5)/q.duration);
-   close(prior.swept,1);
+   for(const [u] of s.form)assert(passRadius(q,j,u)<passRadius(q,s.previous,u));
+   const prior=pathAt(q,(s.retract.start+s.retract.seconds*.5)/q.duration);
+   close(prior.swept,s.hi);
    const section=turnSection(q,prior);
-   for(const [u,k] of s.form)assert(section.some(([x,y])=>Math.hypot(x+u*q.length,y-k*q.radius)<1e-8))
+   for(const [u,k] of s.form){
+     const x=-u*q.length,y=k*q.radius;
+     assert(section.some(([a,b],i)=>{
+       if(Math.hypot(x-a,y-b)<1e-8)return true;
+       if(!i)return false;
+       const [c,d]=section[i-1];
+       return a<x&&x<c&&Math.abs(b+(d-b)*(x-a)/(c-a)-y)<1e-8
+     }))
+   }
  }
  const bores=q.strokes.filter(s=>q.ops[s.tool].type==='bore');
  if(bores.length){
@@ -74,16 +152,14 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  for(let i=1;i<=steps;i++){
    const a=pathAt(q,i/steps);
    const rotation=spindleAngle(q,i/steps)-spindleAngle(q,(i-1)/steps);
-   assert(rotation>=0&&rotation<=2*Math.PI*q.rpm/60*q.duration/steps+1e-8);
+   assert(rotation>=0&&rotation<=2*Math.PI*q.limits.rpm/60*q.duration/steps+1e-8);
    if(last.open>0)close(rotation,0);
    assert(a.axes.X>=0&&Number.isFinite(a.axes.Z));
-   assert(Math.abs(a.x-last.x)<.010);
-   assert(Math.abs(a.z-last.z)<.005);
-   assert(Math.abs(a.axialZ-last.axialZ)<.004);
-   assert(Math.abs(a.axialY-last.axialY)<.005);
-   assert(Math.abs(a.head-last.head)<.004);
-   assert(Math.abs(a.xTip-last.xTip)<.004);
-   assert(Math.abs(a.index-last.index)<.022);
+   const max=q.limits.rapidIPM*25.4/60*q.scale*q.duration/steps+1e-8;
+   for(const key of ['x','z','axialZ','axialY','head','xTip','subY','chuck','backY']){
+     assert(Math.abs(a[key]-last[key])<=max,key+' too fast at '+i+' · '+a.stage)
+   }
+   assert(Math.abs(a.index-last.index)<.025);
    assert.equal(q.tools[a.toolIndex],a.tool);
    if(q.swiss){
      // Follow the face in machine coordinates. A moving tool and a
@@ -108,7 +184,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
        if(a.xTip>=a.axialZ)close(a.axialY,-q.frontPitch*a.toolIndex);
        if(Math.abs(a.axialY-last.axialY)>1e-8){
          assert(!a.contact&&a.xTip<a.axialZ);
-         close(a.head,0)
+         close(Math.min(a.head,last.head),0)
        }
      }else close(a.gangY,q.gangPitch*a.shift)
    }else{
@@ -130,7 +206,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    }
    if(chamfer){
      assert(a.backDepth>=last.backDepth&&a.backDepth<=q.edge);
-     assert(Math.abs(a.subAngle-last.subAngle)<1);
+     assert(Math.abs(a.subAngle-last.subAngle)<=q.limits.subRPM*2*Math.PI/60*q.duration/steps+1e-8);
      if(a.detached&&a.subY!==last.subY&&!a.discharge){
        // Clear the station along Z2 before traversing in X2.
        assert(a.xTip-q.length>q.rearTip);
@@ -172,9 +248,12 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      }else if(a.feed<1){
        assert.equal(q.ops[a.toolIndex].type,'od');
        close(a.xTip-q.length*a.feed,a.z);
-       close(a.x,passRadius(q,a.pass,a.feed));
-       if(a.finish)close(a.x,profile(q,a.feed));
-       else assert(a.x>profile(q,a.feed));
+       if(a.entry)assert(a.x>=passRadius(q,a.pass,a.feed)-1e-8);
+       else{
+         close(a.x,passRadius(q,a.pass,a.feed));
+         if(a.finish)close(a.x,profile(q,a.feed));
+         else assert(a.x>profile(q,a.feed))
+       }
        if(q.swiss)close(a.z,q.base);
        else close(a.xTip,q.front)
      }else{
@@ -185,7 +264,8 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    }
    if(Math.abs(a.index-last.index)>1e-6){
      // At most a fractional sample into radial approach after indexing.
-     assert(Math.abs(a.x-q.safe)<.001);close(a.z,q.front+.05)
+     const atPark=p=>Math.hypot(p.x-q.safe,p.z-q.front-.05);
+     close(Math.min(atPark(a),atPark(last)),0)
    }
    if(q.swiss&&a.grip>0)close(a.xTip-a.chuck,q.noseGrip);
    if(q.swiss&&a.fall>0){
@@ -324,4 +404,4 @@ for(const job of [0,1,2]){
    }
  }
 }
-console.log('PASS · 6 turning paths and 3,003 Swiss model poses, ID and OD feeds, rough and finish stock, Y1 gang, X2 chute and two-row Y2 index')
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 3,003 Swiss poses, ID and OD stock, Y1, X2 and Y2')

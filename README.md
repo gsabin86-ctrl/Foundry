@@ -1,16 +1,37 @@
-# Foundry · Revision T
+# Foundry · Revision U
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Swiss headstock door open, an end mill roughing, Y2 back tools and a sorter carrying a carton](Workshop%20preview.png)
+![Brass pin cut to size, a stainless sleeve turned in sections, a bearing collar and a mill tool change](Workshop%20preview.png)
+
+## Watch a Swiss lathe turn in sections
+
+On the starting floor, open **Cycles** and pick **SL-01 · Swiss lathe · Sensor sleeve**. Choose **Rough OD** and follow Z1. The machine roughs and finishes the first short length while the guide still grips full-diameter bar. It then advances to the next section. Use **Section 2** or **Section 3** to jump ahead. The readout tracks how much full-size stock remains in the guide as the bar returns and feeds forward again.
+
+For comparison, select **SL-02 · Instrument pin → Finish OD**. The brass pin goes straight to size in one continuous profile. The amount to remove and the material determine whether the insert can finish the profile in a single pass. A conventional turning center uses the chuck for support and roughs the full profile before finishing.
+
+| Example in Foundry | OD strategy | Complete cycle at 1× |
+| --- | --- | ---: |
+| 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 47 s |
+| 32 mm Swiss · AS-118 · C360 brass | One pass over 24 mm | 10 s |
+| 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 105 s |
+| 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 76 s |
+
+The simulation assumes a 19 mm guide land and limits each repeated cut to 10 mm of axial travel. This leaves at least 9 mm supported even without counting the gap to the insert. The strategy follows [Cutting Tool Engineering’s discussion of Swiss turning](https://ctemag.com/articles/swiss-army-knife/). The return limit and the material-specific thresholds for a single pass are gameplay assumptions.
+
+## Read turning feeds and rapids
+
+The tool readout shows feed in **inches per revolution**. Multiply by spindle rpm to get inches per minute. For example, the sleeve starts roughing at 0.0032 in/rev and 2,979 rpm, or 9.53 ipm. Each pass uses a fixed rpm derived from the operation, diameter, alloy and spindle limit. Surface speed changes along the contour. The preview also shows radial depth and estimated removal rate. See [Sandvik’s turning formulas](https://cdn.sandvik.coromant.com/files/sitecollectiondocuments/services/metal-cutting-e-learning/formulas-and-definitions/formulas-and-deinitions-for-turning-inch-enu.pdf#page=1) and [Kyocera’s small-part tooling examples](https://www.kyoceraprecisiontools.com/indexable/pdf/JCT-Series_Coolant-Through_Holders_for_Small_Parts_Machining.pdf#page=17).
+
+Choose **Rapid** to compare the moving axis with its speed limit. The 20 and 32 mm Swiss examples use 35 m/min (1,378 ipm) for Z1, based on the [Star SR-20R IV](https://star-m.jp/eng/products/lathe/swiss_type/sr-20r_iv.html) and [SR-32JIII](https://star-m.jp/eng/products/lathe/swiss_type/sr-32j_iii.html). The 8-inch turning center uses 945 ipm on X and Z, based on the [Haas ST-20](https://legacy-aem.haascnc.com/machines/lathes/st/models/standard/st-20.html). Short moves can finish accelerating and start braking before reaching full rapid. Acceleration, spindle ramp times and insert loads are illustrative.
 
 ## Watch an operator through a complete cycle
 
 Open **Cycles → VM-03 · Operator · Full cycle**, then choose **Watch operator**. The camera stays in the aisle as the operator carries a blank to the vise, closes the doors, starts the cycle and steps over to the window. Use **Follow part** to return to the moving camera. **Unload** jumps to the end of the cut. **Watch robot** gives the same fixed view at automated mills.
 
-A mill's loading and unloading sequence takes about 30.5 seconds in total. At 1× the operator walks the same route at the same pace on a 78-second cycle and a 15-minute cycle. If you extend a work order past its calculated time, the machine waits at datum after machining. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
+A mill's loading and unloading sequence takes about 30.5 seconds in total. At 1× the operator walks the same route at the same pace on a 76-second cycle and a 15-minute cycle. If you extend a work order past its calculated time, the machine waits at datum after machining. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
 
 ## Choose a machine size
 
@@ -31,9 +52,10 @@ Select **VM-03 → Watch cycle → Cutaway** on the example line. Use **Rapid**,
 
 - **Rapid** shows the current speed of the fastest linear axis and its limit in inches per minute. Long moves reach the limit. Short moves brake earlier. B/C indexing has a separate angular speed.
 - **Rough** shows the actual tool, spindle rpm, programmed feed, axial depth per pass, width and estimated removal in cubic inches per minute. Slotting uses the full cutter width. The model accounts for entry and the overlap as a channel closes.
-- **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z. Turning feeds remain in mm/min.
+- **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z.
+- **Tool change** jumps to the arm swing. Select **Watch changer** for a close-up and **Back to cutting area** to follow the new tool. The arm turns through 180° in 0.50 s within a 2.80 s exchange. The VF-2 plate takes about 3.64 s from the last cut with the end mill to the first cut with the drill. The example mills share a 40-taper double-arm model with timing based on the [Haas UMC-750](https://legacy-aem.haascnc.com/machines/vertical-mills/universal-machine/models/umc-750.html).
 
-The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 78 seconds. Different materials, tools, drawings and machine sizes can change the minimum. Older saved mills using the previous default time adopt the new program at the same fraction complete. Longer custom times are retained.
+The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 76 seconds. Different materials, tools, drawings and machine sizes can change the minimum. Older saved machines using the previous default time adopt the new program at the same fraction complete. Longer custom times are retained.
 
 | Mill class | Simulated XYZ rapid | Reference |
 | --- | ---: | --- |
@@ -204,6 +226,7 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 | Drill | Y1 lowers the main gang until the carbide drill faces the bar on center. Z1 feeds the rotating stock onto the stationary drill. |
 | Rough ID / Finish ID | After the Ø5.4 mm drill, the gang presents a micro boring bar. X1 sets the radial offset. Z1 feeds the stock for the Ø5.86 mm rough bore and Ø6.00 mm finish bore. |
 | Rough OD / Finish OD | Y1 returns to the profiling insert. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
+| Section 2 | Finish the second length while the first stays clear of the guide. The readout follows the remaining guide support. |
 | Part off | Y1 brings the parting blade to center height, lifting both front tools clear. The subspindle grips the part at matching speed before cutoff. |
 | Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
 | Eject | X2 moves toward the operator and the subspindle drops the part into the receptacle feeding the conveyor. |

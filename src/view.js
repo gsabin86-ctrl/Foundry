@@ -401,7 +401,7 @@ export class View{
       // Interior motion is most useful on approach, in Walk and in the cutaway.
       const close=this.walk||this.scale>1.65||this.selection===m.id;
       if(!engine.drawn||run!==engine.live||close&&run){
-        cut.update(m.seconds/m.cycle,m.seconds,run);
+        engine.turnPose=cut.update(m.seconds/m.cycle,m.seconds,run);
         engine.drawn=true;engine.live=run
       }
     });
@@ -589,18 +589,23 @@ export class View{
   const target=new V(x,y,cz);
   const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot||machine&&m.kind==='swiss'?0:.035,speed:1,playing:true,
     duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
-  v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
+  const changer=machine&&!!engine.cut.findChange;
+  v.home=()=>{
+    if(changer&&!v.service)target.set(x,y,cz);
+    Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
+    if(changer&&v.service)Object.assign(v,{angle:.12,yaw:.096})
+  };
   v.home();
   const access=document.getElementById('cycleHead');
   // A preview can inspect a running slide. Its cover position never
   // changes the live service hold or the floor's hinge position.
   const showDoor=enclosure&&engine.cover.hatch;
-  access.hidden=!robot&&!((machine||enclosure)&&engine.cut.partition);
+  access.hidden=!robot&&!changer&&!((machine||enclosure)&&engine.cut.partition);
   if(engine.cover.hatch&&(machine||enclosure)){
     v.opening=0;
     this.poseDoor(engine,0)
   }
-  const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':'View headstock';
+  const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':changer?'Watch changer':'View headstock';
   access.textContent=alternate;
   access.onclick=()=>{
     v.service=!v.service;
@@ -608,7 +613,11 @@ export class View{
       access.textContent=v.service?'Close headstock door':alternate;
       v.frameKey=null;return
     }
-    if(!robot)engine.cut.partition.cover.visible=!v.service;
+    if(changer){
+      // A deliberate request can find the change in a long program. If
+      // already studying one, retain its exact pose, including on pause.
+      if(v.service)v.phase=engine.cut.findChange(v.phase)
+    }else if(!robot)engine.cut.partition.cover.visible=!v.service;
     access.textContent=v.service?robot?'Follow part':'Back to cutting area':alternate;
     v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
   };
@@ -694,14 +703,23 @@ export class View{
   this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const swiss=machine&&v.service?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
+  const swiss=machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
     machine?engine.cut.camera?.(phase):null;
   if(swiss)target.set(mx+swiss.x,1.247,v.z+swiss.z);
+  // The tool pocket sits in the upper left of the regular cutting view.
+  // Frame it beside the readout on a wide screen or below it on a phone.
+  let changer;
+  if(machine&&v.service&&engine.cut.findChange){
+    const edge=this.width>945&&c.aspect>1.29?462:0;
+    const height=edge?Math.max(.89,1.22*this.height/(this.width-edge)):.96;
+    target.set(mx-.542-.5*edge*height/this.height,v.m.kind==='five'?1.552:1.434,v.z+.024);
+    changer={inside:true,height}
+  }
   // A steady aisle view keeps the operator in frame while the spindle cuts.
   const aisle=v.robot&&v.service;
   if(aisle)target.set(mx-.83,1.27,v.z+1.29);
   const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
-    v.robot?track(v,phase*v.duration):swiss,inside=machine||shot?.inside;
+    v.robot?track(v,phase*v.duration):changer||swiss,inside=machine||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;

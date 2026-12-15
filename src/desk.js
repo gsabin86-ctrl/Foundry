@@ -14,6 +14,7 @@ import {machinePrice,salePrice,stationPrices} from './career.mjs';
 import {coolant} from './coolant.js';
 import {dry,volume,rates,commission} from './fluids.mjs';
 import {rapidLimit} from './mill-rates.mjs';
+import {turnLimits} from './turn-rates.mjs';
 import {inCycle} from './transfer.mjs';
 import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
 import {dockPanel} from './dock-panel.js';
@@ -120,12 +121,14 @@ export function controls(ctx){
   }
   if(m&&$('liveJob')){
     const status=machineState(s,m).reason;
-    const v=ctx.view.samples[m.id]?.tending;
-    if($('millMotion')){
-      const rate=active(s,m)&&v?.rapidIPM?v:null;
-      $('millMotion').innerHTML=rate?.rapid?title('Rapid travel',Math.round(rate.ipm)+' / '+rate.rapidIPM+' ipm'):
-        rate?.feedRate?title(rate.contact?'Cutting feed':'Entry feed',rate.ipm.toFixed(1)+' ipm · '+rate.rpm+' rpm'):title('Rapid limit',rapidLimit(m)+' ipm')
-    }
+    const turning=!machineSize(m).travel;
+    const v=turning?ctx.view.engines.get(m.id)?.turnPose:ctx.view.samples[m.id]?.tending;
+    const rate=active(s,m)&&v?.rapidIPM?v:null;
+    const limit=turning?turnLimits(m).rapidIPM:rapidLimit(m);
+    $('machineMotion').innerHTML=rate?.exchange!=null?title(rate.stage,rate.changeSeconds.toFixed(2)+' s change'):
+      rate?.rapid?title('Rapid '+(rate.rapidAxis||'travel'),Math.round(rate.ipm)+' / '+Math.round(rate.rapidIPM)+' ipm'):
+      rate?.feedRate?title(rate.contact?'Cutting feed':'Entry feed',(turning?rate.ipr.toFixed(4)+' in/rev':rate.ipm.toFixed(1)+' ipm')+' · '+rate.rpm+' rpm'):
+      title('Rapid limit',Math.round(limit)+' ipm');
     $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(m.done-m.held)+' passed',fmt(m.held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
   }
  }
@@ -158,7 +161,7 @@ export function controls(ctx){
        <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${m.cycle} s cycle</div></div>
        ${printView(m)}
        <div class="summary" id="liveJob"></div>
-       ${c.travel?'<div id="millMotion" class="mini"></div>':''}
+       <div id="machineMotion" class="mini"></div>
        ${robotCell(m)?`<div class="gateTools"><button id="seeGuard">${icon('ScanLine')} View cell</button><button id="changeGate" class="${gateHold(m)?'hold':''}">${m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate'}</button></div>`:''}
        ${m.kind==='swiss'?`<button class="lightBtn" id="serviceDoor">${icon('Wrench')} ${ctx.doorLabel(m)}</button>`:''}
        <button class="primary wide" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
@@ -313,7 +316,7 @@ export function controls(ctx){
       const trade=isCareer(p)&&size.id!==c.id;
       $('sizeInfo').innerHTML='<b>'+envelopeLabel(size)+'</b>'+title('Enclosure',fmt(size.w/ft)+' × '+fmt(size.d/ft)+' ft')+
         title('Floor area',fmt(size.w*size.d/ft**2)+' ft²')+
-        (size.travel?title('XYZ rapid limit',fmt(rapidLimit(q))+' ipm')+title('Minimum cycle',minimumCycle(q)+' s'):'')+(trade?title('After 60% resale',money(size.price-c.price*.6)):'');
+        title(size.travel?'XYZ rapid limit':'Z rapid limit',fmt(Math.round(size.travel?rapidLimit(q):turnLimits(q).rapidIPM))+' ipm')+title('Minimum cycle',minimumCycle(q)+' s')+(trade?title('After 60% resale',money(size.price-c.price*.6)):'');
       $('sizeWarning').hidden=fit;
       $('sizeWarning').textContent=fit?'':'The current lot needs '+drawing(m).stock+'. Choose a compatible order or a larger capacity.';
       $('cellSave').disabled=!fit;
@@ -362,7 +365,9 @@ export function controls(ctx){
    const preview=()=>{
     const next={...m,job:field('part'),material:field('metal')},job=getJob(next),fresh=field('part')!==m.job||field('metal')!==m.material;
     $('cycle').min=minimumCycle(next);
-    $('cycleMinimum').textContent=machineSize(m).label+' · '+minimumCycle(next)+' s minimum for this program and material, including roughing and finishing.'+(machineSize(m).travel?' Extra time is spent parked at datum.':'');
+    const od=m.kind==='swiss'?drawing(next).geometry.passes[0]:null;
+    const strategy=od?od.sections===1&&od.direct?'Single-pass OD':'OD in '+od.sections+' supported sections':'Roughing and finishing';
+    $('cycleMinimum').textContent=machineSize(m).label+' · '+strategy+' · '+minimumCycle(next)+' s minimum. Extra time is spent parked at home.';
     if($('jobPrint').dataset.job!==job[1]){
       $('jobPrint').innerHTML=printView(next);$('jobPrint').dataset.job=job[1]
     }

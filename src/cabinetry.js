@@ -286,14 +286,27 @@ export function cabinet(b,m,Parts){
    b.box(x-s*.063,cy,-f+.115,.071,high-.022,.066,steel)
  }
  const front=new Parts(),top=h-.291;
- front.fold(0,h-.119,0,w,.238,d,white);
+ if(turn){
+   // The compact turret swings almost to the roof at full X clearance.
+   // Keep the deep return behind the fascia and light the sweep from
+   // either side. The lid overlaps the full-height side and rear walls.
+   front.fold(0,h-.006,0,w-.006,.016,d-.006,white);
+   front.box(0,h-.152,f-.007,w-.039,.286,.097,carbon);
+   for(const side of sides){
+     const z=side*(f-.154);
+     front.fold(0,h-.025,z,w*.594,.026,.111,iron);
+     front.glow(0,h-.04,z,w*.562,.008,.092,0xefffff)
+   }
+ }else{
+   front.fold(0,h-.119,0,w,.238,d,white);
+   for(let i=0;i<2;i++)front.glow(0,h-.249,(i-.5)*d*.52,w*.562,.025,.092,0xefffff)
+ }
  front.fold(0,h-.113,f+.033,w,.213,.068,carbon);
  front.fold(0,h-.253,f+.046,w,.057,.09,color);
  front.box(0,h-.225,f+.078,w,.009,.009,steel);
  const name=swiss?'SL   /   Ø'+label:turn?'TC   /   '+label:(five?'MT':'VM')+'   /   '+label;
  front.sign(name,left+.564,h-.114,f+.07,.933,.128,'#f5f7f9','');
  front.sign('F O U N D R Y',right-.424,h-.115,f+.07,.664,.097,'#bdccd4','');
- for(let i=0;i<2;i++)front.glow(0,h-.249,(i-.5)*d*.52,w*.562,.025,.092,0xefffff);
  if(swiss){
    // The raised canopy has a sloping wash-down liner. Its lower edge
    // stays above the full Y1 stroke. This trim leaves with the cutaway.

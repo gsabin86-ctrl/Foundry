@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {millPose,millProgram,millTools,millFeatures,millScale as mm} from '../src/mill-path.mjs';
 import {millStock,finishedMill} from '../src/mill-stock.js';
+import {tooling} from '../src/milling.js';
 import {handlingSeconds} from '../src/transfer.mjs';
 import {sizes} from '../src/sizes.mjs';
 
@@ -144,10 +145,62 @@ for(const kind of ['mill','five'])for(let job=0;job<3;job++){
 assert.equal(names.size,6);
 
 const rapidLimits={mill:[1000,1000,1000,1000,710,600],five:[900,900,900]};
+function toolChanges(m,program){
+ const {blocks,duration,first,last}=program;
+ const station=new T.Group(),update=tooling(station,m,0);
+ const holders=[0,1].map(j=>station.getObjectByName('Holder '+j));
+ const arm=station.getObjectByName('Transfer arm'),cup=station.getObjectByName('Pivoting tool pocket');
+ const mount=new T.Vector3();
+ const set=t=>{
+   const pose=millPose(t/duration,m);
+   update(pose);station.updateMatrixWorld();
+   return pose
+ };
+ for(const b of [first,last]){
+   near(b.seconds,2.8);
+   const out=holders[b.tool],next=holders[1-b.tool];
+   const start=b.start;
+   set(start-.001);near(out.position.x,0);
+   for(let j=0;j<280;j++){
+     const t=(j+.5)/100,p=set(start+t),c=p.change;
+     assert(c&&p.axes.Z===112.5&&!p.contact&&!p.rapid);
+     near(p.changeSeconds,b.seconds);
+     if(t>=.61&&t<=2.19){
+       near(p.rpm,0);near(c.pocket,0);near(c.manifold,Math.PI/2)
+     }
+     if(t>=.9&&t<=1.9){
+       // Each lifted holder follows its own physical fork. Neither
+       // swaps sides in one frame or detaches while the arm rotates.
+       for(const [k,holder] of holders.entries()){
+         mount.set((k?1:-1)*arm.position.x,0,0).applyMatrix4(arm.matrixWorld);
+         near(mount.x,holder.position.x);near(mount.z,holder.position.z);
+         near(mount.y,holder.position.y+.1415);
+         const halfWidth=.18*Math.abs(Math.cos(p.rotate))+.124*Math.abs(Math.sin(p.rotate));
+         const height=.158*(Math.cos(p.tilt)-1)+halfWidth*Math.abs(Math.sin(p.tilt));
+         assert(holder.position.y>height+.04);
+         if(t>1.15&&t<1.65)assert(holder.position.y+.258<.225+.182)
+       }
+     }else{
+       const active=t<.9?out:next,idle=t<.9?next:out;
+       near(active.position.x,0);near(active.position.z,0);
+       mount.set(0,-.306,0).applyMatrix4(cup.matrixWorld);
+       near(mount.distanceTo(idle.position),0)
+     }
+   }
+   set(start+1.15);near(out.position.x,0);near(next.position.x,arm.position.x*2);
+   set(start+1.65);near(next.position.x,0);near(out.position.x,arm.position.x*2);
+   set(b.end+.001);near(next.position.x,0)
+ }
+ if(m.kind==='mill'&&m.material===0&&m.job===0&&m.size==='vf2'){
+   const a=blocks.findLast(b=>b.mill),b=blocks.find(b=>b.plunge&&b.tool===1);
+   near(b.start-a.end,3.64,.01)
+ }
+}
 for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries()){
  for(let job=0;job<3;job++)for(let material=0;material<4;material++){
    const m={kind,size,job,material},s=millFeatures(m);
    const {blocks,duration,rapidIPM,motors}=millProgram(m);
+   if(!material)toolChanges(m,millProgram(m));
    const pose=(b,t)=>millPose((b.start+t*b.seconds)/duration,m);
    near(duration+handlingSeconds,Math.round(duration+handlingSeconds));
    assert.equal(rapidIPM,rapidLimits[kind][i]);
@@ -157,6 +210,11 @@ for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries
      const mid=pose(b,.5);
      assert(b.seconds>0&&mid.rpm<=8100);
      assert.equal(mid.rapid,!!b.motion);
+     if(b.exchange){
+       near(mid.rpm,0);near(mid.change.drop,.101);
+       assert.equal(mid.stage,'Swap tools');
+       assert(motors[b.tool].stop<=b.start+.61+1e-7)
+     }
      if(!mid.contact)near(mid.mrr,0);
      if(b.motion){
        // Check actual displacement, independently of the displayed rate.

@@ -426,11 +426,11 @@ function tooling(q){
 // allocating or disposing Three geometry on every frame. Shoulder normals
 // are distinct from those on adjacent cylindrical and conical surfaces.
 function sectionMesh(q,color,span){
- const slices=64,capacity=2*(q.form.length+10)*slices*3;
+ const slices=64,capacity=2*(q.form.length+16)*slices*3;
  const vertices=new Float32Array(capacity),normals=new Float32Array(capacity),indices=[];
  const g=new T.BufferGeometry(),cs=[],sn=[];
  for(let j=0;j<slices;j++){cs.push(Math.cos(tau*j/slices));sn.push(Math.sin(tau*j/slices))}
- for(let i=0;i<q.form.length+10;i++){
+ for(let i=0;i<q.form.length+16;i++){
    for(let j=0;j<slices;j++){
      const p=i*2*slices+j,n=i*2*slices+(j+1)%slices;
      indices.push(p,p+slices,n,n,p+slices,n+slices)
@@ -673,10 +673,10 @@ function spray(q,m){
 // inside the isolated cycle preview. The shop camera remains independent.
 function swissCamera(q,phase){
  const t=phase*q.duration;
- const od=ease(t,q.select.start,q.select.end)-ease(t,q.collect.start,q.part.start);
- const rear=ease(t,q.pull.start,q.cross.end)-ease(t,q.reset.start,q.reset.end);
- const eject=ease(t,q.open.start-.7,q.eject.end)-ease(t,q.reset.start,q.reset.end);
- const near=q.rear?ease(t,q.rear.approach.start,q.rear.approach.end)-ease(t,q.rear.retract.start,q.rear.retract.end):0;
+ const od=ease(t,q.select.end-.52,q.select.end+.19)-ease(t,q.collect.start-.4,q.part.start);
+ const rear=ease(t,q.pull.start-.23,q.cross.end)-ease(t,q.reset.start-.52,q.reset.end);
+ const eject=ease(t,q.open.start-.7,q.eject.end)-ease(t,q.reset.start-.52,q.reset.end);
+ const near=q.rear?ease(t,q.cross.start-.18,q.rear.chamfer.start)-ease(t,q.rear.retract.start,q.open.end):0;
  const target=q.rear?q.rearTool.z:q.dropZ;
  return {inside:true,x:-.10-.017*od+.337*rear-.205*near+.055*eject,z:target*rear+(q.dropZ-target)*eject,
    tilt:.069+.244*od-.11*rear,yaw:-.149-.06*od-.051*rear,height:.675-.204*od-.101*rear+.18*eject}
@@ -698,7 +698,12 @@ export function turning(m){
    // Axis travels use the local machine origins. X1 reads diameter.
    const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
      Y2:a.backY/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
-   return {stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex,feedRate:running?a.feedRate:0,rpm:running?a.rpm:0}
+   const result={stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex,
+     turning:true,sfm:a.sfm,mrr:a.mrr,ipr:running?a.ipr:0,ipm:running?a.ipm:0,rapid:running&&a.rapid,rapidAxis:a.rapidAxis,
+     rapidIPM:a.rapidIPM,docMM:a.docMM,section:a.section,sections:a.sections,direct:a.direct,supportMM:a.supportMM,
+     feedRate:running?a.feedRate:0,rpm:running?a.rpm:0};
+   if(running&&a.contact)result.caption=a.back?'Back work':'Cutting';
+   return result
  }
  update(0,0,false);
  return {root,update,partition,duration:q.duration,chapters:chapters(q.blocks,q.duration),

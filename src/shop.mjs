@@ -35,7 +35,7 @@ export function unit(kind,id,index=0,size){
  let job=baseCell(kind,index);
  // The two smallest guide bushings take the 1/4 inch pin order.
  if(!fitsMachine({kind,size},drawing({...job,kind})))job=baseCell(kind,1);
- if(spec.travel)job.cycle=minimumCycle({...job,kind,size:spec.id});
+ job.cycle=minimumCycle({...job,kind,size:spec.id});
  return {...job,kind,id,size:spec.id,flow:spec.flow,amps:spec.amps,price:spec.price,
    auto:catalog[kind].auto,extra:1,post:false,finish:2}
 }
@@ -62,7 +62,7 @@ export function initial(){
  });
  s.qc.people=2;bays[3].inspection='optical';
  bays[2].inspection='cmm';s.shipping.request=true;s.shipping.turn=1;
- Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.005,seconds:72});
+ Object.assign(bays[0],{press:true,hopper:0,sack:sackSize(s)-.005,seconds:Math.max(0,bays[0].cycle-18)});
  s.line.haul=null;bays[0].stock.local=perBar(bays[0]);bays[0].stock.received+=bays[0].stock.local;
  for(const [g,count] of [3,2,2,1].entries()){
    s.bins[g].kg=[388,321,452,168][g];

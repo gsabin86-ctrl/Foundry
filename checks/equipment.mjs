@@ -20,7 +20,7 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV T');
+ assert.equal(await el('#revision').innerText(),'REV U');
  assert.equal(await el('#machines select option').count(),17);
  await pick('#size-swiss','sl8');await hit('[data-add=swiss]');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
@@ -38,11 +38,17 @@ try{
  assert(await el('#cellSave').isDisabled());assert(await el('#sizeWarning').isVisible());
  await hit('[data-tab=job]');await hit('#showProcess');await hit('#cyclePlay');
  const chapter=async name=>{
-   await el('#cycleChapters button').filter({hasText:name}).click();await frame()
+   const button=el('#cycleChapters button').filter({hasText:name});
+   await button.click();await frame();
+   assert.equal(await button.getAttribute('aria-current'),'true',name)
  };
  for(const name of ['Rough ID','Finish ID','Rough OD','Finish OD']){
-   await chapter(name);assert.match(await el('#cycleTool').textContent(),/mm\/min.*rpm/i)
+   await chapter(name);assert.match(await el('#cycleTool').textContent(),/rpm/i);
+   assert.match(await el('#cycleCut').innerText(),/in\/rev.*ipm.*sfm/);
+   if(name.includes('OD'))assert.match(await el('#cycleStock').innerText(),/Section 1 of 2.*Guide support/)
  }
+ await chapter('Section 2');assert.match(await el('#cycleStock').innerText(),/Section 2 of 2 .*Guide support/);
+ await chapter('Rapid');assert.match(await el('#cycleCut').innerText(),/Rapid Y1 .*1417 ipm/);
  await chapter('Back work');assert.equal(await el('#axisY2').innerText(),'12.50');
  const stamp=await el('#cycleStamp').textContent();
  await hit('#cycleHead');await frame();
@@ -67,7 +73,14 @@ try{
  await chapter('Unload');await choose('Cutaway');await chapter('Rapid');
  assert.match(await el('#cycleCut').innerText(),/Rapid 600 \/ 600 ipm/);
  await chapter('Rough');assert.match(await el('#cycleCut').innerText(),/Feed .* ipm .*mm deep.*mm wide.*in³\/min/);
+ await chapter('Tool change');await hit('#cycleHead');await frame();
+ assert.match(await el('#cycleCut').innerText(),/Tool change .*2\.80 s/);
+ assert.equal(await el('#cycleAction').innerText(),'Swap tools');await hit('#cycleHead');
  await chapter('Finish');assert.match(await el('#cycleCut').innerText(),/0\.35 mm deep/);
+ await hit('#cycleClose');
+ await hit('[data-add=turn]');await hit('#showProcess');await hit('#cyclePlay');
+ await chapter('Rapid');assert.match(await el('#cycleCut').innerText(),/Rapid X .*945 ipm/);
+ await chapter('Rough OD');assert.match(await el('#cycleCut').innerText(),/in\/rev.*ipm.*sfm/);
  await hit('#cycleClose');
  await hit('[data-system=shipping]');assert.equal(await el('#stageMode').inputValue(),'auto');
  await pick('#stageMode','manual');await el('#stageWage').fill('31');await hit('#modalActions .primary');

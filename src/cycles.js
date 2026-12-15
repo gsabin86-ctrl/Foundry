@@ -36,19 +36,29 @@ export function cycles(ctx){
    const r=result||{stage:v.phase>.5?'Release pallet':'Locate pallet'},g=el('cycleAction');
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
-   const mill=!!r.rapidIPM;
    const tool=el('cycleTool'),label=[r.tool||r.feature,
-     !mill&&r.feedRate>0&&Math.round(r.feedRate)+' mm/min',
      r.rpm>0&&Math.round(r.rpm)+' rpm'].filter(Boolean).join(' · ');
-   const cut=el('cycleCut');
-   const rate=!mill?'':r.rapid?[
-     (r.ipm>0||!r.rotaryDps)&&'Rapid '+Math.round(r.ipm)+' / '+r.rapidIPM+' ipm',
-     r.rotaryDps>0&&'Index '+fmt(r.rotaryDps)+'°/s'
-   ].filter(Boolean).join(' · '):r.feedRate>0?[
-     'Feed '+fmt(r.ipm)+' ipm',
-     r.widthMM>0&&fmt(r.docMM)+' mm deep × '+r.widthMM+' mm wide',
-     r.contact&&'≈ '+fmt(r.mrr)+' in³/min'
-   ].filter(Boolean).join(' · '):'Rapid limit '+r.rapidIPM+' ipm';
+   const cut=el('cycleCut'),info=el('cycleStock');
+   const rate=r.exchange!=null?'Tool change · '+fmt(r.exchange*r.changeSeconds)+' / '+fmt(r.changeSeconds)+' s':
+     !r.rapidIPM?'':r.rapid?[
+       (r.ipm>0||!r.rotaryDps)&&'Rapid '+(r.rapidAxis?r.rapidAxis+' · ':'')+Math.round(r.ipm)+' / '+Math.round(r.rapidIPM)+' ipm',
+       r.rotaryDps>0&&'Index '+fmt(r.rotaryDps)+'°/s'
+     ].filter(Boolean).join(' · '):r.feedRate>0?[
+       r.turning&&r.ipr.toFixed(4)+' in/rev',
+       (r.turning?'':'Feed ')+fmt(r.ipm)+' ipm',
+       r.sfm>0&&Math.round(r.sfm)+' sfm',
+       r.widthMM>0&&fmt(r.docMM)+' mm deep × '+r.widthMM+' mm wide',
+       r.contact&&r.mrr>0&&'≈ '+fmt(r.mrr)+' in³/min'
+     ].filter(Boolean).join(' · '):'Rapid limit '+Math.round(r.rapidIPM)+' ipm';
+   const detail=[];
+   if(r.section&&r.supportMM){
+     detail.push(r.sections>1?'Section '+r.section+' of '+r.sections:'Single pass');
+     detail.push('Guide support '+fmt(r.supportMM)+' mm')
+   }
+   if(r.turning&&r.docMM>0&&r.contact)detail.push('Radial cut '+fmt(r.docMM)+' mm');
+   const text=detail.join(' · ');
+   info.hidden=!text;
+   if(info.textContent!==text)info.textContent=text;
    if(cut.textContent!==rate)cut.textContent=rate;
    cut.hidden=!rate;
    if(tool.textContent!==label)tool.textContent=label;

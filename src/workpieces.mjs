@@ -1,5 +1,5 @@
 import {millFeatures,millTools,millCutSeconds} from './mill-path.mjs';
-import {turningSpec,turningTools} from './turning-path.mjs';
+import {turningSpec,turnSeconds} from './turning-path.mjs';
 
 import {handlingSeconds} from './transfer.mjs';
 
@@ -22,7 +22,7 @@ function make(kind,job,grade){
  const [code,title]=schedule[kind][job],m={kind,job,material:grade};
  const round=turned(m),geometry=round?turningSpec(m):millFeatures(m);
  const cycle=round?geometry.duration:Math.round(millCutSeconds(m)+handlingSeconds);
- const name=title||geometry.name,tools=(round?turningTools(m):millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
+ const name=title||geometry.name,tools=(round?geometry.tools:millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
  let blank,net,yieldCount,stock,size,barIn=0;
  if(round){
    const {form,lengthMM:L,mm,diameterMM:od,boreMM:bore}=geometry;
@@ -70,11 +70,16 @@ export function drawing(m){
 // Machine travel rates can differ even on the same print. The catalogue
 // keeps the default-size row for each grade. Never include an operator's
 // optional extra dwell when computing the shortest possible program.
+const cycleCache=new Map();
 export function minimumCycle(m){
  const part=drawing(m);
- return part.round||!m.size?part.cycle:Math.round(millCutSeconds({
-   kind:m.kind,size:m.size,job:m.job,material:part.grade
- })+handlingSeconds)
+ if(!m.size)return part.cycle;
+ const key=[m.kind,m.size,m.job,part.grade].join('/');
+ if(!cycleCache.has(key)){
+   const order={kind:m.kind,size:m.size,job:m.job,material:part.grade};
+   cycleCache.set(key,part.round?turnSeconds(order):Math.round(millCutSeconds(order)+handlingSeconds))
+ }
+ return cycleCache.get(key)
 }
 export function retime(m,automatic){
  const min=minimumCycle(m);

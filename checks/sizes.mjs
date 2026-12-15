@@ -10,9 +10,18 @@ import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
 {
  const p=initial(),vf=p.bays[2],umc=p.bays[3];
- delete vf.timedMill;delete umc.timedMill;
+ delete vf.timing;delete umc.timing;
  Object.assign(vf,{cycle:225,seconds:45});
  Object.assign(umc,{cycle:501,seconds:100});
+ const old=structuredClone(p);
+ for(const v of old.bays)delete v.timing;
+ Object.assign(old.bays[0],{cycle:90,seconds:45});
+ Object.assign(old.bays[2],{cycle:78,timedMill:true,seconds:39});
+ const upgraded=copy(old);
+ for(const i of [0,2]){
+   const v=upgraded.bays[i];
+   assert.equal(v.cycle,minimumCycle(v));assert.equal(v.seconds,v.cycle/2)
+ }
  const current=copy(p),m=current.bays[2];
  assert.equal(m.cycle,minimumCycle(m));assert.equal(m.seconds/m.cycle,.2);
  assert.equal(current.bays[3].cycle,501);assert.equal(current.bays[3].seconds,100);
