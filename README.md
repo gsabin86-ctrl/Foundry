@@ -1,4 +1,4 @@
-# Foundry · Revision AJ
+# Foundry · Revision AK
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -19,6 +19,10 @@ Click a machine in the library or drag it to a bay. On a phone, tap the machine 
 Select **High-pressure coolant pump** during purchase or open an installed machine’s **Setup**, check the pump and choose **Apply setup**. **View pump** shows the rear skid, filter canister, twin gauges and tank connections. With a briquetter, the skid sits farther toward the feed side. The close-up cuts away the foreground sack stand. Turn on **Utilities** to trace the separate three-phase drop.
 
 Game estimates are $12,500 and 12 A per pump. Through-spindle coolant on mills and through-tool coolant on lathes raise drill and pilot feed by 10%. External jets raise lathe rough-turning and parting feed by 5%. The program recalculates time for those strokes. Finishing, end milling, rapid travel, tool exchanges and part handling keep their original rates. The pump recirculates the machine’s existing coolant. Older saves start with standard coolant on every machine.
+
+## Watch an in-process inspection
+
+In **Personnel**, assign **In-process inspection** for the cells you want sampled. Open **Final QC → Rounds** to see the floor inspector or a covered station. Each IPQC table has a pink granite surface plate, a steel frame on casters and leveling feet, a digital height gauge, a dial indicator and hand tools. The inspector checks the sample on the center locator with calipers. The table faces the inspector in both cart and conveyor layouts. Sampling follows the existing lot schedule.
 
 ## Follow an individual part
 

@@ -6,6 +6,7 @@ import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
 import {inspectionMachine,workpiece,fixture} from './inspection.js';
 import {features,seat} from './probing.mjs';
+import {samplingTable} from './tool-furniture.js';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
 import {roundBay,floorWalker,sampleSeconds} from './quality-rounds.mjs';
 import {qcActive,assigned,currentSample} from './qc.mjs';
@@ -17,7 +18,7 @@ import {gateZ,positions,quarantine} from './process-route.mjs';
 export {gateZ,holdZ,finalProgram} from './process-route.mjs';
 import {ease,interpolate} from './transfer.mjs';
 
-const blue=0x214c72,ink=0x1b2d40,steel=0x758d9c,jade=0x19b8a6;
+const ink=0x1b2d40,steel=0x758d9c,jade=0x19b8a6;
 function lab(b,z,full,wall){
  const hand=out+positions.direct,left=full?out+positions.cmm-.686:hand-.839,right=hand+.837;
  const w=right-left,x=(left+right)*.5;
@@ -151,17 +152,26 @@ export function qualityDepartment(p,scene,add,moving,wall){
  add(b.done())
 }
 
-function sampleBench(b,m,x,z,yaw=Math.PI/2){
- b.at(x,z);b.shadow(0,0,1.067,1.354);
+// A cart aisle and a conveyor aisle approach the same station from
+// different sides. Turn the entire stand while retaining its floor space.
+const benchWidth=.752,benchDepth=.886;
+export function sampleBench(b,m,x,z,yaw=Math.PI/2){
+ const table=yaw?samplingTable(m,benchDepth,benchWidth,seat):samplingTable(m,benchWidth,benchDepth,seat);
  const rest=fixture(m);
- rest.position.set(x,seat,z);rest.rotation.y=yaw;b.root.add(rest);
- b.fold(0,.476,0,.694,.763,.765,blue);
- b.box(0,.118,0,.71,.067,.775,ink);
- b.fold(0,.854,0,.752,.108,.886,steel);
- b.box(.355,.672,0,.018,.217,.64,ink);
- b.sign('IPQC   /   '+tag(m),.365,.673,0,.621,.143,'white','#1d4c68',Math.PI/2);
- b.box(.366,.546,0,.017,.021,.626,jade);
- b.sign('IPQC    '+tag(m),.058,.023,.691,.978,.197,'white','#146e83',Math.PI/2,true)
+ rest.position.y=seat;table.add(rest);
+ table.position.set(x,0,z);table.rotation.y=yaw;
+ b.root.add(table);
+ b.at(x,z);b.shadow(0,0,1.067,1.354);
+ b.sign('IPQC    '+tag(m),yaw?0:.558,.023,yaw?-.612:0,.738,.137,'white','#146e83',yaw+Math.PI/2,true);
+ return table
+}
+
+function sampleStation(b,m,x,z,yaw,wall){
+ sampleBench(b,m,x,z,yaw);
+ wall(x,z,benchWidth,benchDepth,seat+.55,'qc');
+ const piece=workpiece(m);
+ piece.position.set(x,seat,z);piece.rotation.y=yaw;
+ return piece
 }
 
 // The travelling worker is drawn by the shared crew system until arrival.
@@ -172,11 +182,8 @@ function samplePosts(p,scene,moving,wall,b){
    const post='round:'+m.id;
    if(!coversPost(s,post))return;
    const z=center(p,i),shape=features(m);
-   sampleBench(b,m,x,z,carts?0:Math.PI/2);
-   wall(x,z,.759,.882,1.295,'qc');
+   const piece=sampleStation(b,m,x,z,carts?0:Math.PI/2,wall);
    const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
-   const piece=workpiece(m);piece.position.set(x,seat,z);
-   piece.rotation.y=carts?0:Math.PI/2;
    moving(piece,o=>{o.visible=!!pending()&&scene.layers.flow});
    const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
    who.root.add(gage.tool);who.root.visible=false;
@@ -205,11 +212,8 @@ function patrols(p,scene,add,moving,wall,b){
  const s=p.shop,x=out+.829,checking=[];
  p.bays.forEach((m,i)=>{
    const z=center(p,i);
-   sampleBench(b,m,x,z);
-   const piece=workpiece(m);piece.position.set(x,seat,z);
-   piece.rotation.y=Math.PI/2;
-   moving(piece,o=>{o.visible=scene.layers.flow&&onShift(s)&&checking[floorWalker(p,m)]?.id===m.id});
-   wall(x,z,.759,.882,1.295,'qc')
+   const piece=sampleStation(b,m,x,z,Math.PI/2,wall);
+   moving(piece,o=>{o.visible=scene.layers.flow&&onShift(s)&&checking[floorWalker(p,m)]?.id===m.id})
  });
  const walkers=Math.min(p.bays.length,s.qc.people-1);
  for(let j=0;j<walkers;j++){

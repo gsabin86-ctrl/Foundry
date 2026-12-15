@@ -276,45 +276,67 @@ function micrometer(b,x,y,z,r,color){
  b.box(x+r+.005,y,z-.012,.006,.009,.016,black)
 }
 
-function dial(b,x,z){
+function dial(b,x,y,z){
  // The indicator stem follows the vertical plunger down to a test block.
- b.fold(x,1.003,z-.128,.114,.052,.109,iron);
- b.tube(x,1.123,z-.128,.018,.21,chrome);
- b.fold(x,1.124,z-.13,.051,.039,.045,slate);
- b.tube(x+.039,1.124,z-.129,.031,.036,black,'x');
- b.tube(x,1.124,z-.063,.012,.136,chrome,'z');
- b.fold(x,.997,z,.087,.04,.068,steel);
- b.tube(x,1.058,z,.008,.083,chrome);
- b.tube(x,1.072,z,.015,.042,iron);
- b.tube(x,1.136,z,.101,.041,black,'z');
- b.tube(x,1.136,z+.021,.094,.006,chrome,'z');
- b.tube(x,1.136,z+.025,.086,.003,white,'z');
+ b.fold(x,y+.0265,z-.128,.114,.052,.109,iron);
+ b.tube(x,y+.1465,z-.128,.018,.21,chrome);
+ b.fold(x,y+.1475,z-.13,.051,.039,.045,slate);
+ b.tube(x+.039,y+.1475,z-.129,.031,.036,black,'x');
+ b.tube(x,y+.1475,z-.063,.012,.136,chrome,'z');
+ b.fold(x,y+.0205,z,.087,.04,.068,steel);
+ b.tube(x,y+.0815,z,.008,.083,chrome);
+ b.tube(x,y+.0955,z,.015,.042,iron);
+ b.tube(x,y+.1595,z,.101,.041,black,'z');
+ b.tube(x,y+.1595,z+.021,.094,.006,chrome,'z');
+ b.tube(x,y+.1595,z+.025,.086,.003,white,'z');
  for(let i=0;i<32;i++){
    const a=i*pi/16;
-   b.box(x+.037*Math.sin(a),1.136+.037*Math.cos(a),z+.027,.0015,i%4?.004:.009,.001,black,0,0,-a)
+   b.box(x+.037*Math.sin(a),y+.1595+.037*Math.cos(a),z+.027,.0015,i%4?.004:.009,.001,black,0,0,-a)
  }
- b.box(x+.006,1.148,z+.028,.0024,.045,.001,red,0,0,-.464);
- b.tube(x,1.136,z+.028,.009,.004,black,'z')
+ b.box(x+.006,y+.1715,z+.028,.0024,.045,.001,red,0,0,-.464);
+ b.tube(x,y+.1595,z+.028,.009,.004,black,'z')
+}
+
+function inspectionStand(b,w,d,y,label){
+ surfaceCart(b,w,d,y,.117);
+ b.sign(label,0,y-.167,d/2-.027,.304,.037,'#f7ffff','#126765')
+}
+
+function masters(b,x,y,z){
+ for(let i=0;i<2;i++){
+   const a=x+i*.095;
+   b.tube(a,y+.0195,z,.081,.039,steel);
+   b.tube(a,y+.0395,z,.071,.003,chrome);
+   b.tube(a,y+.0415,z,.024+i*.018,.002,rubber)
+ }
+}
+
+// The floor inspector needs the centre free for the lot's locator and
+// a clear approach from +Z. All the tall instruments stay at the rear.
+export function samplingTable(m,w,d,y){
+ const b=new Parts(),id=tag(m);
+ inspectionStand(b,w,d,y,'IPQC   /   '+id);
+ heightGauge(b,.184,y,-.231);
+ dial(b,-.259,y,-.125);
+ masters(b,-.149,y,-.248);
+ const front=d/2-.146;
+ b.fold(0,y+.0045,front,.674,.009,.178,black);
+ caliper(b,-.302,y+.017,front-.021);
+ micrometer(b,.176,y+.02,front-.026,.044,teal);
+ return finish(b,id+' in-process sampling table')
 }
 
 export function gaugeTable(m){
  const b=new Parts(),id=tag(m);
  b.shadow(0,0,.995,.565);
- surfaceCart(b,1,.57,.9765,.117);
- b.sign(id+'    /    INSPECTION',0,.8095,.258,.304,.037,'#f7ffff','#126765');
+ inspectionStand(b,1,.57,.9765,id+'    /    INSPECTION');
  heightGauge(b,.032,.9765,-.082);
  b.fold(-.244,.981,.146,.455,.009,.173,black);
  b.fold(.25,.981,.146,.437,.009,.173,black);
  caliper(b,-.432,.995,.127);
  micrometer(b,.098,.997,.106,.049,teal);
  micrometer(b,.316,.997,.121,.036,gold);
- dial(b,.335,-.057);
- // Two masters at the corner, leaving the middle clear for the work.
- for(let i=0;i<2;i++){
-   const x=-.384+i*.095;
-   b.tube(x,.996,-.167,.081,.039,steel);
-   b.tube(x,1.016,-.167,.071,.003,chrome);
-   b.tube(x,1.018,-.167,.024+i*.018,.002,rubber)
- }
+ dial(b,.335,.9765,-.057);
+ masters(b,-.384,.9765,-.167);
  return finish(b,id+' in-process gauge table')
 }

@@ -35,7 +35,7 @@ import {available} from './shipping.mjs';
 import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ,deliveryRuns} from './pack-layout.mjs';
-import {cellRollers} from './cart-floor.mjs';
+import {cellRollers,sampleX} from './cart-floor.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {routePlan} from './process-route.mjs';
@@ -605,9 +605,14 @@ export class View{
    this.gateQC.room.step(0)
  }
  roundView(m){
-   const z=this.gateQC.walkers.find(o=>o.visible)?.position.z??center(this.plan,this.plan.bays.indexOf(m));
-   this.frameArea(7.876,1.07,z,Math.max(4.44,3.46*this.width/this.height),.49,.62);
-   this.rounds=true
+   // Look across the right corner to keep the height gauge in view.
+   // A cart-shop inspector stands 704 mm down the bay from the sample.
+   const p=this.plan,carts=p.shop.transport==='cart',aim=.25,offset=carts?.704-aim:0;
+   const worker=this.gateQC.walkers.find(o=>o.visible);
+   const z=worker?worker.position.z-offset:center(p,p.bays.indexOf(m))+(carts?aim:0);
+   this.frameArea(sampleX(p)+(carts?0:aim),.918,z,
+     Math.max(2.21,2.56*this.width/this.height),.605,(carts?0:Math.PI/2)+.94);
+   this.rounds={offset}
  }
  runwayView(){this.frameArea(7.04,1.12,-this.D/2+4.584,Math.max(9.88,7.27*this.width/this.height),.697,.257)}
  packView(i=0){
@@ -974,7 +979,7 @@ export class View{
   if(this.rounds){
    const walker=this.gateQC.walkers?.find(o=>o.visible);
    if(!walker?.visible||this.walk||this.following)this.rounds=false;
-   else this.target.z=walker.position.z
+   else this.target.z=walker.position.z-this.rounds.offset
   }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
   hud.classList.toggle('tracking',!!follow||!!this.trayFollow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
