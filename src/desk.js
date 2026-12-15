@@ -17,6 +17,7 @@ import {roster,stationLabel} from './roster.js';
 import {liveShift} from './crew-live.js';
 import {drawing,lengthYield,cycleTimes,retime} from './workpieces.mjs';
 import {outfeedPockets} from './rail.mjs';
+import {routeCounts} from './conveyor.mjs';
 import {trayLayout} from './tray-layout.mjs';
 import {exchangeSeconds,pieceRoute} from './outfeed.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
@@ -77,13 +78,6 @@ function trayButton(m,icon){
    ${icon(m.auto?'Bot':'User')}<span id="trayCrew"></span><b>Setup ${icon('ChevronRight')}</b>
  </button>`
 }
-// A simulated defect is scheduled at cutoff. Report the result only
-// after the local handler has actually delivered it to the right tray.
-function seatedTotals(m){
- const loose=m.tray?.picks.filter(a=>a.h!=null)??[];
- const held=m.held-loose.filter(a=>a.h).length;
- return {held,good:m.done-loose.length-held}
-}
 const atOutfeed=(m,load)=>load.waiting||!m.auto&&load.size>1&&load.t<exchangeSeconds;
 function showTray(p,m){
  const crew=$('trayCrew');
@@ -96,9 +90,10 @@ function showTray(p,m){
  const {last,lastHeld,loads}=m.tray,waiting=loads.find(a=>atOutfeed(m,a));
  // A closed load still owns the outfeed until the transfer clears it.
  const {seated:count,behind}=outfeedPockets(m,waiting);
+ const buffered=m.tray.buffer??[],checking=buffered.some(a=>a.sampled);
  const size=waiting?.size??m.tray.size,held=waiting?.bad??m.tray.held;
  const routed=pieceRoute(m),rejects=m.tray.rejects||0;
- const pockets=$('trayPockets'),mark=[m.done,size,count,held,behind,rejects,loads.length,waiting?.n,waiting?.waiting].join('/');
+ const pockets=$('trayPockets'),mark=[m.done,size,count,held,behind,buffered.length,checking,rejects,loads.length,waiting?.n,waiting?.waiting].join('/');
  if(pockets.dataset.mark===mark)return;
  pockets.dataset.mark=mark;
  const single=size===1,bin=!single&&(waiting?!!waiting.bin:!m.auto);
@@ -112,12 +107,12 @@ function showTray(p,m){
    $('trayAction').textContent=single?'Watch part':bin?'Watch bin':'Watch tray'
  }
  for(const [i,dot] of [...pockets.children].entries())dot.className=i<count?'filled':i<size?'':'unused';
- const partial=count+behind+m.target-m.done;
+ const partial=count+behind+buffered.length+m.target-m.done;
  $('trayCount').textContent=size===1?'1 part':count+' / '+size;
  const status=$('trayStatus');
  status.classList.toggle('flagged',held>0||rejects>0);
  const sent=last+(last===1?' part':' parts');
- status.textContent=routed&&(behind||rejects)?[behind?'1 in cell':'',behind>1?(behind-1)+' queued':'',rejects?rejects+' held':''].filter(Boolean).join(' · '):behind?m.tray.picks.length+' at pickup':waiting?(waiting.waiting?'At outfeed':'Placing bin'):held?held+' flagged':partial===0?(last?'Final sent · '+sent:'Lot complete'):
+ status.textContent=checking?'In-process check · #'+buffered.find(a=>a.sampled).n:routed&&(behind||rejects)?[behind?'1 in cell':'',behind>1?(behind-1)+' queued':'',rejects?rejects+' held':''].filter(Boolean).join(' · '):behind?m.tray.picks.length+' at pickup':waiting?(waiting.waiting?'At outfeed':'Placing bin'):held?held+' flagged':partial===0?(last?'Final sent · '+sent:'Lot complete'):
    size===1?'Each cutoff':partial<size?'Sends at '+partial:loads.length?fmt(loads.length)+' in transit':
    last&&!count?'Last sent · '+sent:(size-count)+' to go';
  status.title=routed?'Seated · '+count+'   /   In cell · '+behind+'   /   Hold trays · '+rejects:waiting?'At outfeed · '+count+' total · '+held+' held':last?'Last transfer · '+last+' total · '+lastHeld+' held':''
@@ -183,8 +178,10 @@ export function controls(ctx){
   showTime(true);
   shift.update();
   if($('cellWorker')&&m)$('cellWorker').textContent=stationLabel(p,m.id);
-  const unseated=p.bays.reduce((n,v)=>n+(v.tray?.picks.filter(a=>a.h===false).length||0),0);
-  $('partCount').textContent=fmt(s.processed-s.hold-unseated)+' good';
+  const counts=p.bays.map((v,i)=>routeCounts(p,v,i));
+  const pending=counts.reduce((n,a)=>n+a.pending,0);
+  $('partCount').textContent=fmt(s.line.queue+s.line.packed+s.vendor)+' good';
+  $('partCount').title=fmt(pending)+' on route across all cells';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
   const L=s.line,sackLimit=sackSize(s);
@@ -266,8 +263,9 @@ export function controls(ctx){
       rate?.rapid?title('Rapid '+(rate.rapidAxis||'travel'),Math.round(rate.ipm)+' / '+Math.round(rate.rapidIPM)+' ipm'):
       rate?.feedRate?title(rate.contact?'Cutting feed':'Entry feed',(turning?rate.ipr.toFixed(4)+' in/rev':rate.ipm.toFixed(1)+' ipm')+' · '+rate.rpm+' rpm'):
       title('Rapid limit',Math.round(limit)+' ipm');
-    const {good,held}=seatedTotals(m);
-    $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(good)+' passed',fmt(held)+' held')+`<div class="smallText">${hasQC(m)?'First inspection screens this lot.':'No inspection on this route.'} ${m.force?'Next piece flagged.':''}</div>`;
+    const {pending,held,released}=counts[p.bays.indexOf(m)];
+    const check=s.qc.lanes.find(a=>a.id===m.id&&a.batch===m.batch)?.pending;
+    $('liveJob').innerHTML=title(status,fmt(m.done)+' / '+fmt(m.target))+bar(m.done,m.target)+title(fmt(pending)+' on route',fmt(held)+' held')+title(m.outside?'To outside packing':m.assembly?'To assembly':'To packing',fmt(released))+`<div class="smallText">${check?'In-process check · part #'+fmt(check.part):hasQC(m)?'Route includes inspection.':'No inline or final inspection.'} ${m.force?'Next piece flagged.':''}</div>`;
   }
  }
  function update(t,changed){
@@ -585,7 +583,7 @@ export function controls(ctx){
       $('trayFit').textContent=side+' × '+side+' pockets · Ø'+fmt(diameter)+' mm parts'+
         (next.auto?' · '+fmt(width)+' mm square insert · '+fmt(clearance)+' mm gripper clearance':' · Molded bin');
       const size=field('traySize'),changed=size!==m.tray.size&&m.tray.count;
-      const pending=m.tray.picks.filter(a=>a.h===false).length;
+      const pending=m.tray.picks.filter(a=>a.h===false).length+(m.tray.buffer?.filter(a=>!a.h).length??0);
       const count=fresh||$('restart').checked?field('target'):field('target')-m.done+pending+(changed?0:m.tray.count);
       const extra=count%size;
       $('trayNote').textContent=!input.checkValidity()?'Choose a whole number from 1 to '+capacity+'.':
@@ -759,11 +757,15 @@ export function controls(ctx){
     click('trackLift',()=>{$('modal').close();ctx.follow()});
     click('zoomYard',()=>{$('modal').close();ctx.yard()})
   }else if(type==='time'){
-    const trays=p.bays.filter(m=>m.kind==='swiss');
-    let atCell=trays.reduce((n,m)=>n+m.tray.count-m.tray.held+m.tray.picks.filter(a=>a.h===false).length,0),onLine=0;
-    for(const m of trays)for(const load of m.tray.loads){
-      if(atOutfeed(m,load))atCell+=load.qty-load.bad;
-      else onLine+=load.qty-load.bad
+    const counts=p.bays.map((m,i)=>routeCounts(p,m,i));
+    const pending=counts.reduce((n,a)=>n+a.pending,0);
+    const held=s.hold-p.bays.reduce((n,m,i)=>n+m.held-counts[i].held,0);
+    const trays=p.bays.filter(m=>m.tray);
+    let atCell=0,onLine=0;
+    for(const m of trays){
+      const t=m.tray;
+      atCell+=t.count+t.picks.filter(a=>a.h!=null).length+(t.buffer?.length??0);
+      for(const load of t.loads)if(atOutfeed(m,load))atCell+=load.qty;else onLine+=load.qty
     }
     const jumps=[];
     if(hours(s)<24){
@@ -771,10 +773,10 @@ export function controls(ctx){
       else jumps.push([-2,'Next shift · 00:00']);
       if((!onShift(s)||warmWindow(s))&&p.bays.some(m=>!lightsOut(m)))jumps.push([-3,'End of spindle warm-up · 00:15'])
     }
-    pop('Production clock',`<div class="summary">${title(clock(s,true),hours(s)+' staffed hours/day')}${trays.length?title('At Swiss machines',fmt(atCell))+title('In Swiss transfers',fmt(onLine)):''}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
+    pop('Production clock',`<div class="summary">${title(clock(s,true),hours(s)+' staffed hours/day')}${title('Completed cycles',fmt(s.processed))}${title('On route · all cells',fmt(pending))}${trays.length?title('At Swiss machines',fmt(atCell))+title('In Swiss transfers',fmt(onLine)):''}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(held))}${title('Labor accrued',money(s.laborSpent))}</div>
     <p>${shiftNote(s)}</p>
     <p>At 1×, one shop second takes one real second. Advance time skips the selected interval once.</p>
-    ${p.bays.map(m=>itm(tag(m)+' · '+getJob(m)[0],fmt(m.done-m.held)+' good')).join('')}
+    ${p.bays.map((m,i)=>itm(tag(m)+' · '+getJob(m)[0],fmt(counts[i].pending)+' on route · '+fmt(counts[i].released)+' released')).join('')}
     ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours'],...jumps,...(isCareer(p)?[[10080,'7 days'],[43200,'30 days']]:[])],60)}
     `,'Advance time',()=>{const n=structuredClone(p);advance(n,clockStep(n.shop,field('skip')));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
   }

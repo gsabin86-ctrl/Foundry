@@ -2,10 +2,11 @@ import {accept} from './shipping.mjs';
 import {noteSale} from './career.mjs';
 
 import {trayLayout} from './tray-layout.mjs';
-import {pieceRoute,seatingSeconds,returnSeconds,pickupSlots} from './outfeed.mjs';
+import {binInHand,pieceRoute,seatingSeconds,returnSeconds,pickupSlots} from './outfeed.mjs';
 export {seatingSeconds};
-export const emptyTray=(size=25)=>({size,count:0,held:0,last:0,lastHeld:0,settle:0,loads:[],picks:[],back:null});
-export const trayGood=t=>t.count-t.held+t.loads.reduce((sum,a)=>sum+a.qty-a.bad,0)+t.picks.filter(a=>a.h===false).length;
+export const emptyTray=(size=25)=>({size,count:0,held:0,last:0,lastHeld:0,settle:0,loads:[],picks:[],buffer:[],back:null});
+export const trayGood=t=>t.count-t.held+t.loads.reduce((sum,a)=>sum+a.qty-a.bad,0)+
+ t.picks.filter(a=>a.h===false).length+(t.buffer?.filter(a=>!a.h).length??0);
 
 export function readTray(m,v){
  // Earlier saves already credited every cutoff. Never recreate that stock.
@@ -16,13 +17,14 @@ export function readTray(m,v){
  if(!v||!Array.isArray(v.loads)||v.loads.length>m.done)bad();
  const t=emptyTray(num(v.size,1,capacity));
  if(v.rejects!=null)t.rejects=num(v.rejects,0,m.held);
+ if(v.floorHolds!=null)t.floorHolds=num(v.floorHolds,0,m.held);
  t.count=num(v.count,0,Math.min(t.size-1,m.done));
  t.held=num(v.held,0,t.count);
  if(!Number.isFinite(v.settle)||v.settle<0||v.settle>seatingSeconds+returnSeconds+1e-6)bad();
  t.settle=v.settle;
  t.last=num(v.last,0,Math.min(25,m.done));
  t.lastHeld=num(v.lastHeld,0,t.last);
- let previous=0,flagged=t.held+(t.rejects||0);
+ let previous=0,flagged=t.held+(t.rejects||0)+(t.floorHolds||0);
  for(const a of v.loads){
    if(!a||!Number.isFinite(a.t)||a.t< -seatingSeconds-1e-6||a.t>600||typeof a.waiting!=='boolean'||a.t<0&&!a.waiting)bad();
    const bin=a.bin===true;
@@ -49,14 +51,31 @@ export function readTray(m,v){
        continue
      }
      if(!m.auto||!Number.isFinite(age)||age<0||age>=seatingSeconds||prev&&age>0)bad();
-     if(n<=m.done-t.count&&!t.loads.some(a=>a.waiting&&n<=a.n&&n>a.n-a.qty))bad();
+     // The open tray's serial range can include gaps left by failed
+     // floor checks. The tail awaiting inspection has not joined it.
+     const earliest=Math.max(previous,m.done-t.count-(v.buffer?.length??0)-(t.floorHolds||0));
+     if(n<=earliest&&!t.loads.some(a=>a.waiting&&n<=a.n&&n>a.n-a.qty))bad();
      t.picks.push({n,t:age});prev=n
+   }
+ }
+ if(v.buffer!=null){
+   // A floor sample and every later cutoff are a contiguous tail of
+   // the order. No serial can also belong to a tray or the gripper.
+   if(!Array.isArray(v.buffer)||v.buffer.length+t.picks.length>pickupSlots)bad();
+   const prior=m.done-v.buffer.length;
+   if(prior<previous+t.count||prior<(t.picks.at(-1)?.n||0))bad();
+   let sample=false;
+   for(const [j,a] of v.buffer.entries()){
+     if(a?.n!==prior+j+1||typeof a.h!=='boolean'||a.sampled!=null&&(a.sampled!==true||sample))bad();
+     t.buffer.push({n:a.n,h:a.h,...(a.sampled?{sampled:true}:{})});
+     if(a.sampled)sample=true;
+     if(a.h)flagged++
    }
  }
  // Before individual routing, waiting gripper picks were already
  // included in the open tray. Never create a second copy on upgrade.
  if(m.route.length&&t.size>1)t.picks=t.picks.filter(a=>a.h!=null);
- if(flagged>m.held||trayGood(t)>m.done-m.held||t.count&&m.done===m.target&&!t.picks.length)bad();
+ if(flagged>m.held||trayGood(t)>m.done-m.held||t.count&&m.done===m.target&&!t.picks.length&&!t.buffer.length)bad();
  return t
 }
 
@@ -70,18 +89,48 @@ function depart(m,delay=0,size=m.tray.size,auto=m.auto,serial=m.done,exit=null){
    ...(exit==null?{waiting:true,t:-(delay+(size===1?0:seatingSeconds))}:{routed:true,waiting:false,t:exit})});
  t.count=t.held=0
 }
-export function collectCutoff(m,rejected,delay){
+function enqueue(m,n,rejected,delay){
  const t=m.tray;
  if(pieceRoute(m)){
-   t.picks.push({n:m.done,t:-delay,h:!!rejected});
+   t.picks.push({n,t:-delay,h:!!rejected});
    return
  }
- if(t.size>1&&m.auto)t.picks.push({n:m.done,t:-delay});
+ if(t.size>1&&m.auto)t.picks.push({n,t:-delay});
  t.settle=t.size>1&&!m.auto?delay+seatingSeconds:0;
  t.count++;
  if(rejected)t.held++;
- if(t.count===t.size||m.done===m.target)depart(m,delay);
+ if(t.count===t.size||n===m.target)depart(m,delay,t.size,m.auto,n);
  else if(!m.auto)t.settle+=returnSeconds
+}
+export function collectCutoff(m,rejected,delay,sampled=false){
+ const t=m.tray;
+ if(sampled||t.buffer?.length){
+   (t.buffer??=[]).push({n:m.done,h:!!rejected,...(sampled?{sampled:true}:{})});
+   return
+ }
+ enqueue(m,m.done,rejected,delay)
+}
+
+// The inspection table owns the sampled part until the check finishes.
+// Subsequent serials stay at pickup so none can close the lot ahead of it.
+export function releaseCutoffs(s,m,delay){
+ const t=m.tray,b=t.buffer;
+ if(!b?.length)return;
+ const pending=s.qc.lanes.find(a=>a.id===m.id&&a.batch===m.batch)?.pending;
+ const returned=b.find(a=>a.sampled&&a.n!==pending?.part);
+ if(returned)delete returned.sampled;
+ while(b.length&&!b[0].sampled&&!binInHand(m)){
+   const a=b.shift();
+   if(a.h&&m.outside&&!m.route.some(k=>k==='cmm'||k==='optical')){
+     // The floor sample is the only check on this route. Keep a failure
+     // at the bench, including when it closes a short end-of-lot tray.
+     t.floorHolds=(t.floorHolds||0)+1;
+     if(a.n===m.target&&!t.picks.some(v=>v.h!=null))
+       depart(m,0,t.size,m.auto,a.n-1,pieceRoute(m)?0:null);
+     continue
+   }
+   enqueue(m,a.n,a.h,returned?delay:0)
+ }
 }
 // One pocket is committed only when the gripper has placed the part.
 // A failed inline check goes to the side tray and consumes no good slot.
@@ -90,7 +139,8 @@ export function seatCutoff(lane,a){
  t.picks.shift();
  if(a.h&&lane.first>=0)t.rejects=(t.rejects||0)+1;
  else{t.count++;if(a.h)t.held++}
- if(t.count===t.size||a.n===m.target)depart(m,0,t.size,m.auto,a.n,lane.exit)
+ const last=m.done===m.target&&!t.picks.length&&!t.buffer?.length;
+ if(t.count===t.size||last)depart(m,0,t.size,m.auto,a.n,lane.exit)
 }
 export function credit(s,m,count,size=1,inspected=0){
  if(count<=0)return;
@@ -113,6 +163,7 @@ export function clearTrays(s,m,route=m){
  const row={...route,tray:m.tray};
  for(const a of t.loads)credit(s,{...row,auto:!a.bin},a.qty-a.bad,a.size);
  for(const a of t.picks)if(a.h===false)credit(s,row,1,t.size);
+ for(const a of t.buffer??[])if(!a.h)credit(s,row,1,t.size);
  credit(s,row,t.count-t.held,t.size)
 }
 
@@ -123,7 +174,7 @@ export function editTrays(before,next){
    if(!m.tray)continue;
    if(!old?.tray||old.batch!==m.batch||old.job!==m.job||old.material!==m.material)continue;
    // The last serial on the outgoing tray must precede the loose work.
-   const loose=m.tray.picks.filter(a=>a.h!=null).length;
+   const loose=m.tray.picks.filter(a=>a.h!=null).length+(m.tray.buffer?.length??0);
    const close=()=>depart(m,0,old.tray.size,old.auto,m.done-loose,old.route.length&&old.tray.size>1?0:null);
    if(old.auto!==m.auto){
      m.tray.picks=m.tray.picks.filter(a=>a.h!=null);m.tray.back=null;m.tray.settle=0;
@@ -135,6 +186,7 @@ export function editTrays(before,next){
    if(['outside','assembly','inspection','unitLb'].some(k=>m[k]!==old[k])){
      clearTrays(next.shop,m,old);
      if(old.tray.rejects)m.tray.rejects=old.tray.rejects;
+     if(old.tray.floorHolds)m.tray.floorHolds=old.tray.floorHolds;
      continue
    }
    if(m.auto===old.auto&&m.tray.size!==old.tray.size||m.target===m.done&&!loose)close()

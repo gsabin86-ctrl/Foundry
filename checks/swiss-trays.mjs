@@ -11,6 +11,7 @@ import {trayLayout} from '../src/tray-layout.mjs';
 import {routePlan} from '../src/process-route.mjs';
 import {perCarton,release} from '../src/shipping.mjs';
 import {startCareer,bookChange,careerStatus,salePrice} from '../src/career.mjs';
+import {onePerson} from '../src/task-catalog.mjs';
 
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
 function reopen(p){
@@ -41,6 +42,46 @@ function tick(p,seconds){
  return p.bays[0]
 }
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6);
+
+// An unfinished sample owns its serial even if its inspector is taken
+// off rounds. Leave the remaining pickup pockets available for work.
+for(const route of [[],['wash']]){
+ const floor=(target,jobIndex,every)=>{
+   const p=job(target,{auto:true,outside:true,job:jobIndex,every,route,
+     finishing:route.map(()=>({staffed:false,assigned:true,wage:26}))});
+   p.shop.transport='belt';p.bays[0].tray.size=5;
+   Object.assign(onePerson(p).workers[0],{all:false,tasks:['round:1'],at:'round:1'});
+   return p
+ };
+ let p=floor(10,1,0);
+ tick(p,p.bays[0].cycle);
+ Object.assign(p.shop.personnel.workers[0],{tasks:[],at:null});
+ const m=tick(p,120);
+ assert.equal(m.done,pickupSlots);assert.equal(m.tray.count,0);
+ assert.equal(p.shop.qc.lanes[0].pending.part,1);
+ assert.deepEqual(m.tray.buffer.map(a=>a.n),[1,2,3,4,5,6]);
+ assert.equal(m.tray.buffer.filter(a=>a.sampled).length,1);
+ const malformed=structuredClone(p);
+ malformed.bays[0].tray.buffer[1].n=1;
+ assert.throws(()=>copy(malformed));
+ p=reopen(p);
+ Object.assign(p.shop.personnel.workers[0],{tasks:['round:1'],at:'round:1'});
+ tick(p,480);
+ assert.equal(p.shop.vendor,10);
+ assert.equal(trayGood(p.bays[0].tray),0);
+
+ // Reject the last serial on a vendor lot with no other QC.
+ // The two good parts must leave in one short load after the check.
+ p=floor(3,0,3);
+ const last=tick(p,p.bays[0].cycle*3+1);
+ assert.deepEqual(last.tray.buffer,[{n:3,h:true,sampled:true}]);
+ assert.equal(last.tray.count,2);assert.equal(p.shop.vendor,0);
+ p=reopen(p);
+ const done=tick(p,100);
+ assert.equal(done.tray.floorHolds,1);
+ assert.equal(done.tray.last,2);assert.equal(done.tray.lastHeld,0);
+ assert.equal(copy(p).shop.vendor,2)
+}
 
 // Check the actual rendered centers as well as the nominal pocket grid.
 // Wider drawings need a four-by-four cassette, even with a 25-part order.

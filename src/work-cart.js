@@ -9,7 +9,7 @@ import {swissTray} from './swiss-tray.js';
 import {person} from './people.js';
 import {workerFor} from './presence.mjs';
 import {cartTrip} from './cart-path.mjs';
-import {cartLayout,deckSlot,deckCount,millCart,millInspection} from './carts.mjs';
+import {cartLayout,deckSlot,deckCount,deckInspection} from './carts.mjs';
 
 const steel=0xa0a39b,zinc=0x878e8e,rim=0xc6cbc7,iron=0x535c5f,rubber=0x20272d;
 const deck=.9,gripY=1.014,gripZ=.665,radius=.014;
@@ -169,13 +169,13 @@ export function workCart(p,m,i,b,scene,moving,add,wall,flag){
    const leg=cartTrip(p,m,a,to),at=leg.at(c?.elapsed??0);
    root.position.set(at.x,0,at.z);root.rotation.y=at.yaw;
    for(const rotate of wheels)rotate(at);
-   const check=millInspection(m),qc=m.route.length;
-   const stacked=check?.qty??(millCart(m)&&a===qc?c.qty:deckCount(p,m));
-   cargo.visible=!!((stacked||at.loaded&&c?.qty)&&scene.layers.flow);
+   const check=deckInspection(m),qc=m.route.length;
+   const stacked=check?.qty??(!m.tray&&a===qc?c.qty:deckCount(p,m));
+   cargo.visible=!!(stacked||at.loaded&&c?.qty);
    if(cargo.visible){
      fill(stacked||c.qty,check);
      const take=stacked?0:1-smooth(c.elapsed,leg.pickup,leg.launch);
-     const give=a===to||millCart(m)&&to===qc?0:smooth(c.elapsed,leg.drop,leg.duration);
+     const give=a===to||!m.tray&&to===qc?0:smooth(c.elapsed,leg.drop,leg.duration);
      // A slight lift over the pan lip at each handoff.
      const side=to===m.route.length||m.assembly&&!m.outside?-1:1;
      const reach=a===-1?.42:.245;

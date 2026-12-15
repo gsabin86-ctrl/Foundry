@@ -47,7 +47,8 @@ export function cartFloor(){
  p.name='Shop carts';
  switchTransport(p,'cart');
  const [,,mill,five]=p.bays;
- s.personnel.workers.find(w=>w.tasks.includes(mill.id)).tasks.push('cart:'+five.id);
+ if(!s.personnel.workers.some(w=>w.tasks.includes('cart:'+five.id)))
+   s.personnel.workers.find(w=>w.tasks.includes(mill.id)).tasks.push('cart:'+five.id);
  mill.cartBatch=3;five.cartBatch=6;
  mill.target=five.target=240;
  while(s.minutes<35&&mill.cart.elapsed<3&&!mill.cart.trips)advance(p,1/30);

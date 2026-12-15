@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {Frustum,Matrix4,OrthographicCamera} from 'three';
+import {switchTransport} from '../src/carts.mjs';
 import {initial,out,pitch} from '../src/shop.mjs';
 import {packZ} from '../src/pack-layout.mjs';
 import {gateZ} from '../src/quality.js';
@@ -75,7 +77,7 @@ function reopen({p,s}){
  const other=individual();other.bays[1].target=2;
  samePositions(line(other).tick(20.25),both);
  rebuilt.s.layers.flow=false;
- assert.equal(rebuilt.tick(1).length,0);
+ assert.equal(rebuilt.tick(1).length,2,'Floor markings do not hide in-flight parts');
  rebuilt.s.layers.flow=true;
  const after=rebuilt.tick();
  assert.equal(after.length,2);near(after[0].z,both[0].z-1.72);
@@ -136,6 +138,9 @@ function reopen({p,s}){
  assert.equal(m.done,44);
  assert(stopped.length>10&&stopped.length<m.done);
  assert.equal(running.s.samples[m.id].pallets.length,stopped.length);
+ const buffered=running.s.samples[m.id].buffer.filter(o=>o.visible);
+ assert.equal(stopped.length+buffered.length,44);
+ assert.equal(new Set(buffered.map(o=>o.position.toArray().join())).size,buffered.length);
  const rebuilt=reopen(running);
  samePositions(rebuilt.tick(),stopped);
  Object.assign(rebuilt.p.shop.qc,climateDefaults());
@@ -169,6 +174,37 @@ function reopen({p,s}){
  }
  assert.equal(seen.size,2);assert.equal(tick().length,0)
 }
+// Visit an empty pickup rack first, then stay zoomed in as the next
+// cutoffs queue behind the part already travelling to inspection.
+for(const mode of ['belt','cart','manual']){
+ const p=swissTrayFloor(mode!=='manual'),m=p.bays[0];
+ if(mode==='cart')switchTransport(p,mode);
+ const {tick,s}=line(p,[],[0]),sample=s.samples[m.id],rack=sample.work.rack;
+ const {start,z}=s.conveyors[0],camera=new OrthographicCamera(-.2,.2,.2,-.2,.1,2);
+ camera.position.set(start,seat+features(m).base,z+.6);camera.updateMatrixWorld();
+ const view=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ tick();rack.updateMatrixWorld();assert.equal(rack.count,0);
+ view.intersectsObject(rack); // Three computes the initial bounds on the first draw.
+ tick(2+m.cycle*(m.auto?2:3)+.1);
+ function verify(){
+   rack.updateMatrixWorld();
+   assert(view.intersectsObject(rack),'The queued cutoffs must render in a close-up');
+   assert.equal(rack.count,m.auto?2:1);
+   const loose=sample.pallets.filter(o=>o.visible&&!o.fill);
+   assert.deepEqual(loose.map(o=>o.serial),[25]);
+   assert.equal(sample.loading.filled+loose.length+rack.count,m.done);
+   const at=new Matrix4();
+   for(let i=0;i<rack.count;i++){
+     rack.getMatrixAt(i,at);at.premultiply(rack.matrixWorld);
+     near(at.elements[12],start);near(at.elements[13],seat+features(m).base);
+     near(at.elements[14],z-.048*(i+1))
+   }
+ }
+ verify();
+ s.layers.flow=false;tick();verify();
+ s.layers.flow=true;tick();verify()
+}
+
 // One carriage loads all the stations, including the far side of a
 // staffed washer. Its operator starts the process with the door closed.
 {

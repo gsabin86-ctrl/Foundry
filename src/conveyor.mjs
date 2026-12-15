@@ -9,8 +9,10 @@ import {gateHold,handLoading,handPost} from './handling.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
 import {finishReady,finishStaffed} from './shift.mjs';
 import {workerFor} from './shift-roster.mjs';
+import {coversPost} from './presence.mjs';
+import {floorPlan} from './quality-rounds.mjs';
 import {seatingSeconds,returnSeconds} from './outfeed.mjs';
-import {credit} from './trays.mjs';
+import {credit,trayGood} from './trays.mjs';
 import {sumLots} from './shipping.mjs';
 const liveBelts=new WeakMap(),plans=new WeakMap();
 const spacing=.73,eps=1e-8;
@@ -92,19 +94,25 @@ export function laneState(scene,m,offset,period){
 // A mill releases the pallet before the gripper returns home. A turned
 // part leaves on cutoff. Account for every release inside a long frame,
 // including the last piece, when production resets the clock to zero.
-function arrivals(lane,delta){
+function arrivals(p,lane,delta){
  const {m,state:s,offset}=lane;
  const count=m.done-s.done,early=offset?m.cycle-offset:0;
  const tail=count&&m.seconds===0?Math.max(0,delta-count*m.cycle+s.seconds):m.seconds;
- lane.last=m.done+Number(offset>0&&m.seconds>=offset&&m.done<m.target);
+ // A floor sample has a single owner. Reserve its serial at discharge
+ // even during the mill tender's return, before the cycle is counted.
+ const sample=p.shop.personnel?.flex&&p.shop.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
+ const earlyRelease=offset>0&&m.seconds>=offset&&m.done<m.target;
+ const due=earlyRelease&&p.shop.personnel?.flex&&coversPost(p.shop,'round:'+m.id)&&floorPlan(p,m).next===m.done+1;
+ lane.last=sample?sample.part-1:m.done+Number(earlyRelease&&!due);
  lane.due=delta-tail-early+(s.sent+1-m.done)*m.cycle;
  if(count>0){
    const periodic=lane.inspect&&m.every?Math.floor(m.done/m.every)-Math.floor(s.done/m.every):0;
    const forced=m.held-s.held>periodic;
    // A forced reject belongs to the first part in the interval. A mill
    // may already have deposited it before the counter was incremented.
-   if(forced&&s.sent<=s.done)s.exceptions.push(s.done+1);
-   for(const a of s.items)if(a.n===s.done+1)a.h=forced||!!(periodic&&a.n%m.every===0)
+   const serial=!lane.inspect&&sample?.fail?sample.part:s.done+1;
+   if(forced&&s.sent<serial)s.exceptions.push(serial);
+   for(const a of s.items)if(a.n>s.done&&a.n<=m.done)a.h=forced&&a.n===serial||!!(periodic&&a.n%m.every===0)
  }
  s.done=m.done;s.held=m.held;s.seconds=m.seconds
 }
@@ -125,7 +133,7 @@ function obstructed(fleet,self,[x,z]){
 }
 function move(fleet,unit,dt,ready){
  const {lane,item}=unit,{gate,dwell,rail,state}=lane;
- if(lane.blocked&&item.t<lane.exchange)return false;
+ if(lane.blocked&&item.t<lane.exchange-eps)return false;
  // Once a load has left the guarded stations the highway runs independently.
  if(lane.hold&&item.t<rail.finish(item))return false;
  if(rail?.mill&&!item.t&&(state.back||state.items.some(a=>riding(rail,a))))return false;
@@ -190,7 +198,7 @@ function step(p,lanes,delta,ready){
    lane.tender=handPost(m)?!!workerFor(p,m.id):!tenderAway(p.shop,m);
    lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
    if(lane.collectAt!=null)advanceCart(p,lane,delta);
-   if(!m.tray)arrivals(lane,delta);
+   if(!m.tray)arrivals(p,lane,delta);
    for(const item of state.items)if(!cartOwns(lane,item))fleet.push({lane,item,pos:lane.position(item.t,item.h)});
    if(m.tray){
      lane.blocked=lane.hold||lane.exchange>0&&tenderAway(p.shop,m);
@@ -246,8 +254,12 @@ function step(p,lanes,delta,ready){
        // The serial difference keeps extra individual parts off a full belt.
        const n=++s.sent,forced=s.exceptions[0]===n;
        if(forced)s.exceptions.shift();
+       lane.due+=m.cycle;
+       // An IPQC failure on an outside-only order was quarantined at
+       // the sample table. It cannot be loaded onto the vendor cart.
+       if(forced&&!lane.inspect)continue;
        const h=!!(lane.inspect&&(forced||m.every&&n%m.every===0||n>m.done&&m.force));
-       item={n,t:0,h};s.items.push(item);lane.due+=m.cycle
+       item={n,t:0,h};s.items.push(item)
      }
      const unit={lane,item,pos};fleet.push(unit);
      move(fleet,unit,age,ready)
@@ -273,6 +285,26 @@ function modelLane(p,m,i){
  return plan
 }
 export const laneFor=(p,m,i)=>liveBelts.get(p)?.conveyors.find(l=>l.m===m)??modelLane(p,m,i);
+// Yield is scheduled at cutoff. A future rejection is still a physical
+// workpiece until it actually reaches the hold drawer or quarantine.
+export function routeCounts(p,m,i=p.bays.indexOf(m)){
+ const t=m.tray,f=m.conveyor;
+ const good=t?trayGood(t):f?.pending??0;
+ let flagged=0;
+ if(m.held&&(t||f)){
+   const lane=laneFor(p,m,i),end=lane.first<0?lane.gate+lane.dwell:lane.times[lane.first].stop;
+   if(t){
+     flagged=t.held+t.picks.filter(a=>a.h).length+(t.buffer?.filter(a=>a.h).length??0);
+     for(const a of t.loads)if(a.waiting||a.t<end-eps)flagged+=a.bad
+   }else{
+     if(lane.inspect&&m.every&&m.done>f.sent)
+       flagged=Math.floor(m.done/m.every)-Math.floor(f.sent/m.every);
+     flagged+=f.exceptions.length;
+     for(const a of f.items)if(a.h&&a.n<=m.done&&(lane.first>=0||a.t<end-eps))flagged++
+   }
+ }
+ return {pending:good+flagged,held:m.held-flagged,released:m.done-m.held-good}
+}
 // Stop at the exact gripper return or placement, including at night
 // and during long skips. A loaded pickup rack can wait for a slow CMM.
 export function cutoffBoundary(p,m,i){

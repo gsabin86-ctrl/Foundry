@@ -13,15 +13,13 @@ import {ease,interpolate,walkProgress} from './transfer.mjs';
 import {exchangeSeconds,returnSeconds,seatingSeconds,shelfOffset,rollerOffset,pickupSlots,gripStart,gripEnd} from './outfeed.mjs';
 
 // The short pickup rack keeps cutoffs apart while the rail is away.
-function pickupRack(x,z,m,b,add,single){
+function pickupRack(x,z,m,b,add,single,manualBin){
  b.at(x,z);
- const cx=single?0:-.235,cy=seat+(single?features(m).base:.12);
+ const cx=single?0:manualBin?-.24:-.235,cy=seat+(single?features(m).base:.12);
  b.fold(cx,cy-.025,-.12,.106,.035,.30,0x374657);
- if(single){
-   for(const dz of [-.218,-.022])b.fold(0,(seat+cy-.042)/2,dz,.064,cy-.042-seat,.064,0x546476);
-   b.box(0,seat+.006,-.12,.104,.012,.298,0x243442);
-   b.box(.054,cy-.024,-.12,.004,.009,.28,0xea9c22)
- }
+ for(const dz of [manualBin?-.139:-.218,-.022])b.fold(cx,(seat+cy-.042)/2,dz,.064,cy-.042-seat,.064,0x546476);
+ b.box(cx,seat+.006,-.12,.104,.012,.298,0x243442);
+ b.box(cx+.054,cy-.024,-.12,.004,.009,.28,0xea9c22);
  const part=finishedTurn(m,metals[m.material].metal);
  const pins=new InstancedMesh(part.geometry,part.material,pickupSlots);
  pins.userData.own=true;
@@ -31,6 +29,9 @@ function pickupRack(x,z,m,b,add,single){
    b.tube(cx,cy-.001,dz,.041,.002,0x243442);
    pins.setMatrixAt(i,new Matrix4().makeRotationZ(Math.PI/2).setPosition(x+cx,cy,z+dz))
  }
+ // The first frame can have an empty rack. Cache bounds for every
+ // occupied slot now so a close camera will still draw later cutoffs.
+ pins.computeBoundingSphere();
  add(pins);pins.count=0;return pins
 }
 
@@ -58,24 +59,28 @@ function sideBench(b,x,z,wall,id){
    b.box(.226*d,.807,.547,.056,.054,.431,0x435263)
  }
  b.box(0,.259,.741,.455,.042,.043,0x435263);
- b.fold(-.222,.959,shelfOffset,.088,.095,.121,0x2b4657);
- b.tube(-.24,1.017,shelfOffset,.062,.022,0xcddee9);
- b.tube(-.24,1.028,shelfOffset,.048,.003,0x162935);
  wall(x,z+shelfOffset,.56,.37,1.05,id)
 }
 
 export function swissOutfeed(plan,p,b,add,wall,engine){
  const {start:x,z,m}=plan;
- const rack=plan.single||m.auto?pickupRack(x,z,m,b,add,plan.single):null;
+ const rackOnly=!plan.single&&m.tray.size===1&&!m.tray.loads.some(a=>a.size>1);
+ const manualBin=!m.auto&&!plan.single&&!rackOnly;
+ const rack=pickupRack(x,z+(manualBin?shelfOffset:0),m,b,add,plan.single,manualBin);
  function queue(flow,preview,front){
-   const taken=plan.single||front;
+   const {picks,buffer}=m.tray;
+   // Only the serial under the calipers is absent. Keep all later
+   // cutoffs on the rack behind the one drawn in the hand or gripper.
+   const waiting=buffer?.reduce((n,a)=>n+Number(!a.sampled),0)??0;
+   const taken=plan.single?picks.length>0:front;
    rack.position.z=taken?-.048:0;
-   rack.count=flow&&preview==null?Math.max(0,m.tray.picks.length-Number(taken)):0
+   rack.count=flow&&preview==null?waiting+Math.max(0,picks.length-Number(taken)):0
  }
+ if(rackOnly)return {rack,pose(o,t,exchange,clock,task,flow=true,preview){queue(flow,preview,false)}};
  if(m.auto){
    const {rail}=plan,arm=swissArm(x,z,add,rail.end);
    wall((rail.home+rail.end)/2,z+1.72,rail.end-rail.home+.76,.62,2.14,m.id);
-   return {arm,pose(o,t,exchange,clock,task,flow,preview){
+   return {arm,rack,pose(o,t,exchange,clock,task,flow=true,preview){
      queue(flow,preview,!!o&&t!=null);
      if(task){
        const {carriage,tcp,grip,radius,turn}=task.motion;
@@ -95,8 +100,8 @@ export function swissOutfeed(plan,p,b,add,wall,engine){
  const X=x-.765,Z=z+machineSize(m).d/2+.902;
  add(root);if(engine)engine.worker=root;
  wall(X,Z,.471,.413,1.622,m.id);
- return {root,pose(o,t,exchange,clock,task,flow=true,preview){
-   if(plan.single)queue(flow,preview,false);
+ return {root,rack,pose(o,t,exchange,clock,task,flow=true,preview){
+   queue(flow,preview,!!o&&t!=null);
    const worker=workerFor(p,m.id);
    root.visible=!!worker&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
    if(!root.visible)return;

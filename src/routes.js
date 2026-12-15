@@ -2,6 +2,7 @@ import {carryPose} from './carry.js';
 import {Parts} from './models.js';
 
 import {transferAt} from './local-flow.mjs';
+import {cellRollers} from './cart-floor.mjs';
 import {millSlot,deckCount,directCart} from './carts.mjs';
 import {features} from './probing.mjs';
 import {fixture as locator} from './inspection.js';
@@ -14,18 +15,18 @@ import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
 import {beltTime,ease,depositTime} from './transfer.mjs';
 import {routePlan,quarantine} from './process-route.mjs';
-import {seatingSeconds,shelfOffset,returnSeconds,gripEnd} from './outfeed.mjs';
+import {seatingSeconds,shelfOffset,returnSeconds,gripEnd,shelfLimit} from './outfeed.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {swissOutfeed,loadPocket,binLift} from './swiss-handling.js';
 import {millHandling} from './mill-handling.js';
 import {swissTray} from './swiss-tray.js';
 import {hasOperator,onShift} from './materials.mjs';
 import {inspectionMachine,workpiece} from './inspection.js';
-import {seat} from './probing.mjs';
+import {seat,top} from './probing.mjs';
 export {workpiece} from './inspection.js';
 import {stageX} from './shop.mjs';
 import {vendor} from './pack-layout.mjs';
-import {laneState,registerLane} from './conveyor.mjs';
+import {laneState,registerLane,routeCounts} from './conveyor.mjs';
 import {steps,active} from './ops.mjs';
 const steel=0x697f92,ink=0x1e3247,red=0xd82c40;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -69,6 +70,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  const plan=routePlan(p,m,i);
  const cart=p.shop.transport==='cart'?workCart(p,m,i,b,scene,moving,add,wall,flag):null;
  const base=features(m).base;
+ const rollerEnd=cellRollers(p,m)[1];
  const station=x=>{const support=locator(m);support.position.set(x,seat,plan.z);add(support)};
  if(plan.mill&&!directCart(p,m))station(plan.start);
  const {z,out,exchange,first,start,mill,offset,times,final,dwell,atGate,period,lead,total,position,
@@ -89,7 +91,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    if(engine)engine.passer=tender.root;
    add(tender.root)
  }
- const work=millRobot?millHandling(plan,state,add,wall):tray&&(plan.single||tray.size>1||tray.loads.some(a=>a.size>1))?
+ const work=millRobot?millHandling(plan,state,add,wall):tray&&b?
    swissOutfeed(plan,p,b,add,wall,scene.engines?.get(m.id)):null;
  // Only the part leaves a process locator. The two trays remain on
  // separate stands. The reject drawer comes forward for a handoff.
@@ -148,9 +150,54 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    v.close=next?.across??v.stop+lead;
    v.arrival=v.pass?.release;v.pickup=next?.close
  }
+ // Completed serials can still be behind the live line when the next
+ // locator is occupied. Give them their own pockets on the rear shelf.
+ // They are already in the work order's pending total.
+ const buffer=[];
+ let shelf;
+ function showBuffer(placing,held){
+   let used=0;
+   const park=(n,size=1,bin=false,qty=1)=>{
+     if(!shelf){
+       const rack=new Parts();
+       rack.fold(0,seat+.016,0,.50,.028,.246,steel);
+       rack.box(0,seat+.032,0,.48,.004,.229,ink);
+       shelf=rack.done();shelf.position.set(start,0,z-.305);add(shelf)
+     }
+     const j=used++,wide=size>1;
+     let o=buffer[j];
+     if(!o||!!o.fill!==wide||wide&&o.bin!==bin){
+       if(o)shelf.remove(o);
+       o=wide?swissTray({...m,auto:!bin},true):workpiece(m);
+       o.bin=bin;buffer[j]=o;shelf.add(o)
+     }
+     o.visible=true;o.serial=n;
+     const cols=wide||mill?2:12,rows=wide||mill?1:5;
+     const dx=wide?.232:mill?.207:.04,dz=.043;
+     const dy=wide?.12:top-base;
+     o.position.set((j%cols-(cols-1)/2)*dx,seat+.034-(wide?o.bottom:base)+dy*Math.floor(j/(rows*cols)),
+       (Math.floor(j/cols)%rows-(rows-1)/2)*dz);
+     if(wide)o.fill(qty,-1,0,1,size)
+   };
+   if(!tray){
+     const sample=p.shop.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
+     for(let n=state.sent+1;n<=m.done&&used<shelfLimit(m);n++){
+       if(n===sample?.part||!plan.inspect&&state.exceptions.includes(n))continue;
+       park(n)
+     }
+   }else if(!slim){
+     for(const a of tray.loads){
+       if(!a.waiting||placing&&a===held)continue;
+       const qty=a.qty-tray.picks.filter(v=>v.n<=a.n&&v.n>a.n-a.qty).length;
+       if(qty>0)park(a.n,a.size,!!a.bin,qty)
+     }
+   }
+   for(let i=used;i<buffer.length;i++)buffer[i].visible=false;
+   if(shelf)shelf.visible=used>0
+ }
  let demo,loading;
  const sample=scene.samples[m.id]={
-   work,pallets,cart,direct:directCart(p,m),delivery:plan.delivery,loading:output,rejects,time:0,probe:null,times,total,offset,
+   work,pallets,cart,buffer,direct:directCart(p,m),delivery:plan.delivery,loading:output,rejects,time:0,probe:null,times,total,offset,
    inspection(j){
      const objects=[demo??=fixture(1)];
      for(const [i,step] of times.entries())if(j===-3||i===j)objects.push(...(step.finish?step.finish.objects:[step.update.bridge]));
@@ -169,7 +216,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  };
 
  function render(items,preview=false){
-   const live=preview||scene.layers.flow,enabled=active(p.shop,m),staff=preview||hasOperator(p.shop,m);
+   const enabled=active(p.shop,m),staff=preview||hasOperator(p.shop,m);
    const now=preview?sample.time+offset:m.seconds;
    sample.probe=null;
    if(mill)sample.tending=scene.engines.get(m.id).run(now,enabled||preview,staff,preview);
@@ -183,13 +230,28 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
      // is away. The handoff clock itself resumes where it stopped.
      const pose=!staff&&t>=0&&t<exchange?(t<exchange/2?0:exchange):t;
      const [x,y]=position(pose,h);
-     o.visible=live;o.payload.visible=!mill||t>=depositTime-beltTime-1e-8;
+     o.payload.visible=!mill||t>=depositTime-beltTime-1e-8;
+     o.visible=o.payload.visible;
      o.position.set(x,seat+(pose<exchange&&pose>=0?binLift(pose):0),y);
      const u=t>handoff?ease(t,handoff,period):0;
      const fall=o.fill?seat-.953:seat+.004-.953;
      if(preview&&sample.direct&&t<0)o.visible=false;
      if(o.fill)o.position.y-=o.bottom;
      o.payload.position.set((cartX-stopX)*u,.062*Math.sin(u*Math.PI)-fall*u*u,(cartZ-stopZ)*u);
+     if(item.shelf!=null){
+       // Keep completed trays clear of the new PASS insert. The
+       // turning centre has room for two 12-piece batches in rows.
+       const slot=item.shelf,pitch=o.fill?.24:.052,rows=o.fill?3:12;
+       o.position.set(rollerEnd-pitch*(.6+Math.floor(slot/rows)),
+         seat+.004-(o.fill?o.bottom:base),z+(slot%rows-(rows-1)/2)*pitch);
+       if(o.fill)o.fill(first>=0?qty-bad:qty,-1,0,1,size);
+       continue
+     }
+     if(sample.direct&&item.landing||preview&&scene.study?.j===-3&&cart&&mill&&t>=plan.exit){
+       const [sx,sy,sz,yaw]=millSlot(p,m,deckCount(p,m));
+       o.position.set(sx,sy-base,sz);o.rotation.y=yaw;
+       continue
+     }
      const pass=!o.fill&&transferAt(plan,item);
      if(pass&&pass.robot!=null){
        const j=times.findIndex(v=>v.pass===pass);
@@ -222,7 +284,8 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
          if(j>=0)times[j].access=task.motion.dropDoor;
          sample.probe={stage:t<pass.close?'Pick up part':t<pass.release?'Carry part':'Place part',
            caption:pass.robot?'Robot transfer':'Hand transfer',contact:false,axes:{}}
-       }else o.position.set(from[0],seat,from[2]);
+       }else if(t>=pass.release)carryPose(m,pass,t,from,to,o);
+       else o.position.set(from[0],seat,from[2]);
        continue
      }
      if(o.fill&&item.routed&&t<plan.exit+.38)o.position.z+=.65*(1-ease(t,plan.exit,plan.exit+.38));
@@ -248,20 +311,19 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        if(first>=0&&!preview&&bad&&!h&&t>=checkEnd&&t<checkEnd+.78){
          // Pull the flagged piece aside while the accepted pockets travel on.
          const f=ease(t-checkEnd,0,.78);
-         holdPiece.visible=live;
+         holdPiece.visible=true;
          holdPiece.position.set(first>=0?times[first].x:out+quarantine*f,
            seat+.087*Math.sin(f*Math.PI),first>=0?z-1.032*f:position(atGate,false)[1])
        }
      }
      if(h&&first>=0&&t>=times[first].stop)continue;
-     if(!live&&!final)continue;
-     for(const v of times)if(live&&t>=v.begin&&t<v.stop)v.current={o,elapsed:t-v.begin};
+     for(const v of times)if(t>=v.begin&&t<v.stop)v.current={o,elapsed:t-v.begin};
      if(final&&t>=atGate&&t<atGate+dwell&&(!preview||scene.study?.j===-4)){
        const pose=final.at(t-atGate,h&&first<0);pose.tray=!!o.fill;
        o.position.x+=pose.dx;
        if(!preview&&scene.gateQC)scene.gateQC.owner=item;
        sample.probe=pose;
-       scene.gateQC?.pose(final.kind,live?pose:null)
+       scene.gateQC?.pose(final.kind,pose)
      }
    }
    // Each station has one controller, even with many pallets on the line.
@@ -298,21 +360,21 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    const pick=slim?tray.picks[0]:null;
    const items=tray?[...state.items,...tray.loads.filter(a=>!a.waiting),...(pick?[pick]:[])]:state.items;
    if(output){
-     output.visible=scene.layers.flow;output.fill(tray.count,-1,0,1,tray.size)
+     output.fill(tray.count,-1,0,1,tray.size)
    }
    const unreleased=(tray?.held||0)+(tray?.loads.reduce((sum,a)=>sum+(a.t<checkEnd?a.bad:0),0)??0);
-   const held=Math.max(0,m.held-unreleased-state.items.filter(a=>a.h).length);
+   const held=m.conveyor?routeCounts(p,m,i).held:Math.max(0,m.held-unreleased-state.items.filter(a=>a.h).length);
    if(rejects){
-     rejects.visible=scene.layers.flow;
      const num=slim?tray.rejects||0:held;
      const replace=num&&num%holdSlots===0&&items.some(a=>a.h&&a.t>=plan.reject.close-.35);
      rejects.fill(num&&!replace?1+(num-1)%holdSlots:0,-1,0,1,holdSlots)
    }
-   holdPiece.visible=!rejects&&scene.layers.flow&&first>=0&&held>0;
+   holdPiece.visible=!rejects&&first>=0&&held>0;
    if(first>=0)holdPiece.position.set(times[first].x,seat,z-1.032);
-   let placing=null,phase=null;
+   let placing=null,phase=null,heldLoad;
    if(tray&&!slim){
      const held=tray.loads.find(a=>a.waiting);
+     heldLoad=held;
      const size=held?.size??tray.size;
      const clear=items.every(a=>a.t>=exchange+.43);
      if(loading)loading.visible=false;
@@ -320,7 +382,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        const bin=held?!!held.bin:!m.auto;
        if(!loading||loading.bin!==bin)loading=fixture(size,bin);
        sample.loading=placing=loading;
-       loading.visible=scene.layers.flow;
+       loading.visible=true;
        loading.position.set(start,seat,z+(exchange?shelfOffset:0));
        const total=outfeedPockets(m,held);
        phase=m.auto?total.phase:held?seatingSeconds+held.t:
@@ -329,9 +391,14 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        loadPocket(loading,total.visible,size,phase)
      }
    }
-   const landing=mill&&!directCart(p,m)&&m.seconds<offset&&state.sent===m.done&&
-     !items.some(a=>a.t<.43);
-   const waiting=landing&&{n:m.done+1,t:m.seconds-offset,h:false};
+   showBuffer(placing,heldLoad);
+   // Keep the freshly released plate at the landing until the line
+   // accepts that exact serial. A blocked line or a reserved floor
+   // sample can postpone acceptance past the normal transfer instant.
+   const landing=mill&&state.sent<=m.done&&m.done<m.target&&
+     (!sample.direct||m.seconds>=offset);
+   const blocked=state.sent<m.done||items.some(a=>a.t<.43&&!a.waiting);
+   const waiting=landing&&{n:m.done+1,t:Math.min(m.seconds-offset,blocked?-1.94:-1e-6),h:false,landing:true};
    const shown=cartDisplay(p,plan,waiting?[...items,waiting]:items);
    // A cart retains the serial in inventory while the part is physically
    // away from the rollers. Release the old rendering at pickup.
@@ -342,7 +409,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    if(millRobot)work.pose(task);
    else if(work){
      const bin=exchange&&items.find(a=>a.t<exchange);
-     work.pose(bin?assigned.get(bin.n):placing,phase,bin?bin.t:null,scene.time||0,task,scene.layers.flow)
+     work.pose(bin?assigned.get(bin.n):placing,phase,bin?bin.t:null,scene.time||0,task)
    }
    if(tender){
      const pass=handCall(m),worker=pass&&workerFor(p,m.id);
@@ -362,7 +429,6 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
          stepX:hold?1:0,stepZ:hold?0:-1,left:hand(-1),right:hand(1),look:.21+.34*hold})
      }
    }
-   if(waiting&&!active(p.shop,m))carrier(waiting.n).visible=false;
  }
  registerLane(p,scene,{...plan,state,render:draw},()=>onShift(p.shop)&&climateReady(p.shop))
 }

@@ -132,12 +132,10 @@ export function qualityDepartment(p,scene,add,moving,wall){
      const index=p.bays.indexOf(m);
      tray.position.set(x+.02+col*.228,seat-tray.bottom-level*gap,z+.016+(row-Math.floor((count-1)/3)/2)*.228);
      moving(tray,o=>{
-       o.visible=!!scene.layers.flow;
-       if(!o.visible)return;
        // Cutoff has already counted bad parts which have not reached
        // final inspection. They must stay in the production tray until QC.
        const t=m.tray,{gate,dwell}=laneFor(p,m,index);
-       let held=m.held-t.held-t.picks.filter(a=>a.h).length;
+       let held=m.held-t.held-t.picks.filter(a=>a.h).length-(t.buffer?.filter(a=>a.h).length??0);
        for(const a of t.loads)if(a.waiting||a.t<gate+dwell-1e-7)held-=a.bad;
        o.fill(held>0?1+(held-1)%t.size:0)
      })
@@ -180,11 +178,16 @@ function samplePosts(p,scene,moving,wall,b){
  const s=p.shop,x=sampleX(p),carts=s.transport==='cart';
  p.bays.forEach((m,i)=>{
    const post='round:'+m.id;
-   if(!coversPost(s,post))return;
+   const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
+   if(!coversPost(s,post)&&!pending())return;
    const z=center(p,i),shape=features(m);
    const piece=sampleStation(b,m,x,z,carts?0:Math.PI/2,wall);
-   const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
-   moving(piece,o=>{o.visible=!!pending()&&scene.layers.flow});
+   moving(piece,o=>{
+     const a=pending();
+     // An older save may have already sent the sample down the line.
+     o.visible=!!a&&(m.tray?!!m.tray.buffer?.some(v=>v.sampled&&v.n===a.part):
+       a.part>(m.conveyor?.sent??0))
+   });
    const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
    who.root.add(gage.tool);who.root.visible=false;
    who.root.position.set(carts?x:x+.704,0,carts?z+.704:z);
@@ -199,7 +202,7 @@ function samplePosts(p,scene,moving,wall,b){
      }
      if(!walkers.includes(o))walkers.push(o);
      who.dress(worker);
-     const u=scene.layers.flow?(pending()?.elapsed||0)/sampleSeconds:0;
+     const u=(pending()?.elapsed||0)/sampleSeconds;
      gage.pose(who,shape.measure*shape.scale,u,scene.time,{jawDepth:shape.depth})
    })
  })
@@ -213,7 +216,7 @@ function patrols(p,scene,add,moving,wall,b){
  p.bays.forEach((m,i)=>{
    const z=center(p,i);
    const piece=sampleStation(b,m,x,z,Math.PI/2,wall);
-   moving(piece,o=>{o.visible=scene.layers.flow&&onShift(s)&&checking[floorWalker(p,m)]?.id===m.id})
+   moving(piece,o=>{o.visible=onShift(s)&&checking[floorWalker(p,m)]?.id===m.id})
  });
  const walkers=Math.min(p.bays.length,s.qc.people-1);
  for(let j=0;j<walkers;j++){
@@ -253,7 +256,7 @@ function patrols(p,scene,add,moving,wall,b){
      const desired=interpolate(Math.PI/2,diff>0?Math.PI:0,stride);
      az+=Math.max(-dt*4.5,Math.min(dt*4.5,desired-az));
      o.rotation.y=az;o.position.set(x+.704+.23*stride,0,pos);
-     const u=sample&&scene.layers.flow?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
+     const u=sample?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
      const shape=features(m);gage.pose(who,shape.measure*shape.scale,u,scene.time,{walk,stride,jawDepth:shape.depth})
    })
  }

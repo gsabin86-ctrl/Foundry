@@ -12,7 +12,7 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 
 // Local X and Z span the box. Align the real workpiece with the selected
 // packing orientation before sharing its geometry with the held part.
-function workpiece(m,dims,{axes,pieceSize,perLayer}){
+export function packingPiece(m,dims,{axes,pieceSize,perLayer}){
  const color=metals[m?.material]?.metal??0xb9c7ce;
  const plate=m?.kind==='mill'||m?.kind==='five'?millFeatures(m):null;
  if(plate&&dims[0]===plate.width&&dims[1]===plate.height&&dims[2]===plate.thickness){
@@ -54,6 +54,7 @@ function contents(root,piece,layout,L,W){
    for(let i=0;i<=columns;i++)liner.box((i-columns/2)*dx,h/2,0,.0018,h-.0003,rows*dz,0x455760)
  }
  const separator=liner.done(),batch=new T.Group(),matrix=new T.Matrix4();
+ batch.name='Carton contents';
  root.add(batch,separator);
  for(const mesh of piece.children){
    const copies=new T.InstancedMesh(mesh.geometry,mesh.material,perLayer);
@@ -132,7 +133,8 @@ export function packingBox(settings,dims,capacity,m,outside=false){
  }
  root.add(b.done());
  const seal=lid(root,L,W,y,outside);
- const piece=workpiece(m,dims,layout),fill=contents(root,piece,layout,L,W);
+ const piece=packingPiece(m,dims,layout),fill=contents(root,piece,layout,L,W);
+ piece.name='Packing transfer';
  function show(filled,shut=0){
    fill(Math.max(0,Math.min(capacity,Math.floor(filled))),shut>=.97);
    for(const flap of short)flap.rotate(ease(shut/.54));

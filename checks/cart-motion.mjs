@@ -94,7 +94,7 @@ function fixture(kind,job,auto,steps=0){
  draw();assert(!cargo.visible);
  c.elapsed=outbound.launch+1;hands();loadCheck(m,cargo,qty);
  c.qty=1;draw();loadCheck(m,cargo,1);
- scene.layers.flow=false;draw();assert(!cargo.visible);scene.layers.flow=true;
+ scene.layers.flow=false;draw();loadCheck(m,cargo,1);scene.layers.flow=true;
  w.to='qc:0';draw();assert(!handler.visible);w.to=null;
  Object.assign(c,{from:n+1,to:-1,qty:0,elapsed:back.launch+.44});
  hands();assert(!cargo.visible);
@@ -113,7 +113,7 @@ fixture('mill',0,false);fixture('mill',2,true,5);
 
 // The second and fourth serials will fail final QC. Neither may leave
 // the deck before being measured. Only one part can occupy the gauge.
-for(const kind of ['mill','five']){
+for(const kind of ['mill','five','turn']){
  const p=emptyFloor(initial());
  p.shop.transport='cart';
  insert(p,{...unit(kind,1),auto:true,route:[],finishing:[],outside:false});

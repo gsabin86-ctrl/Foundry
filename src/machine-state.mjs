@@ -1,6 +1,6 @@
 import {handCall} from './cell-pass.mjs';
 import {cartFull} from './carts.mjs';
-import {rackFull} from './outfeed.mjs';
+import {rackFull,shelfFull} from './outfeed.mjs';
 import {poweredDown,warming,onShift,finishBlocked} from './shift.mjs';
 import {active} from './ops.mjs';
 import {hasOperator} from './materials.mjs';
@@ -22,7 +22,8 @@ const done=signal('idle','Complete'),off=signal('idle','Off shift');
 const operator=signal('idle','Operator needed'),finish=signal('idle','Finishing needs staff');
 const passing=signal('idle','Operator moving parts in cell');
 const cartWait=signal('idle','Cell exit full · waiting for cart');
-const waiting=signal('idle','Pickup rack full · waiting for robot');
+const waiting=signal('idle','Pickup rack full · waiting for transfer');
+const discharge=signal('idle','Discharge shelf full · check the route');
 const stock=signal('idle','Waiting for stock'),delivery=signal('idle','Stock delivery');
 const feeder=signal('idle','Waiting for bar loading'),tray=signal('idle','Waiting for tray');
 
@@ -38,9 +39,10 @@ export function machineState(s,m){
  if(m.done>=m.target)return done;
  if(handCall(m)&&hasOperator(s,m))return passing;
  if(cartFull(s,m))return cartWait;
+ if(shelfFull(m))return discharge;
+ if(rackFull(m))return waiting;
  if(!hasOperator(s,m))return onShift(s)?operator:off;
  if(finishBlocked(s,m))return onShift(s)?finish:off;
- if(rackFull(m))return waiting;
  if(!m.stock.local){
    if(s.line.haul?.id===m.id&&!s.line.haul.placed)return delivery;
    if(m.stock.staged)return roundStock(m)?feeder:tray;

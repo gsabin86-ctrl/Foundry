@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {Group} from 'three';
+import {packingStations} from '../src/packing-station.js';
+import {onePerson} from '../src/task-catalog.mjs';
 import {emptyFloor,sortingFloor} from '../src/shops.mjs';
 import {initial,readPlan,insert,unit} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
@@ -389,4 +392,59 @@ function produce(p,qty){
    }
  }
 }
-console.log('PASS · carton fit, lots, parallel benches, staffing, hand sorting, outside processing, reload and delivery')
+// Count real meshes in the tote, between the fingers and in the carton.
+// A missing worker, unavailable carton or disabled floor overlay must
+// never remove stock from the bench.
+{
+ const noop=()=>{};
+ globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
+   fillRect:noop,fillText:noop,createRadialGradient:()=>({addColorStop:noop})
+ })})};
+ function station(kind,outside=false,robot=false){
+   const p=bench(kind,12),s=p.shop,m=p.bays[0];
+   Object.assign(m,{outside,packMode:robot?'robot':'person',done:12});
+   s.shipping.carton.pieces=2;
+   const [w]=onePerson(p).workers,post=outside?'pack:outside':'pack:1';
+   w.at='qc:0';
+   const scene={world:new Group(),layers:{flow:false}},draw=[];
+   packingStations(p,scene,(o,update)=>{scene.world.add(o);draw.push(()=>update(o,0))},noop,noop);
+   function verify(tote,hand=0,carton=0){
+     draw.forEach(update=>update());
+     const seen=[0,0,0];
+     scene.world.traverseVisible(o=>{
+       if(o.name==='Loose parts awaiting packing')seen[0]+=o.children[0].count;
+       if(o.name.startsWith('Pocketed '))seen[0]+=o.count;
+       if(o.name==='Packing transfer')seen[1]++;
+       if(o.name==='Carton contents')seen[2]+=o.children[0].count
+     });
+     assert.deepEqual(seen,[tote,hand,carton],kind+' '+(outside?'vendor':'customer')+' '+seen)
+   }
+   return {s,m,w,post,verify,run:t=>serve(p,t)}
+ }
+ for(const [kind,outside,robot] of [['five',false,true],['mill',false,false],['turn',true,false]]){
+   const {s,m,w,post,run,verify}=station(kind,outside,robot);
+   accept(s,m,12,1,outside?0:12);
+   s.line.cartons=0;
+   run(20);verify(12);
+   s.line.cartons=1;
+   if(!robot){run(10);verify(12);w.at=post}
+   if(!outside){m.packSize='compact';run(10);verify(12);m.packSize='shop'}
+   const pick=robot?2.8:4;
+   run(pick*.25);verify(11,1);
+   if(!robot){w.at='qc:0';verify(12);w.at=post;verify(11,1)}
+   run(pick*.55);verify(11,0,1);
+   run(pick*.4);verify(10,1,1);
+   run(pick*.8);verify(10,0,2);
+   run(50);verify(10);
+   assert.equal(outside?s.shipping.outsource.queue:s.line.queue,10)
+ }
+ {
+   const {s,m,w,post,run,verify}=station('swiss');
+   accept(s,m,4,4,4);accept(s,m,4,4,4);accept(s,m,4,4,2);
+   verify(10); // Two of the final four pockets still need final QC.
+   w.at=post;run(1);verify(9,1);run(2.2);verify(9,0,1);
+   w.at='qc:0';verify(9,0,1)
+ }
+ delete globalThis.document
+}
+console.log('PASS · carton fit, visible packing queues and picks, lots, parallel benches, staffing, hand sorting, outside processing, reload and delivery')

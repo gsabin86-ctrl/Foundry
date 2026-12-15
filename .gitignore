@@ -35,6 +35,8 @@ checks/*
 !checks/finishing.mjs
 !checks/transfer.mjs
 !checks/conveyor.mjs
+!checks/wip-balance.mjs
+!checks/wip-scene.mjs
 !checks/swiss-trays.mjs
 !checks/examples.mjs
 !checks/fleet.mjs

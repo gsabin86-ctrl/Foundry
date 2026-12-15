@@ -9,14 +9,16 @@ import {packingActor} from './packing-actors.js';
 import {person} from './people.js';
 import {workerFor,coversPost} from './shift-roster.mjs';
 import {swissTray} from './swiss-tray.js';
-import {packingBox} from './packing-tray.js';
-import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot,manualStaging,
+import {packingBox,packingPiece} from './packing-tray.js';
+import {cartonLayout} from './carton-fit.mjs';
+import {packLanes,robotPacking,stationLot,lotCapacity,cartonFor,sendAt,cellName,outsourceActive,outsourceLot,manualStaging,
  packPost,seatedPacker,packerWalk} from './shipping.mjs';
 import {sortPose,sortRoute,sortX,sortZ} from './sort-motion.mjs';
 import {doorZ} from './handling.mjs';
 
 const navy=0x192b3e,rail=0x4a6375,steel=0xa6b6c0,bright=0xd9e3e7,teal=0x009984,
   yellow=0xfba925,rubber=0x1f2b34,blue=0x1773cf,pi=Math.PI;
+const toteY=i=>.953-.33*i;
 
 // Freestanding cart docks flush with the pick nest. The other side of
 // the worktop has a short powered spur that feeds the shipping rollers.
@@ -53,7 +55,7 @@ function furniture(robot,id,outside){
    b.box(-.705,y+.017,-.073,.31,.015,.515,navy)
  }
  for(let i=0;i<3;i++){
-   const y=.21+.33*i;
+   const y=toteY(2-i)-.0875;
    b.fold(-.703,y+.042,-.075,.298,.084,.479,blue);
    b.box(-.703,y+.085,-.075,.262,.005,.443,navy);
    for(const x of [-.844,-.562])if(i<2||x<-.6)b.fold(x,y+.1,-.075,.018,.057,.477,blue);
@@ -119,8 +121,8 @@ function counter(root,label,robot,outside){
  display.position.set(.688,1.334,-.167);display.rotation.order='YXZ';
  display.rotation.set(-.256,pi+.34,0);
  let previous;
- return (v,n,cap,state)=>{
-   const key=[v?.id,v?.batch,n,cap,state].join('/');
+ return (v,n,cap,state,waiting)=>{
+   const key=[v?.id,v?.batch,n,cap,state,waiting].join('/');
    if(key===previous)return;
    previous=key;
    const accent=outside?'#c7a1ff':robot?'#ffbf46':'#63e4ce';
@@ -128,27 +130,54 @@ function counter(root,label,robot,outside){
    g.fillStyle=accent;g.fillRect(0,0,640,73);g.fillStyle='#0a1c2c';
    g.font='bold 42px Segoe UI';g.fillText(outside&&v?'OUTSOURCE   /   WO-'+(6000+v.id):label,28,52,584);
    g.fillStyle='#f6faff';g.font='bold 90px Segoe UI';
-   g.fillText(cap?n+' / '+cap:'—',28,183,585);
+   g.fillText(cap?n+' / '+cap:'—',28,183,waiting?330:585);
+   if(waiting){
+     g.fillStyle=accent;g.font='bold 39px Segoe UI';
+     g.fillText(waiting+' WAITING',375,169,242)
+   }
    g.fillStyle='#2f4654';g.fillRect(29,216,579,19);
    g.fillStyle=accent;g.fillRect(29,216,cap?579*n/cap:0,19);
    g.font='bold 45px Segoe UI';g.fillText(outside&&v?state+'   ·   '+(n*v.unitLb).toFixed(2)+' lb':state,27,312,568);tex.needsUpdate=true
  }
 }
-// Show the front row of the cart. Index the next part into the transfer
-// position only once the previous piece has cleared the cart.
-function cartRow(box){
- const [,height,depth]=box.pieceSize,step=depth+.008;
- const count=Math.max(1,Math.floor((.276-depth/2)/step)+1);
- const root=new T.Group(),matrix=new T.Matrix4();
- for(const mesh of box.piece.children){
-   const row=new T.InstancedMesh(mesh.geometry,mesh.material,count);
-   for(let i=0;i<count;i++)row.setMatrixAt(i,matrix.makeTranslation(-.71,.953+height/2,-i*step));
-   row.frustumCulled=false;root.add(row)
+// The incoming lot owns its tote even before a carton is available.
+// Keep the top row in line with the pusher and store the balance on
+// the two shelves below it. The display includes any further backlog.
+function cartRow(v,settings,cap){
+ const dims=v.dims||[42,24,24],layout=cartonLayout(settings,dims,cap);
+ const piece=packingPiece(v.part,dims,layout);
+ const [width,height,depth]=layout.pieceSize,step=depth+.008;
+ const top=Math.max(1,Math.floor((.276-depth/2)/step)+1);
+ const columns=Math.max(1,Math.floor(.25/(width+.008))),rows=Math.max(1,Math.floor(.432/step));
+ // Store turned parts in a single layer and stack the flat plates.
+ const layers=dims[1]===dims[2]?1:Math.max(1,Math.floor(.18/height));
+ const slots=Array.from({length:top},(_,j)=>[-.71,toteY(0)+height/2,-j*step]);
+ for(let shelf=1;shelf<=2;shelf++){
+   for(let j=0;j<columns*rows*layers;j++){
+     const column=j%columns,row=Math.floor(j/columns)%rows,layer=Math.floor(j/(columns*rows));
+     slots.push([-.703+(column-(columns-1)/2)*(width+.008),toteY(shelf)+(layer+.5)*height,
+       -.075+((rows-1)/2-row)*step])
+   }
  }
- return {root,update(v,pick){
-   const waiting=v.ready-v.filled-Number(pick>0);
-   root.position.z=pick?-step*(1-ease(pick,.16,.33)):0;
-   for(const row of root.children)row.count=Math.min(waiting,count-Number(root.position.z<0))
+ const root=new T.Group(),matrix=new T.Matrix4();
+ root.name='Loose parts awaiting packing';
+ for(const mesh of piece.children){
+   const row=new T.InstancedMesh(mesh.geometry,mesh.material,slots.length);
+   row.frustumCulled=false;row.userData.own=true;root.add(row)
+ }
+ let last,offset;
+ return {root,lot:v,update(waiting,pick){
+   const shift=pick?1-ease(pick,.16,.33):0,skip=Number(shift>0);
+   const count=Math.min(waiting,slots.length-skip);
+   if(count===last&&offset===shift)return;
+   last=count;offset=shift;
+   for(const row of root.children){
+     for(let j=0;j<count;j++){
+       const [x,y,z]=slots[j+skip];
+       row.setMatrixAt(j,matrix.makeTranslation(x,y,z+(j+skip<top?step*(skip-shift):0)))
+     }
+     row.count=count;row.instanceMatrix.needsUpdate=true
+   }
  }}
 }
 function dispatchPath(p,i,v){
@@ -205,7 +234,8 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  const operator=()=>!robot&&(flex||staffed(s,'packer'))&&workerFor(p,shared?'pack':post);
  const covered=()=>flex?coversPost(s,post):!!operator();
  const outfeed=new T.Group();scene.world.add(outfeed);
- let box,key,path,row,cart,cartJob;
+ const trays=[];
+ let box,key,path,row,rowKey;
  moving(root,(o,time)=>{
    const employee=operator(),present=employee&&(!shared||post===seatedPacker(p));
    const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=robot||!!present;
@@ -213,31 +243,62 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
    const progress=run||v?.pick>=releaseAt?v?.pick:0;
    const n=(v?.filled||0)+Number(v?.pick>=releaseAt);
    for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*positions+index;
-   const [size,remaining,bin]=v?.cassettes?.[0]||[];
-   const inTray=size>1&&(!v.assembly||v.ready>v.filled);
-   if(cart)cart.visible=false;
+   // Ready includes the open box until it reaches dispatch. A picked
+   // part has already left the tote even before its carton is credited.
+   const available=v?v.ready-v.filled:0,taken=Number(progress>0);
+   const waiting=Math.max(0,available-taken);
+   const [size,remaining]=v?.cassettes?.[0]||[];
+   const inTray=size>1&&available>0;
+   for(const tray of trays)tray.cart.visible=false;
+   if(row)row.root.visible=false;
    if(inTray){
-     const job=v.id+'-'+v.batch+'-'+!!bin;
-     if(cartJob!==job){
-       if(cart)release(cart);
-       cartJob=job;cart=swissTray({...v.part,auto:!bin,id:v.id,batch:v.batch},true);root.add(cart);
-       cart.position.set(-.71,.953-cart.bottom,0);cart.rotation.y=-yaw
+     // Cassettes may also contain pieces still in QC or assembly.
+     // Only released pockets are physically at the packing station.
+     let left=available;
+     for(let j=0;j<3&&left>0&&j<v.cassettes.length;j++){
+       const [capacity,qty,bin]=v.cassettes[j];
+       if(capacity===1)break;
+       if(trays[j]?.lot!==v||trays[j].bin!==bin){
+         if(trays[j])release(trays[j].cart);
+         const cart=swissTray({...v.part,auto:!bin,id:v.id,batch:v.batch},true);
+         root.add(cart);cart.position.set(-.71,toteY(j)-cart.bottom,0);cart.rotation.y=-yaw;
+         trays[j]={lot:v,bin,cart}
+       }
+       const {cart}=trays[j];
+       cart.visible=true;cart.fill(Math.min(qty,left)-(j?0:taken),-1,0,1,capacity);
+       left-=qty
      }
-     cart.visible=scene.layers.flow;
-     cart.fill(remaining-Number(progress>0),-1,0,1,size)
+   }else if(waiting){
+     const settings=v.open||cartonFor(c,outside?v:m);
+     const layout=[settings.length,settings.width,settings.height,cap].join('/');
+     if(row?.lot!==v||rowKey!==layout){
+       if(row)release(row.root);
+       rowKey=layout;row=cartRow(v,settings,cap);root.add(row.root)
+     }
+     row.root.visible=true;
+     let loose=waiting;
+     if(size===1){
+       // A change to single-piece output can leave an older tray
+       // queued behind several individual deliveries.
+       loose=-taken;
+       for(const [capacity,qty] of v.cassettes){
+         if(capacity>1||loose>=waiting)break;
+         loose+=qty
+       }
+     }
+     row.update(Math.min(waiting,loose),progress)
    }
    if(v?.open&&cap){
      if(key!==v.open){
-       if(box){release(row.root);release(box.root);release(box.piece)}
+       if(box){release(box.root);release(box.piece)}
        key=v.open;path=null;
        box=packingBox(v.open,v.dims||[42,24,24],cap,v.part||undefined,outside);
-       row=cartRow(box);root.add(box.root,box.piece,row.root);box.root.position.set(center,origin,0)
+       root.add(box.root,box.piece);box.root.position.set(center,origin,0)
      }
      if(path&&v.close<sendAt){
        path=null;root.add(box.root);box.root.position.set(center,origin,0);box.root.rotation.y=0
      }
-     row.update(v,progress);row.root.visible=scene.layers.flow&&!inTray;
-     box.root.visible=scene.layers.flow;
+     box.root.visible=true;
      box.piece.visible=false;
      box.show(n,v.close/sendAt);
      if(v.close>=sendAt&&(outside||v.pad>=0)){
@@ -245,23 +306,24 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
        path(box.root,(v.close-sendAt)/(1-sendAt))
      }
    }else{
-     if(box){row.root.visible=false;box.root.visible=false;box.piece.visible=false}
+     if(box){box.root.visible=false;box.piece.visible=false}
    }
    const pick=run&&packingMotion(v,box);
    actor.update({...pick,time,active:run,employee});
-   if(pick?.piece&&scene.layers.flow){
+   if(pick?.piece){
      box.piece.position.set(...pick.piece);
      if(inTray&&v.pick<.14){
-       const [dx,dz]=cart.pocket(remaining-1),u=1-ease(v.pick,0,.14);
+       const {cart}=trays[0];
+       const [dx,dz]=cart.pocket(Math.min(remaining,available)-1),u=1-ease(v.pick,0,.14);
        box.piece.position.x+=u*(dx*Math.cos(yaw)-dz*Math.sin(yaw));
        box.piece.position.z+=u*(dz*Math.cos(yaw)+dx*Math.sin(yaw));
        box.piece.position.y+=(cart.bed-cart.bottom)*u+.064*Math.sin(Math.PI*u)
      }
      box.piece.visible=true
    }
-   const waiting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;
-   show(v,n,cap,!run?!onShift(s)?'OFF SHIFT':covered()?'SHARED PACKER':'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
-     v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
+   const sorting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;
+   show(v,n,cap,!run?!onShift(s)?'OFF SHIFT':covered()?'SHARED PACKER':'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':sorting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
+     v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART',waiting)
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
  wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');

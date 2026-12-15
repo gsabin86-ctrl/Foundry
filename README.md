@@ -1,4 +1,4 @@
-# Foundry · Revision AK
+# Foundry · Revision AL
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -7,6 +7,20 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Follow a work order
+
+Select a machine and open **Work order**. After a cycle ends, each part counts in exactly one of three places.
+
+- **On route** includes the pickup queue, the in-process inspection table, post-processing, tray and cart loads, conveyor travel and final QC. The number beside an active floor check is the part serial.
+- **Held** counts parts diverted at inspection. These stay out of both customer and outside packing.
+- **To packing**, **To assembly** or **To outside packing** counts accepted pieces handed off to that department. These totals include pieces that have since shipped.
+
+Open the production clock to check the shop totals. **Flow** toggles floor markings. Turning off the markings keeps physical parts, occupied trays, loaded carts and cartons visible.
+
+The demo's fourth cell makes five-axis plates. Switch to carts and watch the rail arm take a plate through grinding, coating and optical inspection. It lowers each accepted plate onto a separate spot on the deck. When converting a shop to carts, the cell's tender or bar loader gets the cart task. If neither exists, the cell's coolant attendant is the fallback. You can reassign the task in **Personnel**.
+
+The simulation uses six pickup positions for Swiss cutoffs. Its separate discharge shelf fits 12 mill plates, 60 individual turned parts or four queued trays. When the shelf fills, the machine waits for room. At packing, the station shows three shelves of arriving work. The waiting count includes any overflow. Cartons and shipping pallets retain quantities by work order and lot.
 
 ## Configure a machine before buying
 
@@ -164,7 +178,7 @@ Select a Swiss machine and choose **Watch tray** or **Watch bin** to follow the 
 
 The machine counts every cutoff. Each cutoff has its own transfer and processing times. The good tray count advances when the handoff finishes. Held pieces are excluded from the packing count. Accepted Swiss parts enter the packing or final-release queue at the physical handoff. Customer orders still incur the per-piece final QC service time. The downstream QC room and packing equipment remain independent of the cell robot.
 
-Loads queue at merges and final QC. Saving preserves the pickup queue, robot travel and parts in transit. Hiding **Flow** leaves the simulation running. Cycle previews pause live traffic and use a separate sample. Removing a machine, changing lots or changing shipping destinations closes out remaining work under the old order.
+Loads queue at merges and final QC. Saving preserves the pickup queue, robot travel and parts in transit. Hiding **Flow** leaves the simulation running and the parts visible. Cycle previews pause live traffic and use a separate sample. Removing a machine, changing lots or changing shipping destinations closes out remaining work under the old order.
 
 ## Present and film a shop
 

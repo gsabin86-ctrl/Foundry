@@ -205,8 +205,8 @@ export function cartBoundary(p){
 // Docked carts use ids and index for inspection. The travel quantity is
 // zero until the next leg. Only checked failures have left the lot, and
 // the one serial on the gauge is rendered separately from the deck.
-export function millInspection(m){
- if(!millCart(m)||!atQC(m))return null;
+export function deckInspection(m){
+ if(m.tray||!atQC(m))return null;
  const {ids,index}=m.cart;
  let passed=0;
  for(let j=0;j<index;j++){
@@ -222,12 +222,12 @@ export function cartStatus(p,m){
  const waiting=staged(lane).reduce((v,a)=>v+remaining(lane,a),0);
  const idle=c.from===c.to,back=!idle&&c.to===-1;
  const deck=millCart(m)?deckCount(p,m):0;
- const onBoard=!idle&&(deck>0||millCart(m)&&c.from===n||c.elapsed>=trip(p,m).pickup);
+ const onBoard=!idle&&(deck>0||!m.tray&&c.from===n||c.elapsed>=trip(p,m).pickup);
  const state=atQC(m)?'At final QC':idle?waiting?'Building batch':'At cell':
    back?'Empty return':c.elapsed?'In transit':!cartDemand(p,m)?'Dock occupied':
    !coversPost(p.shop,task(m))?'Unassigned':workerFor(p,task(m))?'Loading':'Awaiting worker';
  const destination=idle?'':back?'Cell':c.to===n?'Final QC':m.outside?'Outside packing':m.assembly?'Assembly':'Packing';
- const qty=millInspection(m)?.qty??(deck||(onBoard?c.qty:0));
+ const qty=deckInspection(m)?.qty??(deck||(onBoard?c.qty:0));
  return {state,destination,qty,waiting:Math.max(0,waiting-(idle?deck:0))+(!idle&&!onBoard&&c.from===-1?c.qty:0),
    trips:c.trips,seconds:c.seconds,capacity:cartCapacity(m),target:target(m)}
 }
@@ -269,7 +269,8 @@ export function switchTransport(p,mode){
  const roster=taskRoster(p),prior=new Map();
  for(const m of p.bays){
    prior.set(m.id,roster.workers.find(w=>w.tasks.includes(m.id))||
-     roster.workers.find(w=>w.tasks.includes('bar:'+m.id)))
+     roster.workers.find(w=>w.tasks.includes('bar:'+m.id))||
+     roster.workers.find(w=>w.tasks.includes('coolant:'+m.id)))
  }
  s.transport=mode;
  for(const [i,m] of p.bays.entries()){
@@ -323,17 +324,22 @@ export function readCarts(raw,p){
  }
 }
 
-// Retain the real carriers through upgrades and layout edits. Only
-// render one pallet at a shared landing or on the inspection fixture.
+// The deck owns a mill plate at placement. Trays and turned parts
+// wait side by side on the discharge rollers until the handler lifts
+// the batch. At QC only the current serial leaves a loose-part deck.
 export function cartDisplay(p,lane,itemsToDraw){
  const m=lane.m,c=m.cart;
  if(!c||p.shop.transport!=='cart')return itemsToDraw;
  const list=itemsToDraw.filter(a=>!atExit(lane,a)||onGauge(m,a));
  const showLoad=c.from!==c.to&&c.ids.length&&c.elapsed<trip(p,m).pickup;
- const atShelf=itemsToDraw.find(a=>atExit(lane,a)&&!heldHere(m,a));
- const pickup=showLoad&&c.from===-1?itemsToDraw.find(a=>c.ids[0]===a.n):atShelf;
- if(pickup&&!millCart(m))list.push({...pickup,t:lane.collectAt});
- if(showLoad&&c.from===m.route.length&&!millCart(m)){
+ if(!millCart(m)){
+   let slot=0;
+   for(const a of itemsToDraw){
+     if(!atExit(lane,a)||heldHere(m,a)&&!(showLoad&&c.from===-1))continue;
+     list.push({...a,t:lane.collectAt,shelf:slot++})
+   }
+ }
+ if(showLoad&&c.from===m.route.length&&m.tray){
    const a=itemsToDraw.find(a=>c.ids[0]===a.n);
    if(a)list.push({...a,t:checkEnd(lane)})
  }

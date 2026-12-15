@@ -13,7 +13,7 @@ import {waste} from '../src/yard.js';
 const noop=()=>{};
 globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
  fillRect:noop,fillText:noop,createRadialGradient:()=>({addColorStop:noop}),
- save:noop,restore:noop,translate:noop,rotate:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop
+ scale:noop,closePath:noop,fill:noop,save:noop,restore:noop,translate:noop,rotate:noop,beginPath:noop,moveTo:noop,lineTo:noop,stroke:noop
 })})};
 export function floor(p){
  syncShift(p);

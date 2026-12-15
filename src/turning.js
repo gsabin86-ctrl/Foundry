@@ -506,8 +506,9 @@ function stock(q,color,units,offset){
    const follow=a.discharge;
    const y=q.swiss?-.326+q.radius-.047*follow:-(.333-q.radius*.88)-.047*follow;
    const z=q.swiss?a.receiveZ+.018*a.fall+.125*follow:.033*a.fall+.24*follow;
+   // Leave the cutoff on the chute while the spindle returns home.
+   // The external pickup receives its serial at the cycle boundary.
    work.position.set(a.xTip,a.fall*a.fall*y,z);
-   work.visible=!a.detached||follow<.995;
    const end=a.detached?a.end:a.xTip-q.length;
    const left=q.swiss?(-.598-offset)/units+a.head:-.475;
    if(!old||old.head!==a.head||old.xTip!==a.xTip||old.feed!==a.feed||old.end!==a.end||old.neck!==a.neck||old.depth!==a.depth||old.prior!==a.prior||old.detached!==a.detached){

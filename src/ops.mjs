@@ -5,9 +5,9 @@ import {transportCost} from './transport-cost.mjs';
 import {advanceInspections} from './inspection-tasks.mjs';
 import {advanceTraffic,creditCut,readTraffic,prepareHands,cutoffBoundary} from './conveyor.mjs';
 import {hours,finishStaffed,finishReady,finishBlocked,cuttingHours,poweredDown,warming,warmWindow,warmupSeconds} from './shift.mjs';
-import {pickupSlots,rackFull,seatingSeconds,binInHand,exchangeSeconds} from './outfeed.mjs';
+import {pickupSlots,pickupCount,rackFull,seatingSeconds,binInHand,exchangeSeconds} from './outfeed.mjs';
 import {trayLayout} from './tray-layout.mjs';
-import {emptyTray,readTray,collectCutoff} from './trays.mjs';
+import {emptyTray,readTray,collectCutoff,releaseCutoffs} from './trays.mjs';
 import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
@@ -247,10 +247,10 @@ export function advance(p,mins){
      const left=cutoffBoundary(p,m,i);
      if(left>1e-7)step=Math.min(step,left/60);
      if(!m.auto||m.tray.size===1||m.done>=m.target||poweredDown(s,m)||warming(s,m))continue;
-     const free=pickupSlots-m.tray.picks.length;
+     const free=pickupSlots-pickupCount(m);
      if(free<=0){
        const pick=m.tray.picks[0];
-       if(pick.h==null)step=Math.min(step,(pick.t>0?Math.max(.001,seatingSeconds-pick.t):.4)/60)
+       if(pick&&pick.h==null)step=Math.min(step,(pick.t>0?Math.max(.001,seatingSeconds-pick.t):.4)/60)
      }else if(free*m.cycle>m.seconds+1e-6)step=Math.min(step,(free*m.cycle-m.seconds)/60)
    }
    const loaders=barLoaders(p);
@@ -349,7 +349,7 @@ function advanceCells(p,mins,loaders){
      for(let i=0;i<count;i++){
        const serial=++m.done;
        const reject=inspect?force&&i===0||m.every&&serial%m.every===0:sample?.fail&&serial===sample.part;
-       collectCutoff(m,reject,Math.max(0,(first-start)*60+i*m.cycle))
+       collectCutoff(m,reject,Math.max(0,(first-start)*60+i*m.cycle),s.personnel?.flex&&sample?.part===serial)
      }
    }else m.done+=count;
    m.held+=held;
@@ -358,6 +358,7 @@ function advanceCells(p,mins,loaders){
    s.processed+=count;s.hold+=held;
    if(!m.tray)creditCut(s,m,count-held,count)
  }
+ for(const m of p.bays)if(m.tray?.buffer?.length)releaseCutoffs(s,m,mins*60);
  advanceTraffic(p,mins*60,staffed>0&&climateReady(s));
  // Continue cutting any bar already in the spindle during a top-off.
  // A newly seated bar can feed production only on the next interval.
