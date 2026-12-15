@@ -54,11 +54,11 @@ function check(s,m,state,reason){
 {
  const p=initial(),s=p.shop,[press,m]=p.bays;
  m.hopper=.9*m.boxLimit;check(s,m,'production');
- s.run={id:m.id,placed:false};check(s,m,'idle',/service/);
- m.hopper=m.boxLimit;check(s,m,'alarm',/full/);
- m.hopper=0;check(s,m,'idle',/service/);
+ s.run={id:m.id,placed:false};check(s,m,'production');
+ m.hopper=m.boxLimit;check(s,m,'production');
+ m.hopper=0;check(s,m,'production');
  s.run.placed=true;check(s,m,'production');
- s.freight.jobs.push({id:press.id});check(s,press,'idle',/Sack/)
+ s.freight.jobs.push({id:press.id});check(s,press,'production')
 }
 {
  // An empty magazine goes idle until the first bar is seated. Loading

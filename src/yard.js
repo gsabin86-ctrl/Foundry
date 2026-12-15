@@ -1,9 +1,10 @@
 import {barBundle} from './round-bar.js';
+import {drawing} from './workpieces.mjs';
 import {flatBundle} from './flat-stock.js';
 import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
 import {deck,vendorCrate} from './transport.js';
-import {sackPath,pendingBag,bagX} from './handling.mjs';
+import {sackPath,pendingBag,bagX,conveyorPaused} from './handling.mjs';
 import {stockPath} from './drive.mjs';
 import {driveOK,onShift} from './materials.mjs';
 import * as T from 'three';
@@ -97,28 +98,81 @@ function hopper(j){
    pile.visible=ratio>.00001;pile.position.set(-.023+cap(tilt/2)*.082,.336+.419*cap(ratio),0)
  }}
 }
+// The lathe pan is below the cutter. Mill chips land in the two sloping
+// channels beside the saddle, independent of the moving table. Populate
+// curls from the bottom up so draining changes only the exposed surface.
+function chipPile(m){
+ const {round,geometry,chipKg,blank,net}=drawing(m);
+ const wire=Array.from({length:13},(_,i)=>new T.Vector3(
+   .0058*Math.sin(i*.68),(i-6)*.00077,.0058*Math.cos(i*.68)));
+ const material=new T.MeshStandardMaterial({color:metals[m.material].metal,roughness:.28,metalness:.74});
+ const layers=[224,136,72,32],capacity=layers.reduce((a,b)=>a+b);
+ const pile=new T.InstancedMesh(new T.TubeGeometry(new T.CatmullRomCurve3(wire),12,.0013,4,false),material,capacity);
+ pile.name='Buffered curls';pile.userData.own=true;
+ // Refer the display range to removed volume, so equal masses of
+ // aluminium and stainless occupy different fractions of the pan.
+ const half=(round?14000:54000)*chipKg/(blank-net);
+ const o=new T.Object3D();
+ let j=0;
+ layers.forEach((n,k)=>{
+   for(let i=0;i<n;i++,j++){
+     const angle=2.39996*(round?j:j>>1)+k*1.73;
+     const r=Math.sqrt((i+.5)/n)*(1-k*.153);
+     const a=r*Math.cos(angle),b=r*Math.sin(angle);
+     const lift=.007+.008*k+.0013*Math.sin(j*75.3);
+     if(round)o.position.set(geometry.cut+.062+.149*a,.812+lift,.099*b);
+     else{
+       const x=.789+.064*a;
+       const y=.647+.065/Math.cos(.37)+(x-.829)*Math.tan(.37);
+       o.position.set(-.133+(j%2?x:-x),y+lift,.29+.34*b)
+     }
+     o.rotation.set(1.27+Math.sin(j*33.5)*.49,2.871*j,j*.12);
+     o.scale.setScalar(.96+.19*Math.cos(j*31.19));o.updateMatrix();pile.setMatrixAt(j,o.matrix)
+   }
+ });
+ pile.computeBoundingSphere();
+ return {pile,fill(kg){pile.count=Math.ceil(capacity*kg/(kg+half))}}
+}
+
 function localBelt(m,scene,z,moving){
- const start=-machineSize(m).d/2,g=m.material;
+ const start=-machineSize(m).d/2,g=m.material,s=scene.plan.shop;
+ // The belt and the press share one clock. A hopper exchange freezes the
+ // flights, not the spindle. Run out remaining swarf even after lot end.
+ const feed={time:0,running:false,loaded:false};
+ const pan=new T.Group();pan.name='Chip pan '+m.id;pan.position.set(mx,0,z);
+ let curls;
+ moving(pan,o=>{
+   const kg=m.chipBuffer||0;
+   feed.loaded=kg>0||active(s,m);
+   feed.running=feed.loaded&&!conveyorPaused(s,m);
+   if(feed.running)feed.time+=scene.delta;
+   o.visible=scene.layers.chips&&kg>0;
+   if(!o.visible){if(curls&&!kg)curls.fill(0);return}
+   if(!curls){curls=chipPile(m);o.add(curls.pile)}
+   curls.fill(kg)
+ });
  for(let i=0;i<7;i++){
-   const b=new Parts();b.box(0,0,0,.459,.04,.046,light);let phase=i/7;
+   const b=new Parts();b.box(0,0,0,.459,.04,.046,light);
    const chip=new Parts();swarf(chip,g,7,.167,.058,.03);
    const part=chip.done();b.root.add(part);
-   moving(b.done(),(o,t)=>{
-    if(active(scene.plan.shop,m))phase=(phase+.558*scene.delta)%1;
-    const u=phase;
-    o.visible=true;part.visible=scene.layers.chips&&active(scene.plan.shop,m);
+   b.root.name='Chip flight '+m.id;
+   moving(b.done(),o=>{
+    const u=(i/7+.558*feed.time)%1;
+    part.visible=scene.layers.chips&&feed.loaded;
     o.position.set(pickup,.421+1.131*Math.min(1,u/.8),z+start+(-2.36-start)*u);
     if(u>.813)o.position.y-=Math.pow((u-.813)/.187,2)*.081;
-    part.rotation.x=t*1.48
+    part.rotation.x=feed.time*1.48
    })
  }
  const chute=new Parts();swarf(chute,g,9,.092,.056,.032);
- moving(chute.done(),(o,t)=>{
-   const f=(t*1.85)%1;
-   o.visible=scene.layers.chips&&active(scene.plan.shop,m);
+ chute.root.name='Chute discharge '+m.id;
+ moving(chute.done(),o=>{
+   const t=feed.time,f=(t*1.85)%1;
+   o.visible=scene.layers.chips&&feed.running;
    o.position.set(pickup+Math.sin(t*22)*.041,1.173-(m.press?.294:.74)*f*f,z-2.391);
    o.rotation.z=t*4.39
- })
+ });
+ return feed
 }
 const pileHeight=fill=>.62+cap(fill)*.507;
 // Height is in metres. Release at the bottom of each stroke, fall under
@@ -133,7 +187,7 @@ export function briquette(age,fill){
  const settle=cap((age-flight)/.12);
  return {x:.086*(1-u),y:start-gravity*t*t/2-(impact-rest)*settle,spin:pi*(u-1)}
 }
-function press(b,m,z,moving,scene){
+function press(b,m,z,moving,scene,feed){
  const x=bagX,c=metals[m.material].color;
  b.at(pickup,z);b.shadow(-.913,0,3.491,1.692);
  b.soft(.146,.375,0,1.373,.678,1.027,ink);b.soft(.433,.675,0,.688,.599,1.012,blue);
@@ -159,9 +213,9 @@ function press(b,m,z,moving,scene){
  b.tube(.387,.733,-.641,.077,.124,silver);
  const drops=new Parts();
  for(let j=0;j<3;j++)drops.tube(0,-j*.046,0,.032,.035,m.oil?0xffab15:0x32caea);
- moving(drops.done(),(o,t)=>{
-   const f=(t*3.17)%1;
-   o.visible=scene.layers.chips&&active(scene.plan.shop,m);
+ moving(drops.done(),o=>{
+   const f=(feed.time*3.17)%1;
+   o.visible=scene.layers.chips&&feed.running;
    o.position.set(pickup+.387,.683-.045*f,z-.641)
  });
  b.sign(m.oil?'OIL':'MIX',.387,.349,-1.012,.448,.146,'white','#1b3143',pi);
@@ -188,10 +242,11 @@ function press(b,m,z,moving,scene){
  const period=2*pi/4.3;
  let stroke=period/4,age=Infinity;
  const piston=new Parts();piston.tube(0,0,0,.212,.457,silver);
+ piston.root.name='Briquette piston '+m.id;
  moving(piston.done(),o=>{
    // A released puck keeps falling even if production goes idle.
    age+=scene.delta;
-   if(active(scene.plan.shop,m)){
+   if(feed.running){
      stroke+=scene.delta;
      if(stroke>=period){stroke%=period;age=stroke}
    }
@@ -199,6 +254,7 @@ function press(b,m,z,moving,scene){
    o.position.set(pickup+.562,1.018-.106*Math.cos(stroke*4.3),z)
  });
  const puck=new Parts();puck.tube(0,0,0,.132,.107,metals[m.material].metal);
+ puck.root.name='Released briquette '+m.id;
  moving(puck.done(),o=>{
    const drop=scene.layers.chips&&briquette(age,fill());
    o.visible=!!drop;
@@ -263,8 +319,8 @@ export function waste(p,scene,add,moving,wall){
  deck(p,scene,add,moving,wall,containers,piles);
  const boxes=new Map();
  p.bays.forEach((m,i)=>{
-   const z=center(p,i);localBelt(m,scene,z,moving);
-   if(m.press){press(b,m,z-2.41,moving,scene);return}
+   const z=center(p,i),feed=localBelt(m,scene,z,moving);
+   if(m.press){press(b,m,z-2.41,moving,scene,feed);return}
    const box=hopper(m.material);add(box.root);boxes.set(m.id,{box,x:pickup,z:z-2.41,m});
  });
  const staged=metals.map((_,j)=>{const bin=hopper(j);add(bin.root);return bin});

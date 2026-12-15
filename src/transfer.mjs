@@ -7,6 +7,7 @@ export const pickTime=1.23,loadTime=40,seatTime=32.05,depositTime=32.1,releaseTi
 // 22.71. Only this interval grows with the part program. Keep the
 // operator's walking, the robot, the clamps and the doors in real seconds.
 const cutStart=13.2,cutEnd=22.71;
+export const millUnloadSeconds=loadTime-cutEnd;
 export const handlingSeconds=loadTime-(cutEnd-cutStart);
 export function millTime(m,seconds=m.seconds){
  const extra=Math.max(0,m.cycle-loadTime);

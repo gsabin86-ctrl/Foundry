@@ -85,13 +85,13 @@ export function turningSpec(m){
 }
 // Feed segments move by a fixed distance per workpiece revolution.
 // The spindle changes speed during clear travel. Only its remaining
-// acceleration holds the next cut. A longer order waits at home.
+// acceleration holds the next cut. The last actual move ends the cycle.
 function program(q,m){
  const {swiss,ops,axials,passes,cutoff,scale,lengthMM:L,safe,front,base,cut,bore}=q;
  const limits=turnLimits(m),accel=swiss?10500:4200,blocks=[],strokes=[],main=[],sub=[];
  const X=swiss?'X1':'X',Z=swiss?'Z1':'Z',park=front+.05;
  const slot=i=>swiss?i<0?0:-(q.frontOffset+i*q.frontPitch):-(axials-i)*Math.PI/3;
- let clock=0,firstRapid=true;
+ let clock=0,cutting=0,firstRapid=true;
  function move(seconds,params={}){
    const b={start:clock,seconds,end:clock+=seconds,...params};
    if(seconds>0)blocks.push(b);
@@ -126,6 +126,9 @@ function program(q,m){
      hold(ready-clock);
      const entry=feed(.25,data);
      const cut=feed(L+point+q.kerf*.22/scale,data,chapter);
+     // A drill following a pilot engages only once the lips reach the
+     // previous bore. The same threshold drives tool contact in pathAt.
+     cutting+=cut.seconds-Math.min(cut.length,point*prior/(size*scale/2))*60/data.rate;
      const relief=boring?rapid({[X]:(swiss?.05:.1)*scale}):null;
      const retract=rapid({[Z]:(cut.length+approachMM)*scale});
      const clear=rapid({[X]:(swiss?0:safe)-offset+(boring?(swiss?.05:.1)*scale:0)});
@@ -158,6 +161,8 @@ function program(q,m){
    const chapter=p.section?p.number===1?'Section '+(p.section+1):null:
      finish?'Finish OD':p.number===1?'Rough OD':null;
    const cut=feed(p.distance.at(-1),data,chapter);
+   // The Swiss radial feed starts 0.2 mm clear of the remaining OD.
+   cutting+=cut.seconds+(swiss?Math.max(0,entry.length-.2)*60/data.rate:0);
    const retract=rapid({[X]:safe-end});
    const clear=rapid({[Z]:swiss?(finish?0:(hi-lo)*q.length):park-front+hi*q.length});
    Object.assign(p,{tool,from,to,index,start,entry,cut,retract,clear,approachX,docMM:(before-target)/scale})
@@ -202,11 +207,9 @@ function program(q,m){
  const open=hold(swiss?.23:.21),eject=hold(swiss?.19:0),fall=hold(swiss?.257:0),send=hold(swiss?.76:0);
  const reset=swiss?rapid({X2:q.dropZ,Z2:q.dropX-q.subHome}):hold(0);
  if(swiss)open.chapter='Eject';
- const duration=Math.max(Math.ceil(clock),m.cycle||0);
- const dwell=hold(duration-clock);
- if(dwell.seconds>=1)dwell.chapter='Dwell';
+ cutting+=part.seconds+(rear?.chamfer.seconds||0);
  return {blocks,strokes,select,selectedY,collect,clamp,locate,blade,enterPart,part,withdraw,returnZ,turret,returnAngle,jaws,
-   pull,cross,rear,open,eject,fall,send,reset,dwell,duration,limits,main,sub,subOffset,stop}
+   pull,cross,rear,open,eject,fall,send,reset,cutting,duration:clock,limits,main,sub,subOffset,stop}
 }
 export const turnSeconds=m=>turningSpec(m).duration;
 const progress=(t,b)=>t<b.start?0:t>=b.end?1:(t-b.start)/b.seconds;
@@ -231,7 +234,7 @@ export function pathAt(q,phase){
  const park=swiss?q.drillZ:front+.05;
  const spin=spindle(q.main,t),sub=swiss?spindle(q.sub,t):spin;
  const subAngle=sub.angle+q.subOffset;
- const block=q.blocks.find(b=>t<b.end)??q.dwell;
+ const block=q.blocks.find(b=>t<b.end)??{};
  let x=safe,z=swiss?base:park,index=0,axialZ=park,axialY=-.28;
  let prior=bore,width=bore,depth=L,point=0,toolIndex=axials,stage;
  let axial=false,gangY=0,subY=0,head=0,pass=0,feed=0,swept=0,shift=0;
@@ -320,7 +323,7 @@ export function pathAt(q,phase){
        t<q.reset.start?'Slide to conveyor':'Return sub-spindle'
    }else if(!swiss&&t>=q.turret.start)stage=t<q.turret.end?'Index turret':t<q.cross.start?'Release jaws':
       t<q.open.start?'Feed next blank':'Clamp bar';
-   if(t>=q.dwell.start){stage='At home';toolIndex=0}
+   if(t>=q.duration){stage='At home';toolIndex=0}
  }
  const grip=swiss?run(t,q.clamp)-run(t,q.open):0;
  const release=run(t,q.eject),fall=swiss?progress(t,q.fall):clamp((t-q.part.end)/.26);

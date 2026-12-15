@@ -2,7 +2,7 @@ import {rackFull} from './outfeed.mjs';
 import {poweredDown,warming,onShift,finishBlocked} from './shift.mjs';
 import {active} from './ops.mjs';
 import {hasOperator} from './materials.mjs';
-import {gateHold,stopped} from './handling.mjs';
+import {gateHold} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits} from './workpieces.mjs';
 import {roundStock} from './drive.mjs';
@@ -16,10 +16,8 @@ export const spindleStart=signal('idle','Spindle warm-up');
 const service=signal('alarm','Headstock door open');
 const open=signal('alarm','Gate open'),reset=signal('alarm','Restart needed');
 const mismatch=signal('alarm','Change stock · new lot'),coolant=signal('alarm','Coolant needed');
-const full=signal('alarm','Hopper full');
 const done=signal('idle','Complete'),off=signal('idle','Off shift');
 const operator=signal('idle','Operator needed'),finish=signal('idle','Finishing needs staff');
-const sack=signal('idle','Sack pickup'),hopper=signal('idle','Hopper service');
 const waiting=signal('idle','Pickup rack full · waiting for robot');
 const stock=signal('idle','Waiting for stock'),delivery=signal('idle','Stock delivery');
 const feeder=signal('idle','Waiting for bar loading'),tray=signal('idle','Waiting for tray');
@@ -32,12 +30,8 @@ export function machineState(s,m){
  if(gateHold(m))return m.guard==='open'?open:reset;
  if(!stockFits(m))return mismatch;
  if(dry(m))return coolant;
- // Scheduled exchanges are ordinary waits. Reaching the physical limit
- // before the hopper is lifted is a hard stop.
- if(!m.press&&m.hopper>=m.boxLimit)return full;
  if(warming(s,m))return spindleStart;
  if(m.done>=m.target)return done;
- if(stopped(s,m))return m.press?sack:hopper;
  if(!hasOperator(s,m))return onShift(s)?operator:off;
  if(finishBlocked(s,m))return onShift(s)?finish:off;
  if(rackFull(m))return waiting;

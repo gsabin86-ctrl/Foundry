@@ -137,16 +137,19 @@ function trip(p,source,origin,qty,expected){
  // A full dock, a full working tray and eight extra blanks at the saw.
  // The tray reverses onto the freed dock after the final piece finishes.
  let p=shop(),[m]=p.bays;
- m.target=32;m.cycle=1200;m.press=true; // keep the forklift free at lot completion
+ m.target=32;m.press=true; // keep the forklift free at lot completion
  orderMaterial(p,m,2,'saw');advance(p,55);
- requestStock(p,m,24);advance(p,15);
+ requestStock(p,m,24);
+ while(!m.stock.local||!m.stock.staged||p.shop.line.haul){
+   assert(p.shop.minutes<58,'Both pallets arrive before the first cut ends');advance(p,1/60)
+ }
  const expected=2*lengthYield(m);
  assert.deepEqual([m.stock.cut,m.stock.staged,m.stock.local],[8,12,12]);
  m.target=4;
  p=trip(p,'putaway','staged',12,expected);
  p=trip(p,'putaway','cut',8,expected);
  m=p.bays[0];
- advance(p,(m.target*m.cycle-m.seconds)/60);
+ advance(p,((m.target-m.done)*m.cycle-m.seconds)/60);
  advance(p,shuttleSeconds/120);
  p=reload(p);
  close(p.bays[0].stock.transfer,.5);

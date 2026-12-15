@@ -16,9 +16,9 @@ import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volum
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
-import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
+import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
-import {barRobot,extraKit,robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor,sackPath} from './handling.mjs';
+import {barRobot,extraKit,robotCell,defaultBin,truckState,binFields,readHandling,gateHold,chipBoundary,drainChips,handleTick,addChips,callDue,roomFor,mass,stagedKg,pathFor,sackPath} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
 export const metals=[
  {name:'6061 aluminum',short:'6061 AL',color:'#138ebd',metal:0xb6ccda},
@@ -54,29 +54,6 @@ export function baseCell(kind,idx=0){
  return {...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
-// Revision S used fixed sheet times per drawing and alloy. Upgrade those
-// defaults just once. Preserve longer cycles deliberately set by a player.
-const sheetTimes={
- mill:[[225,257,225,313],[215,215,215,251],[250,250,250,293]],
- five:[[360,360,360,360],[305,305,305,305],[400,400,400,400]]
-};
-const revT={
- swiss:[[90,90,90,98],[60,60,60,60],[80,83,80,99]],
- turn:[[145,145,145,145],[108,108,108,108],[170,170,170,175]],
- mill:[[78,193,86,266],[73,219,92,303],[69,197,86,267]],
- vf5:[[79,194,87,267],[74,220,93,304],[70,198,88,268]],
- vf6:[[80,195,88,268],[75,221,93,305],[71,199,89,269]],
- five:[[80,204,94,270],[77,214,95,288],[89,212,97,291]]
-};
-// Revision U used multiple OD roughs per Swiss section. Only migrate
-// the old default for this exact combination of size, drawing and alloy.
-const revUSwiss={
- sl8:[[14,47,18,114],[10,21,10,51],[17,41,22,105]],
- sl12:[[14,47,18,114],[11,21,10,51],[17,41,22,105]],
- sl20:[[14,47,18,114],[11,21,10,51],[18,41,22,105]],
- sl32:[[15,47,18,114],[12,21,10,51],[19,41,23,105]],
- sl38:[[15,47,18,114],[12,21,11,51],[21,41,23,105]]
-};
 export function withOps(raw,target,n,flag){
  const legacy=raw.version===1;
  if(!legacy&&![2,3,4,5,6,7].includes(raw.version))throw Error('Unknown shop format');
@@ -120,12 +97,12 @@ export function withOps(raw,target,n,flag){
    });
    for(const k of ['lights','outside','oil','force'])m[k]=flag(v[k]);
    for(const [k,lo,hi,int] of [['job',0,2,true],['material',0,3,true],['price',0,1e8],['amps',0,5000],['phase',1,3,true],['wage',0,500],['fluid',0,500],['cycle',1,86400],['target',1,1e7,true],['every',0,1e6,true],['batch',1,1e9,true],['done',0,1e7,true],['held',0,1e7,true],['seconds',0,86400]])m[k]=get(v,k,lo,hi,int);
-   m.seconds=v.seconds;m.fluid=v.fluid;
+   // Keep sub-second clock precision across edits and reloading. The
+   // saved interval only locates the old pose during migration.
+   m.seconds=v.seconds;m.cycle=v.cycle;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
-   const oldTime=v.timing===3?null:v.timing===2?revUSwiss[m.size]:m.kind==='mill'||m.kind==='five'?
-     v.timedMill?(revT[m.size]??revT[m.kind]):sheetTimes[m.kind]:revT[m.kind];
    m.timing=3;
-   retime(m,m.cycle===oldTime?.[m.job][m.material]);
+   retime(m,v.timing===3);
    if(m.kind==='swiss')m.tray=readTray(m,v.tray);
    if(roundStock(m)){
      if(v.barRobot!==undefined)m.barRobot=flag(v.barRobot)
@@ -153,7 +130,7 @@ export function runHours(s,m){
  return cuttingHours(s,m)
 }
 const cuttingShift=(s,m)=>!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
-export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target;
+export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
@@ -205,7 +182,7 @@ export function capacity(p){
  if(!s.water)alerts.push(['fluid','Mop sink has no water supply']);
  if(wc<wcNeed)alerts.push(['crew','Staff report a restroom queue · '+(wcNeed-wc)+' more needed']);
  s.bins.forEach((b,i)=>{
-  const waiting=s.parked.some(v=>v.grade===i&&mass(v.kg+b.kg)>b.cap)||p.bays.some(m=>m.material===i&&callDue(p,m)&&!roomFor(p,m));
+  const waiting=s.parked.some(v=>v.grade===i&&mass(stagedKg(s,v)+b.kg)>b.cap)||p.bays.some(m=>m.material===i&&callDue(p,m)&&!roomFor(p,m));
   if(waiting||b.kg>=b.cap)alerts.push(['reclaim',metals[i].short+' bin · collect or increase capacity'])
  });
  return {power,fluid,crew,roster:crew*s.shifts,wcNeed,wc,maxRooms,shiftCost:round(pay*s.shiftHours),labor:round(pay*h),pay,investment:equipment+s.upgrade,equipment,mix:round(mix),alerts}
@@ -262,16 +239,19 @@ export function advance(p,mins){
    }
    for(const m of p.bays){
      if(poweredDown(s,m))continue;
+     if(m.chipBuffer){
+       const next=chipBoundary(s,m);
+       if(next>1e-7)step=Math.min(step,next/60)
+     }
      if(m.done>=m.target&&!roundStock(m)&&m.stock.transfer){
        step=Math.min(step,m.stock.transfer*shuttleSeconds/60)
      }else if(canTransfer(s,m)){
        const left=(1-m.stock.transfer)*shuttleSeconds;
        if(left>1e-7)step=Math.min(step,left/60)
-     }else if(m.stock.staged&&active(s,m)){
-       // The next magazine slot opens only when the current bar is
-       // consumed. A pallet shuttle waits for the entire working tray.
-       const pieces=roundStock(m)?(m.stock.local-1)%perBar(m)+1:m.stock.local;
-       const left=Math.min(pieces,m.target-m.done)*m.cycle-m.seconds;
+     }else if(active(s,m)){
+       // A cutoff can fill a sack or hopper, free a magazine slot or
+       // empty a tray. Dispatch those events at the same time at any speed.
+       const left=m.cycle-m.seconds;
        if(left>1e-7)step=Math.min(step,left/60)
      }
    }
@@ -299,6 +279,8 @@ function advanceCells(p,mins,loaders){
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
    const off=poweredDown(s,m);
+   if(m.hopper>0)m.age+=mins;
+   if(m.chipBuffer)drainChips(s,m,mins*60);
    if(!off&&m.tank.auto&&low(m))fill(s,m);
    if(!off&&!roundStock(m)&&m.done>=m.target&&m.stock.transfer){
      const a=m.stock;
@@ -312,8 +294,7 @@ function advanceCells(p,mins,loaders){
      if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
      continue
    }
-   if(rackFull(m)||stopped(s,m)||!stockFits(m))continue;
-   if(m.hopper>0)m.age+=mins;
+   if(rackFull(m)||gateHold(m)||!stockFits(m))continue;
    if(!m.stock.local||m.done>=m.target||dry(m)||!cuttingShift(s,m))continue;
    const kg=getJob(m)[4],speed=rates(m,kg).net;
    const seconds=Math.min((end-start)*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,

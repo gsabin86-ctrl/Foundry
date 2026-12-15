@@ -421,10 +421,12 @@ export class View{
     if(roundStock(m))this.sim.push(()=>{
       if(this.study)return;
       const run=active(p.shop,m);
-      // Interior motion is most useful on approach, in Walk and in the cutaway.
+      // Always follow the live spindle clock. Distant, unselected interiors
+      // can sample it less often, but never stay parked on the last cutoff.
       const close=this.walk||this.scale>1.65||this.selection===m.id||this.cinema?.subject===m.id;
       const warm=engine.warmElapsed!==null;
-      if(!engine.drawn||run!==engine.live||warm!==engine.warming||close&&(run||warm)){
+      if(!engine.drawn||run!==engine.live||warm!==engine.warming||(run||warm)&&(close||this.time-engine.lastPoseTime>=.1)){
+        engine.lastPoseTime=this.time;
         engine.turnPose=cut.update(m.seconds/m.cycle,m.seconds,run,engine.warmElapsed);
         engine.warming=warm;
         engine.drawn=true;engine.live=run

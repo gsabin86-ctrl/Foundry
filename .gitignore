@@ -14,6 +14,9 @@ checks/*
 !checks/round-path.mjs
 !checks/model.mjs
 !checks/machine-state.mjs
+!checks/chip-buffer.mjs
+!checks/chip-scene.mjs
+!checks/program-clock.mjs
 !checks/shifts.mjs
 !checks/mill-rail.mjs
 !checks/mill-hand.mjs

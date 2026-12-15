@@ -2,7 +2,7 @@ import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
-import {stopped,gateHold,barRobot,handLoading} from './handling.mjs';
+import {gateHold,barRobot,handLoading} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits,lengthYield} from './workpieces.mjs';
 import {onShift as working,warming} from './shift.mjs';
@@ -127,7 +127,7 @@ export function crewNeeded(p,key){
    if(a.staged&&m.done+a.local<m.target&&Math.ceil(a.local/lengthYield(m))<Math.floor(6/a.diameter)&&
      !(h?.id===m.id&&h.source==='round'))return true
  }
- if(m.auto||stopped(s,m)||dry(m)&&!m.tank.auto)return false;
+ if(m.auto||dry(m)&&!m.tank.auto)return false;
  if(m.finishing.some(f=>f?.staffed&&!f.assigned))return false;
  return !!(a.local||!roundStock(m)&&a.staged)
 }

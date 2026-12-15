@@ -1,5 +1,5 @@
 import {grossPallet,deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
-import {home,binOffset,binZ,stackZ,stackBase,stackPitch,newFreight,sackPath,pathFor,gap,mass,readLiftTime,flatbedHeight,forkLength} from './handling.mjs';
+import {home,binOffset,binZ,stackZ,stackBase,stackPitch,newFreight,sackPath,pathFor,gap,mass,stagedKg,readLiftTime,flatbedHeight,forkLength} from './handling.mjs';
 import {stockPath} from './drive.mjs';
 import {shipSale} from './career.mjs';
 import {palletBase,palletX} from './sort-motion.mjs';
@@ -63,7 +63,7 @@ function collectionDue(p){
  const s=p.shop,f=s.freight,job=liftable(s),pad=job?vacantPad(f,job.grade):-1;
  const binFull=s.bins.some((b,i)=>b.kg>0&&(b.kg>=b.cap*.9||
    p.bays.some(m=>m.material===i&&!m.press&&m.hopper>0&&b.kg+m.hopper>b.cap&&m.hopper<=b.cap)||
-   s.parked.some(v=>v.grade===i&&v.kg<=b.cap&&v.kg+b.kg>b.cap)));
+   s.parked.some(v=>v.grade===i&&mass(stagedKg(s,v)+b.kg)>b.cap)));
  // The last press may be removed with a partial stack still outside.
  const sacks=countSacks(f),closeout=sacks>0&&!f.jobs.length&&!p.bays.some(m=>m.press);
  return f.request||sacks>=threshold(f)||closeout||binFull||job&&pad<0

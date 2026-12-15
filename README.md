@@ -1,10 +1,33 @@
-# Foundry · Revision Y
+# Foundry · Revision Z
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A Swiss bar loader, a guarded tray robot and a mill with robotic deburring and inspection](Workshop%20preview.png)
+![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Watch continuous production in Build
+
+Select a running machine and open **Work order → Machine timing**. The live strip shows the current operation and elapsed time. Watch it roll over as the part count increases. You can zoom in through the enclosure window and leave the shop running. **Watch cycle** is a separate replay that pauses the shop.
+
+The simulated machine reports its timing to the order. Choosing a different machine size, workpiece or alloy recalculates the program. The quantity determines how many times it repeats. The work order has no cycle length setting.
+
+| Timing on the VF-2 cover plate | Seconds | What it measures |
+| --- | ---: | --- |
+| Cutting | 32.58 | Tool in contact with material |
+| Other moves | 12.11 | Approach, positioning, tool changes and retracts |
+| Handling | 30.49 | Loading the vise, unloading and returning for stock |
+| **Part to part** | **75.18** | Time between completions with a continuous supply of blanks |
+
+Foundry uses full precision for motion and production. Rounding affects the display only. Older shops keep their stock and counts. A saved machine in the extra wait at the end of an old order advances to its unload or the next cutoff. The second and subsequent parts run from the same program as the first.
+
+### Follow a chip pickup
+
+In a fresh **Main workshop**, select **SL-01** and open **Chips**. The first sleeve finishes 18 seconds after opening. Its briquette sack fills while the shared forklift is busy. The conveyor and press pause and the next part starts. With **Chips** visible on the floor, look below the cutting tools to see the shavings collect.
+
+In this example the seventh sleeve finishes before pickup, leaving 100 g in the pan. The replacement sack takes that material in about two seconds. The same logic applies when a tipping hopper is away or waiting for bin space. The **Inside machine** count tracks loose chips under their original alloy.
+
+The simulation adds chip weight when a part finishes. The conveyor clears a backlog at an illustrative 3 kg/min. The visible curls represent the buildup approximately and there is no modeled pan overflow limit. Stopping for stock, staff, coolant, a full part pickup rack or a machine interlock still affects production.
 
 ## Automate part of a cell
 
@@ -37,7 +60,7 @@ In **My shops → New shop → Creative**, choose **Lights out · 6 seconds to c
 
 For an existing shop, open **Staff & costs** and choose your shifts. The shop clock counts from 00:00 at the start of the working day. Day one starts ready. After a scheduled overnight stop the first 15 staffed minutes go to warm-up, leaving up to 7 hours 45 minutes of cutting time in an eight-hour day. The warm-up is an illustrative no-load spindle cycle shared by all four machine types. Partial jobs keep their progress and consume no cutting stock during the pause. Staffed positions receive their normal shift pay.
 
-An automated machine can run overnight when lights-out operation is enabled and every finishing step is automated. It still needs material, coolant and available space for parts and chips. Staffed tasks wait for the next crew. A 24-hour schedule keeps the room lit between shifts. The separate **Watch cycle** preview uses inspection lighting and pauses the shop.
+An automated machine can run overnight when lights-out operation is enabled and every finishing step is automated. It still needs material, coolant and available space for finished parts. Staffed tasks wait for the next crew. A 24-hour schedule keeps the room lit between shifts. The separate **Watch cycle** preview uses inspection lighting and pauses the shop.
 
 ## Follow a Swiss order
 
@@ -92,10 +115,10 @@ For comparison, select **SL-02 · Instrument pin → Finish OD**. The brass pin 
 
 | Example in Foundry | OD strategy | Complete cycle at 1× |
 | --- | --- | ---: |
-| 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 40 s |
-| 32 mm Swiss · AS-118 · C360 brass | One pass over 24 mm | 10 s |
-| 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 76 s |
-| 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 76 s |
+| 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 39.64 s |
+| 32 mm Swiss · AS-118 · C360 brass | One pass over 24 mm | 9.99 s |
+| 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 75.46 s |
+| 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 75.68 s |
 
 The simulation assumes a 19 mm guide land and limits each repeated cut to 10 mm of axial travel. This leaves at least 9 mm supported even without counting the gap to the insert. The strategy follows [Cutting Tool Engineering’s discussion of Swiss turning](https://ctemag.com/articles/swiss-army-knife/). The return limit and the material-specific thresholds for a single pass are gameplay assumptions.
 
@@ -109,7 +132,7 @@ Choose **Rapid** to compare the moving axis with its speed limit. The 20 and 32 
 
 Open **Cycles → VM-03 · Operator · Full cycle**, then choose **Watch operator**. The camera stays in the aisle as the operator carries a blank to the vise, closes the doors, starts the cycle and steps over to the window. Use **Follow part** to return to the moving camera. **Unload** jumps to the end of the cut. **Watch robot** gives the same fixed view at automated mills.
 
-A mill's loading and unloading sequence takes about 30.5 seconds in total. At 1× the operator walks the same route at the same pace on a 76-second cycle and a 15-minute cycle. If you extend a work order past its calculated time, the machine waits at datum after machining. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
+A mill's loading and unloading sequence takes about 30.5 seconds in total. The operator walks at the same pace regardless of the length of the program and watches the machine while it cuts. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
 
 ## Choose a machine size
 
@@ -133,7 +156,7 @@ Select **VM-03 → Watch cycle → Cutaway** on the example line. Use **Rapid**,
 - **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z.
 - **Tool change** jumps to the arm swing. Select **Watch changer** for a close-up and **Back to cutting area** to follow the new tool. The arm turns through 180° in 0.50 s within a 2.80 s exchange. The VF-2 plate takes about 3.64 s from the last cut with the end mill to the first cut with the drill. The example mills share a 40-taper double-arm model with timing based on the [Haas UMC-750](https://legacy-aem.haascnc.com/machines/vertical-mills/universal-machine/models/umc-750.html).
 
-The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 76 seconds. Different materials, tools, drawings and machine sizes can change the minimum. Older saved machines using the previous default time adopt the new program at the same fraction complete. Longer custom times are retained.
+The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 75.18 seconds. The program ends on the final rapid move back to datum.
 
 | Mill class | Simulated XYZ rapid | Reference |
 | --- | ---: | --- |
@@ -201,9 +224,9 @@ A powered CNC has one illuminated lens. The cell gate tower, production board an
 | Lens | Machine state | Examples |
 | --- | --- | --- |
 | Green · bottom | In production | A running job, including lights-out operation or a bar top-up while the spindle still has stock |
-| Yellow · middle | Idle | Waiting for material or staff, scheduled hopper exchange, spindle warm-up or lot complete |
+| Yellow · middle | Idle | Waiting for material or staff, a full part pickup rack, spindle warm-up or lot complete |
 | Unlit | Powered down | Off shift on a cell that needs staff or has lights-out operation disabled |
-| Red · top | Alarm | An open gate, restart required, incompatible stock, a tank at its stop level or a full chip hopper |
+| Red · top | Alarm | An open gate, restart required, incompatible stock, a tank at its stop level |
 
 Pausing the shop freezes the current indications. To try the signals in the example shop, open **Cells** at the five-axis mill. Open its gate, then close it. The red light stays on until **Restart**. The machine returns to green if it can run.
 
@@ -393,7 +416,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. The simulated toolpath sets the time for each work order. Inspection settings control how the parts are checked.
 
 ## Run a first job
 
@@ -441,7 +464,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

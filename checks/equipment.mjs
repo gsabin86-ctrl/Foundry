@@ -1,7 +1,7 @@
 // Exercise the shipped controls in a disposable browser profile.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
-import {minimumCycle} from '../src/workpieces.mjs';
+import {cycleTimes} from '../src/workpieces.mjs';
 import {machineSize} from '../src/sizes.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -20,7 +20,7 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV Y');
+ assert.equal(await el('#revision').innerText(),'REV Z');
  assert.equal(await el('#machines select option').count(),17);
  await pick('#size-swiss','sl8');await hit('[data-add=swiss]');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
@@ -28,8 +28,14 @@ try{
  assert.equal(m.size,'sl8');assert.equal(m.job,1);
  await hit('#editJob');
  assert.equal(await el('#part option').count(),1);
- assert.equal(+(await el('#cycle').getAttribute('min')),minimumCycle(m));
- await el('#cycle').fill('1');assert(!await el('#cycle').evaluate(e=>e.checkValidity()));
+ assert.equal(await el('#cycle').count(),0);
+ const report=async m=>{
+   const times=cycleTimes(m),text=await el('#orderTiming').innerText();
+   assert(text.includes(times.cycle.toFixed(2)+' s'));
+   assert(text.includes(times.cutting.toFixed(2)+' s'));
+   assert.equal(await el('#orderTiming input').count(),0)
+ };
+ await report(m);await pick('#metal','1');await report({...m,material:1});
  await hit('#cancel');
  await hit('[data-tab=setup]');await pick('#machineSize','sl38');await hit('#cellSave');
  assert.equal(find(await read(),id).amps,machineSize({kind:'swiss',size:'sl38'}).amps);

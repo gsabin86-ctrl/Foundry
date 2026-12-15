@@ -14,9 +14,7 @@ function floor(kinds,shifts=1,shiftHours=8){
  Object.assign(p.shop,{shifts,shiftHours});
  for(const kind of kinds)assert(insert(p,unit(kind,p.next)));
  for(const m of p.bays){
-   // Long cycles isolate working time from material delivery and packing.
-   m.stock=stockFor(m,false,true);m.stock.autoStage=false;
-   m.cycle=86400
+   m.stock=stockFor(m,false,true);m.stock.autoStage=false
  }
  return p
 }
@@ -31,6 +29,8 @@ const status=(s,m,state,reason)=>{
 {
  const p=floor(['mill','five','turn','swiss']),s=p.shop;
  const [manual,staffed,limited,lights]=p.bays;
+ // Give the always-on cell one uninterrupted synthetic night-long cycle.
+ lights.cycle=86400;
  limited.lights=false;
  staffed.route=['wash'];staffed.finishing=[{...finishDefaults('wash'),staffed:true}];
  const closing=[manual,staffed,limited];
@@ -93,6 +93,8 @@ for(const [shifts,length] of [[1,8],[1,12],[2,8],[2,12],[3,8]]){
  const start=hours*60-.113;
  s.minutes=start;
  const copy=readPlan(structuredClone(p));
+ // Isolate shift coverage from blank replenishment after loading the shop.
+ m.cycle=copy.bays[0].cycle=86400;
  advance(copy,1440);
  advance(p,1440-start+.01);
  assert.equal(warming(s,m),!open);

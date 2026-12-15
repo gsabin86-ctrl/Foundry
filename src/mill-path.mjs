@@ -1,7 +1,6 @@
 // Program X/Y describe the drawing, in mm, with Y away from the operator.
 // Scene +Y is up. The stock and tool train are magnified together 2:1.
 import {millScale,cutData,flutes,rapidLimit,traverse,removal} from './mill-rates.mjs';
-import {handlingSeconds} from './transfer.mjs';
 export {millScale};
 const rad=Math.PI/180,tau=Math.PI*2,park=112.5,pivot=79;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -187,13 +186,11 @@ function timeline(m){
  }
  exchange();
  rapid({X:0,Y:0,Z:park,B:0,C:0},'Return to datum');
- // Whole-second rounding and extra time requested on an order are spent
- // parked at datum. No scaling of cutter, changer, rapid or tending times.
- const duration=Math.max(Math.ceil(clock+handlingSeconds),m.cycle||0)-handlingSeconds;
- const dwell=duration-clock;
- move(dwell,{},'At datum',{chapter:dwell>=1?'Dwell':null});
+ // The last rapid ends the program. Entry feeds in air, index moves
+ // and tool changes count toward elapsed time but not cutting contact.
+ const cutting=blocks.reduce((s,b)=>s+(b.plunge||b.mill?b.seconds:0),0);
  const [first,last]=blocks.filter(b=>b.exchange);
- return {blocks,duration,first,last,motors,rapidIPM,tools:millTools(m)}
+ return {blocks,duration:clock,cutting,first,last,motors,rapidIPM,tools:millTools(m)}
 }
 for(const recipe of Object.values(recipes).flat())for(const c of recipe.paths){
  const rough=c.depth-.35,count=Math.max(1,Math.ceil(rough/(.5*c.diameter)));
@@ -201,7 +198,7 @@ for(const recipe of Object.values(recipes).flat())for(const c of recipe.paths){
 }
 const programs=new Map();
 export function millProgram(m){
- const key=[m.kind,m.size,m.job??0,m.material,m.cycle].join('/');
+ const key=[m.kind,m.size,m.job??0,m.material].join('/');
  if(!programs.has(key)){
    if(programs.size>128)programs.clear();
    programs.set(key,timeline(m))
@@ -223,7 +220,7 @@ export function millPose(phase,m=false){
  const spec=millFeatures(m),five=m.kind==='five',u=clamp(phase);
  const {blocks,duration,motors,last,tools,rapidIPM}=millProgram(m),time=u*duration;
  const s=blocks.find(q=>time<=q.end)||blocks.at(-1);
- const elapsed=time-s.start,t=clamp(elapsed/s.seconds),rapid=!!s.motion;
+ const elapsed=time-s.start,t=u===1?1:clamp(elapsed/s.seconds),rapid=u<1&&!!s.motion;
  const mix=rapid?s.motion.linear.at(elapsed):t,tilt=rapid?s.motion.rotary.at(elapsed):t;
  const axes={};
  for(const a of five?['X','Y','Z','B','C']:['X','Y','Z'])axes[a]=lerp(s.from[a],s.to[a],'BC'.includes(a)?tilt:mix);

@@ -1,4 +1,5 @@
 import {sackSize} from './shipping.mjs';
+import {poweredDown} from './shift.mjs';
 // Coordinates in metres. The same path and event times drive the scene and the mass ledger.
 export const yardWidth=20.6, pitchM=6.096, home=-9.91, road=-8.15, binOffset=9.357, pickup=-.796, gap=1.319;
 export const flatbedHeight=1.248,forkLength=1.9;
@@ -25,7 +26,7 @@ export const yardZ=(p,j)=>doorZ(p)+binZ(j,p.shop.freight?.binSlots);
 export const mass=n=>Math.round(n*1000)/1000;
 export const defaultBin=()=>({kg:0,shipped:0,cap:750,loads:0,sealed:0,bagSales:0,oilL:0,mixL:0,trips:0});
 export const truckState=()=>({liftTimeVersion:1,routeVersion:1,run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
-export const binFields=()=>({press:false,hopper:0,sack:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
+export const binFields=()=>({press:false,hopper:0,sack:0,chipBuffer:0,chipCarry:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
 // Count installed arms, not feeders. An old tray can still be in transit
 // when the next order switches over to individual fixtures.
@@ -42,30 +43,61 @@ export const railKit={name:'Process robot',cost:28000,amps:8,air:1};
 export const extraKit=m=>barRobot(m)?magazineKit:millRail(m)?railKit:null;
 export const guardHold=m=>robotCell(m)&&(m.guard==='open'||m.guard==='reset');
 export const gateHold=m=>guardHold(m)||m.kind==='swiss'&&!!m.headDoor;
-export const stopped=(s,m)=>gateHold(m)||(m.press?pendingBag(s,m):(s.run?.id===m.id&&!s.run.placed||m.hopper>=m.boxLimit));
+// Only the chip conveyor waits for a replacement container. The spindle
+// can continue cutting, leaving loose chips in the bottom of the machine.
+const hopperLimit=(s,m)=>Math.min(m.boxLimit,s.bins[m.material].cap);
+const pickupAt=(s,m)=>Math.ceil(hopperLimit(s,m)*.85*1000-1e-7)/1000;
+export const conveyorPaused=(s,m)=>poweredDown(s,m)||gateHold(m)||(m.press?pendingBag(s,m):
+ (s.run?.id===m.id&&!s.run.placed)||m.hopper>=hopperLimit(s,m));
 export const tagged=(s,m)=>s.run?.id===m.id;
 export const bagTotal=(p,j)=>mass(p.shop.bins[j].sealed+p.bays.reduce((sum,m)=>sum+(m.material===j?m.sack:0),0));
 export const yardBalance=(p,j)=>{
  const s=p.shop,b=s.bins[j];
- const local=p.bays.reduce((sum,m)=>sum+(m.material===j?m.hopper:0),0)+s.parked.reduce((sum,t)=>sum+(t.grade===j?t.kg:0),0);
+ const local=p.bays.reduce((sum,m)=>sum+(m.material===j?m.hopper+m.chipBuffer:0),0)+s.parked.reduce((sum,t)=>sum+(t.grade===j?t.kg:0),0);
  const outgoing=s.freight?.rig?.loaded[j]||0;
  const lifted=s.run?.grade===j&&s.run.picked&&!s.run.dumped?s.run.kg:0;
  return {local:mass(local),lifted,sacks:bagTotal(p,j),total:mass(local+lifted+outgoing+b.kg+b.shipped+bagTotal(p,j)+b.bagSales)}
 };
+export function sealBag(s,m){
+ if(m.sack>0){queueBag(s,m,m.sack);m.sack=0}
+}
+function transferChips(s,m,kg){
+ const key=m.press?'sack':'hopper',limit=m.press?sackSize(s):hopperLimit(s,m);
+ const moved=Math.min(kg,mass(limit-m[key]));
+ m[key]=mass(m[key]+moved);
+ if(m.press&&m.sack>=limit)sealBag(s,m);
+ return moved
+}
 export function addChips(s,m,kg){
- if(m.press){
-  m.sack=mass(m.sack+kg);
-  const sackLimit=sackSize(s),sealed=Math.floor(m.sack/sackLimit)*sackLimit;
-  if(sealed){for(let i=0;i<sealed;i+=sackLimit)queueBag(s,m,sackLimit);m.sack=mass(m.sack-sealed)}
- }else m.hopper=mass(m.hopper+kg)
+ // A part credits chips once at cutoff. While a backlog exists, the
+ // new chips join it rather than bypassing the conveyor's catch-up rate.
+ const moved=m.chipBuffer||conveyorPaused(s,m)?0:transferChips(s,m,kg);
+ m.chipBuffer=mass(m.chipBuffer+kg-moved)
+}
+// Scenario catch-up rate in kg per simulated second. Keep sub-gram
+// travel between frames so a slow frame and a time skip move equal mass.
+export const conveyorKgPerSecond=.05;
+export function drainChips(s,m,seconds){
+ if(!m.chipBuffer||conveyorPaused(s,m))return;
+ const travel=seconds*conveyorKgPerSecond+m.chipCarry;
+ const kg=Math.min(m.chipBuffer,Math.floor(travel*1000+1e-7)/1000);
+ m.chipBuffer=mass(m.chipBuffer-transferChips(s,m,kg));
+ m.chipCarry=m.chipBuffer&&!conveyorPaused(s,m)?Math.max(0,travel-kg):0
+}
+// Let dispatch see the instant a new pickup is due, even on a time skip.
+export function chipBoundary(s,m){
+ if(!m.chipBuffer||conveyorPaused(s,m))return Infinity;
+ const next=m.press?sackSize(s)-m.sack:pickupAt(s,m)-m.hopper;
+ const kg=next>1e-7?Math.min(next,m.chipBuffer):m.chipBuffer;
+ return (kg-m.chipCarry)/conveyorKgPerSecond
 }
 export function changeover(s,m){
- if(m.sack>0){queueBag(s,m,m.sack);m.sack=0}
- if(m.hopper>0){
-  s.parked.push({grade:m.material,kg:m.hopper});
-  m.hopper=0
- }
- m.age=0;m.waiting=false
+ sealBag(s,m);
+ // Loose shavings keep the old alloy when a job, chip system or machine
+ // is replaced. They have not passed through a briquetter yet.
+ const kg=mass(m.hopper+m.chipBuffer);
+ if(kg>0)s.parked.push({grade:m.material,kg,limit:m.boxLimit});
+ m.hopper=0;m.chipBuffer=0;m.chipCarry=0;m.age=0;m.waiting=false
 }
 export function readHandling(src,shop,raw,p,n,flag){
  const modern=raw.version>=3;
@@ -81,8 +113,13 @@ export function readHandling(src,shop,raw,p,n,flag){
   const q=modern?raw.bays[i]:binFields();
   m.press=flag(q.press);m.waiting=flag(q.waiting);
   for(const k of ['hopper','age','sack'])m[k]=checked(q[k]);
+  m.chipBuffer=checked(q.chipBuffer??0);
+  m.chipCarry=checked(q.chipCarry??0,.001);
   if(m.sack>=1e6||m.press&&m.hopper||!m.press&&m.sack)throw Error('Check the chip handling selection.');
-  for(const [k,lo,hi] of [['boxLimit',1,10000],['pressPrice',0,1e8],['boxPrice',0,1e7],['rate',0,5],['pressAmps',0,5000]])m[k]=n(q[k],lo,hi)
+  for(const [k,lo,hi] of [['boxLimit',1,10000],['pressPrice',0,1e8],['boxPrice',0,1e7],['rate',0,5],['pressAmps',0,5000]])m[k]=n(q[k],lo,hi);
+  // A resized bin or an old, overflowing hopper must still be liftable.
+  const limit=hopperLimit(shop,m);
+  if(m.hopper>limit){m.chipBuffer=mass(m.chipBuffer+m.hopper-limit);m.hopper=limit}
  });
  if(!modern){
    // Previous elevated conveyor packets become their source cell's unsent inventory.
@@ -95,7 +132,7 @@ export function readHandling(src,shop,raw,p,n,flag){
  shop.feed=checked(src.feed,18);shop.delivery=n(src.delivery,0,1e9,true);
  shop.truckClock=checked(src.truckClock);shop.dispatch=n(src.dispatch,0,1440,true);
  if(!Array.isArray(src.parked)||src.parked.length>3000)throw Error('Unknown staging data');
- shop.parked=src.parked.map(o=>({grade:n(o.grade,0,3,true),kg:checked(o.kg)}));
+ shop.parked=src.parked.map(o=>({grade:n(o.grade,0,3,true),kg:checked(o.kg),limit:n(o.limit??10000,1,10000)}));
  if(src.run){
    const r=src.run;
    const v={id:n(r.id,0,1e8,true),grade:n(r.grade,0,3,true),kg:checked(r.kg),time:readLiftTime(raw,checked(r.time,2000)),picked:flag(r.picked),dumped:flag(r.dumped),placed:flag(r.placed)};
@@ -217,7 +254,10 @@ function route(p,id,grade,bag,legacy){
 }
 export const sackPath=(p,v,legacy=false)=>route(p,v.id,v.grade,v,legacy);
 export const pathFor=(p,run,legacy=false)=>route(p,run.id,run.grade,null,legacy);
-export const callDue=(p,m)=>!m.press&&m.hopper>0&&(m.waiting||m.hopper>=m.boxLimit*.85||(p.shop.dispatch>0&&m.age>=p.shop.dispatch)||m.done>=m.target);
+export const callDue=(p,m)=>!m.press&&m.hopper>0&&(m.waiting||m.hopper>=pickupAt(p.shop,m)||(p.shop.dispatch>0&&m.age>=p.shop.dispatch)||m.done>=m.target&&!m.chipBuffer);
+// Empty a retired machine in hopper-sized loads, each small enough to
+// tip into the matching outdoor bin. Keep the rest staged by alloy.
+export const stagedKg=(s,t)=>Math.min(t.kg,t.limit??10000,s.bins[t.grade].cap);
 export function roomFor(p,m){
  const b=p.shop.bins[m.material];
  return mass(m.hopper+b.kg)<=b.cap
@@ -227,10 +267,10 @@ export function releaseTruck(p){
  if(s.run||s.freight?.move||s.freight?.rig||s.line?.haul||s.truck==='staffed'&&(!s.line?.driver||s.minutes%1440>=s.shiftHours*s.shifts*60))return;
  let id=0,grade,kg;
  // A full bin should only affect that alloy. Bring the next eligible changeover load to the pickup point.
- const index=s.parked.findIndex(t=>mass(s.bins[t.grade].kg+t.kg)<=s.bins[t.grade].cap);
+ const index=s.parked.findIndex(t=>mass(s.bins[t.grade].kg+stagedKg(s,t))<=s.bins[t.grade].cap);
  if(index>=0){
   if(index)s.parked.unshift(...s.parked.splice(index,1));
-  grade=s.parked[0].grade;kg=s.parked[0].kg
+  grade=s.parked[0].grade;kg=stagedKg(s,s.parked[0])
  }else{
   const candidates=p.bays.filter(m=>callDue(p,m)&&roomFor(p,m));
   const m=candidates.sort((a,b)=>Number(b.waiting)-Number(a.waiting)||b.age-a.age)[0];
@@ -244,8 +284,13 @@ export function handleTick(p,dt){
  const track=pathFor(p,v),m=p.bays.find(m=>m.id===v.id);
  v.time+=dt;
  if(v.time+1e-9>=track.pick&&!v.picked){
-   v.kg=m?m.hopper:s.parked.shift().kg;v.picked=true;
-   if(m){m.hopper=0;m.age=0;m.waiting=false}
+   v.picked=true;
+   if(m){v.kg=m.hopper;m.hopper=0;m.age=0;m.waiting=false}
+   else{
+     const item=s.parked[0];
+     item.kg=mass(item.kg-v.kg);
+     if(!item.kg)s.parked.shift()
+   }
  }
  if(v.time+1e-9>=track.dump&&!v.dumped){
    const b=s.bins[v.grade];b.kg=mass(b.kg+v.kg);b.trips++;v.dumped=true

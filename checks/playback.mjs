@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {nightShiftFloor,swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
 import {packingSpot} from '../src/pack-layout.mjs';
 import {clock} from '../src/ops.mjs';
-import {initial} from '../src/shop.mjs';
+import {initial,center,mx} from '../src/shop.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -51,9 +51,31 @@ async function open(plan,state){
  }
  await step(0);
  const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).shops[0],shelfKey);
- return {step,saved,close:()=>page.close(),shift:()=>page.evaluate(()=>[document.getElementById('scene').classList.contains('afterHours'),document.querySelector('#shiftStatus:not([hidden])')?.textContent])}
+ return {step,saved,screen:()=>page.evaluate(()=>[document.querySelector('#machineSignal')?.dataset.status,document.querySelector('#cycleStage')?.textContent,document.querySelector('#chipNoteLive')?.textContent]),close:()=>page.close(),shift:()=>page.evaluate(()=>[document.getElementById('scene').classList.contains('afterHours'),document.querySelector('#shiftStatus:not([hidden])')?.textContent])}
 }
 try{
+ // Run the actual zoomed-in Build view, never the study loop. The forklift
+ // is occupied during the first seven cutoffs on the starter Swiss.
+ const liveShop=initial(),sl=liveShop.bays[0];
+ const live=await open(liveShop,{running:true,tour:sl.id,target:[mx,1.26,center(liveShop,0)],angle:.23,yaw:-.27,scale:12});
+ await live.step(0,'cellDetail');
+ await live.step(18500);
+ const afterOne=await live.saved(),firstView=await live.screen();
+ assert.equal(afterOne.plan.bays[0].done,1);near(afterOne.plan.bays[0].seconds,.5,'First restart');
+ assert.equal(firstView[0],'production');assert.match(firstView[2],/conveyor paused.*10 g/);
+ await live.step(6000);assert.notEqual((await live.screen())[1],firstView[1]);
+ await live.step(235500);
+ const afterSeven=await live.saved(),seventh=afterSeven.plan.bays[0];
+ assert.equal(seventh.done,7);near(seventh.chipBuffer,.1,'Chips while waiting');
+ near(seventh.seconds,260-18-sl.cycle*6,'No pickup delay');
+ assert.equal((await live.screen())[0],'production');
+ assert.deepEqual(afterSeven.state.target,afterOne.state.target);
+ await live.step(40000);
+ const eighth=(await live.saved()).plan.bays[0];
+ assert.equal(eighth.done,8);near(eighth.chipBuffer,0,'Conveyor caught up');
+ near(eighth.sack,.115,'Buffered chips and eighth cutoff delivered');
+ await live.close();
+ console.log('PASS zoomed Build view, active next stroke, seven cutoffs through pickup and full recovery');
  const evening=await open(nightShiftFloor(),{running:true});
  assert.deepEqual(await evening.shift(),[false,'Closing · 00:06']);
  await evening.step(7500);
@@ -106,14 +128,14 @@ try{
  const {plan,state}=await pins.saved();
  const items=p=>p.bays[1].tray.loads;
  assert.deepEqual(items(plan).map(a=>a.n),[1,2]);
- near(items(plan)[0].t,10,'First pin at second release');
+ near(items(plan)[0].t,20-plan.bays[1].cycle,'First pin at second release');
  await pins.close();
  const resume=await open(plan,state);
  await resume.step(250);
  const resumed=items((await resume.saved()).plan);
  assert.equal(resumed.length,2);
- near(resumed[0].t,11,'Lead pin after reopening');
- near(resumed[1].t,1,'Following pin after reopening');
+ near(resumed[0].t,21-plan.bays[1].cycle,'Lead pin after reopening');
+ near(resumed[1].t,21-2*plan.bays[1].cycle,'Following pin after reopening');
  await resume.step(1000);
  assert.deepEqual(items((await resume.saved()).plan).map(a=>a.n),[2]);
  await resume.close();

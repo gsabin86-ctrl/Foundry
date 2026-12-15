@@ -9,7 +9,7 @@ import {machineState,spindleStart} from './machine-state.mjs';
 import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
 import {roundStock} from './drive.mjs';
 import {roster,stationLabel} from './roster.js';
-import {drawing,lengthYield,minimumCycle,retime} from './workpieces.mjs';
+import {drawing,lengthYield,cycleTimes,retime} from './workpieces.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {trayLayout} from './tray-layout.mjs';
 import {exchangeSeconds} from './outfeed.mjs';
@@ -29,7 +29,7 @@ import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.m
 import {robotCell,millRail,barRobot,extraKit,guardHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
 import {driveOK,switchLot,onShift,sourceOf,staffed} from './materials.mjs';
-import {callDue,roomFor,tagged,changeover,bagTotal,yardBalance} from './handling.mjs';
+import {callDue,roomFor,tagged,changeover,sealBag,conveyorPaused,bagTotal,yardBalance} from './handling.mjs';
 import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishReady,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
 import {catalog,installed,tag,fmt,air,report,center,ft} from './shop.mjs';
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
@@ -41,6 +41,18 @@ const itm=(a,b)=>`<div class="utilityLine"><span>${a}</span><b>${b}</b></div>`;
 const check=(id,label,v)=>`<label class="check"><input id="${id}" type="checkbox" ${v?'checked':''}>${label}</label>`;
 const opt=(id,label,vals,current)=>`<label for="${id}">${label}</label><select id="${id}">${vals.map(([v,text])=>`<option value="${v}" ${v==current?'selected':''}>${text}</option>`).join('')}</select>`;
 const range=(id,label,n)=>`<label class="between" for="${id}">${label}<strong id="${id}Out">${money(n)}/hr</strong></label><input type="range" id="${id}" min="0" max="150" step="1" value="${n}">`;
+// Program durations come from the same motion blocks as the machine.
+// Round only for display. Show tending separately from tool engagement.
+const seconds=t=>t.toFixed(2)+' s';
+function timeReport(m){
+ const {cycle,program,cutting,handling}=cycleTimes(m);
+ return title('Part to part',seconds(cycle))+
+   `<div class="timeSplit"><span>Cutting<b>${seconds(cutting)}</b></span><span>Other moves<b>${seconds(program-cutting)}</b></span>${handling?`<span>Handling<b>${seconds(handling)}</b></span>`:''}</div>`
+}
+function chipWeight(kg){
+ return kg>0&&kg<1?fmt(kg*1000)+' g':fmt(kg)+' kg'
+}
+const chipState=(s,m)=>conveyorPaused(s,m)?'Paused':m.chipBuffer>0?'Catching up':active(s,m)?'Running':'Idle';
 const hasQC=m=>m.route.some(isQC)||!m.outside;
 const materials=metals.map((m,i)=>[i,m.name]);
 const choices=Object.entries(steps).map(([k,d])=>[k,d.name]);
@@ -189,6 +201,7 @@ export function controls(ctx){
     $('liveChip').innerHTML=m.press?title(pendingBag(s,m)?'Awaiting forklift':'Super sack',fmt(m.sack)+' / '+fmt(sackLimit)+' kg')+bar(m.sack,sackLimit)+title('Sealed · this grade',fmt(b.sealed)+' kg')+title(m.oil?'Recovered oil':'Recovered mix',fmt(m.oil?b.oilL:b.mixL)+' L')+itm('Recovery totals','All cells on this alloy'):
        title(status,'')+title('Local hopper',fmt(m.hopper)+' / '+fmt(m.boxLimit)+' kg')+bar(m.hopper,m.boxLimit)+
        title('On forklift',fmt(going&&r.picked&&!r.dumped?r.kg:0)+' kg')+title('Outdoor bin',fmt(b.kg)+' / '+fmt(b.cap)+' kg')+title('Trips · this alloy',b.trips);
+    $('liveChip').insertAdjacentHTML('afterbegin',title('Chip conveyor',chipState(s,m))+title('Inside machine',chipWeight(m.chipBuffer)));
     if($('closeBag'))$('closeBag').disabled=pendingBag(s,m)||m.sack<=0;
     if($('sendHopper')){
       $('sendHopper').disabled=!going&&m.hopper<=0;
@@ -214,6 +227,13 @@ export function controls(ctx){
     const rate=active(s,m)&&v?.rapidIPM?v:null;
     const limit=turning?turnLimits(m).rapidIPM:rapidLimit(m);
     const left=warmRemaining(s,m);
+    const paused=conveyorPaused(s,m),note=$('chipNoteLive');
+    note.hidden=!paused&&!m.chipBuffer;
+    if(!note.hidden)note.textContent='Chip conveyor '+chipState(s,m).toLowerCase()+' · '+chipWeight(m.chipBuffer)+' inside';
+    const stage=signal.state==='production'?v?.stage||'Machining':signal.reason;
+    $('cycleStage').textContent=stage;
+    $('cycleElapsed').textContent=m.seconds.toFixed(1)+' / '+m.cycle.toFixed(1)+' s';
+    $('cycleProgress').style.width=(100*m.seconds/m.cycle)+'%';
     $('machineMotion').innerHTML=signal.state==='off'?title('Next shift','00:00'):
       signal===spindleStart?title('Warm-up · '+fmt(v?.rpm||0)+' rpm',countdown(left))+bar(warmupSeconds-left,warmupSeconds):
       rate?.exchange!=null?title(rate.stage,rate.changeSeconds.toFixed(2)+' s change'):
@@ -250,8 +270,14 @@ export function controls(ctx){
    if(tab==='job'){
      content=`<div class="order">
        <div class="kicker">${work(s,m)} &nbsp; / &nbsp; ${j[1]}</div><h3>${j[0]}</h3>
-       <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${m.cycle} s cycle</div></div>
+       <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${seconds(cycleTimes(m).cutting)} cutting</div></div>
        ${printView(m)}
+       <div class="cycleReadback">
+        <div class="between"><b id="cycleStage"></b><span id="cycleElapsed"></span></div>
+        <div class="meter"><div id="cycleProgress"></div></div>
+        <details><summary>Machine timing</summary>${timeReport(m)}</details>
+        <div id="chipNoteLive" hidden></div>
+       </div>
        <div class="summary" id="liveJob"></div>
        ${m.kind==='swiss'?trayButton(m,icon):''}
        <div id="machineMotion" class="mini"></div>
@@ -276,10 +302,10 @@ export function controls(ctx){
       <form id="batchConfig">
       ${opt('handling','Chip handling',[[0,'Forklift & tipping hopper'],[1,'Briquetting press & super sack']],+m.press)}
       <div id="hopperFields">${pair(numField('boxLimit','Hopper (kg)',m.boxLimit,10000,1)+numField('boxPrice','Hopper price ($)',m.boxPrice,1e7))}
-      <p class="chipNote">Pickup at 85% full, at lot end, or on the chip yard schedule. The machine pauses until the empty hopper returns.</p></div>
+      <p class="chipNote">Pickup at 85% full, at lot end, or on the chip yard schedule. During exchange, chips collect inside the machine. The conveyor clears them when the hopper returns.</p></div>
       <div id="pressFields">${pair(numField('pressPrice','Press price ($)',m.pressPrice,1e8)+numField('pressAmps','3-phase amps',m.pressAmps,5000))}
       ${numField('rate','Maximum recovery (L / kg of chips)',m.rate,5)}
-      <p class="chipNote">A local press squeezes out ${m.oil?'cutting oil':'coolant'} and drops briquettes into a ${fmt(s.shipping.limits.fill)} lb super sack. Full sacks wait for forklift pickup. The press resumes when a replacement is fitted.</p></div>
+      <p class="chipNote">A local press squeezes out ${m.oil?'cutting oil':'coolant'} and drops briquettes into a ${fmt(s.shipping.limits.fill)} lb super sack. While the forklift swaps sacks, cutting continues and loose chips collect inside the machine.</p></div>
       <div class="chipReadout" id="chipCost"></div>
       <button class="primary wide" id="applyChips">Apply chip handling</button></form>`
    }else if(tab==='route'){
@@ -358,7 +384,7 @@ export function controls(ctx){
      click('chipFocus',()=>ctx.chipFocus(m));
      if(m.press)click('closeBag',()=>{
        if(m.sack<=0){toast('Sack is still empty.');return}
-       const n=structuredClone(ctx.plan);changeover(n.shop,n.bays[i]);change(n,m.id);toast('Sack sealed · Forklift requested')
+       const n=structuredClone(ctx.plan);sealBag(n.shop,n.bays[i]);change(n,m.id);toast('Sack sealed · Forklift requested')
      });
      else click('sendHopper',()=>{
        if($('sendHopper').dataset.action==='follow'){ctx.follow();return}
@@ -425,7 +451,7 @@ export function controls(ctx){
       const trade=isCareer(p)&&size.id!==c.id;
       $('sizeInfo').innerHTML='<b>'+envelopeLabel(size)+'</b>'+title('Enclosure',fmt(size.w/ft)+' × '+fmt(size.d/ft)+' ft')+
         title('Floor area',fmt(size.w*size.d/ft**2)+' ft²')+
-        title(size.travel?'XYZ rapid limit':'Z rapid limit',fmt(Math.round(size.travel?rapidLimit(q):turnLimits(q).rapidIPM))+' ipm')+title('Minimum cycle',minimumCycle(q)+' s')+(trade?title('After 60% resale',money(size.price-c.price*.6)):'');
+        title(size.travel?'XYZ rapid limit':'Z rapid limit',fmt(Math.round(size.travel?rapidLimit(q):turnLimits(q).rapidIPM))+' ipm')+title('Part to part',seconds(cycleTimes(q).cycle))+(trade?title('After 60% resale',money(size.price-c.price*.6)):'');
       $('sizeWarning').hidden=fit;
       $('sizeWarning').textContent=fit?'':'The current lot needs '+drawing(m).stock+'. Choose a compatible order or a larger capacity.';
       $('cellSave').disabled=!fit;
@@ -465,7 +491,7 @@ export function controls(ctx){
        // rack slot. It is still included in staged inventory until refill.
        q.stock.transfer=0
      }
-     if(q.size!==m.size)retime(q,m.cycle===minimumCycle(m));
+     if(q.size!==m.size)retime(q);
      if(q.oil!==m.oil){n.shop.fluids.drained+=volume(m.tank);commission(n.shop,q)}if(change(n,m.id))toast('Cell setup applied')}
    }
  }
@@ -479,8 +505,8 @@ export function controls(ctx){
     ${opt('part','Workpiece',jobs[m.kind].map(([n,c],i)=>[i,c+' · '+n]).filter(([job])=>fitsMachine(m,drawing({...m,job}))),m.job)}
     ${opt('metal','Material and chip destination',materials,m.material)}
     <div id="jobPrint"></div>
-    ${pair(numField('cycle','Cycle (seconds)',m.cycle,86400,minimumCycle(m))+ints('target','Lot quantity',m.target,1e7,1))}
-    <p class="mini" id="cycleMinimum"></p>
+    <div class="summary" id="orderTiming"></div>
+    ${ints('target','Lot quantity',m.target,1e7,1)}
     ${swiss?pair(weight+ints('traySize',trayLabel(max),m.tray.size,max,1))+'<p id="trayFit"></p><p class="mini" id="trayNote"></p>':weight}
     ${ints('every','Fail every Nth part at first QC (0 turns off)',m.every,1e6)}
     ${check('restart','Start a new lot and reset part counts',false)}
@@ -495,14 +521,13 @@ export function controls(ctx){
       if(field('metal')!==m.material)changeover(n.shop,v);
       if(swiss)v.tray.size=field('traySize');
       v.material=field('metal');v.job=field('part');v.unitLb=field('unitLb')===parts(v)?0:field('unitLb');v.target=field('target');v.every=field('every');
-      if(v.cycle!==field('cycle'))v.seconds=0;v.cycle=field('cycle');return change(n,m.id)
+      retime(v);return change(n,m.id)
    });
    const preview=()=>{
     const next={...m,job:field('part'),material:field('metal')},job=getJob(next),fresh=field('part')!==m.job||field('metal')!==m.material;
-    $('cycle').min=minimumCycle(next);
     const od=m.kind==='swiss'?drawing(next).geometry.passes[0]:null;
     const strategy=od?od.sections===1&&od.direct?'Single-pass OD':'OD in '+od.sections+' supported sections':'Roughing and finishing';
-    $('cycleMinimum').textContent=machineSize(m).label+' · '+strategy+' · '+minimumCycle(next)+' s minimum. Extra time is spent parked at home.';
+    $('orderTiming').innerHTML=`<div class="kicker">${machineSize(m).label} · ${strategy}</div>${timeReport(next)}`;
     if($('jobPrint').dataset.job!==job[1]){
       $('jobPrint').innerHTML=printView(next);$('jobPrint').dataset.job=job[1]
     }
@@ -525,13 +550,10 @@ export function controls(ctx){
         ' Shipping cartons fill separately.'
     }
     const pack=perCarton(ctx.plan.shop.shipping,{...next,unitLb:field('unitLb')});
-    $('orderPreview').innerHTML=title(m.outside?'Outside packing':'Customer packing',pack?fmt(pack)+' pcs / carton · '+fmt(Math.ceil(field('target')/pack))+' cartons at full yield':'Check carton limits')+(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
+    $('orderPreview').innerHTML=title(m.outside?'Outside packing':'Customer packing',pack?fmt(pack)+' pcs / carton · '+fmt(Math.ceil(field('target')/pack))+' cartons at full yield':'Check carton limits')+(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/cycleTimes(next).cycle))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
    };
    const weigh=()=>{$('unitLb').value=parts({...m,job:field('part'),material:field('metal')});preview()};
-   $('metal').onchange=()=>{
-     $('cycle').value=minimumCycle({...m,job:field('part'),material:field('metal')});
-     weigh()
-   };
+   $('metal').onchange=weigh;
    $('part').onchange=()=>{const j=jobs[m.kind][field('part')];$('metal').value=j[5];$('metal').onchange()};
    $('form').oninput=preview;preview()
  }

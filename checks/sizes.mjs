@@ -8,6 +8,7 @@ import {sites} from '../src/transfer.mjs';
 import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
 
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
+const near=(a,b)=>assert(Math.abs(a-b)<1e-9,a+' vs '+b);
 {
  const p=initial(),vf=p.bays[2],umc=p.bays[3];
  delete vf.timing;delete umc.timing;
@@ -23,27 +24,26 @@ const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
    assert.equal(v.cycle,minimumCycle(v));assert.equal(v.seconds,v.cycle/2)
  }
  const current=copy(p),m=current.bays[2];
- assert.equal(m.cycle,minimumCycle(m));assert.equal(m.seconds/m.cycle,.2);
- assert.equal(current.bays[3].cycle,501);assert.equal(current.bays[3].seconds,100);
- // A player can still request the old time on a new order.
- m.cycle=225;assert.equal(copy(current).bays[2].cycle,225)
+ assert.equal(m.cycle,minimumCycle(m));near(m.seconds/m.cycle,.2);
+ const five=current.bays[3];
+ assert.equal(five.cycle,minimumCycle(five));near(five.seconds/five.cycle,100/501);
+ m.cycle=225;assert.equal(copy(current).bays[2].cycle,minimumCycle(m))
 }
 {
  const p=initial(),m=p.bays[0];
  Object.assign(m,{timing:2,cycle:47,seconds:11.75});
  const q=copy(p),v=q.bays[0];
- assert.equal(v.cycle,40);assert.equal(v.seconds,10);
+ assert.equal(v.cycle,minimumCycle(v));near(v.seconds,v.cycle/4);
  assert.equal(v.timing,3);
- m.cycle=53;assert.equal(copy(p).bays[0].cycle,53);
- v.cycle=47;assert.equal(copy(q).bays[0].cycle,47);
- // Even a smaller Swiss with different spindle limits uses its own
- // old default. A custom non-Swiss order remains unchanged.
+ m.cycle=53;assert.equal(copy(p).bays[0].cycle,minimumCycle(m));
+ v.cycle=47;assert.equal(copy(q).bays[0].cycle,minimumCycle(v));
+ // The current machine's spindle limits govern even on a legacy order.
  const r=emptyFloor(initial());insert(r,unit('swiss',1,1,'sl8'));
  Object.assign(r.bays[0],{timing:2,material:3,cycle:51,seconds:25.5});
  const s=copy(r).bays[0];
- assert.equal(s.cycle,31);assert.equal(s.seconds,15.5);
+ assert.equal(s.cycle,minimumCycle(s));near(s.seconds,s.cycle/2);
  Object.assign(p.bays[2],{timing:2,cycle:225,seconds:100});
- assert.equal(copy(p).bays[2].cycle,225)
+ assert.equal(copy(p).bays[2].cycle,minimumCycle(p.bays[2]))
 }
 for(const [kind,profiles] of Object.entries(sizes)){
  assert.equal(unit(kind,1).size,defaults[kind]);

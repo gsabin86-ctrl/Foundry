@@ -202,7 +202,8 @@ for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries
    const {blocks,duration,rapidIPM,motors}=millProgram(m);
    if(!material)toolChanges(m,millProgram(m));
    const pose=(b,t)=>millPose((b.start+t*b.seconds)/duration,m);
-   near(duration+handlingSeconds,Math.round(duration+handlingSeconds));
+   assert.equal(duration,blocks.at(-1).end);
+   assert.equal(blocks.at(-1).stage,'Return to datum');
    assert.equal(rapidIPM,rapidLimits[kind][i]);
    const max=rapidIPM*25.4/60;
    let peak=0,volume=0;
@@ -253,14 +254,10 @@ for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries
    near(peak,max,.001);
    near(volume,s.removed,.0005*s.removed);
    const custom={...m,cycle:duration+handlingSeconds+300};
-   const longer=millProgram(custom);
-   near(longer.duration,duration+300);
-   for(const [i,b] of blocks.entries())if(b.motion||b.rate||b.exchange){
-     near(longer.blocks[i].start,b.start);near(longer.blocks[i].end,b.end)
-   }
-   const parked=millPose(1-100/longer.duration,custom);
-   assert(!parked.rapid&&!parked.ipm&&!parked.rpm&&!parked.contact);
-   assert.equal(parked.done,s.cuts.length)
+   assert.equal(millProgram(custom),millProgram(m));
+   const end=millPose(1,custom);
+   assert(!end.ipm&&!end.rpm&&!end.contact);
+   assert.equal(end.done,s.cuts.length)
  }
 }
-console.log('PASS · 108 mill configurations, full rapid and feed timing, measured chip volume, dwell, cutter sweeps, tool exchanges and trunnion clearance')
+console.log('PASS · 108 mill configurations, full rapid and feed timing, measured chip volume, exact program clock, cutter sweeps, tool exchanges and trunnion clearance')

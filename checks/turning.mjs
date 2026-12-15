@@ -17,8 +17,9 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
  programs++;
  const at=t=>pathAt(q,t/q.duration);
  const longer=turningSpec({...m,cycle:q.duration+120});
- close(longer.dwell.seconds,q.dwell.seconds+120);
- assert.deepEqual(longer.blocks.slice(0,-1),q.blocks.slice(0,-1));
+ close(longer.duration,q.duration);
+ assert.deepEqual(longer.blocks,q.blocks);
+ assert.equal(q.duration,(q.swiss?q.reset:q.open).end);
  const axes=q.swiss?{X1:'x',Y1:'gangY',Z1:'head',X2:'subY',Y2:'backY',Z2:'chuck'}:{X:'x',Z:'z'};
  for(const b of q.blocks){
    const mid=b.start+.5*b.seconds,p=at(mid);

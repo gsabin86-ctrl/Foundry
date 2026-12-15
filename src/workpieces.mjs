@@ -1,7 +1,6 @@
-import {millFeatures,millTools,millCutSeconds} from './mill-path.mjs';
-import {turningSpec,turnSeconds} from './turning-path.mjs';
-
-import {handlingSeconds} from './transfer.mjs';
+import {millFeatures,millTools,millProgram} from './mill-path.mjs';
+import {turningSpec} from './turning-path.mjs';
+import {handlingSeconds,millUnloadSeconds,beltTime,cycleSecond} from './transfer.mjs';
 
 // A drawing belongs to one machine family. Persist its code with stock so
 // an index in one catalogue can never silently select another family's part.
@@ -18,10 +17,23 @@ const density=[2.70,8.03,8.50,4.43]; // scenario g/cm³ in alloy catalogue order
 const kg=(mm3,grade)=>mm3*density[grade]*1e-6;
 const inch=25.4;
 const lb=mass=>Math.round(mass/.45359237*1000)/1000;
+// Compile once per machine, drawing and alloy. The cutting time comes
+// from tool contact. The production interval also includes positioning,
+// tool exchange and, for a mill, transfer between the stock and outfeed.
+const cycleCache=new Map();
+function clockFor(m,lathe){
+ const key=[m.kind,m.size,m.job,m.material].join('/');
+ if(!cycleCache.has(key)){
+   const {duration:program,cutting}=lathe??(turned(m)?turningSpec(m):millProgram(m));
+   const handling=turned(m)?0:handlingSeconds;
+   cycleCache.set(key,Object.freeze({cycle:program+handling,program,cutting,handling}))
+ }
+ return cycleCache.get(key)
+}
 function make(kind,job,grade){
  const [code,title]=schedule[kind][job],m={kind,job,material:grade};
  const round=turned(m),geometry=round?turningSpec(m):millFeatures(m);
- const cycle=round?geometry.duration:Math.round(millCutSeconds(m)+handlingSeconds);
+ const {cycle}=clockFor(m,round?geometry:null);
  const name=title||geometry.name,tools=(round?geometry.tools:millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
  let blank,net,yieldCount,stock,size,barIn=0;
  if(round){
@@ -67,26 +79,32 @@ export function drawing(m){
  if(!part)throw Error('Unknown drawing for this machine');
  return part
 }
-// Machine travel rates can differ even on the same print. The catalogue
-// keeps the default-size row for each grade. Never include an operator's
-// optional extra dwell when computing the shortest possible program.
-const cycleCache=new Map();
-export function minimumCycle(m){
- const part=drawing(m);
- if(!m.size)return part.cycle;
- const key=[m.kind,m.size,m.job,part.grade].join('/');
- if(!cycleCache.has(key)){
-   const order={kind:m.kind,size:m.size,job:m.job,material:part.grade};
-   cycleCache.set(key,part.round?turnSeconds(order):Math.round(millCutSeconds(order)+handlingSeconds))
- }
- return cycleCache.get(key)
+export function cycleTimes(m){
+ const {kind,size,job}=m;
+ return clockFor({kind,size,job,material:drawing(m).grade})
 }
-export function retime(m,automatic){
- const min=minimumCycle(m);
- if(automatic||m.cycle<min){
-   m.seconds=m.seconds/m.cycle*min;
-   m.cycle=min
+export const minimumCycle=m=>cycleTimes(m).cycle;
+export function retime(m,trimPadding=false){
+ const cycle=cycleTimes(m).cycle;
+ if(m.cycle===cycle)return;
+ if(trimPadding&&m.cycle>cycle){
+   // Rev Y and its immediate predecessors ran this exact program with
+   // padding after the last move. Preserve the cut or unload in progress.
+   // If already in the hold, resume at the handoff. A turn awaiting credit
+   // completes on the next tick so loading a save never books a part.
+   if(turned(m))m.seconds=Math.min(m.seconds,cycle);
+   else if(m.seconds>cycle-millUnloadSeconds){
+     // Anchor to the exact release instant used by laneState. Subtracting
+     // a large dwell directly can round an already-sent pallet backwards.
+     const elapsed=m.seconds-cycleSecond(m,beltTime);
+     m.seconds=Math.max(cycle-millUnloadSeconds,cycleSecond({cycle},beltTime)+elapsed)
+   }
+ }else if(m.seconds){
+   // Earlier programs or a machine change can have different paths.
+   m.seconds=m.seconds/m.cycle*cycle
  }
+ if(m.seconds>=cycle)m.seconds=cycle-1e-7;
+ m.cycle=cycle
 }
 export const getJob=m=>drawing(m).row;
 export const stockFits=m=>!m.stock||(!m.stock.drawing||m.stock.drawing===drawing(m).code)&&
