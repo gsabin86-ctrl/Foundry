@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {Vector3} from 'three';
+import {PerspectiveCamera,Vector3} from 'three';
+import {track,aisleShot} from '../src/tracking.js';
 import {tendAt,sites,loadTime,beltTime,depositTime,source,millTime,cycleSecond,handlingSeconds,inCycle} from '../src/transfer.mjs';
 import {minimumCycle} from '../src/workpieces.mjs';
 import {millPose,millCutSeconds,millScale,millProgram} from '../src/mill-path.mjs';
@@ -75,6 +76,35 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
    layers:{flow:true},armPhases:new Map(),trays:new Map([[m.id,{update:noop}]]),delta:0};
  attendants(m,0,engine,scene,noop);
  const person=engine.attendant.root;
+ // Project the machinist and blank through both Watch Cycle views.
+ // Include side and rear pockets, a phone and a widescreen display.
+ const study={m,engine,target:new Vector3(),z:0,sample:{times:[],delivery:{toX:mx+6}}};
+ const local=m.stock.local;
+ for(let count=12;count>0;count--){
+   m.stock.local=count;
+   for(const t of [0,1.23,1.6,2.4,3.8,5.2,6.7]){
+     const a=study.sample.tending=engine.run(t,true,true);
+     const blank=new Vector3(...a.tcp);blank.x+=mx;
+     if(a.held&&t<3){
+       const hand=i=>person.children[i].getWorldPosition(new Vector3());
+       close(hand(3).lerp(hand(10),.5).distanceTo(blank),0)
+     }
+     for(const aspect of [16/9,390/844])for(const follow of [true,false]){
+       const {height,tilt,yaw}=follow?track(study,t,aspect):aisleShot(study,aspect);
+       const range=height*Math.max(1,1.365/aspect)/(2*Math.tan(37*Math.PI/360));
+       const camera=new PerspectiveCamera(37,aspect,Math.max(.018,range-1.42),range+18);
+       camera.position.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt))
+         .multiplyScalar(range).add(study.target);
+       camera.lookAt(study.target);camera.updateMatrixWorld();
+       for(const point of [blank.clone(),person.position.clone().setY(1.8),person.position.clone().setY(.85)]){
+         point.project(camera);
+         assert(Math.abs(point.x)<.98&&Math.abs(point.y)<.98&&Math.abs(point.z)<1,
+           'Keep the operator and workpiece in frame at '+size.id+' '+t+'s '+point.toArray())
+       }
+     }
+   }
+ }
+ m.stock.local=local;
  function walk(cycle){
    m.cycle=cycle;engine.cut.duration=millCutSeconds(m);
    close(cycleSecond(m,loadTime),cycle);

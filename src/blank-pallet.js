@@ -5,16 +5,12 @@ import {drawing} from './workpieces.mjs';
 import {metals,work} from './ops.mjs';
 import {tag} from './shop.mjs';
 import {sawCapacity as capacity} from './saw.mjs';
+import {blankPocket} from './transfer.mjs';
 
-// One continuous path to the pick stop at [0,.30]. Each index advances
-// a single pitch, even at corners. Dimensions here are shop metres, before
-// the detail magnification used for tooling inside the mill.
-const seats=[[0,3],[-1,3],[-1,1],[-1,-1],[-1,-3],[0,-3],
-             [1,-3],[1,-1],[0,-1],[0,1],[1,1],[1,3]];
 const deck=.135;
 export function blankSeat(m,k){
- const {thickness}=drawing(m).geometry,[x,z]=seats[k%seats.length];
- return [x*.252,deck+(Math.floor(k/seats.length)+.5)*thickness*.001,z/10]
+ const {thickness}=drawing(m).geometry,[x,z]=blankPocket(k);
+ return [x,deck+(Math.floor(k/12)+.5)*thickness*.001,z]
 }
 
 function skid(){
@@ -85,35 +81,27 @@ export function blankPallet(front=false){
  blocks.castShadow=blocks.receiveShadow=blocks.userData.own=true;
  root.add(blocks);
  const matrix=new T.Matrix4();
- let last,previous=-1,travel=-1,removed=false,lot,id;
- root.update=(m,count,{picked=false,advance=0}={})=>{
+ let last,previous=-1,lot,id;
+ root.update=(m,count,{picked=false}={})=>{
    const part=drawing(m),n=Math.max(0,count-Number(picked));
-   const u=picked?T.MathUtils.clamp(advance,0,1):0;
    const changed=last!==part||lot!==m.batch||id!==m.id;
-   if(changed||previous!==n)print(m,n);
-   if(!changed&&previous===n&&travel===u&&removed===picked)return;
+   if(!changed&&previous===n)return;
+   print(m,n);
    const {width,height,thickness}=part.geometry;
    if(last!==part){
      const alloy=new T.Color(metals[m.material].metal);
-     for(let j=0;j<capacity;j++)blocks.setColorAt(j,alloy.clone().multiplyScalar([1,.83,1.1,.93][j%4]));
-     blocks.instanceColor.needsUpdate=true
-   }
-   blocks.count=Math.min(n,capacity-Number(picked));
-   root.userData.blankCount=n;
-   for(let j=0;j<blocks.count;j++){
-     const [x,y,z]=blankSeat(m,j+Number(picked));
      matrix.makeScale(width*.001,thickness*.001,height*.001);
-     if(u){
-       // Stagger the stop releases to keep successive blanks from
-       // intersecting while the occupied seats turn through 90 degrees.
-       const [X,Y,Z]=blankSeat(m,j);
-       const f=T.MathUtils.smoothstep(u*(blocks.count+1)-j,0,2);
-       matrix.setPosition(x+(X-x)*f,y+(Y-y)*f,z+(Z-z)*f)
-     }else matrix.setPosition(x,y,z);
-     blocks.setMatrixAt(j,matrix)
+     for(let j=0;j<capacity;j++){
+       blocks.setColorAt(j,alloy.clone().multiplyScalar([1,.83,1.1,.93][j%4]));
+       blocks.setMatrixAt(j,matrix.setPosition(...blankSeat(m,j)))
+     }
+     blocks.instanceColor.needsUpdate=true;
+     blocks.instanceMatrix.needsUpdate=true
    }
-   blocks.instanceMatrix.needsUpdate=true;blocks.boundingSphere=null;blocks.boundingBox=null;
-   last=part;previous=n;travel=u;removed=picked;lot=m.batch;id=m.id
+   blocks.count=Math.min(n,capacity);
+   blocks.boundingSphere=null;blocks.boundingBox=null;
+   root.userData.blankCount=n;
+   last=part;previous=n;lot=m.batch;id=m.id
  };
  return root
 }

@@ -12,9 +12,11 @@ const deg=180/Math.PI,half=Math.PI/2;
 export function pose({tcp:[x,y,z],gap,yaw:partYaw=0,cartReach=0}){
  const regular=.206+(.153+.071*ease(x,-3.69,-2.51))*ease(z,.81,1.72);
  const lead=regular+(1.345-regular)*cartReach;
- const rail=x-lead;
- const yaw=Math.atan2(railZ-z,lead);
- const span=Math.hypot(railZ-z,lead)-offset,h=y+tool-shoulder;
+ // Let the shoulder swing over the outer column without running the
+ // carriage into its end stop. Use the actual offset for both joints.
+ const rail=Math.max(fixture.railLeft+.45,x-lead);
+ const yaw=Math.atan2(railZ-z,x-rail);
+ const span=Math.hypot(railZ-z,x-rail)-offset,h=y+tool-shoulder;
  const cosine=(span*span+h*h-arm*arm-fore*fore)/(2*arm*fore);
  const bend=Math.acos(Math.max(-1,Math.min(1,cosine)));
  const lift=Math.atan2(h,span)+Math.atan2(fore*Math.sin(bend),arm+fore*Math.cos(bend));

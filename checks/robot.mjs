@@ -11,8 +11,10 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
  const {vise,belt}=sites(m);
  near(belt[0],limit+.36);
  let park;
- for(let i=0;i<=loadTime*100;i++){
-   const sample=tendAt(m,i/100);
+ // Verify the complete cycle once, plus the approach and lift at
+ // every other occupied pocket before the paths rejoin at 2.7 s.
+ for(let n=12;n>0;n--)for(let i=0;i<=(n===12?loadTime:2.7)*100;i++){
+   const sample=tendAt(m,i/100,null,false,n);
    const {rail,yaw,lift,bend,roll,pitch,twist,gap}=pose(sample);
    const foreAngle=lift-bend;
    const elbowRadius=f.offset+f.arm*Math.cos(lift);

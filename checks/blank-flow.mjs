@@ -207,8 +207,8 @@ function trip(p,m,qty){
  }
 }
 
-// Check draw calls too. The first pick removes exactly one piece, and
-// indexed blanks keep the drawing's dimensions through that movement.
+// Check draw calls too. The pick removes exactly one piece and leaves
+// each remaining blank in its own pocket at its original dimensions.
 {
  const p=shop('mill','five'),pallet=blankPallet();
  const parts=pallet.getObjectByName('Machined blanks'),matrix=new Matrix4(),scale=new Vector3();
@@ -218,13 +218,11 @@ function trip(p,m,qty){
      pallet.update(m,n);
      assert.equal(parts.count,n)
    }
-   for(const advance of [0,.5,1]){
-     pallet.update(m,12,{picked:true,advance});
-     assert.equal(parts.count,11);
-     for(let i=0;i<parts.count;i++){
-       parts.getMatrixAt(i,matrix);scale.setFromMatrixScale(matrix);
-       close(scale.x,width/1000);close(scale.y,thickness/1000);close(scale.z,height/1000)
-     }
+   pallet.update(m,12,{picked:true});
+   assert.equal(parts.count,11);
+   for(let i=0;i<parts.count;i++){
+     parts.getMatrixAt(i,matrix);scale.setFromMatrixScale(matrix);
+     close(scale.x,width/1000);close(scale.y,thickness/1000);close(scale.z,height/1000)
    }
  }
 }
@@ -255,7 +253,7 @@ for(const p of [shop('mill','five'),initial()]){
  }
 }
 
-// Follow the actual first blank into the hands or robot jaws. A staffed
+// Follow every blank into the hands or robot jaws. A staffed
 // mill has a docked cart beside the door, a robot picks at the lift.
 {
  const p=shop('mill','five');
@@ -268,26 +266,38 @@ for(const p of [shop('mill','five'),initial()]){
    const working=tray.getObjectByName('Pick pallet');
    const cart=tray.getObjectByName('Blank cart');
    assert.equal(!!cart,!auto);
-   const pickup=new Vector3(...tendAt(m,pickTime).tcp).add(new Vector3(mx,0,bayZ(p,i)));
+   const origin=new Vector3(mx,0,bayZ(p,i));
    if(cart){
      tray.updateMatrixWorld(true);
      const bounds=new Box3().setFromObject(cart);
      assert(bounds.max.x<mx-spec.w/2-.038,'Cart must clear '+spec.label);
-     assert(bounds.max.z<pickup.z+.204,'Leave room to stand at the front seat')
+     assert(bounds.max.z<origin.z+1.51,'Leave room to stand at the front seat')
    }
    const shown=o=>o.visible?o.getObjectByName('Machined blanks').count:0;
    const seats=()=>[shown(incoming),shown(working)];
    const a=m.stock;a.staged=12;a.transfer=0;
    const blocks=working.getObjectByName('Machined blanks'),matrix=new Matrix4();
+   const snapshot=()=>Array.from({length:blocks.count},(_,j)=>{
+     blocks.getMatrixAt(j,matrix);
+     return blocks.localToWorld(new Vector3().setFromMatrixPosition(matrix))
+   });
+   tray.update(0,12);
+   const original=snapshot();
+   assert.equal(new Set(original.map(v=>v.toArray().join())).size,12);
    for(let n=12;n>=1;n--){
+     m.stock.local=n;
      tray.update(pickTime-.01,n);
      assert.deepEqual(seats(),[12,n]);
-     blocks.getMatrixAt(0,matrix);
-     const first=blocks.localToWorld(new Vector3().setFromMatrixPosition(matrix));
-     close(first.distanceTo(pickup),0);
-     tray.update(pickTime,n);
-     assert.deepEqual(seats(),[12,n-1])
+     assert.deepEqual(snapshot(),original.slice(0,n));
+     const picked=new Vector3(...tendAt(m,pickTime).tcp).add(origin);
+     close(original[n-1].distanceTo(picked),0);
+     for(const t of [pickTime,2,4.5,6.7,10,14,39.9,2]){
+       tray.update(t,n);
+       assert.deepEqual(seats(),[12,n-1]);
+       assert.deepEqual(snapshot(),original.slice(0,n-1),'Only the gripped blank may move')
+     }
    }
+   tray.update(0,1);
    const target=working.position.clone();
    if(cart)close(cart.position.x,target.x);
    close(incoming.position.z,millDock.z);

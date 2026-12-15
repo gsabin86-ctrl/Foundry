@@ -28,7 +28,15 @@ export const ease=(t,a,b)=>{
  return v*v*(3-2*v)
 };
 export const interpolate=(a,b,u)=>a+(b-a)*u;
-export const source=[-3.69,1.105,.394];
+// Fill each skid rear to front and lift the last occupied position.
+// The remaining count identifies the next blank even on a partial
+// delivery or after saving the shop halfway through a pickup.
+export const palletLayout={cart:1,shuttle:.094,robot:.468,front:.334,pitch:.136};
+export function blankPocket(k){
+ const seat=k%12;
+ return [[1,-1,0][seat%3]*.252,palletLayout.front-(3-Math.floor(seat/3))*palletLayout.pitch]
+}
+export const source=[-3.69,1.105,palletLayout.robot+palletLayout.front];
 // A staffed mill draws from the cart alongside the left door jamb.
 // The robot still reaches all the way to the pallet shuttle.
 export const blankSource=m=>m.auto===false?[-machineSize(m).w/2-.56,1.105,1.30]:source;
@@ -65,7 +73,7 @@ function path(m){
  ]
 }
 const paths=new Map();
-export function tendAt(m,t,slot=null,through=false){
+export function tendAt(m,t,slot=null,through=false,count=m.stock?.local??12){
  const id=machineSize(m).id+(m.auto===false?'-hand':'');
  if(!paths.has(id)){
    const mm=(sites(m).vise[2]-tableDatum)/millScale;
@@ -78,6 +86,15 @@ export function tendAt(m,t,slot=null,through=false){
  const travel=Math.abs(from[0]-to[0])>.84||Math.abs(from[2]-to[2])>.84;
  const u=travel?walkProgress(t,when,end):e(when,end);
  const tcp=from.map((x,j)=>interpolate(x,to[j],u));
+ // Approach over the pocket, lift straight up, then withdraw across
+ // the other blanks. The return still ends at the same neutral pose.
+ if(count>0&&t<2.7){
+   const [dx,dz]=blankPocket(count-1);
+   const reach=e(.02,.62)-e(1.64,2.7);
+   const center=m.auto===false?palletLayout.cart:palletLayout.robot;
+   tcp[0]+=dx*reach;
+   tcp[2]+=(center+dz-blankSource(m)[2])*reach
+ }
  const first=e(.88,pickTime)-e(9.17,9.52),last=e(25.88,26.21)-e(depositTime,32.44);
  const door=e(4.82,6.58)-e(11.34,12.67)+e(22.95,24.13)-e(28.3,29.95);
  // Run the Y slide at machine speed between the load and cut stations.

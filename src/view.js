@@ -22,7 +22,7 @@ function footprint(p){
 }
 import {attendants} from './attend.js';
 import {workerFor} from './shift-roster.mjs';
-import {track,processShot} from './tracking.js';
+import {track,processShot,aisleShot} from './tracking.js';
 import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
@@ -39,6 +39,7 @@ import {cellRollers,sampleX} from './cart-floor.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {blankCartPosition} from './mill-dock.js';
+import {palletLayout} from './transfer.mjs';
 import {routePlan} from './process-route.mjs';
 import {robotCell,handLoading,millTender,swissRobot} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
@@ -517,7 +518,8 @@ export class View{
     wall((lo+hi)/2,z,hi-lo,.916,.953,m.id);
     if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
     else{
-      wall(mx-3.683,z,1.859,1.332,1.238,m.id);
+      const extension=m.auto?palletLayout.robot-palletLayout.shuttle:0;
+      wall(mx-3.683,z+extension/2,1.859,1.332+extension,1.238,m.id);
       wall(millDock.x,z+millDock.z,1.24,.986,1.42,m.id);
       if(m.auto===false){
         const cart=blankCartPosition(m),right=cart.x+.5;
@@ -905,15 +907,14 @@ export class View{
   else if(c.view?.enabled)c.clearViewOffset();
   // A steady aisle view keeps the operator in frame while the spindle cuts.
   const aisle=v.robot&&v.service;
-  if(aisle)target.set(mx-.83,1.27,v.z+1.29);
   let transfer;
   if(v.j>=0&&v.sample.times[v.j].pass?.robot!=null){
     const [y,d,height,tilt,az]=processShot(v.m,v.sample,v.j,v.sample.time);
     target.set(v.sample.times[v.j].x,y,v.z+d);
     transfer={height,tilt:tilt-v.angleHome,yaw:az-v.yawHome}
   }
-  const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
-    v.robot?track(v,phase*v.duration):transfer||changer||swiss,inside=machine||shot?.inside;
+  const shot=aisle?aisleShot(v,c.aspect):
+    v.robot?track(v,phase*v.duration,c.aspect):transfer||changer||swiss,inside=machine||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),changer||v.gang?-.38:.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
@@ -924,7 +925,8 @@ export class View{
     this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
   }
   const range=height*previewFit(v,c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
-  c.near=Math.max(.018,range-(changer&&v.enclosure?.53:shot?.reverse?.49:shot?.cross?.898:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
+  // Leave room for the near mill door when looking along the cart.
+  c.near=Math.max(.018,range-(changer&&v.enclosure?.53:shot?.reverse?.49:shot?.cross?.898:shot?.pickup?2.8:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();

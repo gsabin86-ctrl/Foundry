@@ -9,8 +9,8 @@ import {directCart,millSlot,deckCount} from './carts.mjs';
 
 // During a carry, pivot the part and both wrists together. A walking
 // operator faces the direction of travel, then squares up to the vise.
-function stance(m,t,through=false){
- const a=tendAt(m,t,null,through),e=(l,r)=>ease(t,l,r),spec=machineSize(m);
+function stance(m,t,through=false,count){
+ const a=tendAt(m,t,null,through,count),e=(l,r)=>ease(t,l,r),spec=machineSize(m);
  const [x,y,z]=a.tcp;
  const mix=(a,b)=>interpolate(a,b,watch);
  const watch=e(10.6,11.38)-e(24.1,24.85);
@@ -29,7 +29,11 @@ function stance(m,t,through=false){
  const yaw=-1.16*out-(rail?.39*(e(29.3,30.62)-e(34.22,34.96)):0)+1.45*back+1.12*(toVise-toPanel)+.67*Math.sin(across*Math.PI);
  const lower=1-ease(y,1.11,1.395);
  const atVise=e(6.62,7.91)-e(10.22,11.28)+e(24.2,25.1)-e(27.24,28.24);
- const reach=through&&t>30.24?interpolate(.416,.441,e(30.24,depositTime)):interpolate(.416+lower*.19,.668,atVise);
+ // Step sideways for the selected column. Reach over the empty front
+ // positions for a rear blank without stepping through the cart.
+ let reach=interpolate(.416+lower*.19,.668,atVise);
+ if(t<2.7)reach=interpolate(1.716-z,.416,e(2.05,2.7));
+ if(through&&t>30.24)reach=interpolate(.416,.441,e(30.24,depositTime));
  const stepX=-.133+(button+.133)*(panel-across)+(glass+.133)*(across-leave);
  const operatorX=mix(x+Math.sin(yaw)*reach,stepX);
  const operatorZ=mix(z+Math.cos(yaw)*reach,spec.d/2+.928-.28*(across-leave));
@@ -45,20 +49,30 @@ function operator(m,z){
  // Integrate the travel distance once so a paused or scrubbed walk has
  // the same footfalls as live playback.
  const distance=[0],hz=40;
- let old=stance(m,0);
- for(let i=1;i<=loadTime*hz;i++){
-   const p=stance(m,i/hz);
-   distance.push(distance[i-1]+Math.hypot(p.x-old.x,p.z-old.z));old=p
+ function integrate(count,end){
+   let old=stance(m,0,false,count);
+   for(let i=1;i<=end;i++){
+     const p=stance(m,i/hz,false,count);
+     distance[i]=distance[i-1]+Math.hypot(p.x-old.x,p.z-old.z);old=p
+   }
  }
- function update(t,seconds=t,through=false){
+ // Only the first few steps vary by pocket. Keep the rest of the
+ // walk shared, shifting its stride phase by the extra sidestep.
+ const join=3*hz;
+ integrate(12,loadTime*hz);
+ const base=distance[join];
+ let pocket=12;
+ function update(t,seconds=t,through=false,count){
+   if(count!==pocket){integrate(count,join);pocket=count}
    // The short walk to the glass belongs to the operator. Never spread
    // it over a several-minute machining cycle.
    t=Math.max(t,Math.min(seconds,15.3));
-   const {x,z:posZ,yaw,reach,lower,a}=stance(m,t,through);
-   const p=stance(m,Math.max(0,t-.025),through),q=stance(m,Math.min(loadTime,t+.025),through);
+   const {x,z:posZ,yaw,reach,lower,a}=stance(m,t,through,count);
+   const p=stance(m,Math.max(0,t-.025),through,count),q=stance(m,Math.min(loadTime,t+.025),through,count);
    const dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz),c=Math.cos(yaw),s=Math.sin(yaw);
    const stride=Math.min(1,len/.054);
-   const i=Math.min(distance.length-2,Math.floor(t*hz)),walk=interpolate(distance[i],distance[i+1],t*hz-i)/1.23;
+   const i=Math.min(distance.length-2,Math.floor(t*hz)),shift=distance[join]-base;
+   const walk=interpolate(distance[i]+(i>join?shift:0),distance[i+1]+(i>=join?shift:0),t*hz-i)/1.23;
    const e=(a,b)=>ease(t,a,b);
    const touch=e(.03,.82)-e(9.57,10.56)+e(24.35,25.25)-e(32.46,33.52);
    // Press Cycle Start, then watch the spindle through the window. Use
@@ -71,7 +85,8 @@ function operator(m,z){
      const ready=[side*.255,.833,-.094];
      if(!touch&&!k)return;
      const target=touch?[side*(a.gap+(1-touch)*.058),a.tcp[1]-carryDrop(t),-reach]:[.083,1.295,-.595];
-     return ready.map((v,j)=>interpolate(v,target[j],touch||k))
+     const lift=.23*(e(.04,.32)-e(.59,.94));
+     return ready.map((v,j)=>interpolate(v,target[j],touch||k)+(j===1?lift:0))
    };
    root.position.set(mx+x,0,z+posZ);root.rotation.y=yaw+.7*gaze;
    pose({left:hand(-1),right:hand(1),bend:Math.max(lower*.5*touch,ease(reach,.53,.67)*.515)+.1*control+.08*watching,look:.188+.31*touch,
@@ -94,7 +109,8 @@ export function attendants(m,z,engine,view,add){
      const [x,deck,at,yaw]=millSlot(view.plan,m,deckCount(view.plan,m));
      slot=[x-mx,deck+.02,at-z,yaw]
    }
-   const transfer=tendAt(m,t,slot,through);
+   const count=preview?12:m.stock.local;
+   const transfer=tendAt(m,t,slot,through,count);
    const down=!preview&&engine.poweredDown,warm=preview?null:engine.warmElapsed;
    // A cycle preview may turn on motion, but it cannot borrow a
    // machinist who's off shift, walking, or working at another post.
@@ -111,10 +127,9 @@ export function attendants(m,z,engine,view,add){
      a.loaded=transfer.loaded||transfer.held&&transfer.finished;
      a.clamped=Number(a.loaded)
    }
-   const count=preview?12:m.stock.local;
    attendant.root.visible=!!arm||!!worker&&!down;
    if(worker)attendant.dress(worker);
-   const v=attendant.update(arm?a:a.t,parked?18+(warm||0):seconds,through);
+   const v=attendant.update(arm?a:a.t,parked?18+(warm||0):seconds,through,count);
    if(!arm){
      a.yaw=a.held?v:0;
      a.tcp[1]-=carryDrop(a.t)

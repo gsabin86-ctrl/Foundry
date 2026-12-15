@@ -1,7 +1,7 @@
 import {Parts} from './models.js';
 import {center,tag,mx} from './shop.mjs';
 import {millDock} from './drive.mjs';
-import {ease,source,blankSource,interpolate,pickTime} from './transfer.mjs';
+import {ease,source,blankSource,interpolate,pickTime,palletLayout} from './transfer.mjs';
 import {blankPallet,blankSeat} from './blank-pallet.js';
 import {batch} from './materials.mjs';
 
@@ -28,11 +28,11 @@ function rollers(b,y,from,to,n){
  }
 }
 
-function stand(m){
+function stand(m,extension){
  const b=new Parts();
  if(globalThis.document)b.shadow(0,-.651,1.846,3.069);
  for(const s of sides){
-   for(const z of [drop-.396,drop+.36,-.409,.542]){
+   for(const z of [drop-.396,drop+.36,-.409,.542+extension]){
      b.fold(.566*s,.43,z,.052,.818,.059,frame);
      b.fold(.566*s,.028,z,.096,.047,.092,steel);
      b.tube(.566*s,.011,z,.095,.022,rubber)
@@ -43,15 +43,15 @@ function stand(m){
    b.fold(.544*s,.813,drop,.054,.128,.896,blue);
    b.box(.573*s,.766,drop,.008,.018,.89,amber);
    b.fold(.548*s,.208,drop,.052,.106,.898,frame);
-   b.fold(.595*s,.472,.073,.061,.823,1.03,blue);
-   b.box(.631*s,.477,.074,.013,.747,.951,frame);
-   b.box(.641*s,.479,.074,.011,.697,.899,blue);
+   b.fold(.595*s,.472,.073+extension/2,.061,.823,1.03+extension,blue);
+   b.box(.631*s,.477,.074+extension/2,.013,.747,.951+extension,frame);
+   b.box(.641*s,.479,.074+extension/2,.011,.697,.899+extension,blue);
    for(let j=0;j<6;j++)b.box(.65*s,.239+.038*j,.206,.008,.016,.36,rubber);
-   for(const z of [-.315,.459]){
+   for(const z of [-.315,.459+extension]){
      b.tube(.552*s,.516,z,.026,.763,silver);
      b.fold(.552*s,.112,z,.066,.088,.074,steel)
    }
-   b.fold(.508*s,.889,.587,.086,.141,.049,amber)
+   b.fold(.508*s,.889,.587+extension,.086,.141,.049,amber)
  }
  rollers(b,deck,drop-.419,-.466,14);
  rollers(b,lower,drop-.419,-.466,14);
@@ -60,23 +60,23 @@ function stand(m){
  for(let i=0;i<6;i++)b.tube(.631,.674,drop-.09+i*.035,.163,.012,steel,'z');
  b.fold(.619,.666,drop+.201,.181,.189,.151,steel);
  b.tube(.578,.666,drop+.207,.08,.18,frame,'x');
+ b.at(0,extension);
  b.fold(0,.451,.57,1.137,.734,.056,blue);
  b.fold(0,.579,.605,.953,.244,.028,frame);
  b.box(0,.759,.607,1.122,.034,.024,amber);
  b.glow(.411,.349,.607,.102,.025,.019,mint);
  if(globalThis.document){
    b.sign(tag(m)+(m.auto?'    /    PICK':'    /    TRANSFER'),0,.581,.623,.874,.149,'white','#21343e');
+   b.at(0,0);
    b.sign('RECEIVE',-.575,.819,drop,.697,.098,'white','#164679',-half);
    b.sign('EMPTIES',-.575,.209,drop,.655,.089,'white','#21343e',-half)
  }
  return b.done()
 }
 
-// The attendant picks from the front seat. Locate the cart by that seat
-// so its deck, the carrying pose and the Walk obstruction stay together.
+// The docking position is fixed regardless of which pocket is in use.
 export function blankCartPosition(m){
- const [x,,z]=blankSource(m),seat=blankSeat(m,0)[2];
- return {x:mx+x,z:z-seat,crossZ:source[2]-seat}
+ return {x:mx+blankSource(m)[0],z:palletLayout.cart,crossZ:palletLayout.shuttle}
 }
 
 // A right-angle transfer behind the cart bridges the gap to the lift.
@@ -131,19 +131,22 @@ function blankCart(m){
 
 export function placeMillStock(p,m,i,scene,add){
  const z=center(p,i);
- const [,seatY,seatZ]=blankSeat(m,0),pick=source[2]-seatZ;
+ const [,seatY]=blankSeat(m,0);
  const cart=m.auto===false?blankCartPosition(m):null;
+ // The robot's longer roller bed brings the rear row into arm reach
+ // while retaining the forklift drop and the lower empty return.
+ const pick=cart?palletLayout.shuttle:palletLayout.robot,extension=pick-palletLayout.shuttle;
  const dx=cart?cart.x-stationX:0;
- const tray=stand(m),elevator=new Parts();
+ const tray=stand(m,extension),elevator=new Parts();
  tray.position.set(stationX,0,z);tray.name=tag(m)+' pallet shuttle';
  if(cart){
    const trolley=blankCart(m);
    trolley.position.set(dx,0,cart.z);
    tray.add(crossTransfer(dx,pick),trolley)
  }
- rollers(elevator,0,pick-.47,pick+.408,11);
+ rollers(elevator,0,palletLayout.shuttle-.47,pick+.408,cart?11:15);
  for(const s of sides){
-   for(const end of [-.315,.459])elevator.tube(.552*s,-.084,end,.056,.094,steel);
+   for(const end of [-.315,.459+extension])elevator.tube(.552*s,-.084,end,.056,.094,steel);
    if(!cart||s<0)elevator.fold(.504*s,-.043,pick+.285,.046,.116,.207,amber)
  }
  const lift=elevator.done(),incoming=blankPallet(!!cart),active=blankPallet(!!cart);
@@ -180,7 +183,7 @@ export function placeMillStock(p,m,i,scene,add){
    }
    // The production clock accounts for a part at completion. Remove
    // that same blank from the deck the instant it enters the gripper.
-   // Advance only the remaining seats, never refill from below.
+   // The other positions on the pallet do not move.
    const picked=t>=pickTime&&count>0,last=count===1&&picked;
    const down=last?ease(t,cart?9:3.25,cart?13.75:8.75):0;
    const away=last?ease(t,cart?13.75:9,18.5):0;
@@ -192,7 +195,7 @@ export function placeMillStock(p,m,i,scene,add){
      if(cart&&!parked&&(!last||t<9))onDeck(active,last?interpolate(1,.33,ease(t,3.25,9)):1);
      else active.position.set(0,parked?lower:interpolate(source[1]-seatY,lower,down),
        interpolate(pick,drop,pos));
-     active.update(m,count,{picked,advance:picked?ease(t,3.4,11.4):0});
+     active.update(m,count,{picked});
      if(last&&extra&&away>.02)active.visible=false
    }
  };
