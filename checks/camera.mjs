@@ -86,7 +86,7 @@ try{
  await hit('#followLift');await page.keyboard.press('Escape');
  assert.equal(await el('#toggle').getAttribute('title'),'Resume motion');
  assert.notEqual((await pose()).scale,1);
- await hit('[data-add=turn]');
+ await hit('[data-add=turn]');await submit();await submit();
  await check('idle');
  assert.deepEqual(errors,[]);
  console.log('PASS explicit follow, stop, Esc and new idle turning center')

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Parts} from './models.js';
+import {surfaceCart,heightGauge} from './granite.js';
 import {tag} from './shop.mjs';
 import {millFeatures} from './mill-path.mjs';
 import {drawing} from './workpieces.mjs';
@@ -299,33 +300,11 @@ function dial(b,x,z){
 export function gaugeTable(m){
  const b=new Parts(),id=tag(m);
  b.shadow(0,0,.995,.565);
- for(const side of [-1,1]){
-   const x=.421*side;
-   for(const end of [-1,1]){
-     const z=end*.218;
-     b.tube(x,.013,z,.081,.026,rubber);
-     b.tube(x,.047,z,.028,.043,steel);
-     b.fold(x,.452,z,.053,.789,.053,slate);
-     b.box(x,.088,z,.056,.045,.056,teal)
-   }
-   b.box(x,.225,0,.048,.069,.414,slate);
-   b.box(0,.82,side*.218,.848,.069,.049,iron)
- }
- b.fold(0,.226,-.191,.831,.051,.048,slate);
- b.fold(0,.717,.009,.762,.131,.443,slate);
- for(const side of [-1,1]){
-   const x=.189*side;
-   b.fold(x,.717,.231,.366,.114,.023,0x187c7e);
-   b.box(x,.751,.25,.296,.016,.016,chrome);
-   b.box(x,.7,.244,.087,.021,.002,white)
- }
- b.fold(0,.868,0,.966,.04,.539,rubber);
- // Polished granite slab and separate, soft-lined instrument pads.
- b.fold(0,.932,0,1,.089,.565,0x424958);
- b.box(0,.902,.283,.978,.007,.002,steel);
- b.sign(id+'    /    INSPECTION',0,.94,.284,.498,.056,'#f7ffff','#126765');
- b.fold(-.232,.981,.146,.485,.009,.211,black);
- b.fold(.25,.981,.146,.437,.009,.211,black);
+ surfaceCart(b,1,.57,.9765,.117);
+ b.sign(id+'    /    INSPECTION',0,.8095,.258,.304,.037,'#f7ffff','#126765');
+ heightGauge(b,.032,.9765,-.082);
+ b.fold(-.244,.981,.146,.455,.009,.173,black);
+ b.fold(.25,.981,.146,.437,.009,.173,black);
  caliper(b,-.432,.995,.127);
  micrometer(b,.098,.997,.106,.049,teal);
  micrometer(b,.316,.997,.121,.036,gold);

@@ -1,5 +1,14 @@
 // Scenario quantities are US gallons. Only running time consumes fluid.
 export const gallonL=3.785411784;
+// Game balance only. A recirculating pump helps evacuate chips on
+// selected cuts. Its delivery rate is not a loss from the tank.
+const through={mode:'through',factor:1.10},external={mode:'external',factor:1.05};
+export function pressureCut(m,type,finish=false){
+ if(!m.highPressure||finish)return null;
+ if(type==='drill'||type==='pilot')return through;
+ if(type==='od'||type==='cutoff')return external;
+ return null
+}
 export const reserves=(oil=2,concentrate=1)=>({oil:oil*55,concentrate:concentrate*55,waterToday:0,waterUsed:0,oilUsed:0,concentrateUsed:0,drained:0});
 export const tankFor=m=>({size:({swiss:32,turn:42,mill:48,five:60})[m.kind],oil:0,water:0,auto:false,hours:0,returned:0,lost:0,evaporated:0,tops:0});
 export const volume=t=>t.oil+t.water;

@@ -1,3 +1,4 @@
+import {pressureKit,pumpDrop} from './pump-layout.mjs';
 import {machineSize} from './sizes.mjs';
 import {center,ft,pitch,mx,out,tag,stageX} from './shop.mjs';
 import {steps} from './ops.mjs';
@@ -60,6 +61,10 @@ export function utilityPlan(p){
      const point=barRobot(m)?[-5.94,2.62,z-.59]:[mx+w/2+.73,2.14,z+2.30];
      drop('three',name+' · '+kit.name,kit.amps,...point,i);
      drop('air',name+' · '+kit.name,kit.air,point[0]+.08,point[1],point[2],i)
+   }
+   if(m.highPressure){
+     const [dx,y,dz]=pumpDrop(m);
+     drop('three',name+' · '+pressureKit.name,pressureKit.amps,mx+dx,y,z+dz,i)
    }
    if(m.press)drop('three',name+' · Briquetter',m.pressAmps,pickup-.997,2.017,z-2.41,i);
    m.route.forEach((key,j)=>{

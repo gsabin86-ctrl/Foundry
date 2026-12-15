@@ -1,3 +1,4 @@
+import {pressureKit} from './pump-layout.mjs';
 import {transportCost,cellTransportPrice} from './transport-cost.mjs';
 import {extraKit} from './handling.mjs';
 import {machineSize} from './sizes.mjs';
@@ -30,6 +31,7 @@ function cellItems(m,add){
  const spec=machineSize(m);
  add(spec.id,spec.price);
  if(m.auto)add('automation',28000);
+ if(m.highPressure)add('highPressure',pressureKit.cost);
  const kit=extraKit(m);
  if(kit)add(kit.name,kit.cost);
  if(robotPacking(m))add('packingRobot',packRobotPrice);
@@ -37,9 +39,14 @@ function cellItems(m,add){
  if(m.tank?.auto)add('sensor',350);
  for(const k of m.route||[])add(k,stationPrices[k])
 }
+export function machineItems(m,p,add){
+ cellItems(m,add);
+ const transport=p?.shop.transport,cost=cellTransportPrice(transport);
+ if(cost)add(transport,cost)
+}
 export function machinePrice(m,p){
- let sum=cellTransportPrice(p?.shop.transport);
- cellItems(m,(_,price)=>sum+=price);
+ let sum=0;
+ machineItems(m,p,(_,price)=>sum+=price);
  return sum
 }
 function equipment(p){

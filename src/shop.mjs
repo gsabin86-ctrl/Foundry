@@ -118,10 +118,14 @@ export function where(p,kind,target=p.bays.length){
  while(hi<p.bays.length&&catalog[p.bays[hi].kind].family===catalog[kind].family)hi++;
  return Math.max(lo,Math.min(hi,target))
 }
+const requiredDepth=p=>20*(p.bays.length+2);
+export function canInsert(p){
+ const need=requiredDepth(p);
+ return need<=p.depth||p.grow&&(p.shop.career?.mode??'creative')==='creative'&&need<=420
+}
 export function insert(p,m,i){
- const need=20*(p.bays.length+2);
- if(need>p.depth&&(!p.grow||p.shop.career&&p.shop.career.mode!=='creative'||need>420))return false;
- p.depth=Math.max(p.depth,need);
+ if(!canInsert(p))return false;
+ p.depth=Math.max(p.depth,requiredDepth(p));
  if(p.retired&&p.bays.length>=report(p).slots)p.retired--;
  const stock=stockFor(m,p.shop.line.saw);
  if(m.stock)stock.operator=m.stock.operator;

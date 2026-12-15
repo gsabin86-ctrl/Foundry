@@ -655,11 +655,14 @@ function spray(q,m){
    const face=a.xTip;
    const x=a.axial?Math.max(a.x,a.width):a.x,z=a.axial&&!q.swiss?Math.max(face,a.z):a.z;
    if(!q.swiss)hose.position.set(z,x*ca,x*sa);
-   jet.visible=a.contact&&running&&!q.swiss&&!a.axial;
-   boreJet.visible=a.contact&&running&&!a.back&&(q.swiss||a.axial);
+   // Use a narrow, direct jet at the insert for roughing and cutoff.
+   const direct=a.pressure==='external';
+   jet.visible=a.contact&&running&&!q.swiss&&!a.axial&&!direct;
+   boreJet.visible=a.contact&&running&&!a.back&&(q.swiss||a.axial||direct);
    if(boreJet.visible){
      const source=q.swiss&&a.axial?socketTip:tip;
-     if(!q.swiss)direction.set(face-z+.002,a.width-x,.003);
+     if(!q.swiss&&direct)direction.copy(aim);
+     else if(!q.swiss)direction.set(face-z+.002,a.width-x,.003);
      else if(a.axial){
        socketTip.z=outlet.z+q.safe-a.x;
        if(q.ops[a.toolIndex].type==='bore')direction.set(face+.002,0,-a.width);
@@ -668,7 +671,8 @@ function spray(q,m){
      else direction.set(a.z,0,-a.x);
      direction.sub(source);
      boreJet.position.copy(source).addScaledVector(direction,.5);
-     boreJet.scale.y=direction.length();
+     const width=direct?.65:1;
+     boreJet.scale.set(width,direction.length(),width);
      boreJet.quaternion.setFromUnitVectors(up,direction.normalize())
    }
    if(backJet){
@@ -700,8 +704,16 @@ function spray(q,m){
        const radial=q.swiss&&!origin.back&&(!origin.axial||q.ops[origin.toolIndex].type==='bore');
        object.position.set(edge+vx*f,(radial?0:lip*ca)+.004+vy*f-.6*f*f,
          (radial?-lip:lip*sa)+vz*f+(origin.back?origin.subY:0));
-       if(droplet)object.quaternion.setFromUnitVectors(up,direction.set(vx,vy-1.2*f,vz).normalize());
-       else object.rotation.set(j+t*4,j+t*22,t*11+j);
+       if(droplet){
+         // Return flow emerges around the drill, along the spindle
+         // axis. On a Swiss the face advances, not the drill.
+         if(origin.pressure==='through'&&j%2===0){
+           const dy=Math.cos(j*2.4),dz=Math.sin(j*2.4),r=lip+.18*f;
+           object.position.set(edge+.32*f,dy*r-.6*f*f,dz*r);
+           direction.set(.32,dy*.18-1.2*f,dz*.18)
+         }else direction.set(vx,vy-1.2*f,vz);
+         object.quaternion.setFromUnitVectors(up,direction.normalize())
+       }else object.rotation.set(j+t*4,j+t*22,t*11+j);
        object.scale.set(s,s*(droplet?1.85+f*1.8:1),s);object.updateMatrix();group.setMatrixAt(emitted++,object.matrix)
      }
      group.count=emitted;group.instanceMatrix.needsUpdate=true
@@ -760,7 +772,7 @@ export function turning(m){
    // Axis travels use the local machine origins. X1 reads diameter.
    const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
      Y2:a.backY/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
-   const result={stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex,
+   const result={stage:a.stage,axes,contact:a.contact&&running,pressure:running&&a.contact?a.pressure:null,tool:a.tool,toolIndex:a.toolIndex,
      turning:true,sfm:a.sfm,mrr:a.mrr,ipr:running?a.ipr:0,ipm:running?a.ipm:0,rapid:running&&a.rapid,rapidAxis:a.rapidAxis,
      rapidIPM:a.rapidIPM,docMM:a.docMM,section:a.section,sections:a.sections,direct:a.direct,supportMM:a.supportMM,
      feedRate:running?a.feedRate:0,rpm:warm?Math.round(warm.rpm):running?a.rpm:0};

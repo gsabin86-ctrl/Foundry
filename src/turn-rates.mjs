@@ -1,6 +1,7 @@
 // Representative game settings. The drawing uses millimetres, rapid limits
 // use inches/min and each cutting feed is inches per workpiece revolution.
 import {machineSize} from './sizes.mjs';
+import {pressureCut} from './fluids.mjs';
 
 const inch=25.4;
 const ipm=metres=>metres*1000/inch;
@@ -76,7 +77,8 @@ export function turnRate(m,op,diameterMM,finish=false){
  }
  // Standalone geometry previews can omit the grade. Production work
  // orders always pass the selected material, including grade zero.
- const [targetSFM,ipr]=row[m.material??1];
+ const [targetSFM,baseIpr]=row[m.material??1];
+ const pump=pressureCut(m,type,finish),ipr=baseIpr*(pump?.factor??1);
  const spec=turnLimits(m);
  // Stock diameter sets the cutoff speed. The blade width is axial.
  // Both spindles must match at pickup. Only the sub drives back work.
@@ -84,5 +86,5 @@ export function turnRate(m,op,diameterMM,finish=false){
    Math.min(spec.rpm,spec.subRPM):spec.rpm;
  const feetPerRev=Math.PI*diameterMM/(12*inch);
  const rpm=Math.min(cap,Math.round(targetSFM/feetPerRev));
- return {ipr,rpm,rate:ipr*rpm*inch,sfm:rpm*feetPerRev,targetSFM}
+ return {ipr,rpm,rate:ipr*rpm*inch,sfm:rpm*feetPerRev,targetSFM,pressure:pump?.mode}
 }

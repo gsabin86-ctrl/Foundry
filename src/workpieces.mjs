@@ -22,7 +22,7 @@ const lb=mass=>Math.round(mass/.45359237*1000)/1000;
 // tool exchange and, for a mill, transfer between the stock and outfeed.
 const cycleCache=new Map();
 function clockFor(m,lathe){
- const key=[m.kind,m.size,m.job,m.material].join('/');
+ const key=[m.kind,m.size,m.job,m.material,!!m.highPressure].join('/');
  if(!cycleCache.has(key)){
    const {duration:program,cutting}=lathe??(turned(m)?turningSpec(m):millProgram(m));
    const handling=turned(m)?0:handlingSeconds;
@@ -81,7 +81,7 @@ export function drawing(m){
 }
 export function cycleTimes(m){
  const {kind,size,job}=m;
- return clockFor({kind,size,job,material:drawing(m).grade})
+ return clockFor({kind,size,job,material:drawing(m).grade,highPressure:m.highPressure})
 }
 export const minimumCycle=m=>cycleTimes(m).cycle;
 export function retime(m,trimPadding=false){

@@ -1,0 +1,58 @@
+#modal:has(#purchase){width:min(490px,95%)}
+#purchase{font-size:13px;line-height:1.4}
+#purchase .offer{display:flex;align-items:center;gap:15px;margin:15px 0 2px;padding:9px 13px;border:1px solid var(--bd);border-radius:11px;background:var(--tile)}
+.offer img{width:106px;flex-shrink:0}
+.offer strong,.offer small,.pumpChoice b,.pumpChoice small{display:block}
+.offer strong{font-size:16px;letter-spacing:-.25px;margin:2px 0}
+.offer small,.pumpChoice small{font-size:12px;font-weight:650;color:var(--tint)}
+.offer span,#purchase .quoteNote{font-size:12px;color:var(--muted)}
+#purchase .pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+#purchase select{font-size:13px}
+#purchase .pumpChoice,.retrofit{margin:14px 0 0;border-radius:11px;border:1px solid var(--bd);padding:12px}
+#purchase .pumpChoice{display:flex;align-items:center;gap:11px;cursor:pointer;font-size:12px;font-weight:400}
+.pumpChoice b{font-size:14px;color:var(--fg)}
+.pumpChoice small{margin:2px 0}
+.pumpChoice img{width:90px;margin-left:auto;flex-shrink:0}
+#purchase .pumpChoice:hover,#purchase .pumpChoice:has(:checked),.retrofit:has(:checked){border-color:var(--tint);background:var(--pale)}
+#cellForm .retrofit label{margin:0;color:var(--fg)}
+#inspect .retrofit p{margin:6px 0 0}
+#purchaseLightsRow{align-self:end}
+#purchaseLightsRow label{min-height:38px;margin:10px 0 0;font-size:12px}
+#purchaseExtras{font-size:12px}
+#purchaseExtras:empty{display:none}
+#purchaseSummary{margin:12px 0}
+#purchaseItems .between{padding:6px 0;gap:12px;border-bottom:1px solid var(--bd)}
+#purchaseItems b,#purchaseQuote{font-variant-numeric:tabular-nums}
+#purchaseEdit{margin-top:8px}
+#purchaseQuote{margin-top:15px;padding:12px 14px;background:var(--tile);border-radius:11px}
+#purchaseTotal{font-size:21px;letter-spacing:-.5px;color:var(--tint)}
+#purchase .demand,#purchase .demand span{display:flex;align-items:center;gap:5px}
+#purchase .demand{margin:9px 0 4px;border-top:1px solid var(--bd);padding-top:10px;gap:6px 18px;flex-wrap:wrap;font-weight:600;font-size:12px}
+#purchase .demand svg{width:15px;height:15px;color:var(--tint)}
+#purchase .purchaseWarn{font-size:12px;color:var(--amber);font-weight:600}
+#purchaseQuote>.purchaseWarn:first-child{margin:0}
+#purchase~#modalActions{margin-top:2px}
+@media(max-width:520px){
+ #modal:has(#purchase){padding:16px}
+ #purchase~#modalActions{bottom:-16px;padding:11px 0 9px;margin-bottom:-7px}
+ #purchase .offer{padding:8px;gap:8px}
+ #purchase .offer img{width:24%}
+ #purchase .offer strong{font-size:14px}
+ #purchase .pair{column-gap:8px}
+ #purchase select{padding:6px}
+ #purchase .pumpChoice{padding:10px;gap:8px}
+ .pumpChoice b{font-size:13px}
+ .pumpChoice img{width:20%}
+ #purchaseQuote{padding:9px 11px}
+ #purchase .demand{column-gap:10px}
+}
+/* On a phone the size picker would intercept a tap in the middle of
+   the card. Keep the whole card as the target and pick size inside. */
+.modelLine .sizeSummary{display:none}
+@media(max-width:750px){
+ #machines .modelLine select{display:none}
+ #machines .sizeSummary{display:inline;color:var(--muted);font-size:12px}
+ #machines .modelLine small{font-size:12px}
+ #machines .modelLine{top:calc(50% + 4px)}
+ .machineRow .machine span{margin-bottom:20px}
+}

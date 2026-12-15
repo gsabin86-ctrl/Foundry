@@ -644,7 +644,7 @@ export function tooling(station,m,top){
    }
  }
 }
-function spray(root,color){
+function spray(root,color,cuts){
  const mist=new T.Group();root.add(mist);
  const water=new T.MeshPhysicalMaterial({color:0xc6ebfb,roughness:.145,metalness:.1,transparent:true,opacity:.59,depthWrite:false});
  const jets=[];
@@ -663,6 +663,11 @@ function spray(root,color){
    mist.visible=pose.contact;
    if(!mist.visible)return;
    mist.position.y=pose.tip;
+   // Through-spindle flow returns up the flutes at the mouth of the
+   // drilled hole, alongside the regular external wash. Reuse the mist
+   // budget and follow the face angle on the trunnion.
+   const lip=pose.pressure==='through'?cuts[pose.op].diameter*millScale/(2*hardware):0;
+   const slope=lip?Math.tan(pose.tilt):0;
    // Keep the coolant running through the skim, with fewer chips leaving
    // the cutter as the remaining section of stock gets smaller.
    chips.count=Math.min(84,Math.round(22*Math.sqrt(pose.mrr)));
@@ -678,6 +683,12 @@ function spray(root,color){
            path.getPoint(f,dummy.position);path.getTangent(f,direction);
            dummy.position.x+=Math.sin(yaw)*(.0012+f*.006);
            dummy.position.z+=Math.cos(yaw)*(.001+f*.004)
+         }else if(lip&&j<226){
+           const u=(t*8.5+j*.61371)%1,dx=Math.cos(yaw),dz=Math.sin(yaw);
+           const spread=.032+.004*(j%8),r=lip+spread*u;
+           const face=Math.max(0,pose.surface-pose.tip+lip*dx*slope);
+           dummy.position.set(dx*r,face+u*(.18-.15*u),dz*r);
+           direction.set(dx*spread,.18-.30*u,dz*spread)
          }else direction.set(speed*Math.cos(yaw),4*h*(1-2*f),Math.sin(yaw)*speed);
          dummy.quaternion.setFromUnitVectors(up,direction.normalize());
          dummy.scale.set(.0014,.0046,.0014).multiplyScalar(.59+(j%11)*.091)
@@ -703,7 +714,7 @@ export function milling(m){
  const head=spindle(five),tools=tooling(station,m,base+top);station.add(head);
  const liquid=new T.Group();station.add(liquid);liquid.position.y=base+top;
  liquid.scale.setScalar(hardware);
- const flood=spray(liquid,color);
+ const flood=spray(liquid,color,millFeatures(m).cuts);
  root.traverse(o=>{o.castShadow=false});
  const {blocks,duration,first,last,exchangeZ}=millProgram(m);
  const park=millPose(0,m);
@@ -739,6 +750,7 @@ export function milling(m){
    head.position.y=base+top+pose.tip;extend(pose.tip);
    head.manifold.rotation.y=pose.change?.manifold||0;
    tools(pose);stock(pose);
+   if(!running||!pose.contact)pose.pressure=null;
    flood({...pose,tip:pose.tip/hardware,surface:pose.surface/hardware,contact:pose.contact&&running},seconds);
    return pose
  }}

@@ -50,7 +50,7 @@ try{
  await snap('sample');
  await hit('#project');await hit('#newShop');await hit('[data-mode=hard]');
  await el('#newAmps').fill('280');await submit();
- await hit('[data-add=mill]');
+ await hit('[data-add=mill]');await submit();await submit();
  const starter=await read();
  assert.equal(starter.shop.transport,'cart');
  assert(starter.shop.personnel.workers[0].tasks.includes('cart:1'));

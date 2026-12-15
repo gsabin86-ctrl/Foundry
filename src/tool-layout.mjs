@@ -6,7 +6,7 @@ import {cribLoad,hasHolders,hasTable} from './tooling.mjs';
 const sizes={
  box:{w:.92,d:.50,h:1.05},
  cart:{w:.73,d:.45,h:1.12},
- table:{w:1,d:.57,h:1.24}
+ table:{w:1,d:.57,h:1.53}
 };
 
 export function cellSpots(p,i){

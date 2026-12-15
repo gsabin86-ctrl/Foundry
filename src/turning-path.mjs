@@ -369,7 +369,7 @@ export function pathAt(q,phase){
  // Count only the uncut length still inside the guide, including on entry.
  const boundary=section&&q.passes[pass].previous>=0?q.passes[pass].hi:swept;
  const supported=section?landMM-Math.max(0,(boundary*L-head-(base+.178))/scale):landMM;
- return {stage,axes,contact,feedRate:rate,ipr:block.ipr||0,ipm:rapid?velocity(t,block):rate/25.4,
+ return {stage,axes,contact,pressure:contact?block.pressure:null,feedRate:rate,ipr:block.ipr||0,ipm:rapid?velocity(t,block):rate/25.4,
    rapid,rapidAxis:block.axis,rapidIPM:q.limits.axes[block.axis]||q.limits.rapidIPM,
    turning:true,docMM,section,mrr,sfm,sections,direct,entry,supportMM:swiss?supported:0,
    rpm:Math.round(rpm),toolIndex,tool:q.tools[toolIndex],

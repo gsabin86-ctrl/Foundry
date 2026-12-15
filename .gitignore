@@ -74,5 +74,9 @@ checks/*
 !checks/fit.mjs
 !checks/tooling.mjs
 !checks/tool-layout.mjs
+!checks/purchase.mjs
+!checks/purchase-ui.mjs
+!checks/high-pressure-cut.mjs
+!checks/pump-clearance.mjs
 .DS_Store
 Thumbs.db

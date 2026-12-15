@@ -12,6 +12,11 @@ try{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  const el=id=>page.locator(id),hit=id=>el(id).click(),pick=(id,v)=>el(id).selectOption(v);
+ const purchase=async kind=>{
+   await hit('[data-add='+kind+']');
+   await hit('#modalActions .primary');
+   await hit('#modalActions .primary')
+ };
  const frame=()=>page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))));
  const read=()=>page.evaluate(()=>{
    window.dispatchEvent(new Event('pagehide'));
@@ -20,9 +25,9 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV AI');
+ assert.equal(await el('#revision').innerText(),'REV AJ');
  assert.equal(await el('#machines select option').count(),17);
- await pick('#size-swiss','sl8');await hit('[data-add=swiss]');
+ await pick('#size-swiss','sl8');await purchase('swiss');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
  const plan=await read(),id=plan.next-1,m=find(plan,id);
  assert.equal(m.size,'sl8');assert.equal(m.job,1);
@@ -70,7 +75,7 @@ try{
  await page.waitForTimeout(1150);
  await hit('#walkDoor');assert.equal(find(await read(),id).headDoor,undefined);
  await hit('#exit');
- await pick('#size-mill','vf6');await hit('[data-add=mill]');
+ await pick('#size-mill','vf6');await purchase('mill');
  const mill=(await read()).bays.find(m=>m.size==='vf6');
  assert(mill);await hit('#showProcess');await hit('#cyclePlay');
  assert.equal(await el('#cycleHead').textContent(),'Watch operator');
@@ -84,7 +89,7 @@ try{
  assert.equal(await el('#cycleAction').innerText(),'Swap tools');await hit('#cycleHead');
  await chapter('Finish');assert.match(await el('#cycleCut').innerText(),/0\.35 mm deep/);
  await hit('#cycleClose');
- await hit('[data-add=turn]');await hit('#showProcess');await hit('#cyclePlay');
+ await purchase('turn');await hit('#showProcess');await hit('#cyclePlay');
  await chapter('Rapid');assert.match(await el('#cycleCut').innerText(),/Rapid X .*945 ipm/);
  await chapter('Rough OD');assert.match(await el('#cycleCut').innerText(),/in\/rev.*ipm.*sfm/);
  await hit('#cycleClose');

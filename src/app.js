@@ -1,3 +1,4 @@
+import {purchase} from './purchase.js';
 import {editTrays} from './trays.mjs';
 import {workspace} from './workspace.js';
 import {cinema} from './cinema.js';
@@ -24,7 +25,7 @@ import {View} from './view.js';
 import {utilityPlan,airX,airZ} from './utility-layout.mjs';
 import {sizes,defaults,machineSize,envelopeLabel} from './sizes.mjs';
 import {taskRoster,onePerson} from './task-catalog.mjs';
-import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,insert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
+import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,canInsert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
 
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -164,28 +165,27 @@ function recall(from,to){
  to.push(plan);plan=from.pop();refresh(null)
 }
 function add(kind,target,source){
- const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length,$('size-'+kind).value),i=where(plan,kind,target);
- if(!insert(fresh,m,i)){
+ if(!canInsert(plan)){
   if(isCareer(plan)){document.body.classList.remove('drawer');dimension('full');return}
   toast(plan.depth>=420?'Maximum of 20 bays reached.':'No open bay. Increase depth or enable auto-expand.');
   return
  }
- const added=fresh.bays[i],grown=fresh.depth!==plan.depth;
- document.body.classList.remove('drawer');if(!change(fresh,added.id))return;
- toast(tag(added)+' · '+machineSize(added).label+' added to '+catalog[kind].family+' · Choose a job, then order stock at Receiving'+(grown?' · +20 ft depth':''))
+ document.body.classList.remove('drawer');
+ purchase({plan,kind,pumpImage:view.pumpImage,index:where(plan,kind,target),size:$('size-'+kind).value,source,pop,change,toast,icon})
 }
 function library(){
  $('machines').innerHTML=Object.entries(catalog).map(([kind,k])=>`<div class="machineRow">
- <button draggable="true" data-add="${kind}" class="machine" aria-label="Add ${k.title}">
+ <button draggable="true" data-add="${kind}" class="machine" aria-label="Configure ${k.title}">
  <img src="${k.image}" alt="" draggable="false"><span>${k.title}</span>${icon('Plus')}</button>
- <div class="modelLine"><select id="size-${kind}" aria-label="${k.title} size">${sizes[kind].map(s=>`<option value="${s.id}"${defaults[kind]===s.id?' selected':''}>${s.label}</option>`).join('')}</select><small></small></div></div>`).join('');
+ <div class="modelLine"><select id="size-${kind}" aria-label="${k.title} size">${sizes[kind].map(s=>`<option value="${s.id}"${defaults[kind]===s.id?' selected':''}>${s.label}</option>`).join('')}</select><small></small><span class="sizeSummary"></span></div></div>`).join('');
  all('[data-add]').forEach(button=>{
   const kind=button.dataset.add,choice=$('size-'+kind);
   const summarize=()=>{
     const m=unit(kind,1,0,choice.value),s=machineSize(m);
     refreshLibrary(plan);
     const summary=s.label+' · '+envelopeLabel(s)+' · '+fmt(s.w/ft)+' × '+fmt(s.d/ft)+' ft · '+m.amps+' A · '+(m.auto?'Automated':'Staffed');
-    button.title='Add '+catalog[kind].title+' · '+summary;choice.title=summary
+    choice.parentElement.querySelector('.sizeSummary').textContent='· '+s.label;
+    button.title='Configure '+catalog[kind].title+' · '+summary;choice.title=summary
   };
   choice.onchange=summarize;summarize();
   button.onclick=()=>add(button.dataset.add);
@@ -552,7 +552,7 @@ function dimension(reason){
  update();click('demo',confirmDemoReset)
 }
 function help(){
- pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>
+ pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to configure it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>
  <h3>Part transport</h3><p>New empty shops start with one cart per machine. Carts pick up after the last operation in a cell. Employees take parts to final QC and then packing, or straight to outside packing for outsourced jobs. In Personnel, assign a worker to each cart or give one worker all tasks. Shop utilities → Part transport shows the cart load, the next stop and the assigned worker. Set a batch size for individual parts. Swiss machines send a tray at a time. The last partial load leaves when the order ends.</p>
  <p>Upgrade to Conveyors to move parts from the cell exit to QC and packing automatically. Workers walk around the fixed lines, which can slow down shared staff. Short machine outfeeds and packing equipment stay in place with either choice. Switch modes in Creative to compare travel and staffing without spending cash.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Outside work goes to a shared packer at the purple door. Click Outsourcing to follow a carton. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
@@ -564,8 +564,9 @@ function help(){
  <p>Open Receiving → CNC bandsaw → View CNC bandsaw to watch the forklift set 12 ft stock on the rear rack. Once the forks clear, the rollers feed a bar into the jaws. The vise clamps the bar before the blade descends.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>
  <p>Each customer line gets its own cart dock and packing station. One seated packer per shift handles outside work by lot. The outside bench uses the same weight, fit and piece limits. Every pick follows the shop clock at any zoom level. Open Shipping to choose automatic lot staging or assign a worker to sort boxes onto lot pallets. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Personnel. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
+ <h3>Machine purchases</h3><p>Click or drag a machine, or duplicate an existing cell. Configure the options, review the total and confirm the purchase. Creative shows the same prices with unlimited funds. You can retrofit a high-pressure pump in Setup and choose View pump to inspect it from the rear aisle.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
- <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
+ <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a rolling granite inspection table with a digital height gauge, calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Check In-process inspection in Personnel for each cell that needs sampling. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Live production</h3><p>Select a machine in Build to see its current operation and elapsed time. Machine timing shows tool contact, other machine motion and, on mills, tending. Those durations come from the actual simulated program for the selected part, machine and alloy. A pickup leaves the machine cutting. Open Chips to see the stored weight and conveyor status.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit. Pan with two fingers or a right-drag. Pinch or scroll to zoom. Drag the timeline to study tool contact. On a staffed mill, choose Full cycle and Watch operator for a fixed view. On a Swiss machine, Exterior lets you swing the headstock door open during the preview. Cutaway → View headstock follows the separate Z1 slide. On the live floor, use the work order panel or approach the door in Walk. Opening the door holds that machine. Close it and choose Restart after service to continue. Chapter buttons jump to roughing, finishing and handoffs. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Mill Cutaway → Watch changer frames the arm during the tool swap. The mill readout shows travel and cutting speeds in inches per minute, cut depth, engaged width and estimated removal rate. Turning cycles show feed per revolution, spindle speed and travel in inches per minute. Swiss OD cuts show how much full-diameter stock remains in the guide. Choose View gang, then Rough OD and Finish OD, to see the Y1 slide index the tools. Heavier profiles finish one section before advancing. Short moves can end before an axis reaches full rapid. Axis positions are relative to the example part, in millimetres or degrees.</p>
@@ -780,7 +781,11 @@ function init(){
  click('bank',()=>{document.body.classList.remove('drawer');if(isCareer(plan))desk.panel('career');else createShop(false,'medium')});
  click('stats',()=>{select(null);view.boardView()});
  themeButton();
- click('toolClose',()=>view.fit());click('toolDetails',()=>desk.panel('crib',view.toolShot?.id));
+ click('toolClose',()=>view.fit());click('toolDetails',()=>{
+   const shot=view.toolShot;
+   if(shot?.spot.type==='pump')select(shot.id);
+   else desk.panel('crib',shot?.id)
+ });
  click('appearance',()=>{
    document.documentElement.dataset.theme=night()?'light':'dark';
    try{localStorage.setItem('foundry-appearance',document.documentElement.dataset.theme)}catch{}

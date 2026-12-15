@@ -1,3 +1,4 @@
+import {highPressure} from './high-pressure.js';
 import {machineSize} from './sizes.mjs';
 import * as T from 'three';
 import {person} from './people.js';
@@ -139,6 +140,7 @@ export function belt(b,x1,x2,z){
 export function worker(variant=0){return person(variant).root}
 export function cell(b,m,p){
  const {w}=machineSize(m),cover=body(b,m);chips(b,m);
+ if(m.highPressure)highPressure(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{
   // The stock shuttle and return lift are built in mill-dock.js.

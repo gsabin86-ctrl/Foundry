@@ -2,10 +2,11 @@ import {toolbox,holderCart,gaugeTable} from './tool-furniture.js';
 import {cribModule,receivingBench,receivingHeader} from './crib-models.js';
 import {cellSpots,cribSpots,cribBay,receivingCounter} from './tool-layout.mjs';
 import {toolPlan,cribName,storageTypes} from './tooling.mjs';
-import {tag} from './shop.mjs';
+import {tag,mx,center} from './shop.mjs';
+import {pumpBounds} from './pump-layout.mjs';
 
 const models={box:toolbox,cart:holderCart,table:gaugeTable};
-export const fixtureNames={box:'Toolbox',cart:'Holder cart',table:'Inspection table'};
+export const fixtureNames={box:'Toolbox',cart:'Holder cart',table:'Inspection table',pump:'High-pressure coolant pump'};
 
 export function placeTools(p,add,wall){
  const plan=toolPlan(p),vending=p.shop.toolCrib==='vending';
@@ -30,6 +31,12 @@ export function placeTools(p,add,wall){
    const fixtures=cellSpots(p,i).map(spot=>({
      ...place(models[spot.type](m),spot,'tools:'+m.id),title:tag(m)+' · '+fixtureNames[spot.type]
    }));
+   // The pump and its Walk barrier are already part of the machine.
+   if(m.highPressure){
+     const bounds=pumpBounds(m);
+     fixtures.push({...bounds,type:'pump',title:tag(m)+' · '+fixtureNames.pump,
+       x:mx+bounds.x,z:center(p,i)+bounds.z,yaw:Math.PI,press:!!m.press})
+   }
    machines.set(m.id,fixtures)
  });
  return {cabinets,machines,checkIn}
@@ -42,15 +49,22 @@ export function showTools(view,id,type='crib',unit=0,keepView=false){
  const list=[...cabinets,...(machines.get(id)||[]),checkIn];
  const spot=list.find(a=>a.type===type&&(type!=='crib'||a.unit===unit))||(keepView?null:list[0]);
  if(!spot)return;
- const counter=spot.type==='receiving',crib=spot.type==='crib',table=spot.type==='table',cart=spot.type==='cart';
- const height=counter?.726:crib?1.063:table?.909:cart?.663:.614;
- const angle=counter?.587:crib?(view.plan.shop.toolCrib==='vending'?.24:.473):table?.996:cart?.605:.56;
- const span=counter?1.85:crib?3.445:table?1.26:cart?1.52:1.59;
- const turn=counter?-.312:crib?.151:table?.156:cart?-.462:.375;
- if(!keepView)view.frameArea(spot.x,height,spot.z,Math.max(crib?2.37:counter?2.16:1.44,span*view.width/view.height),angle,spot.yaw+turn);
+ if(!keepView){
+   const [height,angle,span,turn,min]={
+     receiving:[.726,.587,1.85,-.312,2.16],
+     crib:[1.063,view.plan.shop.toolCrib==='vending'?.24:.473,3.445,.151,2.37],
+     table:[.746,.445,2.22,-.337,1.44],
+     cart:[.663,.605,1.52,-.462,1.44],
+     box:[.614,.56,1.59,.375,1.44],
+     pump:[.605,.54,1.96,.38,2.12]
+   }[spot.type];
+   view.frameArea(spot.x,height,spot.z,Math.max(min,span*view.width/view.height),angle,spot.yaw+turn)
+ }
  view.toolShot={spot,id,slot:-1,time:0};
  const ui=document.getElementById('toolNav');
  ui.hidden=false;document.getElementById('toolPlace').textContent=spot.title;
+ const details=document.getElementById('toolDetails');
+ if(details)details.title=details.querySelector('span').textContent=spot.type==='pump'?'Open machine':'Open inventory';
  for(const [name,step] of [['toolPrev',-1],['toolNext',1]]){
    const button=document.getElementById(name);button.disabled=list.length<2;
    button.onclick=()=>{

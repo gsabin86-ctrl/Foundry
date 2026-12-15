@@ -51,6 +51,7 @@ export function cycles(ctx){
        r.contact&&r.mrr>0&&'≈ '+fmt(r.mrr)+' in³/min'
      ].filter(Boolean).join(' · '):'Rapid limit '+Math.round(r.rapidIPM)+' ipm';
    const detail=[];
+   if(r.pressure)detail.push(r.pressure==='through'?'Through-tool coolant':'High-pressure jet');
    if(r.magazine){
      const {pocket,indexing,incoming,outgoing}=r.magazine;
      const id=i=>'T0'+(1+i%2)+'-'+(i<2?'A':'B');

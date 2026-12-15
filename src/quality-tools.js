@@ -1,10 +1,11 @@
 import * as T from 'three';
 import {Parts} from './models.js';
+import {surfaceCart,heightGauge} from './granite.js';
 import {seat,top} from './probing.mjs';
 import {ease,interpolate} from './transfer.mjs';
 
 const white=0xeff3f4,steel=0x9faeba,bright=0xd3dce2,iron=0x536777,ink=0x152333,
- blue=0x204a79,jade=0x00b2a0,gold=0xf6b942;
+ jade=0x00b2a0,gold=0xf6b942;
 const pi=Math.PI;
 
 // An outside micrometer rests flat on the front tool mat. The anvil,
@@ -52,20 +53,9 @@ function caliper(){
 export function measuringTable(b,x,z){
  b.at(x,z);
  b.shadow(0,0,2.2,1.68);
- for(const d of [-1,1]){
-   b.soft(.405*d,.408,0,.706,.73,.963,blue);
-   for(let j=0;j<4;j++){
-     const y=.212+.155*j;
-     b.fold(.405*d,y,.481,.647,.143,.024,0x4075ac);
-     b.box(.405*d,y+.034,.503,.543,.025,.035,bright);
-     b.box(.405*d,y-.014,.495,.136,.033,.004,white)
-   }
-   for(const side of [-1,1])b.tube(.683*d,.052,.408*side,.102,.103,ink)
- }
- b.box(0,.753,0,1.568,.102,1.041,ink);
- b.fold(0,.842,0,1.664,.132,1.153,0x394452);
- b.box(0,.793,.579,1.659,.012,.006,0x818e9a);
- b.sign('HAND GAUGES',0,.844,.579,.618,.077,'white','#284d77');
+ surfaceCart(b,1.664,1.153,seat,.132,.014);
+ heightGauge(b,.522,seat,-.365);
+ b.sign('HAND GAUGES',0,.726,.550,.351,.041,'white','#284d77');
  b.box(0,.913,.454,1.592,.012,.23,0x2c4253);
  mic(b,-.659,.445,1.15,0x2288ab);
  mic(b,.481,.425,.94,0xd69732);

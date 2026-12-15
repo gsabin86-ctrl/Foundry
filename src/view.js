@@ -1,3 +1,5 @@
+import {highPressure} from './high-pressure.js';
+import {pumpBounds} from './pump-layout.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {exchangeSeconds,pieceRoute} from './outfeed.mjs';
 import {hallLighting} from './night.js';
@@ -252,6 +254,12 @@ export class View{
     this.renderer.render(this.scene,cam);
     d.image=this.canvas.toDataURL();release(m)
    }
+   const pump=new Parts(),machine={kind:'swiss'},skid=pumpBounds(machine);
+   highPressure(pump.at(-skid.x,-skid.z),machine);
+   const model=pump.done();obj.add(model);
+   cam.zoom=2.6;cam.updateProjectionMatrix();cam.position.set(-3.6,4.7,-8);cam.lookAt(0,.61,0);
+   this.renderer.render(this.scene,cam);this.pumpImage=this.canvas.toDataURL();release(model);
+   obj.removeFromParent();
    this.renderer.shadowMap.enabled=true;this.resize()
  }
  resize(){
@@ -498,6 +506,10 @@ export class View{
       }
     });
     wall(mx,z,spec.w+.076,spec.d+.377,spec.h+.22,m.id);
+    if(m.highPressure){
+      const skid=pumpBounds(m);
+      wall(mx+skid.x,z+skid.z,skid.w,skid.d,skid.h,m.id)
+    }
     wall(mx+.584,z-1.53,.917,2.671,1.538,m.id);
     if(m.press)wall(mx-.93,z-2.356,1.838,1.153,1.51,m.id);
     const [lo,hi]=cellRollers(p,m);
@@ -1003,6 +1015,15 @@ export class View{
     if(!el.hidden)el.style.transform='translate('+clamp(left,65,this.width-65)+'px,'+top+'px) translate(-50%,-116%)'
   }
   for(const {cover} of this.engines.values())cover.signal.frame(cam,this.walk?0:this.span/this.width);
-  if(this.walk)this.finish(this.scene,cam,true);else this.renderer.render(this.scene,cam);requestAnimationFrame(time=>this.render(time))
+  const spot=this.toolShot?.spot;
+  if(this.walk)this.finish(this.scene,cam,true);
+  else if(spot?.type==='pump'&&spot.press&&Math.cos(this.yaw)<-.25&&this.span<Math.max(7,4.3*this.width/this.height)){
+    // Cut away the foreground sack stand at the rear edge of the skid.
+    // Keep the whole pump in view, including the lid and the controls.
+    this.renderer.clippingPlanes=this.toolShot.planes??=[new T.Plane(new V(0,0,1),-spot.z+spot.d/2+.035)];
+    this.renderer.render(this.scene,cam);
+    this.renderer.clippingPlanes=[]
+  }else this.renderer.render(this.scene,cam);
+  requestAnimationFrame(time=>this.render(time))
  }
 }

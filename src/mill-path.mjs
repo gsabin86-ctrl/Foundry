@@ -214,7 +214,7 @@ function timeline(m){
    if(!together)rapid({...pos,Z:park},index?'Index trunnion':'Position table');
    approach(pos.Z+entry,speeds.drill,null,together?pos:undefined);
    feed({Z:pos.Z-c.depth},c.angle?'Drill inclined hole':'Drill blind hole',
-     speeds.drill,c.depth+entry,{op:j,plunge:true,chapter:i===0?'Drill':null});
+     speeds.drill,c.depth+entry,{op:j,plunge:true,pressure:speeds.pressure,chapter:i===0?'Drill':null});
    done++;
    if(i<holes.length-1)rapid({Z:park},'Retract spindle')
  }
@@ -232,7 +232,7 @@ for(const recipe of Object.values(recipes).flat())for(const c of recipe.paths){
 }
 const programs=new Map();
 export function millProgram(m){
- const key=[m.kind,m.size,m.job??0,m.material].join('/');
+ const key=[m.kind,m.size,m.job??0,m.material,!!m.highPressure].join('/');
  if(!programs.has(key)){
    if(programs.size>128)programs.clear();
    programs.set(key,timeline(m))
@@ -268,7 +268,7 @@ export function millPose(phase,m=false,part=m.done??0){
  const depth=c?.levels?clamp(-Z/c.depth):s.plunge?mix:0;
  const feedRate=s.rate||0;
  return {axes,table:[-X*millScale,0,Y*millScale],tip:Z*millScale,tilt:five?-B*rad:0,rotate:five?C*rad:0,
-   tool:tools[toolIndex],toolIndex,spin,contact,stage:change?.stage||s.stage,progress:clamp(time/last.start),
+   tool:tools[toolIndex],toolIndex,spin,contact,pressure:contact?s.pressure:null,stage:change?.stage||s.stage,progress:clamp(time/last.start),
    surface:c?frame(c).Z*millScale:0,done:s.done,op:s.op,travel:s.mill?t:s.swept?1:0,depth,
    pass:s.pass,finish:s.finish,plunge:s.plunge?t:s.mill||s.swept?1:0,
    rpm:Math.round(rpm),feedRate,rapid,rapidIPM,ipm:(rapid?s.motion.linear.speed(elapsed)*60:feedRate)/25.4,

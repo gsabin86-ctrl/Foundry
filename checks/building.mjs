@@ -12,6 +12,7 @@ try{
  page.on('pageerror',e=>(console.error(e.message),errors.push(e.message)));
  await page.goto(url,{waitUntil:'domcontentloaded'});
  const el=id=>page.locator(id),hit=id=>el(id).click(),submit=()=>hit('#modalActions .primary');
+ const purchase=async kind=>{await hit('[data-add='+kind+']');await submit();await submit()};
  const read=()=>page.evaluate(()=>{
    window.dispatchEvent(new Event('pagehide'));
    const {shops,active}=JSON.parse(localStorage.getItem('foundry-shops-v1'));
@@ -31,7 +32,7 @@ try{
  const newShop=async()=>{await hit('#project');await hit('#newShop')};
  const stock='[data-system=stock]',rack=async()=>{await hit(stock);await hit('#reserveBlanks')};
  await hit('#toggle');
- assert.equal(await el('#revision').innerText(),'REV AI');
+ assert.equal(await el('#revision').innerText(),'REV AJ');
  await newShop();await el('#startWith').selectOption('reserve');
  await el('#newAmps').fill('200');await submit();
  await rack();
@@ -55,7 +56,9 @@ try{
  console.log('PASS rack view, two lots, compatible reuse, saved counts, no camera jump');
  await newShop();await hit('[data-mode=hard]');await el('#newWidth').fill('80');await el('#newDepth').fill('40');
  await el('#newAmps').fill('280');assert(await el('#newGrow').isHidden());await submit();
- await hit('[data-add=five]');await hit('[data-add=mill]');
+ await purchase('five');
+ // The next bay would overflow this building, so opening the move quote skips purchase.
+ await hit('[data-add=mill]');
  await el('#movePreview').waitFor();
  const old=await read();
  assert.equal(old.plan.bays.length,1);
@@ -74,10 +77,10 @@ try{
  assert.equal(c.investment-old.plan.shop.career.investment,44500);
  assert.equal(next.plan.width,100);assert.equal(next.plan.depth,60);
  assert.deepEqual(next.plan.bays,old.plan.bays);
- await hit('[data-add=mill]');assert.equal((await read()).plan.bays.length,2);
+ await purchase('mill');assert.equal((await read()).plan.bays.length,2);
  await hit('#bank');assert.match(await el('#form').innerText(),/Moves · 1/);await hit('#closeModal');
  await newShop();await el('#newDepth').fill('40');await el('#newAmps').fill('200');await submit();
- await hit('[data-add=mill]');await hit('[data-add=five]');
+ await purchase('mill');await purchase('five');
  assert.equal((await read()).plan.depth,60);
  assert.deepEqual(errors,[]);
  console.log('PASS career building lock, declined move, affordability, paid relocation, saved ledger, new bay and creative growth')

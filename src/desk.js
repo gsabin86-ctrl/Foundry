@@ -1,3 +1,5 @@
+import {pressureKit,pressureUse} from './pump-layout.mjs';
+import {retimeSetup} from './purchase.mjs';
 import {showSupply,openSupply} from './material-ui.js';
 import {canCover,crewNeeded} from './personnel.mjs';
 import {warehousePanel} from './warehouse-panel.js';
@@ -292,6 +294,7 @@ export function controls(ctx){
    const j=getJob(m),c=installed(m),i=p.bays.indexOf(m),s=p.shop;
    const team=(s.personnel?.flex||!m.auto||roundStock(m))?'<button type="button" class="lightBtn" id="cellStaff">'+icon('User')+'<span id="cellWorker"></span>'+icon('ChevronRight')+'</button>':'';
    let content='';
+   const pumpView=`<button type="button" class="lightBtn" id="viewPump">${icon('Eye')} View pump</button>`;
    if(tab==='job'){
      content=`<div class="order">
        <div class="kicker">${work(s,m)} &nbsp; / &nbsp; ${j[1]}</div><h3>${j[0]}</h3>
@@ -316,7 +319,8 @@ export function controls(ctx){
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
-       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m,p))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+m.phase+'φ · '+fmt(air(m))+' SCFM')}${extraKit(m)?itm(extraKit(m).name,extraKit(m).amps+' A · 3φ'):''}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit')}</div>
+       ${m.highPressure?pumpView:''}
+       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m,p))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+m.phase+'φ · '+fmt(air(m))+' SCFM')}${extraKit(m)?itm(extraKit(m).name,extraKit(m).amps+' A · 3φ'):''}${m.highPressure?itm('Coolant pump',pressureKit.amps+' A · 3φ'):''}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit')}</div>
        ${s.personnel?team:''}
        <button class="lightBtn" id="toolStorage">${icon('Wrench')} Tool storage ${icon('ChevronRight')}</button>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
@@ -367,6 +371,11 @@ export function controls(ctx){
         opt('postHandling','Post-process handling',[['match','Match machine tending'],['robot','Rail robot'],['pallet','Hand transfer']],m.postRobot==null?'match':m.postRobot?'robot':'pallet')}
       <p class="mini" id="automationNote"></p>
       <p class="mini" id="guardsNote">Opening the robot gate holds this cell until you close the gate and restart.</p>
+      <div class="retrofit">
+       ${check('highPressure',pressureKit.name,!!m.highPressure)}
+       <p class="mini">${pressureUse(m)} ${pressureKit.amps} A · 3φ · ${m.highPressure?'Installed':money(pressureKit.cost)}</p>
+       ${m.highPressure?pumpView:''}
+      </div>
       <div id="lightsRow" ${m.auto?'':'hidden'}>${check('lights','Allow lights-out production',m.lights)}</div>
       ${team}
       <div id="wageRow" ${m.auto?'hidden':''}>${check('machineOperator','Operator on each shift',m.stock.operator)}${range('wage','Operator rate',m.wage)}</div>
@@ -475,8 +484,9 @@ export function controls(ctx){
     });
     if($('fail'))click('fail',()=>{set('force',true);toast(active(s,m)?'Next piece will divert at the first QC station.':'Queued for the next shift.')})
    }
+   if($('viewPump'))click('viewPump',()=>ctx.tools(m.id,'pump'));
    if(tab==='setup'){
-    const read=()=>({...m,...(roundStock(m)?{barRobot:!!field('barLoader')}:{postRobot:$('postHandling').value==='match'?undefined:$('postHandling').value==='robot'}),size:$('machineSize').value,...(c.chuck?{jawMin:field('jawMin'),jawMax:field('jawMax')}:{}),amps:field('amps'),phase:field('phase'),price:field('price'),auto:!!field('tending'),stock:{...m.stock,operator:$('machineOperator').checked},lights:$('lights').checked,oil:!!field('oil'),wage:field('wage'),flow:field('flow'),extra:field('extra'),finish:field('finish'),fluid:field('fluid')});
+    const read=()=>({...m,...(roundStock(m)?{barRobot:!!field('barLoader')}:{postRobot:$('postHandling').value==='match'?undefined:$('postHandling').value==='robot'}),highPressure:$('highPressure').checked,size:$('machineSize').value,...(c.chuck?{jawMin:field('jawMin'),jawMax:field('jawMax')}:{}),amps:field('amps'),phase:field('phase'),price:field('price'),auto:!!field('tending'),stock:{...m.stock,operator:$('machineOperator').checked},lights:$('lights').checked,oil:!!field('oil'),wage:field('wage'),flow:field('flow'),extra:field('extra'),finish:field('finish'),fluid:field('fluid')});
     function preview(){
       const q=read(),size=machineSize(q),fit=fitsMachine(q,drawing(q));
       const trade=isCareer(p)&&size.id!==c.id;
@@ -502,6 +512,8 @@ export function controls(ctx){
       }
       $('kit').textContent=(q.auto?c.kit:c.manual)+' · Rear chip conveyor';
       $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+
+        (q.highPressure?title('Coolant pump',pressureKit.amps+' A · 3φ'):'')+
+        (isCareer(p)&&m.highPressure!==q.highPressure?title(q.highPressure?'Pump cost':'Pump resale',money(pressureKit.cost*(q.highPressure?1:.6))):'')+
         (kit?title(kit.name,kit.amps+' A · 3φ · '+money(kit.cost)):'')+
         (isCareer(p)&&prior!==kit?title('Handling change',money((kit?.cost||0)-.6*(prior?.cost||0))):'')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+(s.personnel?title('Operator pay','In team payroll'):title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0)))+(s.personnel?.flex?'':title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0))))+title('Line schedule',runHours(s,q)+' h/day')+(isCareer(p)&&m.auto!==q.auto?title(q.auto?'Automation cost':'Automation resale',money(q.auto?28000:16800)):'')
     }
@@ -522,7 +534,7 @@ export function controls(ctx){
        // rack slot. It is still included in staged inventory until refill.
        q.stock.transfer=0
      }
-     if(q.size!==m.size)retime(q);
+     retimeSetup(m,q);
      if(q.oil!==m.oil){n.shop.fluids.drained+=volume(m.tank);commission(n.shop,q)}if(change(n,m.id))toast('Cell setup applied')}
    }
  }
@@ -620,7 +632,7 @@ export function controls(ctx){
      `<button type="button" class="lightBtn" id="viewService">${icon('Focus')} View wall panel and utility lines</button>
      <p>Cells, inline stations and the compressor all count toward the totals. Open Utilities → Drops to trace each connection.</p>
      ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
-     <details><summary>Loads by machine and station</summary>${crib.drops?itm('Tool vending',crib.amps+' A · 1φ · '+crib.drops+' drop'+(crib.drops>1?'s':'')):''}${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${extraKit(m)?itm(extraKit(m).name,extraKit(m).amps+' A · 3φ'):''}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
+     <details><summary>Loads by machine and station</summary>${crib.drops?itm('Tool vending',crib.amps+' A · 1φ · '+crib.drops+' drop'+(crib.drops>1?'s':'')):''}${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${extraKit(m)?itm(extraKit(m).name,extraKit(m).amps+' A · 3φ'):''}${m.highPressure?itm('Coolant pump',pressureKit.amps+' A · 3φ'):''}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
      <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
      q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
      q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades');

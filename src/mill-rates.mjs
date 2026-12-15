@@ -3,6 +3,7 @@
 // Simulated drives use constant acceleration to/from rated speed. Short
 // moves can be triangular and never reach the rapid limit.
 import {machineSize} from './sizes.mjs';
+import {pressureCut} from './fluids.mjs';
 
 const inch=25.4;
 export const millScale=.001; // metres per drawing millimetre
@@ -30,8 +31,9 @@ export function cutData(m,endMill,drill){
  const full=rpm*teeth*ipt*inch;
  // A full-width floor skim still has both walls alongside the tool.
  // Slow the centre-cut entry and derate a flat drill on an inclined face.
- return {rpm,drillRpm,rough:full,finish:full*.8,plunge:full*.16,
-   drill:drillRpm*2*drillLoad/1000*inch*(drill.angle?.65:1)}
+ const pump=pressureCut(m,'drill');
+ return {rpm,drillRpm,rough:full,finish:full*.8,plunge:full*.16,pressure:pump?.mode,
+   drill:drillRpm*2*drillLoad/1000*inch*(drill.angle?.65:1)*(pump?.factor??1)}
 }
 
 function profile(distance,limit,accel){

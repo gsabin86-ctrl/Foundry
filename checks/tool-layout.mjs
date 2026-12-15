@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Box3,Group} from 'three';
-import {initial,insert,unit,catalog,ft,center,out} from '../src/shop.mjs';
+import {initial,insert,unit,catalog,ft,center,out,mx} from '../src/shop.mjs';
 import {airX,airZ,drums} from '../src/amenities.js';
 import {stockPath} from '../src/drive.mjs';
 import {doorZ,gap} from '../src/handling.mjs';
@@ -12,6 +12,10 @@ import {loadTime} from '../src/transfer.mjs';
 import {finishStage} from '../src/finish-line.js';
 import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {Parts} from '../src/models.js';
+import {placeTools,showTools,closeTools} from '../src/tool-stations.js';
+import {measuringTable} from '../src/quality-tools.js';
+import {pumpBounds} from '../src/pump-layout.mjs';
+import {seat} from '../src/probing.mjs';
 
 // Sweep both mill loading cycles, including the walk to the output belt.
 const noop=()=>{},radius=.254;
@@ -143,4 +147,41 @@ for(let width=80;width<=200;width++){
    if(t>=route.pick&&t<=route.drop)envelope(gap-.537,gap+.537,1.829)
  }
 }
-console.log('Cell furniture, receiving cribs, full forklift turn and pallet access checked at all widths and 0–20 machines.');
+// Test the actual carts and their mounted instruments, including the offset
+// used when the final QC table is batched into the room's furniture.
+const nav={toolNav:{},toolPlace:{},toolPrev:{},toolNext:{}};
+globalThis.document={documentElement:{dataset:{}},getElementById:id=>nav[id],
+ createElement:()=>({getContext:()=>({fillRect:noop,fillText:noop,createRadialGradient:()=>({addColorStop:noop})})})};
+function plate(root,top){
+ const box=name=>new Box3().setFromObject(root.getObjectByName(name),true);
+ assert(Math.abs(box('Granite surface plate').max.y-top)<1e-6);
+ assert(Math.abs(box('Height gauge foot').min.y-top)<1e-6);
+ assert(box('Height gauge LCD').min.y>top+.1);
+ assert.equal(root.getObjectByName('Corner gussets').count,8)
+}
+const lab=new Parts();measuringTable(lab,5,-10);plate(lab.done(),seat);
+for(const press of [false,true]){
+ const plan=initial(),machine=plan.bays[0];
+ Object.assign(machine,{press,auto:false,highPressure:true});
+ const walls=[],tooling=placeTools(plan,noop,(...w)=>walls.push(w));
+ const fixtures=tooling.machines.get(machine.id);
+ const table=fixtures.find(v=>v.type==='table'),pump=fixtures.find(v=>v.type==='pump');
+ const bounds=new Box3().setFromObject(table.root,true);
+ plate(table.root,.9765);
+ assert(bounds.min.y>=-1e-6&&bounds.max.y<=table.h);
+ assert(bounds.min.x>=table.x-table.w/2&&bounds.max.x<=table.x+table.w/2);
+ assert(bounds.min.z>=table.z-table.d/2&&bounds.max.z<=table.z+table.d/2);
+ assert.equal(walls.filter(w=>w.at(-1)==='tools:'+machine.id).length,fixtures.length-1);
+ const offset=pumpBounds(machine);
+ assert.equal(pump.x,mx+offset.x);assert.equal(pump.z,center(plan,0)+offset.z);
+ let lens;
+ const view={plan,tooling,renderer:{shadowMap:{}},width:1200,height:900,frameArea:(...args)=>lens=args};
+ showTools(view,machine.id,'pump');
+ assert.equal(view.toolShot.spot,pump);
+ assert.equal(lens[4],.54);assert.equal(lens[5],Math.PI+.38);
+ nav.toolPrev.onclick();assert.equal(view.toolShot.spot,table);
+ nav.toolNext.onclick();assert.equal(view.toolShot.spot,pump);
+ closeTools(view);assert(nav.toolNav.hidden)
+}
+delete globalThis.document;
+console.log('Inspection carts, pump cameras, receiving cribs, full forklift turn and pallet access checked at all widths and 0–20 machines.');

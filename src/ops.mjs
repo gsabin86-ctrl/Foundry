@@ -1,3 +1,4 @@
+import {pressureKit} from './pump-layout.mjs';
 import {handCall} from './cell-pass.mjs';
 import {readCarts,cartFull} from './carts.mjs';
 import {transportCost} from './transport-cost.mjs';
@@ -56,7 +57,7 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,highPressure:false,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 export function withOps(raw,target,n,flag){
@@ -106,6 +107,7 @@ export function withOps(raw,target,n,flag){
    // saved interval only locates the old pose during migration.
    m.seconds=v.seconds;m.cycle=v.cycle;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
+   m.highPressure=v.highPressure===undefined?false:flag(v.highPressure);
    m.timing=3;
    retime(m,v.timing===3);
    if(m.kind==='swiss')m.tray=readTray(m,v.tray);
@@ -153,6 +155,7 @@ export function capacity(p){
  for(const m of p.bays){
   const kit=extraKit(m);
   if(kit){a3+=kit.amps;equipment+=kit.cost}
+  if(m.highPressure){a3+=pressureKit.amps;equipment+=pressureKit.cost}
   if(m.press)a3+=m.pressAmps;
   equipment+=m.press?m.pressPrice:m.boxPrice;
   if(m.phase===3)a3+=m.amps;else{a1+=m.amps;ports++}

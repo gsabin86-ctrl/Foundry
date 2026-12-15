@@ -1,4 +1,4 @@
-# Foundry · Revision AI
+# Foundry · Revision AJ
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -7,6 +7,18 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Configure a machine before buying
+
+Click a machine in the library or drag it to a bay. On a phone, tap the machine card. **Duplicate** starts with the selected machine’s options. Pick a size, choose operator or automated tending and set chip handling, packing, coolant type and top-up. On lathes, choose hand loading or a gantry for the bar magazine. Automated cells can run outside staffed hours if their route and material supply allow it.
+
+**Review purchase** shows the proposed bay, itemized price, projected shop loads and part time for the starting work order. **Edit options** goes back. **Cancel** leaves the floor, inventory and accounts untouched. **Confirm purchase** places the machine and fills its tank from shop supplies if available. Career checks cash before accepting the order. Creative shows the same equipment prices with unlimited funds.
+
+### High-pressure coolant
+
+Select **High-pressure coolant pump** during purchase or open an installed machine’s **Setup**, check the pump and choose **Apply setup**. **View pump** shows the rear skid, filter canister, twin gauges and tank connections. With a briquetter, the skid sits farther toward the feed side. The close-up cuts away the foreground sack stand. Turn on **Utilities** to trace the separate three-phase drop.
+
+Game estimates are $12,500 and 12 A per pump. Through-spindle coolant on mills and through-tool coolant on lathes raise drill and pilot feed by 10%. External jets raise lathe rough-turning and parting feed by 5%. The program recalculates time for those strokes. Finishing, end milling, rapid travel, tool exchanges and part handling keep their original rates. The pump recirculates the machine’s existing coolant. Older saves start with standard coolant on every machine.
 
 ## Follow an individual part
 
@@ -195,7 +207,7 @@ A mill's loading and unloading sequence takes about 30.5 seconds in total. The o
 
 ## Choose a machine size
 
-Use the selector under each machine name before clicking or dragging it onto the floor. To change an installed machine, choose **Setup → Machine size**. The enclosure, operator position, outfeed, guarding, power and air drops follow the selected size. **Clearances** shows the revised service space within the same 20 ft lane. In Career, changing size trades in the old machine at 60% of its catalogue price.
+Choose the size in the purchase dialog. On desktop you can also preselect it under the machine name. To change an installed machine, choose **Setup → Machine size**. The enclosure, operator position, outfeed, guarding, power and air drops follow the selected size. **Clearances** shows the revised service space within the same 20 ft lane. In Career, changing size trades in the old machine at 60% of its catalogue price.
 
 | Family | Size choices | Work order fit |
 | --- | --- | --- |
@@ -333,7 +345,7 @@ Open **Receiving → View bay** to see the incoming lane, the tool check-in coun
 
 Open **Receiving → Tool crib**, choose a machine, then select **Issue** beside a spare. To watch the drawer open or the vending machine dispense, view the matching cabinet first and issue the spare through **Open inventory**. Use the arrows to visit the machine’s red toolbox and look for its numbered pocket. **Open inventory → Return** puts the spare back in its assigned bin. You can also click a toolbox on the floor or open **Work order → Tool storage**.
 
-Each Swiss lathe, turning center, vertical mill and five-axis mill gets a toolbox. The two vertical-spindle mill types also get a cart of spare toolholders. A staffed machine adds a granite inspection table with a caliper, outside micrometers and a dial indicator. Switching to automation removes that table. The receiving bandsaw has setup drawers built into its base.
+Each Swiss lathe, turning center, vertical mill and five-axis mill gets a toolbox. The two vertical-spindle mill types also get a cart of spare toolholders. A staffed machine adds a pink granite surface plate on a braced steel stand with swivel casters and leveling feet. Open **Tool storage → Gauge table** to see the digital height gauge touching a 25.400 mm reference block, alongside calipers, outside micrometers and a dial indicator. The height reading is a fixed reference. The final QC bench uses the same plate and gauge. Switching to automation removes that table. The receiving bandsaw has setup drawers built into its base.
 
 Each tool on a machine’s current work order reserves one spare position. Two machines using the same insert get separate bins. Open **All tools by type** to see how many of each tool remain in the crib. Select a bin or toolbox to jump to its machine and pocket. A borrowed spare stays assigned to the cell through saves and storage changes. A fresh lot returns that cell’s spares. Installed cutters keep working during checkout. The model tracks location and capacity without simulating wear or purchasing replacement cutters.
 
@@ -527,7 +539,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

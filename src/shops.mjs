@@ -19,7 +19,7 @@ const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=
 export function cameraState(state={}){
  const {target,angle,yaw,scale,layers={},speed,running,fixture}=state;
  return {
-   fixture:['box','cart','table','crib','receiving','infeed','vise','pallets','dock'].includes(fixture?.type)?{
+   fixture:['box','cart','table','pump','crib','receiving','infeed','vise','pallets','dock'].includes(fixture?.type)?{
      type:fixture.type,id:Number.isSafeInteger(fixture.id)?fixture.id:null,
      unit:Number.isSafeInteger(fixture.unit)?fixture.unit:0
    }:null,
