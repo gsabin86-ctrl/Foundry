@@ -4,7 +4,8 @@ import {handBar,seatedBar} from './bar-stage.js';
 import {inventory} from './tool-panel.js';
 import {cribLoad} from './tooling.mjs';
 import {printView} from './drawing.js';
-import {machineState} from './machine-state.mjs';
+import {warmupSeconds,warmWindow,warmRemaining,lightsOut} from './shift.mjs';
+import {machineState,spindleStart} from './machine-state.mjs';
 import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
 import {roundStock} from './drive.mjs';
 import {roster,stationLabel} from './roster.js';
@@ -94,9 +95,25 @@ function showTray(p,m){
    last&&!count?'Last sent · '+sent:(size-count)+' to go';
  status.title=waiting?'At outfeed · '+count+' total · '+held+' held':last?'Last transfer · '+last+' total · '+lastHeld+' held':''
 }
+const two=n=>String(n).padStart(2,'0');
+function countdown(seconds){
+  const left=Math.ceil(seconds-1e-7);
+  return two(Math.floor(left/60))+':'+two(left%60)
+}
+function shiftNote(s){
+  if(hours(s)===24)return 'The floor stays lit across shifts. Continuous operation skips morning warm-up.';
+  return 'Staffed from 00:00 to '+two(hours(s))+':00. Only automated cells with lights-out enabled and fully automated routes can run overnight. Other spindles warm up from 00:00 to 00:15 after shutdown.'
+}
+function clockStep(s,choice){
+  if(choice>0)return choice;
+  const now=s.minutes%1440;
+  if(choice===-1)return hours(s)*60-now;
+  if(choice===-2)return 1440-now;
+  return (warmWindow(s)?0:1440)+warmupSeconds/60-now
+}
 function indicator(m){
    const state=m.state;
-   const label=state==='production'?'In production':state==='idle'?'Idle':'Alarm';
+   const label=state==='off'?m.reason:m===spindleStart?'Warming up':state==='production'?'In production':state==='idle'?'Idle':'Alarm';
    return '<span id="machineSignal" data-status="'+state+'" title="'+m.reason+'">'+label+'</span>'
 }
 function finishControls(m,j,icon){
@@ -115,13 +132,26 @@ export function controls(ctx){
  let tab='job',lastCell,last=0,autosaved=0;
  const numField=(id,label,v,hi=10000000,lo=0,step=.01)=>num(id,label,v,hi,lo,step);
  const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
- function showTime(){
-  const label=clock(ctx.plan.shop,true),el=$('shopClock');
-  if(el.textContent!==label)el.textContent=label
+ function showTime(force=false){
+  const {shop:s,bays}=ctx.plan,label=clock(s,true),el=$('shopClock');
+  if(el.textContent!==label)el.textContent=label;
+  else if(!force)return;
+  shiftBadge(s,bays)
+ }
+ function shiftBadge(s,bays){
+  const badge=$('shiftStatus'),left=(hours(s)*60-s.minutes%1440)*60;
+  const warm=warmWindow(s)&&bays.find(m=>machineState(s,m)===spindleStart);
+  badge.hidden=hours(s)===24||left>300&&!warm;
+  if(badge.hidden)return;
+  const text=warm?'Warm-up · '+countdown(warmRemaining(s,warm)):onShift(s)?'Closing · '+countdown(left):'Lights out';
+  badge.classList.toggle('warming',!!warm);
+  if(badge.textContent!==text)badge.innerHTML=icon(warm?'Sun':'Moon')+'<span>'+text+'</span>';
+  badge.title=text+' · Production clock';
+  badge.setAttribute('aria-label',badge.title)
  }
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
-  showTime();
+  showTime(true);
   if($('cellWorker')&&m)$('cellWorker').textContent=stationLabel(p,m.id);
   $('partCount').textContent=fmt(s.processed-s.hold)+' good';
   const bins=fleet(p).installed.length;
@@ -132,12 +162,12 @@ export function controls(ctx){
   const incoming=p.bays.filter(v=>v.stock.ordered).length;
   if($('stockNum')){
     const job=p.bays.find(v=>v.id===L.sawId);
-    $('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!staffed(s,'attendant')?'No operator':job?'Saw '+(lengthYield(job)-job.stock.remnant+1)+'/'+lengthYield(job)+' · '+Math.ceil(sawCycle(L,job)-L.cutTime)+'s':'Saw ready'
+    $('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!onShift(s)?'Off shift':!staffed(s,'attendant')?'No operator':job?'Saw '+(lengthYield(job)-job.stock.remnant+1)+'/'+lengthYield(job)+' · '+Math.ceil(sawCycle(L,job)-L.cutTime)+'s':'Saw ready'
   }
   if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
   if($('packNum')){
     const c=s.shipping,tote=c.lots.find(v=>v.ready)||outsourceLot(c);
-    $('packNum').textContent=!packingCount(p)&&!outsourceActive(p)?'Inactive':!staffed(s,'packer')&&manualCount(p)?'No packer':!L.cartons&&!tote?.open?'No cartons':
+    $('packNum').textContent=!packingCount(p)&&!outsourceActive(p)?'Inactive':!staffed(s,'packer')&&manualCount(p)?(onShift(s)?'No packer':'Off shift'):!L.cartons&&!tote?.open?'No cartons':
       tote?fmt(tote.filled||0)+' / '+fmt(lotCapacity(c,tote,c.outsource.lots.includes(tote)?tote:p.bays.find(m=>m.id===tote.id)))+' pcs':fmt(L.cartons)+' cartons'
   }
   if(m&&$('stockSummary')){
@@ -178,12 +208,15 @@ export function controls(ctx){
   }
   if(m&&$('liveJob')){
     if(m.tray&&$('watchTray'))showTray(p,m);
-    const status=machineState(s,m).reason;
+    const signal=machineState(s,m),status=signal.reason;
     const turning=!machineSize(m).travel;
     const v=turning?ctx.view.engines.get(m.id)?.turnPose:ctx.view.samples[m.id]?.tending;
     const rate=active(s,m)&&v?.rapidIPM?v:null;
     const limit=turning?turnLimits(m).rapidIPM:rapidLimit(m);
-    $('machineMotion').innerHTML=rate?.exchange!=null?title(rate.stage,rate.changeSeconds.toFixed(2)+' s change'):
+    const left=warmRemaining(s,m);
+    $('machineMotion').innerHTML=signal.state==='off'?title('Next shift','00:00'):
+      signal===spindleStart?title('Warm-up · '+fmt(v?.rpm||0)+' rpm',countdown(left))+bar(warmupSeconds-left,warmupSeconds):
+      rate?.exchange!=null?title(rate.stage,rate.changeSeconds.toFixed(2)+' s change'):
       rate?.rapid?title('Rapid '+(rate.rapidAxis||'travel'),Math.round(rate.ipm)+' / '+Math.round(rate.rapidIPM)+' ipm'):
       rate?.feedRate?title(rate.contact?'Cutting feed':'Entry feed',(turning?rate.ipr.toFixed(4)+' in/rev':rate.ipm.toFixed(1)+' ipm')+' · '+rate.rpm+' rpm'):
       title('Rapid limit',Math.round(limit)+' ipm');
@@ -192,7 +225,7 @@ export function controls(ctx){
  }
  function update(t,changed){
    if(changed)ctx.stats();
-   if(t-last>370){last=t;live()}else showTime()
+   if(changed||t-last>370){last=t;live()}else showTime()
    if(t-autosaved>5000){autosaved=t;ctx.persist()}
  }
  function cards(){
@@ -532,6 +565,7 @@ export function controls(ctx){
     stagePanel('Shifts, staffing & costs',staffing,
      `<button type="button" id="manageTeam" class="lightBtn">${icon('CircleUserRound')} ${s.personnel?'Manage personnel':'Set up named machinists'} ${icon('ChevronRight')}</button>
      <p>${s.personnel?'Personnel manages saw and machine coverage. ':''}Each checked station adds one person per shift.</p>
+     <p>After the last shift the lights go out and staffed cells power down. They spend the first 15 minutes of the next day warming up. A 24-hour schedule keeps the floor running through shift changes.</p>
      ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
      ${opt('fourWay','Steering',[[0,'Conventional · forward and reverse'],[1,'Four-way · side travel for mill loads']],+s.line.side)}
      <div id="sideFields">${numField('sideCost','Four-way option ($)',s.line.sideCost,1e8)}</div>
@@ -576,7 +610,7 @@ export function controls(ctx){
     ${title('Super sack storage',taken+' / '+total+' sacks')+bar(taken,total)}
     <div class="palletSummary">${f.stacks.slice(0,f.pads).map((a,i)=>'<div class="stackBlock">S'+(i+1)+[2,1,0].map(k=>'<i style="background:'+(a[k]?metals[a[k].grade].color:'#d7e1ef')+'"></i>').join('')+'<div>'+(a.length?metals[a[0].grade].short:'Open')+'</div></div>').join('')}</div>
     </section>
-    ${title('Dispatch',!driveOK(s)&&yard.retire.length?'Driver needed':label)}${sacks?title('Sealed at cells or staged',f.jobs.length+(f.jobs.length===1?' sack':' sacks')):''}
+    ${title('Dispatch',!driveOK(s)&&yard.retire.length?(onShift(s)?'Driver needed':'Off shift'):label)}${sacks?title('Sealed at cells or staged',f.jobs.length+(f.jobs.length===1?' sack':' sacks')):''}
     ${title('Completed visits',f.visits)}${f.visits?title('Last load',f.lastKg?fmt(f.lastKg)+' kg'+(f.lastBags?' · '+f.lastBags+' sacks':''):'Empty bin return'):''}</div>
     <div class="yardActions">
     <button id="stacks" ${sacks?'':'hidden'} class="lightBtn" type="button">${icon('Boxes')} View stacks</button>
@@ -640,11 +674,18 @@ export function controls(ctx){
       if(atOutfeed(m,load))atCell+=load.qty-load.bad;
       else onLine+=load.qty-load.bad
     }
+    const jumps=[];
+    if(hours(s)<24){
+      if(onShift(s))jumps.push([-1,'End of staffed hours · '+two(hours(s))+':00']);
+      else jumps.push([-2,'Next shift · 00:00']);
+      if((!onShift(s)||warmWindow(s))&&p.bays.some(m=>!lightsOut(m)))jumps.push([-3,'End of spindle warm-up · 00:15'])
+    }
     pop('Production clock',`<div class="summary">${title(clock(s,true),hours(s)+' staffed hours/day')}${trays.length?title('At Swiss machines',fmt(atCell))+title('In Swiss transfers',fmt(onLine)):''}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
-    <p>At 1×, one shop second takes one real second. Use the speed button to cycle through 1×, 2× and 4×. Forklift stops and camera changes keep the same pace. Advance time skips the selected interval once.</p>
+    <p>${shiftNote(s)}</p>
+    <p>At 1×, one shop second takes one real second. Advance time skips the selected interval once.</p>
     ${p.bays.map(m=>itm(tag(m)+' · '+getJob(m)[0],fmt(m.done-m.held)+' good')).join('')}
-    ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours'],...(isCareer(p)?[[10080,'7 days'],[43200,'30 days']]:[])],60)}
-    `,'Advance time',()=>{const n=structuredClone(p);advance(n,field('skip'));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
+    ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours'],...jumps,...(isCareer(p)?[[10080,'7 days'],[43200,'30 days']]:[])],60)}
+    `,'Advance time',()=>{const n=structuredClone(p);advance(n,clockStep(n.shop,field('skip')));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
   }
  }
  return {inspect,update,cards,panel,live}

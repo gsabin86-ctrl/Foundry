@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {PerspectiveCamera} from 'three';
+import {Parts,body,release} from '../src/models.js';
+import {sizes} from '../src/sizes.mjs';
 import {machineState} from '../src/machine-state.mjs';
 import {active,advance} from '../src/ops.mjs';
 import {barDeliveryFloor,workpieceFloor} from '../src/shops.mjs';
@@ -45,8 +48,8 @@ function check(s,m,state,reason){
  mill.stock.operator=true;mill.finishing[1].assigned=false;
  check(s,mill,'idle',/Finishing/);
  s.shifts=1;s.minutes=60*s.shiftHours;
- check(s,mill,'idle',/Off shift/);check(s,swiss,'production',/Lights out/);
- swiss.lights=false;check(s,swiss,'idle',/Off shift/)
+ check(s,mill,'off',/Powered down/);check(s,swiss,'production',/Lights out/);
+ swiss.lights=false;check(s,swiss,'off',/Powered down/)
 }
 {
  const p=initial(),s=p.shop,[press,m]=p.bays;
@@ -70,4 +73,35 @@ function check(s,m,state,reason){
  }
  assert(topOff)
 }
-console.log('Machine states · production, idle, alarm, lamp recovery and live magazine top-off passed');
+// Exercise the actual lamp assemblies. Only the labels need a canvas.
+{
+ const noop=()=>{},camera=new PerspectiveCamera();
+ globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
+   fillRect:noop,fillText:noop,createRadialGradient:()=>({addColorStop:noop})
+ })})};
+ for(const [kind,models] of Object.entries(sizes))for(const {id:size,w,d} of models){
+   const parts=new Parts(),cover=body(parts,{kind,size}),{signal}=cover;
+   const lamp=cover.children.find(o=>o.material?.userData.beacon);
+   const lit=()=>{const items=[];cover.traverseVisible(o=>{if(o.material?.userData.beacon)items.push(o)});return items};
+   signal.set('production');signal.frame(camera,0);
+   assert.equal(lit().length,2);
+   signal.night(1);signal.frame(camera,.05);
+   assert.equal(lit().length,4);
+   const spill=lit().find(o=>o.isMesh&&o!==lamp);
+   const vertices=spill.geometry.attributes.position;
+   for(let i=0;i<vertices.count;i++){
+     assert(Math.abs(vertices.getX(i)+lamp.position.x)<=w/2);
+     assert(Math.abs(vertices.getZ(i)+lamp.position.z)<=d/2)
+   }
+   for(const state of ['alarm','idle','production']){
+     signal.set('off');assert.equal(lit().length,0);
+     signal.set(state);assert.equal(lit().length,4);
+     for(const o of lit())assert(o.material.color.equals(lamp.material.color))
+   }
+   signal.night(0);signal.frame(camera,0);
+   assert.equal(lit().length,2);
+   release(parts.done())
+ }
+ delete globalThis.document
+}
+console.log('Machine states · production, idle, alarm, shutdown, night beacons and live magazine top-off passed');

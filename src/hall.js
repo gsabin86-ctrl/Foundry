@@ -265,7 +265,7 @@ function glazing(b,W,D){
  panels.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  const light=new T.Mesh(panels,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,toneMapped:false}));
  light.userData.own=true;
- light.onBeforeRender=()=>light.material.color.setScalar(document.documentElement.dataset.theme==='dark'?.423:1.27);
+ light.onBeforeRender=(_,scene)=>light.material.color.setScalar(T.MathUtils.lerp(document.documentElement.dataset.theme==='dark'?.423:1.27,.019,scene.userData.night||0));
  b.root.add(light)
 }
 
@@ -284,6 +284,7 @@ function lights(b,rows,girders,W,D){
    const z=D*((i+.5)/rows-.5),x=W*((k+.5)/girders-.5);
    halos.setMatrixAt(i*girders+k,matrix.setPosition(x,5.298,z))
  }
+ halos.onBeforeRender=(_,scene)=>{card.opacity=.27*(1-(scene.userData.night||0))};
  b.root.add(halos)
 }
 

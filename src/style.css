@@ -216,6 +216,13 @@ body:not(.walking) #stage:has(#inspect:not([hidden])) #outbound{display:none}
 #airCard{margin-top:6px;padding:9px 12px}
 .flowfig{margin:4px 0}.flowfig strong{font-size:19px}.meter{margin:3px 0 7px}
 #library #floorArea{padding:6px 10px}
+#stage:has(#scene.afterHours){background:radial-gradient(ellipse at 52% 48%,#0d1b29,#03070e 83%)}
+#timebar #shiftStatus{gap:6px;color:#afd3ff;background:#152a41;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+#timebar #shiftStatus.warming{color:#ffda89;background:#3b2e1b}
+#shiftStatus .icon{width:15px;height:15px}
+#timebar:has(#shiftStatus:not([hidden]))~#hint{visibility:hidden}
+@media(max-width:610px){#timebar #shiftStatus span{display:none}}
+@media(max-width:400px){#timebar #shiftStatus{display:none}}
 #shopClock{font-size:12px;font-variant-numeric:tabular-nums;padding:5px 9px;border-left:1px solid var(--bd)}
 #vendor b{background:#be90ff}
 #inspect{padding:0;width:328px;max-width:calc(100% - 2 * var(--gap));display:flex;flex-direction:column;overflow:hidden}
@@ -401,6 +408,8 @@ input[type=range]:not([type=checkbox]){padding:0;min-height:21px}
 #machineSignal{display:inline-flex;align-items:center;gap:6px;font-weight:650;white-space:nowrap;color:var(--success)}
 #machineSignal:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 7px color-mix(in srgb,currentColor 52%,transparent)}
 #cellTour[data-status=idle] #tourState,#machineSignal[data-status=idle]{color:var(--amber)}
+#cellTour[data-status=off] #tourState,#machineSignal[data-status=off]{color:var(--muted)}
+#machineSignal[data-status=off]:before{box-shadow:none;background:transparent;border:1px solid currentColor}
 #cellTour[data-status=alarm] #tourState,#machineSignal[data-status=alarm]{color:var(--neg)}
 #tourGate{background:var(--pale);color:var(--blue)}
 #stage:has(#cellTour:not([hidden])) :is(#liftHUD,#legend,#hint){display:none}

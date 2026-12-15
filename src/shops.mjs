@@ -95,6 +95,19 @@ export function swissTrayFloor(auto=true,job=1){
 }
 // Two real vendor deliveries. The Swiss specialist stays by the bar
 // machine. The floater finishes a blank before walking to the mill.
+// A short, paused demonstration. Leave the two Swiss cells enabled,
+// one waiting for its next bar, and run the five-axis route unattended.
+export function nightShiftFloor(){
+ const p=initial(),s=p.shop,[swiss,waiting,mill,five]=p.bays;
+ p.name='Lights out';
+ Object.assign(s,{shifts:1,shiftHours:8,minutes:479.7,phase3:400});
+ swiss.sack=23;mill.target=five.target=240;
+ five.finishing[0].staffed=false;
+ waiting.stock.local=0;waiting.stock.round++;waiting.stock.autoStage=false;
+ advance(p,.2);
+ return p
+}
+
 export function sharedCrewFloor(){
  const p=emptyFloor(initial()),s=p.shop,l=s.line;
  p.name='Shared crew';l.saw=true;l.attendant=false;s.support=0;

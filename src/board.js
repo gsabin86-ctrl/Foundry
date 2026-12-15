@@ -2,7 +2,7 @@ import * as T from 'three';
 import {Parts} from './models.js';
 import {tag} from './shop.mjs';
 import {clock} from './ops.mjs';
-import {machineState} from './machine-state.mjs';
+import {machineState,spindleStart} from './machine-state.mjs';
 import {staged} from './shipping.mjs';
 
 // A shared canvas for the wall display, redrawn only when displayed data changes.
@@ -35,7 +35,9 @@ export function productionBoard(p,add,moving){
  let last;
  moving(face,()=>{
    const states=p.bays.map(m=>{
-     const {state}=machineState(s,m);
+     const signal=machineState(s,m),{state}=signal;
+     if(state==='off')return 'OFF';
+     if(signal===spindleStart)return 'WARM';
      return state==='production'?'RUN':state==='alarm'?'ALARM':m.done>=m.target?'DONE':'IDLE'
    });
    const running=states.filter(a=>a==='RUN').length;
@@ -55,7 +57,7 @@ export function productionBoard(p,add,moving){
    const n=states.length,cols=Math.min(10,n),rows=n>10?2:1;
    states.forEach((v,i)=>{
     const w=1462/cols,x=38+w*(i%cols),h=144/rows,y=298+Math.floor(i/cols)*h;
-    const color={RUN:'#52ef88',IDLE:'#ffdb56',DONE:'#ffdb56',ALARM:'#ff625c'}[v];
+    const color={OFF:'#83909a',WARM:'#ffdb56',RUN:'#52ef88',IDLE:'#ffdb56',DONE:'#ffdb56',ALARM:'#ff625c'}[v];
     c.fillStyle=color+'1f';c.fillRect(x,y,w-10,h-11);c.fillStyle=color;c.fillRect(x,y,6,h-11);
     const big=n<=10;
     write(tag(p.bays[i]),x+(w-8)/2,y+(big?57:26),big?42:23,'#ecf6ff',700,'center',w-31);

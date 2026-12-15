@@ -452,4 +452,31 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
    }
  }
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, gang indexing and idle pocket clearance, X2 and Y2')
+// A cold start turns the spindle against a different clock. Neither
+// pausing nor jumping between ramp stages may consume the saved profile.
+for(const kind of ['swiss','turn']){
+ const m={kind,job:1,material:1},q=turningSpec(m),scene=turning(m);
+ const work=scene.root.getObjectByName('Workpiece');
+ const cut=q.blocks.find(b=>b.rate&&pathAt(q,(b.start+b.seconds/2)/q.duration).contact);
+ const time=cut.start+cut.seconds/2,phase=time/q.duration;
+ const live=scene.update(phase,time,true),vertices=work.geometry.attributes.position.array.slice();
+ const angle=work.rotation.x,position=work.position.clone();
+ assert(live.contact);
+ for(const [t,rpm] of [[0,0],[2,200],[250,500],[450,1000],[870,1500],[899,300],[900,0]]){
+   const a=scene.update(phase,time,false,t);
+   assert.equal(a.stage,'Spindle warm-up');
+   assert(!a.contact&&!a.rapid&&!a.ipr&&!a.ipm&&!a.mrr&&!a.docMM);
+   close(a.rpm,rpm);close(a.axes[q.swiss?'X1':'X'],2*q.safe/q.scale);
+   assert.deepEqual(work.geometry.attributes.position.array,vertices);
+   assert.deepEqual(work.position,position);
+   if(t===900)close(Math.cos(work.rotation.x-angle),1);
+   if(t===450){
+     const at=work.rotation.x;
+     scene.update(phase,time,false,t+.01);
+     close((work.rotation.x-at)*60/(.01*2*Math.PI),rpm)
+   }
+ }
+ assert.deepEqual(scene.update(phase,time,true),live);
+ close(work.rotation.x,angle)
+}
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, gang indexing, X2, Y2 and warm restart')

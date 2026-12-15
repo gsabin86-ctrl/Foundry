@@ -2,7 +2,7 @@ import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {barStand,stockPath} from './drive.mjs';
-import {barRackCapacity,magazine,perBar,cartCrew} from './materials.mjs';
+import {barRackCapacity,magazine,perBar,cartCrew,onShift} from './materials.mjs';
 import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
 import {magazineBed} from './cabinetry.js';
 import {person} from './people.js';
@@ -161,7 +161,8 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
      for(const wheel of wheels)wheel.rotation.z=(barStand.x-x)/.087
    }
    const loaded=Math.ceil(a.local/perBar(m)),seated=seatedBar(m);
-   hand.visible=handBar(m);
+   const staffed=onShift(p.shop);
+   hand.visible=staffed&&handBar(m);
    hand.update(m,hand.visible?[[0,0,0]]:[]);
    stock.update(m,Math.max(0,a.staged-Number(hand.visible||seated)));
    if(previous!==a.local||wasSeated!==seated){
@@ -169,7 +170,7 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
      bars.update(m,Array.from({length:count},(_,j)=>feederSeat(m,j)));
      previous=a.local;wasSeated=seated
    }
-   operator.root.visible=a.staged>0&&a.transfer>0;
+   operator.root.visible=staffed&&a.staged>0&&a.transfer>0;
    operator.dress(cartCrew(p.shop,m)==='support'?null:operatorAt(p.shop,m.id));
    if(operator.root.visible)loadBar(m,operator,hand,t,z,loaded)
  })

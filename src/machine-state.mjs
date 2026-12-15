@@ -1,6 +1,7 @@
 import {rackFull} from './outfeed.mjs';
-import {active,finishBlocked} from './ops.mjs';
-import {hasOperator,onShift} from './materials.mjs';
+import {poweredDown,warming,onShift,finishBlocked} from './shift.mjs';
+import {active} from './ops.mjs';
+import {hasOperator} from './materials.mjs';
 import {gateHold,stopped} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits} from './workpieces.mjs';
@@ -10,6 +11,8 @@ import {roundStock} from './drive.mjs';
 // Re-evaluate the actual machine each time, even when shop time is paused.
 const signal=(state,reason)=>Object.freeze({state,reason});
 const running=signal('production','Running'),unattended=signal('production','Lights out');
+const shutdown=signal('off','Powered down');
+export const spindleStart=signal('idle','Spindle warm-up');
 const service=signal('alarm','Headstock door open');
 const open=signal('alarm','Gate open'),reset=signal('alarm','Restart needed');
 const mismatch=signal('alarm','Change stock · new lot'),coolant=signal('alarm','Coolant needed');
@@ -22,6 +25,7 @@ const stock=signal('idle','Waiting for stock'),delivery=signal('idle','Stock del
 const feeder=signal('idle','Waiting for bar loading'),tray=signal('idle','Waiting for tray');
 
 export function machineState(s,m){
+ if(poweredDown(s,m))return shutdown;
  // A top-off or delivery does not interrupt a cycle with usable stock.
  if(active(s,m))return onShift(s)?running:unattended;
  if(m.kind==='swiss'&&m.headDoor==='open')return service;
@@ -31,6 +35,7 @@ export function machineState(s,m){
  // Scheduled exchanges are ordinary waits. Reaching the physical limit
  // before the hopper is lifted is a hard stop.
  if(!m.press&&m.hopper>=m.boxLimit)return full;
+ if(warming(s,m))return spindleStart;
  if(m.done>=m.target)return done;
  if(stopped(s,m))return m.press?sack:hopper;
  if(!hasOperator(s,m))return onShift(s)?operator:off;

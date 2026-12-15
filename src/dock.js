@@ -155,7 +155,7 @@ export function makeDock(p,add,wall){
  return (r,path,pos)=>{
    if(clerk){
      const q=c.sorter,move=sortPose(q.trip);
-     clerk.root.visible=q.assigned&&onShift(p.shop)||!!move.carton;
+     clerk.root.visible=onShift(p.shop)&&(q.assigned||!!move.carton);
      if(clerk.root.visible){
        clerk.root.position.set(e+move.x,.018,d+move.z);
        clerk.root.rotation.y=move.yaw;

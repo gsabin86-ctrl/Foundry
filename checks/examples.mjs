@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor} from '../src/shops.mjs';
+import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -23,6 +23,7 @@ function beforePickup(p,type,lead){
 example(swissTrayFloor(),'Swiss trays');
 example(swissTrayFloor(false),'Swiss bins');
 example(swissTrayFloor(true,0),'Swiss sleeves');
+example(nightShiftFloor(),'Lights out');
 example(sharedCrewFloor(),'Shared crew');
 example(warehouseFloor(),'Blank reserve');
 example(packingFloor(),'Outside packing');

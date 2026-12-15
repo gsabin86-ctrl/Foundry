@@ -95,6 +95,26 @@ for(const [index,capacity] of [16,25,16].entries()){
  assert.equal(o.queue,0);assert.equal(o.boxes,1);assert.equal(o.last.qty,7)
 }
 
+// A staffed wash station holds an in-progress tray overnight. An
+// automated one can still finish and queue the tray for hand packing.
+for(const staffed of [true,false]){
+ const p=job(1,{auto:true,lights:true,outside:true,route:['wash'],
+   finishing:[{staffed,assigned:true,wage:26}]}),s=p.shop,m=p.bays[0];
+ const [wash]=routePlan(p,m,0).times,until=m.cycle+seatingSeconds+wash.begin+1;
+ s.shifts=1;s.shiftHours=8;s.minutes=480-until/60;
+ tick(p,until);
+ const age=m.tray.loads[0].t;
+ assert(age>wash.begin&&age<wash.stop);
+ tick(p,180);
+ assert.equal(s.vendor,staffed?0:1);assert.equal(s.shipping.outsource.boxes,0);
+ if(staffed){
+   close(m.tray.loads[0].t,age);
+   const q=reopen(p);
+   tick(q,(1440-q.shop.minutes)*60+1);
+   close(q.bays[0].tray.loads[0].t,age+1)
+ }
+}
+
 // A partially filled cassette can expand into a hand bin. Switching back
 // with 18 parts must release that bin before the next 16-pocket cassette.
 {

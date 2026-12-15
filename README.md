@@ -1,10 +1,22 @@
-# Foundry · Revision W
+# Foundry · Revision X
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![One rail-mounted robot serving a Swiss lathe, divided hand bin, 25-pin tray and 16-sleeve tray at the CMM](Workshop%20preview.png)
+![The last staffed cut, an automated shop after lights out and the next shift’s spindle warm-up](Workshop%20preview.png)
+
+## Watch the shift change
+
+In **My shops → New shop → Creative**, choose **Lights out · 6 seconds to closing**, enter **400 A** for this example and press **Play**. The example starts paused at 07:59:54. Watch the last staffed shift end in Build, Walk or Cinema.
+
+- At 08:00 the crew leaves and the room lights fade. The vertical mill goes dark with its work in progress. One Swiss is turning under green. The other is waiting for stock under amber. The five-axis cell runs its automated route while supplies last.
+- Click **Lights out** beside the clock and choose **Next shift**. At 00:00 on day two the room lights come on. The mill operator returns and the spindle warms up with the tool clear of the work. The clock and work order show the time remaining.
+- At 00:15 the interrupted job can resume. Use **End of spindle warm-up** in the clock to skip the wait. A jump affects all shop activity and keeps your chosen playback speed.
+
+For an existing shop, open **Staff & costs** and choose your shifts. The shop clock counts from 00:00 at the start of the working day. Day one starts ready. After a scheduled overnight stop the first 15 staffed minutes go to warm-up, leaving up to 7 hours 45 minutes of cutting time in an eight-hour day. The warm-up is an illustrative no-load spindle cycle shared by all four machine types. Partial jobs keep their progress and consume no cutting stock during the pause. Staffed positions receive their normal shift pay.
+
+An automated machine can run overnight when lights-out operation is enabled and every finishing step is automated. It still needs material, coolant and available space for parts and chips. Staffed tasks wait for the next crew. A 24-hour schedule keeps the room lit between shifts. The separate **Watch cycle** preview uses inspection lighting and pauses the shop.
 
 ## Follow a Swiss order
 
@@ -119,7 +131,7 @@ At **1×**, one second in the shop takes one real second. The bottom-left clock 
 
 - Click the multiplier to cycle through **1× → 2× → 4× → 1×**. Each shop remembers its last setting.
 - **Pause** holds production. You can follow the forklift or change your view while paused. Press **Play** when ready. Hidden tabs resume without catching up.
-- Click the clock and choose **Advance time** for a one-time jump of an hour, a shift or a day. The running speed stays the same.
+- Click the clock and choose **Advance time** for a one-time jump of an hour, a shift or a day. On shorter schedules you can also jump to closing, the next shift or the end of warm-up when available. The running speed stays the same.
 - Saved trips from earlier versions keep their progress and cargo.
 
 ## Walk up to a Swiss machine
@@ -163,12 +175,13 @@ Try **My shops → New shop → Creative → Blank reserve · 2 mills**. Set the
 
 ## Read the tower lights
 
-Each CNC has one illuminated lens. The cell gate tower, production board and machine inspector use the same signal. Select a machine to see the reason on its work order.
+A powered CNC has one illuminated lens. The cell gate tower, production board and machine inspector use the same signal. Select a machine to see the reason on its work order.
 
 | Lens | Machine state | Examples |
 | --- | --- | --- |
 | Green · bottom | In production | A running job, including lights-out operation or a bar top-up while the spindle still has stock |
-| Yellow · middle | Idle | Waiting for material or staff, scheduled hopper exchange, off shift or lot complete |
+| Yellow · middle | Idle | Waiting for material or staff, scheduled hopper exchange, spindle warm-up or lot complete |
+| Unlit | Powered down | Off shift on a cell that needs staff or has lights-out operation disabled |
 | Red · top | Alarm | An open gate, restart required, incompatible stock, a tank at its stop level or a full chip hopper |
 
 Pausing the shop freezes the current indications. To try the signals in the example shop, open **Cells** at the five-axis mill. Open its gate, then close it. The red light stays on until **Restart**. The machine returns to green if it can run.

@@ -142,9 +142,9 @@ function cartRow(box){
    for(let i=0;i<count;i++)row.setMatrixAt(i,matrix.makeTranslation(-.71,.953+height/2,-i*step));
    row.frustumCulled=false;root.add(row)
  }
- return {root,update(v){
-   const waiting=v.ready-v.filled-Number(v.pick>0);
-   root.position.z=v.pick?-step*(1-ease(v.pick,.16,.33)):0;
+ return {root,update(v,pick){
+   const waiting=v.ready-v.filled-Number(pick>0);
+   root.position.z=pick?-step*(1-ease(pick,.16,.33)):0;
    for(const row of root.children)row.count=Math.min(waiting,count-Number(root.position.z<0))
  }}
 }
@@ -170,12 +170,13 @@ function dispatchPath(p,i,v){
      // Keep other sealed cartons at their own bench until the shared
      // outfeed is clear. A moving carton and the clerk share one pose.
      if(trip?.pad===pad&&trip.time<sortRoute(trip).place){
-       const held=sortPose(trip).carton;
+       // A carton stays at the pickup stop while its sorter is away.
+       const held=onShift(p.shop)&&sortPose(trip).carton;
        if(held){
          o.position.set(p.width*.1524+held.x,held.y,doorZ(p)+held.z);
          o.rotation.y=held.yaw;return
        }
-       u=pickupAt*trip.time/trip.belt
+       u=pickupAt*Math.min(1,trip.time/trip.belt)
      }else u=0
    }
    if(!manual&&u>=pickupAt){
@@ -202,6 +203,8 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  let box,key,path,row,cart,cartJob;
  moving(root,(o,time)=>{
    const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=active();
+   // Until release the part belongs to the tote when no one is holding it.
+   const progress=run||v?.pick>=releaseAt?v?.pick:0;
    const n=(v?.filled||0)+Number(v?.pick>=releaseAt);
    for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*positions+index;
    const [size,remaining,bin]=v?.cassettes?.[0]||[];
@@ -215,7 +218,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
        cart.position.set(-.71,.953-cart.bottom,0);cart.rotation.y=-yaw
      }
      cart.visible=scene.layers.flow;
-     cart.fill(remaining-Number(v.pick>0),-1,0,1,size)
+     cart.fill(remaining-Number(progress>0),-1,0,1,size)
    }
    if(v?.open&&cap){
      if(key!==v.open){
@@ -227,7 +230,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      if(path&&v.close<sendAt){
        path=null;root.add(box.root);box.root.position.set(center,origin,0);box.root.rotation.y=0
      }
-     row.update(v);row.root.visible=scene.layers.flow&&!inTray;
+     row.update(v,progress);row.root.visible=scene.layers.flow&&!inTray;
      box.root.visible=scene.layers.flow;
      box.piece.visible=false;
      box.show(n,v.close/sendAt);
@@ -251,18 +254,18 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      box.piece.visible=true
    }
    const waiting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;
-   show(v,n,cap,!run?'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
+   show(v,n,cap,!run?onShift(s)?'NO OPERATOR':'OFF SHIFT':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
  wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');
- if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer','pack',()=>!active()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
+ if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer','pack',()=>onShift(s)&&!active()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
 }
 export function packingStations(p,scene,moving,wall,flag){
  const lanes=packLanes(p);
  const s=p.shop,c=s.shipping;
  if(manualStaging(c))flag(p.width*.1524+sortX,2.18,doorZ(p)+sortZ,'Lot sorter','shipping',
-   ()=>(!c.sorter.assigned||!onShift(s))&&(!!s.line.queue||!!c.sorter.trip||lanes.some(m=>m&&m.done<m.target)));
+   ()=>onShift(s)&&!c.sorter.assigned&&(!!s.line.queue||!!c.sorter.trip||lanes.some(m=>m&&m.done<m.target)));
  if(outsourceActive(p))station(p,scene,moving,wall,flag,lanes,-1);
  for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack');
  for(let i=0;i<lanes.length;i++)station(p,scene,moving,wall,flag,lanes,i)

@@ -138,6 +138,8 @@ export function guarding(p,m,i,scene,add,moving,wall){
    const {state}=machineState(s,m);
    if(last===state)return;
    last=state;
+   o.visible=state!=='off';
+   if(!o.visible)return;
    const [height,color]=levels[state];
    o.position.set(L,h+height,z+edge);
    lens.setColorAt(0,new T.Color(color));lens.instanceColor.needsUpdate=true

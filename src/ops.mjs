@@ -1,4 +1,5 @@
 import {advanceTraffic} from './conveyor.mjs';
+import {hours,finishStaffed,finishReady,finishBlocked,cuttingHours,poweredDown,warming,warmWindow,warmupSeconds} from './shift.mjs';
 import {pickupSlots,rackFull,seatingSeconds} from './outfeed.mjs';
 import {trayLayout} from './tray-layout.mjs';
 import {emptyTray,readTray,collectCutoff,credit} from './trays.mjs';
@@ -15,7 +16,7 @@ import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volum
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
-import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
+import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
 import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor,sackPath} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
@@ -39,9 +40,7 @@ export const finishCount=m=>m.route.filter(k=>!isQC(k)).length;
 // Route indices distinguish repeated operations such as two separate washes.
 // A null slot is an inspection station, which never needs a finishing worker.
 export const finishDefaults=k=>isQC(k)?null:{staffed:false,assigned:true,wage:26};
-export const finishStaffed=(m,j)=>!!m.finishing?.[j]?.staffed;
-export const finishReady=(s,m,j)=>!finishStaffed(m,j)||(m.finishing[j].assigned&&onShift(s));
-export const finishBlocked=(s,m)=>m.route.some((k,j)=>!finishReady(s,m,j));
+export {finishStaffed,finishReady,finishBlocked};
 export const round=v=>Math.round(v*100)/100;
 export const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 export const binState=defaultBin;
@@ -142,19 +141,16 @@ export function withOps(raw,target,n,flag){
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
  return target
 }
-export const hours=s=>s.shiftHours*s.shifts;
+export {hours};
 // There is no interstage queue in a lane. A required attended operation
 // therefore restricts that lane, even if the mill itself can run lights out.
 export function runHours(s,m){
  if(!m.auto&&m.stock?.operator===false)return 0;
- let h=m.auto&&m.lights?24:hours(s);
- for(const f of m.finishing||[])if(f?.staffed){
-   if(!f.assigned)return 0;
-   h=hours(s)
- }
- return h
+ if(m.finishing?.some(f=>f?.staffed&&!f.assigned))return 0;
+ return cuttingHours(s,m)
 }
-export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
+const cuttingShift=(s,m)=>!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
+export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
@@ -196,7 +192,7 @@ export function capacity(p){
  p.bays.forEach((m,i)=>{
    if(m.done>=m.target)return;
    m.route.forEach((k,j)=>{
-     if(!finishReady(s,m,j))alerts.push(['crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+(m.finishing[j].assigned?' off shift':' needs an operator')])
+     if(finishStaffed(m,j)&&!m.finishing[j].assigned)alerts.push(['crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+' needs an operator'])
    })
  });
  p.bays.forEach((m,i)=>{if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
@@ -216,7 +212,7 @@ export function quote(s,next){
 function covered(t,minutes){return Math.floor(t/1440)*minutes+Math.min(t%1440,minutes)}
 export function advance(p,mins){
  const s=p.shop;
- const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
+ const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+warmWindow(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
  const old=check(),end=s.minutes+Math.max(0,mins);
  while(mins>1e-9){
    dispatch(p);
@@ -241,11 +237,13 @@ export function advance(p,mins){
     if(left>1e-7)step=Math.min(step,left/rigSeconds)
    }
    const today=s.minutes%1440,shift=hours(s)*60;
-   const boundary=(today<shift?shift:1440)-today;
-   if(boundary>1e-8)step=Math.min(step,boundary);
+   // End each interval exactly at shutdown, reopening or spindle ready.
+   // Using net daily cutting hours as the cutoff would stop work early.
+   const boundary=warmWindow(s)?warmupSeconds/60:today<shift?shift:1440;
+   step=Math.min(step,boundary-today);
    // Do not cut past the last vacant receiver position while the arm
    // is away. At capacity, retry as soon as a pickup can clear a slot.
-   for(const m of p.bays)if(m.auto&&m.tray?.size>1&&m.done<m.target){
+   for(const m of p.bays)if(m.auto&&m.tray?.size>1&&m.done<m.target&&!poweredDown(s,m)&&!warming(s,m)){
      const free=pickupSlots-m.tray.picks.length;
      if(free<=0){
        const pick=m.tray.picks[0];
@@ -257,17 +255,20 @@ export function advance(p,mins){
      const left=(1-m.stock.transfer)*barLoadSeconds;
      if(left>1e-7)step=Math.min(step,left/60)
    }
-   for(const m of p.bays)if(m.done>=m.target&&!roundStock(m)&&m.stock.transfer){
-     step=Math.min(step,m.stock.transfer*shuttleSeconds/60)
-   }else if(canTransfer(s,m)){
-     const left=(1-m.stock.transfer)*shuttleSeconds;
-     if(left>1e-7)step=Math.min(step,left/60)
-   }else if(m.stock.staged&&active(s,m)){
-     // The next magazine slot opens only when the current bar is
-     // consumed. A pallet shuttle waits for the entire working tray.
-     const pieces=roundStock(m)?(m.stock.local-1)%perBar(m)+1:m.stock.local;
-     const left=Math.min(pieces,m.target-m.done)*m.cycle-m.seconds;
-     if(left>1e-7)step=Math.min(step,left/60)
+   for(const m of p.bays){
+     if(poweredDown(s,m))continue;
+     if(m.done>=m.target&&!roundStock(m)&&m.stock.transfer){
+       step=Math.min(step,m.stock.transfer*shuttleSeconds/60)
+     }else if(canTransfer(s,m)){
+       const left=(1-m.stock.transfer)*shuttleSeconds;
+       if(left>1e-7)step=Math.min(step,left/60)
+     }else if(m.stock.staged&&active(s,m)){
+       // The next magazine slot opens only when the current bar is
+       // consumed. A pallet shuttle waits for the entire working tray.
+       const pieces=roundStock(m)?(m.stock.local-1)%perBar(m)+1:m.stock.local;
+       const left=Math.min(pieces,m.target-m.done)*m.cycle-m.seconds;
+       if(left>1e-7)step=Math.min(step,left/60)
+     }
    }
    if(today<shift&&l.attendant&&l.sawId){
      const left=sawCycle(l,p.bays.find(m=>m.id===l.sawId))-l.cutTime;
@@ -292,14 +293,15 @@ function advanceCells(p,mins,loaders){
  condition(s,mins);
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
-   if(m.tank.auto&&low(m))fill(s,m);
-   if(!roundStock(m)&&m.done>=m.target&&m.stock.transfer){
+   const off=poweredDown(s,m);
+   if(!off&&m.tank.auto&&low(m))fill(s,m);
+   if(!off&&!roundStock(m)&&m.done>=m.target&&m.stock.transfer){
      const a=m.stock;
      a.transfer=Math.max(0,a.transfer-mins*60/shuttleSeconds);
      if(a.transfer<1e-8)a.transfer=0;
      continue
    }
-   if(canTransfer(s,m)){
+   if(!off&&canTransfer(s,m)){
      const a=m.stock;
      a.transfer=Math.min(1,a.transfer+mins*60/shuttleSeconds);
      if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
@@ -307,10 +309,9 @@ function advanceCells(p,mins,loaders){
    }
    if(rackFull(m)||stopped(s,m)||!stockFits(m))continue;
    if(m.hopper>0)m.age+=mins;
-   if(!m.stock.local||!m.auto&&!m.stock.operator)continue;
-   if(m.done>=m.target||dry(m))continue;
+   if(!m.stock.local||m.done>=m.target||dry(m)||!cuttingShift(s,m))continue;
    const kg=getJob(m)[4],speed=rates(m,kg).net;
-   const seconds=Math.min(worked(runHours(s,m))*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,
+   const seconds=Math.min((end-start)*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,
      speed?Math.max(0,volume(m.tank)-.75*m.tank.size)*3600/speed:Infinity);
    consume(s,m,seconds/3600,kg);
    const sec=m.seconds+seconds;

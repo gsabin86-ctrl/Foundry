@@ -57,8 +57,9 @@ import {active,advance,capacity,finishBlocked,finishDefaults,finishReady,finishS
  assert(active(s,m));
  advance(p,1);assert.equal(m.seconds,150);
  a.staffed=b.staffed=true;
- s.minutes=1439.5;advance(p,1);assert.equal(m.seconds,180);
- assert(active(s,m));assert.equal(runHours(s,m),8);
+ s.minutes=1439.5;advance(p,1);assert.equal(m.seconds,150);
+ assert(!active(s,m));assert.equal(runHours(s,m),7.75);
+ advance(p,15);assert(Math.abs(m.seconds-180)<1e-6);assert(active(s,m));
  const saved=readPlan(structuredClone(p));
  assert.deepEqual(saved.bays[3].finishing,m.finishing);
  saved.bays[3].stock.operator=false;

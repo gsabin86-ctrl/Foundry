@@ -158,8 +158,10 @@ function who(p,id){return p.shop.personnel.workers.find(w=>w.id===id)}
  advance(p,1440-s.minutes+3/60);
  close(w.walk,4);assert.equal(m.seconds,0);
  close(s.laborSpent,wages(p)*4/3600);
- advance(p,w.travel/60);assert(m.seconds>0);
- assert.equal(operatorAt(s,m.id),w)
+ advance(p,w.travel/60);assert.equal(m.seconds,0);
+ assert.equal(operatorAt(s,m.id),w);
+ advance(p,1455-s.minutes);assert.equal(m.seconds,0);
+ advance(p,1/60);close(m.seconds,1)
 }
 // In a mixed crew, a specialist can cover the mill and leave the
 // flexible worker available for a second station. Lost positions are

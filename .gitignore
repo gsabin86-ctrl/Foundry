@@ -14,6 +14,7 @@ checks/*
 !checks/round-path.mjs
 !checks/model.mjs
 !checks/machine-state.mjs
+!checks/shifts.mjs
 !checks/camera.mjs
 !checks/building.mjs
 !checks/warehouse.mjs

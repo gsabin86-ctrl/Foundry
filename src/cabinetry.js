@@ -153,7 +153,9 @@ function haloTexture(){
  for(let j=0;j<n*n;j++){
    const r=Math.hypot(j%n+.5-n/2,Math.floor(j/n)+.5-n/2)/(n/2);
    const alpha=.95*Math.exp(-22*r*r)+.29*Math.max(0,1-r)**2;
-   data.set([255,255,255,Math.min(255,255*alpha)],4*j)
+   // Three samples alphaMap from the green channel. One shared mask
+   // supplies both the daylight halo and the two night reflections.
+   data.set([255,Math.min(255,255*alpha),255,255],4*j)
  }
  const tex=new T.DataTexture(data,n,n);
  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearFilter;tex.needsUpdate=true;
@@ -162,10 +164,31 @@ function haloTexture(){
 const haloMap=haloTexture();
 const signals=Object.fromEntries(lenses.map(([key,,color],i)=>[key,{
  height:.239+i*.093,
- lens:new T.MeshBasicMaterial({color,toneMapped:false}),
- halo:new T.SpriteMaterial({color,map:haloMap,depthWrite:false,toneMapped:false})
+ lens:new T.MeshBasicMaterial({color,toneMapped:false,userData:{beacon:true}}),
+ halo:new T.SpriteMaterial({color,alphaMap:haloMap,depthWrite:false,toneMapped:false,userData:{beacon:true}})
 }]));
-function tower(b,x,h,z){
+// Project a soft reflection onto the stepped lid. The two rectangles
+// are clipped at the sheet metal edges so no color hangs over the side.
+function lidSpill(w,d,x){
+ const positions=[],uv=[],indices=[];
+ function patch(right,y,back,front){
+   const base=positions.length/3;
+   for(const [u,v] of [[-.91,back],[-.91,front],[right,front],[right,back]]){
+     positions.push(u,y,v);
+     uv.push(.5+u/1.82,.5+v/1.82)
+   }
+   indices.push(base,base+1,base+2,base,base+2,base+3)
+ }
+ patch(w/2-x-.005,.003,-d/2+.006,d/2-.006);
+ patch(w*.473-x-.002,.0385,-.02-.456*d,-.02+.456*d);
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ geometry.setIndex(indices);
+ return geometry
+}
+function tower(b,w,h,d){
+ const x=w/2-.132,z=0;
  b.tube(x,h+.028,z,.129,.056,carbon);b.tube(x,h+.117,z,.04,.175,steel);
  b.tube(x,h+.19,z,.116,.026,black);
  for(const [key,c] of lenses){
@@ -177,19 +200,41 @@ function tower(b,x,h,z){
  const lamp=new T.Mesh(lampGeometry,signals.idle.lens);
  lamp.userData.sharedGeometry=true;
  const halo=new T.Sprite(signals.idle.halo);
- lamp.add(halo);b.root.add(lamp);lamp.visible=false;
+ const glow={alphaMap:haloMap,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+   toneMapped:false,userData:{beacon:true}};
+ const bloom=new T.Sprite(new T.SpriteMaterial(glow));
+ const spill=new T.Mesh(lidSpill(w,d,x),new T.MeshBasicMaterial(glow));
+ bloom.userData.own=spill.userData.own=true;
+ bloom.visible=spill.visible=false;
+ lamp.add(halo,bloom,spill);b.root.add(lamp);lamp.visible=false;
+ let darkness=0;
  return {
    set(state){
+     if(state==='off'){lamp.visible=false;return}
      const signal=signals[state];
      if(lamp.visible&&lamp.material===signal.lens)return;
      lamp.visible=true;lamp.position.set(x,h+signal.height,z);
-     lamp.material=signal.lens;halo.material=signal.halo
+     lamp.material=signal.lens;halo.material=signal.halo;
+     bloom.material.color.copy(signal.lens.color);
+     spill.material.color.copy(signal.lens.color);
+     spill.position.y=-signal.height
+   },
+   night(amount){
+     if(darkness===amount)return;
+     darkness=amount;
+     bloom.visible=spill.visible=amount>0;
+     bloom.material.opacity=.57*amount;
+     spill.material.opacity=.43*amount
    },
    frame(cam,unitsPerPixel){
      // A small, depth-tested bloom stays legible in the floor overview.
      // The lens dimensions do not change with the zoom.
      halo.position.set(0,0,.068).applyQuaternion(cam.quaternion);
-     halo.scale.setScalar(Math.max(.38,unitsPerPixel*32))
+     halo.scale.setScalar(Math.max(.38+.09*darkness,unitsPerPixel*(32+4*darkness)));
+     if(darkness){
+       bloom.position.copy(halo.position);
+       bloom.scale.setScalar(Math.max(1.56,unitsPerPixel*66))
+     }
    }
  }
 }
@@ -374,7 +419,7 @@ export function cabinet(b,m,Parts){
    for(let i=0;i<9;i++)front.box(-.111+i*.064,h+.222,-.106,.037,.013,.312,iron);
    for(const a of sides)front.box(a*.591,h+.053,.01,.071,.046,d*.794,steel)
  }
- const signal=tower(front,right-.132,h,0);
+ const signal=tower(front,w,h,d);
  const cover=front.done();
  cover.signal=signal;cover.hatch=hatch;
  cover.open=value=>doors.forEach((o,i)=>o.position.x=(i?1:-1)*.58*value);

@@ -87,7 +87,7 @@ export function updateBlanks(view){
    const trip=delivery?stockPath(p,h).at(h.time):null;
    const forks=delivery&&h.picked&&!h.placed?h.qty:0,active=l.sawId===m.id;
    const running=p.bays.find(v=>v.id===l.sawId);
-   const status=!staffed(s,'attendant')?'Operator needed':active?feedState(l,m).stage+' · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s':
+   const status=!onShift(s)?'Off shift':!staffed(s,'attendant')?'Operator needed':active?feedState(l,m).stage+' · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s':
      running?'Saw on '+tag(running):a.cut>=sawCapacity?'Pallet full':a.remnant||a.square?'Ready':a.ordered?'Awaiting delivery':'Waiting for stock';
    display(shot,[['Ordered',a.ordered-(h?.source==='feed'?0:forks)],['Forks',forks],['Rack',a.square-(h?.source==='feed'?forks:0)],['Infeed',Number(active||l.parkedSaw===m.id&&a.remnant>0)],['Cuts left',a.remnant],['Cut',a.cut],['At mill',a.local+a.staged]],
      trip&&!active?trip.label:status);
@@ -95,7 +95,7 @@ export function updateBlanks(view){
  }
  if(shot.bar){
    const a=m.stock,h=l.haul,{vendor,reserve,pickup,transit}=barShelves(p,m);
-   const inHand=Number(handBar(m)),seated=Number(seatedBar(m));
+   const inHand=Number(onShift(s)&&handBar(m)),seated=Number(seatedBar(m));
    const ready=a.staged-inHand-seated,loaded=Math.ceil(a.local/perBar(m))+seated;
    const path=h?.id===m.id?stockPath(p,h).at(h.time):null;
    const handling=path?.label+(path?.cartMove!=null&&cartCrew(s,m)==='powered'?' · power assist':'');

@@ -9,6 +9,7 @@ import {emptyFloor} from '../src/shops.mjs';
 import {active,advance} from '../src/ops.mjs';
 import {sizes} from '../src/sizes.mjs';
 import {attendants} from '../src/attend.js';
+import {milling} from '../src/milling.js';
 import {routeLine} from '../src/routes.js';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
@@ -109,6 +110,44 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
    assert.equal(pallet.payload.visible,t>=depositTime);
    close(pallet.position.x,mx+size.w/2+.36)
  }
+}
+// Test the actual mill, fixture and attendant through shutdown and
+// warm-up. The vise labels only need a dummy canvas in Node.
+for(const kind of ['mill','five']){
+ const m=initial().bays.find(m=>m.kind===kind);
+ m.auto=false;
+ globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+ const cut=milling(m);
+ delete globalThis.document;
+ let door,tray,transfer;
+ const engine={cover:{open:t=>door=t},cut:{duration:cut.duration,update(...args){
+   transfer=args[3];return cut.update(...args)
+ }}};
+ attendants(m,0,engine,{tenders:new Map(),trays:new Map([[m.id,{update:t=>tray=t}]])},noop);
+ const person=engine.attendant.root;
+ const seconds=m.cycle/2,live=engine.run(seconds,true,true);
+ assert(live.contact);
+ engine.poweredDown=true;
+ for(const t of [4,18,29]){
+   const off=engine.run(cycleSecond(m,t),false,true);
+   assert(!person.visible&&!transfer.held&&!door&&!off.rpm&&!off.contact);
+   assert.equal(transfer.loaded,t!==4);
+   assert.equal(tray===0,t===4)
+ }
+ engine.poweredDown=false;
+ const tool=cut.root.getObjectByName('Holder '+live.toolIndex);
+ engine.warmElapsed=450;
+ const warm=engine.run(seconds,false,true),angle=tool.rotation.y;
+ assert(person.visible&&transfer.loaded&&!door);
+ assert.equal(warm.stage,'Spindle warm-up');
+ assert(!warm.contact&&!warm.rapid&&!warm.mrr&&!warm.feedRate&&!warm.ipm);
+ close(warm.rpm,1000);close(warm.tip,millPose(0,m).tip);
+ close(warm.travel,live.travel);close(warm.depth,live.depth);
+ engine.warmElapsed+=.01;engine.run(seconds,false,true);
+ close((angle-tool.rotation.y)*60/(.01*2*Math.PI),warm.rpm);
+ assert.deepEqual(engine.run(seconds,true,true,true),live);
+ engine.warmElapsed=null;
+ assert.deepEqual(engine.run(seconds,true,true),live)
 }
 // A long turning program must never release phantom parts onto a
 // conveyor while the bar is still in the spindle.

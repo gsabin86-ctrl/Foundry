@@ -7,6 +7,7 @@ import * as T from 'three';
 import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
 import {metals} from './ops.mjs';
 import {pathAt,turningSpec,profile,turnSection,spindleAngle} from './turning-path.mjs';
+import {warmSpindle} from './spindle-warmup.mjs';
 
 const steel=0x8b9ba5,alloy=0xc8d1d6,iron=0x485761,slate=0x313e48,carbon=0x15222c,
  seal=0x0b1419,white=0xe3e9e9,brass=0xd6a664;
@@ -496,7 +497,7 @@ function stock(q,color){
    if(!old||old.pass!==a.pass||old.swept!==a.swept||old.depth!==a.depth||old.prior!==a.prior||old.width!==a.width||old.backDepth!==a.backDepth){
      front.shape(turnSection(q,a))
    }
-   work.rotation.x=a.detached&&q.swiss?a.subAngle:angle;work.rotation.z=-a.fall*.028;
+   work.rotation.x=a.detached?a.subAngle:angle;work.rotation.z=-a.fall*.028;
    const follow=a.discharge;
    const y=q.swiss?-.326+q.radius-.047*follow:-(.333-q.radius*.88)-.047*follow;
    const z=q.swiss?a.receiveZ+.018*a.fall+.125*follow:.033*a.fall+.24*follow;
@@ -714,10 +715,27 @@ export function turning(m){
  if(sub)root.add(sub.root,rear.root);
  const centerline=new T.Group();centerline.add(...root.children.slice());centerline.position.y=cy;root.add(centerline);
  const partition=q.swiss?swissPartition(m,centerline):null;
- function update(phase,seconds,running){
+ function update(phase,seconds,running,warmElapsed=null){
    const a=pathAt(q,phase);
+   const warm=warmElapsed==null?null:warmSpindle(warmElapsed);
+   if(warm){
+     // Park the cutting slides without rewinding the turned profile or
+     // advancing the bar. Clear rear tooling with the part still gripped.
+     running=false;
+     a.x=q.safe;a.z=q.swiss?q.base:q.front+.05;a.gangY=a.index=a.open=0;
+     a.axes={X:2*a.x/q.scale,Z:(a.z-q.front)/q.scale};
+     if(q.swiss){
+       if(a.detached&&a.grip){
+         a.xTip+=q.dropX-a.chuck;
+         a.chuck=q.dropX
+       }
+       if(!a.detached||a.grip)a.subAngle+=warm.angle
+     }
+     a.stage='Spindle warm-up';a.contact=a.back=a.axial=false;
+     a.sfm=a.mrr=a.docMM=0
+   }
    partition?.update(a.head);
-   const angle=spindleAngle(q,phase);
+   const angle=spindleAngle(q,phase)+(warm?.angle||0);
    frame.update(a);main.update(a,angle);sub?.update(a);rear?.update(a);tool.update(a);work.update(a,angle);coolant.update(a,seconds,running,phase);
    // Axis travels use the local machine origins. X1 reads diameter.
    const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
@@ -725,7 +743,7 @@ export function turning(m){
    const result={stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex,
      turning:true,sfm:a.sfm,mrr:a.mrr,ipr:running?a.ipr:0,ipm:running?a.ipm:0,rapid:running&&a.rapid,rapidAxis:a.rapidAxis,
      rapidIPM:a.rapidIPM,docMM:a.docMM,section:a.section,sections:a.sections,direct:a.direct,supportMM:a.supportMM,
-     feedRate:running?a.feedRate:0,rpm:running?a.rpm:0};
+     feedRate:running?a.feedRate:0,rpm:warm?Math.round(warm.rpm):running?a.rpm:0};
    if(running&&a.contact)result.caption=a.back?'Back work':'Cutting';
    return result
  }

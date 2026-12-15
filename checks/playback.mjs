@@ -2,7 +2,7 @@
 // keeps a slow GPU or an irregular frame rate from changing the test result.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
+import {nightShiftFloor,swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
 import {packingSpot} from '../src/pack-layout.mjs';
 import {clock} from '../src/ops.mjs';
 import {initial} from '../src/shop.mjs';
@@ -51,9 +51,34 @@ async function open(plan,state){
  }
  await step(0);
  const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).shops[0],shelfKey);
- return {step,saved,close:()=>page.close()}
+ return {step,saved,close:()=>page.close(),shift:()=>page.evaluate(()=>[document.getElementById('scene').classList.contains('afterHours'),document.querySelector('#shiftStatus:not([hidden])')?.textContent])}
 }
 try{
+ const evening=await open(nightShiftFloor(),{running:true});
+ assert.deepEqual(await evening.shift(),[false,'Closing · 00:06']);
+ await evening.step(7500);
+ assert.deepEqual(await evening.shift(),[true,'Lights out']);
+ const atClose=(await evening.saved()).plan.bays;
+ await evening.step(8000);
+ const after=(await evening.saved()).plan.bays;
+ near(atClose[2].seconds,after[2].seconds,'Stopped at closing');
+ near(after[0].seconds-atClose[0].seconds,8,'Swiss keeps cutting');
+ await evening.step(1000,'toggle');
+ assert.deepEqual(await evening.shift(),[true,'Lights out']);
+ await evening.close();
+ const next=nightShiftFloor();next.shop.minutes=1439.9;
+ const morning=await open(next,{running:true});
+ assert.deepEqual(await morning.shift(),[true,'Lights out']);
+ await morning.step(7000);
+ assert.deepEqual(await morning.shift(),[false,'Warm-up · 14:59']);
+ await morning.step(898000);
+ assert.deepEqual(await morning.shift(),[false,'Warm-up · 00:01']);
+ near((await morning.saved()).plan.bays[2].seconds,next.bays[2].seconds,'No cutting during warm-up');
+ await morning.step(2000);
+ assert.deepEqual(await morning.shift(),[false,undefined]);
+ near((await morning.saved()).plan.bays[2].seconds,next.bays[2].seconds+1,'Resumes at spindle ready');
+ await morning.close();
+ console.log('PASS 1× lights out, automated Swiss, stopped mill, next opening, 15-minute warm-up and restart');
  const tray=await open(swissTrayFloor(),{running:true});
  await tray.step(1900);
  assert.equal((await tray.saved()).plan.bays[0].tray.count,24);

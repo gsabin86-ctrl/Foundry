@@ -129,9 +129,13 @@ for(const [kind,job] of [['swiss',1],['turn',0],['swiss',0],['swiss',2]]){
  assert.equal(a.stock.local+b.stock.local,0);assert(c.stock.local);
  s.support=1;assert.deepEqual(barLoaders(p),[c,a]);
  advance(p,barLoadSeconds/120);near(a.stock.transfer,.5);near(b.stock.transfer,0);
- s.shifts=1;s.shiftHours=8;s.minutes=540;
+ const {stage,tick}=model(p,0);
+ tick();assert(stage.operator.visible&&stage.hand.visible);check(stage.stock,a,1);
+ s.shifts=1;s.shiftHours=8;s.minutes=540;tick();
+ assert(!stage.operator.visible&&!stage.hand.visible);check(stage.stock,a,2);
  advance(p,5);near(a.stock.transfer,.5);assert.equal(a.stock.staged,2);
- s.minutes=1440;advance(p,barLoadSeconds/120);
+ s.minutes=1440;tick();assert(stage.operator.visible&&stage.hand.visible);check(stage.stock,a,1);
+ advance(p,barLoadSeconds/120);
  assert.equal(a.stock.local,perBar(a));assert.equal(b.stock.local,0)
 }
 console.log('PASS · 12 ft bar geometry, alloy, handoff ownership, separate high stock, cart, steady feed, staffing, shifts and reloads')

@@ -23,7 +23,7 @@ export function dockPanel(ctx,type,ui){
    (kind==='customer'?n.shop.shipping:n.shop.freight).request=true;
    if(!change(n,ctx.id))return;
    $('modal').close();
-   toast(!driveOK(s)?'Pickup queued · assign a driver':r||s.line.haul||s.run||f.move?'Pickup queued for the shop forklift':'Flatbed requested')
+   toast(!driveOK(s)?onShift(s)?'Pickup queued · assign a driver':'Pickup queued · driver off shift':r||s.line.haul||s.run||f.move?'Pickup queued for the shop forklift':'Flatbed requested')
  };
  if(type==='shipping'){
    const customer=p.bays.filter(m=>!m.outside),held=c.lots.filter((v,i,a)=>v.hold&&a.findIndex(x=>x.hold&&x.id===v.id&&x.batch===v.batch)===i);
@@ -102,7 +102,7 @@ export function dockPanel(ctx,type,ui){
  if(c.request||r?.kind!=='customer'&&dueOrders(c))pending.push('shipping');
  if(f.request||r?.kind!=='scrap'&&dueScrap(p))pending.push('scrap');
  const names={gross:'Gross limit',deck:'Trailer payload',tractor:'Tractor tare',trailer:'Trailer tare',fill:'New sack fill',bag:'Sack + skid tare',bin:'Empty yard bin',forks:'Lift limit per item',carton:'Empty carton',pallet:'Shipping pallet'};
- const label=driveOK(s)?r?schedule(r).at(r.time).label:f.move?'Sealed sack':s.run?'Chip hopper':s.line.haul?'Material delivery':'Available':'Driver needed';
+ const label=driveOK(s)?r?schedule(r).at(r.time).label:f.move?'Sealed sack':s.run?'Chip hopper':s.line.haul?'Material delivery':'Available':onShift(s)?'Driver needed':'Driver off shift';
  function manifest(trip,ratings){
    const a=payload(trip,ratings),limit=available(ratings);
    const left=trip.kind==='customer'?occupied(c)-trip.pallets.length:f.stacks.flat().length+schedule(trip).items.filter(it=>it.type==='bag'&&trip.time>=it.pick).length-trip.bags.length+s.bins.filter((b,i)=>(b.kg||retire.includes(i))&&!trip.grades.includes(i)).length;

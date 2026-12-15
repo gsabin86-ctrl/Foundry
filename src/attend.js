@@ -91,18 +91,30 @@ export function attendants(m,z,engine,view,add){
  engine.attendant=attendant;
  engine.run=(seconds,enabled,staff,preview=false)=>{
    const t=Math.min(loadTime,Math.max(0,millTime(m,seconds)));
-   const a=loadPose(m,t);
+   const transfer=loadPose(m,t);
+   const down=!preview&&engine.poweredDown,warm=preview?null:engine.warmElapsed;
+   const parked=down||warm!=null;
+   // The operator waits at the window on restart. While no one is
+   // carrying it, a raw blank stays on the skid and a finished part
+   // stays in the vise. Never change the live transfer clock or stock.
+   const a=parked?loadPose(m,18):transfer;
+   if(parked){
+     a.cut=transfer.cut;a.poweredDown=down;
+     a.loaded=transfer.loaded||transfer.held&&transfer.finished;
+     a.clamped=Number(a.loaded)
+   }
    const count=preview?12:m.stock.local;
-   attendant.root.visible=!!arm||staff;
+   attendant.root.visible=!!arm||staff&&!down;
    if(!arm&&view.plan?.shop?.personnel)attendant.dress(operatorAt(view.plan.shop,m.id));
-   const v=attendant.update(arm?a:t,seconds);
+   const v=attendant.update(arm?a:a.t,parked?18+(warm||0):seconds);
    if(!arm){
      a.yaw=a.held?v:0;
-     a.tcp[1]-=carryDrop(t)
+     a.tcp[1]-=carryDrop(a.t)
    }
-   tray.update(seconds,count,preview);
+   tray.update(parked&&transfer.held&&!transfer.finished?0:seconds,count,preview);
    engine.cover.open(a.door);
-   const pose=engine.cut.update(a.cut,a.cut*engine.cut.duration,enabled,a);
+   const pose=engine.cut.update(a.cut,a.cut*engine.cut.duration,enabled&&!parked,a,warm);
+   if(parked)return {...pose,caption:pose.stage};
    if(a.milling)return {...pose,caption:pose.contact?'Cutting':'Positioning'};
    return {...a,axes:arm?v:{},contact:a.held,caption:a.held?(arm?'Gripping':'In hand'):a.clamped===1?'Clamped':''}
  }

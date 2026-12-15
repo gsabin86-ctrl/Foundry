@@ -1,5 +1,6 @@
-import {finishReady,finishStaffed,steps} from './ops.mjs';
+import {steps} from './ops.mjs';
 import {finishSeconds} from './process-route.mjs';
+import {finishReady,finishStaffed,onShift} from './shift.mjs';
 import {person} from './people.js';
 import {Parts} from './models.js';
 import {finishingStation} from './finishing.js';
@@ -29,7 +30,7 @@ export function finishStage(shop,m,j,x,z,b,add,wall,flag,opposite=false){
      item.tube(.211*d,.168,.35,.034,.079,0x262e32)
    }
    wall(x,z+side*1.197,.625,.554,1.79,m.id);
-   flag(x,2.59,z+side*.74,steps[k].abbr+' operator','crew',()=>!finishReady(shop,m,j))
+   flag(x,2.59,z+side*.74,steps[k].abbr+' operator','crew',()=>onShift(shop)&&!finishReady(shop,m,j))
  }
  const handles=item.done();add(handles);
  if(side<0){handles.rotation.y=Math.PI;staffer.root.rotation.y=Math.PI}

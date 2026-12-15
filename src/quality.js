@@ -78,7 +78,7 @@ export function qualityDepartment(p,scene,add,moving,wall){
    inspector.root.visible=scene.study?.j===-4||onShift(s);
    const key=kind==='cmm'?ease(state?.u||0,.02,.057)-ease(state?.u||0,.092,.134):0;
    const left=[-.135,1.082,-.343*hands],right=[.198-.118*key,1.093+.108*key,-.343*hands-.301*key];
-   gage.pose(inspector,state?.width||.26,manual&&state?state.u:0,scene.time,
+   gage.pose(inspector,state?.width||.26,manual&&state&&inspector.root.visible?state.u:0,scene.time,
      manual?{jawDepth:state?.depth}:{walk:state.walk/1.23,stride:motion,stepZ:-1,bend:.137-.104*path,look:.508-(kind==='optical'?.716:.251)*path,turn:.24*path,left,right});
    gage.tool.position.x+=hand;gage.tool.position.z+=z+.704
  };

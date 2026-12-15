@@ -196,7 +196,7 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
   for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.136+.092*Math.sin(j*pi/3),.226,.013,.01,dark,'z')
  }
  scene.sawPose=motion;
- const target=()=>sawPlacement(p,job(),motion().outfeed,x,z+head);
+ const target=()=>sawPlacement(p,job(),busy()?motion().outfeed:0,x,z+head);
  const cuttingHead=saw.done();cuttingHead.add(band);cuttingHead.name='Bandsaw head';
  moving(cuttingHead,o=>{
    let y=1.524;
@@ -251,7 +251,7 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
      stepX:back>0?-.69:.69,stepZ:back>0?.72:-.72})
  });
  wall(x,S.z-.209,1.521,1.21,2.186,'saw');
- flag(x+.46,2.75,z,'Saw operator',s.personnel?'personnel':'stock',()=>!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw'):p.bays.some(m=>sawing(p,m)&&m.done<m.target)))
+ flag(x+.46,2.75,z,'Saw operator',s.personnel?'personnel':'stock',()=>onShift(s)&&!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw'):p.bays.some(m=>sawing(p,m)&&m.done<m.target)))
 }
 export function stations(p,scene,add,moving,wall,flag){
  const b=new Parts(),s=p.shop,j=sawBay(p),rear=sawOrders(p).slice(0,2);
@@ -269,7 +269,7 @@ export function stations(p,scene,add,moving,wall,flag){
      placeMillStock(p,m,i,scene,add)
    }
    const h=machineSize(m).h;
-   flag(mx,h+.674,z,tag(m)+' operator',s.personnel?'personnel':'crew',()=>!hasOperator(s,m)&&m.done<m.target&&(!s.personnel||crewNeeded(p,m.id)));
+   flag(mx,h+.674,z,tag(m)+' operator',s.personnel?'personnel':'crew',()=>onShift(s)&&!hasOperator(s,m)&&m.done<m.target&&(!s.personnel||crewNeeded(p,m.id)));
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });
  if(scene.barStages.size)barAttendant(p,scene);
@@ -287,7 +287,7 @@ export function stations(p,scene,add,moving,wall,flag){
      rig.pose({time:t,walk:a.walk,stride:a.stride,look:.11})
    })
  }
- flag(home,2.578,doorZ(p),'Driver','crew',()=>!driveOK(s)&&p.bays.length);
+ flag(home,2.578,doorZ(p),'Driver','crew',()=>onShift(s)&&!driveOK(s)&&p.bays.length);
  packingStations(p,scene,moving,wall,flag);
  add(b.done())
 }

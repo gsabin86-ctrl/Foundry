@@ -2,7 +2,7 @@ import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
 import {beltTime,ease,depositTime} from './transfer.mjs';
 import {routePlan,quarantine} from './process-route.mjs';
-import {seatingSeconds,shelfOffset,returnSeconds} from './outfeed.mjs';
+import {seatingSeconds,shelfOffset,returnSeconds,gripEnd} from './outfeed.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {stationMotion,swissOutfeed,loadPocket,binLift} from './swiss-handling.js';
 import {swissTray} from './swiss-tray.js';
@@ -79,16 +79,19 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  };
 
  function render(items,preview=false){
-   const live=preview||scene.layers.flow,enabled=active(p.shop,m);
+   const live=preview||scene.layers.flow,enabled=active(p.shop,m),staff=preview||hasOperator(p.shop,m);
    const now=preview?sample.time+offset:m.seconds;
    sample.probe=null;
-   if(mill)sample.tending=scene.engines.get(m.id).run(now,enabled||preview,preview||hasOperator(p.shop,m),preview);
+   if(mill)sample.tending=scene.engines.get(m.id).run(now,enabled||preview,staff,preview);
    for(const v of times)v.current=null;
    for(const item of items){
      const {n,t,h,qty,bad,size}=item,o=preview?(demo??=fixture()):carrier(n,size,!!item.bin);
-     const [x,y]=position(t,h);
+     // Rest a hand-carried bin on the shelf or rollers while the worker
+     // is away. The handoff clock itself resumes where it stopped.
+     const pose=!staff&&t>=0&&t<exchange?(t<exchange/2?0:exchange):t;
+     const [x,y]=position(pose,h);
      o.visible=live;o.payload.visible=!mill||t>=depositTime-beltTime-1e-8;
-     o.position.set(x,seat+(t<exchange&&t>=0?binLift(t):0),y);
+     o.position.set(x,seat+(pose<exchange&&pose>=0?binLift(pose):0),y);
      const u=t>handoff?ease(t,handoff,period):0;
      const fall=o.fill?seat+o.bottom-.953:drop;
      o.payload.position.set((cartX-stopX)*u,.062*Math.sin(u*Math.PI)-fall*u*u,(cartZ-stopZ)*u);
@@ -162,6 +165,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        const total=outfeedPockets(m,held);
        phase=m.auto?total.phase:held?seatingSeconds+held.t:
          tray.count&&tray.settle>0?seatingSeconds+returnSeconds-tray.settle:null;
+       if(phase!=null&&phase<gripEnd&&!hasOperator(p.shop,m))phase=0;
        loadPocket(loading,total.visible,size,phase)
      }
    }

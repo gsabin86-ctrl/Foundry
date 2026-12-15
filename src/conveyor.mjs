@@ -3,6 +3,7 @@
 import {advanceRail,railReleased} from './rail.mjs';
 import {routePlan} from './process-route.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
+import {finishReady} from './shift.mjs';
 import {seatingSeconds,returnSeconds} from './outfeed.mjs';
 import {credit} from './trays.mjs';
 const liveBelts=new WeakMap(),plans=new WeakMap();
@@ -83,6 +84,11 @@ function move(fleet,unit,dt,ready){
  const {lane,item}=unit,{gate,dwell}=lane;
  if(lane.blocked&&item.t<lane.exchange)return false;
  let time=item.t+dt;
+ // Roll up to the next unstaffed station, or hold the current operation
+ // at its exact progress if the shift ended partway through it.
+ for(const stage of lane.unstaffed)if(item.t<stage.stop){
+   time=Math.min(time,Math.max(item.t,stage.begin));break
+ }
  if(!ready&&item.t<gate+dwell)time=Math.min(time,Math.max(item.t,gate-.58));
  const end=lane.end(item.h);
  let pos=lane.position(Math.min(time,end),item.h);
@@ -108,6 +114,7 @@ function step(p,lanes,delta,ready){
  const fleet=[];
  for(const lane of lanes){
    const {m,state}=lane;
+   lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
    if(!m.tray)arrivals(lane,delta);
    for(const item of state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)});
    if(m.tray){

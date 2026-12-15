@@ -155,7 +155,7 @@ export function logistics(ctx,type,widgets,chosen){
  const stage=m=>logistics(ctx,'stock',widgets,m.id);
  const intake=id=>logistics(ctx,'intake',widgets,id);
  const row=m=>`<div class="order"><div class="kicker">${label(m)}</div><h3>${getJob(m)[0]}</h3><div class="smallText">${spec(m)} · ${fmt(m.target)} pieces ordered</div></div>`;
- const gate=m=>!stockFits(m)?'Incompatible stock · start a new lot in Work order':l.haul?.id===m.id&&!l.haul.placed?l.haul.source==='inbound'?'Unloading flatbed':l.haul.source==='feed'?'Taking length to saw':'Delivering to machine':m.stock.ordered?sawing(p,m)&&m.stock.square?'Next bundle waiting for rack space':'Vendor dispatched':l.sawId===m.id?(staffed(s,'attendant')?'Saw · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s left':'Saw paused'):m.stock.want?'Staging queued':freeStock(p,m)?'Ready to stage':sawing(p,m)&&(m.stock.square||m.stock.remnant)?(staffed(s,'attendant')?'In saw queue':'Saw needs staff'):'Awaiting material';
+ const gate=m=>!stockFits(m)?'Incompatible stock · start a new lot in Work order':l.haul?.id===m.id&&!l.haul.placed?l.haul.source==='inbound'?'Unloading flatbed':l.haul.source==='feed'?'Taking length to saw':'Delivering to machine':m.stock.ordered?sawing(p,m)&&m.stock.square?'Next bundle waiting for rack space':'Vendor dispatched':l.sawId===m.id?(staffed(s,'attendant')?'Saw · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s left':'Saw paused'):m.stock.want?'Staging queued':freeStock(p,m)?'Ready to stage':sawing(p,m)&&(m.stock.square||m.stock.remnant)?(staffed(s,'attendant')?'In saw queue':onShift(s)?'Saw needs staff':'Saw off shift'):'Awaiting material';
  const m=p.bays.find(q=>q.id===chosen)||p.bays[0];
  if(chosen!=null&&type==='stock'&&m){
    const a=m.stock,bar=roundStock(m),units=bar?'bars':'blanks',free=freeStock(p,m),max=limit(p,m,false),dest=bar?'Waist rack':'Receiving dock';
@@ -178,7 +178,7 @@ export function logistics(ctx,type,widgets,chosen){
      if(ready)requestStock(n,v,val('stageQty'));
      if(!change(n,ctx.id))return false;
      if(ready)toast(a.staged?(bar?'Queued · waiting for the waist rack':'Queued · waiting for the receiving dock'):
-         driveOK(s)?'Staging request sent to the forklift':'Queued · driver needed')
+         driveOK(s)?'Staging request sent to the forklift':onShift(s)?'Queued · driver needed':'Queued · driver off shift')
    });
    if(ready){
      const sync=()=>$('trips').textContent='  '+Math.ceil(val('stageQty')/maxLoad)+(Math.ceil(val('stageQty')/maxLoad)===1?' forklift trip':' forklift trips');
@@ -197,7 +197,7 @@ export function logistics(ctx,type,widgets,chosen){
    pop('Shared CNC bandsaw',`${check('hasSaw','Install a shared CNC bandsaw',l.saw)}
     <div ${s.personnel?'hidden':''}>${check('attendant','Assign one saw operator per shift',l.attendant)}</div>
     ${s.personnel&&l.saw?'<button type="button" class="lightBtn" id="sawStaff">'+icon('User')+' Assign saw operator '+icon('ChevronRight')+'</button>':''}
-    <div class="summary">${title('Saw',!l.saw?'Off floor':!staffed(s,'attendant')?'Operator needed':running?tag(running)+' · '+metals[running.material].short:'Ready')+title('Blanks produced',fmt(l.cutCount))+title('Yield per 12 ft length',(running?lengthYield(running):sawYield)+' blanks')+(!running?'':title('Current length',lengthYield(running)-running.stock.remnant+' cut · '+running.stock.remnant+' left')+title('Current blank',Math.ceil(sawCycle(l,running)-l.cutTime)+' s left'))}</div>
+    <div class="summary">${title('Saw',!l.saw?'Off floor':!onShift(s)?'Off shift':!staffed(s,'attendant')?'Operator needed':running?tag(running)+' · '+metals[running.material].short:'Ready')+title('Blanks produced',fmt(l.cutCount))+title('Yield per 12 ft length',(running?lengthYield(running):sawYield)+' blanks')+(!running?'':title('Current length',lengthYield(running)-running.stock.remnant+' cut · '+running.stock.remnant+' left')+title('Current blank',Math.ceil(sawCycle(l,running)-l.cutTime)+' s left'))}</div>
     ${sawBay(p)>=0?btn('viewSaw','View CNC bandsaw')+`<h3>Staging by work order</h3>
     ${p.bays.filter(v=>sawing(p,v)).map(v=>{
       const f=blankFlow(p,v);
@@ -249,7 +249,7 @@ export function logistics(ctx,type,widgets,chosen){
    click('receivingCrib',()=>ctx.panel('crib',m?.id));
    click('seeReceiving',()=>zoom(ctx.receiving))
  }
- const sawLink=link('sawSetup','CNC bandsaw · '+(!l.saw?'Install':!staffed(s,'attendant')?'Operator needed':l.sawId?'Cutting':'Ready'));
+ const sawLink=link('sawSetup','CNC bandsaw · '+(!l.saw?'Install':!onShift(s)?'Off shift':!staffed(s,'attendant')?'Operator needed':l.sawId?'Cutting':'Ready'));
  if(!m){
    pop('Receiving',`${bay}<p>Add a machine and select a work order before ordering material.</p>${sawLink}${archive}`,'Done');
    receivingLinks();click('sawSetup',sawPanel);return
@@ -285,7 +285,7 @@ export function logistics(ctx,type,widgets,chosen){
     if(match&&$('poQty'))$('poQty').value=count;
     const qty=a.ordered||val('poQty'),max=limit(p,q,true),needSaw=!bar&&q.stock.method==='saw'&&!l.saw;
     if($('poQty'))$('poQty').previousElementSibling.textContent='Order quantity · '+stockLabel(q);
-    $('poInfo').textContent=!stockFits(m)?'Start a new lot at the machine before ordering the required bar.':needSaw?'Install the CNC bandsaw below to receive long stock.':!max?'Check vehicle limits. One unit exceeds capacity.':fmt(qty)+' '+(qty===1?stockLabel(q).slice(0,-1):stockLabel(q))+'  →  '+fmt(qty*size)+' pieces · '+(bar?magazine(q)+' bars per magazine · ':'')+Math.ceil(qty/max)+(Math.ceil(qty/max)===1?' flatbed trip. ':' flatbed trips. ')+(driveOK(s)?'One bundle per visit. Stock posts after put-away.':'Assign a forklift driver.');
+    $('poInfo').textContent=!stockFits(m)?'Start a new lot at the machine before ordering the required bar.':needSaw?'Install the CNC bandsaw below to receive long stock.':!max?'Check vehicle limits. One unit exceeds capacity.':fmt(qty)+' '+(qty===1?stockLabel(q).slice(0,-1):stockLabel(q))+'  →  '+fmt(qty*size)+' pieces · '+(bar?magazine(q)+' bars per magazine · ':'')+Math.ceil(qty/max)+(Math.ceil(qty/max)===1?' flatbed trip. ':' flatbed trips. ')+(driveOK(s)?'One bundle per visit. Stock posts after put-away.':onShift(s)?'Assign a forklift driver.':'Unloading starts next shift.');
     if(saw&&!needSaw&&!a.ordered&&max){
       if(!needed)$('poInfo').textContent+=' The lot is covered. This purchase adds surplus stock.';
       else if(qty<needed)$('poInfo').textContent+=' Order another '+fmt(needed-qty)+' length'+(needed-qty===1?'':'s')+' later to finish the lot.'

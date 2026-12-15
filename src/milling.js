@@ -7,6 +7,7 @@ import {metals} from './ops.mjs';
 import {millPose,millProgram,millFeatures,millScale} from './mill-path.mjs';
 import {flutes} from './mill-rates.mjs';
 import {millStock} from './mill-stock.js';
+import {warmSpindle} from './spindle-warmup.mjs';
 
 const graphite=0x202c35,rail=0x65737e,steel=0x91a0aa,bright=0xccd3d5,ink=0x10181e;
 const ivory=0xd6dcdd,blue=0x154285,orange=0xf08624,bronze=0xd6a654;
@@ -517,9 +518,20 @@ export function milling(m){
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
  const {blocks,duration,first,last}=millProgram(m);
+ const park=millPose(0,m);
  const findChange=u=>[first,last].some(b=>u*duration>b.start&&u*duration<=b.end)?u:(first.start+.01)/duration;
- return {root,duration,findChange,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null){
+ return {root,duration,findChange,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null){
    const pose=millPose(phase,m);
+   if(warmElapsed!=null||a?.poweredDown){
+     // Lift the spindle and stow the changer. Leave the saved sweep,
+     // fixture orientation and held tool intact for the interrupted cut.
+     const warm=warmSpindle(warmElapsed??0);
+     pose.stage=a?.poweredDown?'Powered down':'Spindle warm-up';
+     pose.tip=park.tip;pose.axes.Z=park.axes.Z;pose.spin-=warm.angle;
+     pose.change=pose.exchange=null;pose.contact=pose.rapid=false;
+     pose.feedRate=pose.ipm=pose.rotaryDps=pose.mrr=pose.docMM=pose.widthMM=0;
+     pose.rpm=Math.round(warm.rpm)
+   }
    // Use the same swept solid in the gripper, on the parallels and
    // during cutting. Change parent only at coincident docking poses.
    const inVise=!a||a.loaded;

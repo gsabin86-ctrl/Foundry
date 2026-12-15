@@ -5,7 +5,7 @@ import {sackSize} from './shipping.mjs';
 import {deck,vendorCrate} from './transport.js';
 import {sackPath,pendingBag,bagX} from './handling.mjs';
 import {stockPath} from './drive.mjs';
-import {driveOK} from './materials.mjs';
+import {driveOK,onShift} from './materials.mjs';
 import * as T from 'three';
 import {Parts,forklift} from './models.js';
 import {driver} from './amenities.js';
@@ -307,11 +307,10 @@ export function waste(p,scene,add,moving,wall){
     if(square&&load)flats.update(m,h.qty);
     if(!bar&&load&&h.source!=='inbound')loadPallet.update(m,h.qty);
     else if(!bar)block.update(h.qty)
-   }else if(!driveOK(s))pose.label='Driver needed';
-   else pose.label='Ready for requests';
+   }else pose.label='Ready for requests';
    for(const wheel of wheels)wheel.rotation.y=-(pose.wheel||0);
    if(driverModel)driverModel.visible=driveOK(s);
-   scene.truckPose=driveOK(s)?pose:{...pose,label:'Driver needed'};
+   scene.truckPose=driveOK(s)?pose:{...pose,label:onShift(s)?'Driver needed':'Driver off shift'};
    o.position.set(pose.x,0,pose.z);o.rotation.y=-pose.a;carriage.position.y=pose.l;mast.position.y=pose.l*.52;
    for(let j=0;j<sleeves.length;j++){
      const stroke=(pose.tip??forkLength)-forkLength;

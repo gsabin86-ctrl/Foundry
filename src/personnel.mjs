@@ -5,13 +5,13 @@ import {sawDemand,sawCapacity} from './saw.mjs';
 import {stopped,gateHold} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits,lengthYield} from './workpieces.mjs';
+import {onShift as working,warming} from './shift.mjs';
 export {crewPath,crewPose} from './crew-path.mjs';
 
 // One named roster is the staffing template for each scheduled shift.
 // A worker can reserve a post, take calls from a home station, or float.
 const codes={swiss:'SL',turn:'TC',mill:'VM',five:'MT'};
 const skills=[...Object.keys(codes),'saw'];
-const working=s=>s.minutes%1440<s.shifts*s.shiftHours*60;
 const maxCrew=50;
 export function stations(p){
  const result=[];
@@ -216,7 +216,7 @@ export function crewBoundary(p,minutes){
  const s=p.shop;
  if(!s.personnel||!working(s))return minutes;
  for(const w of s.personnel.workers)if(w.to!=null)minutes=Math.min(minutes,(w.travel-w.walk)/60);
- for(const m of p.bays)if(!m.auto&&m.stock.operator&&m.stock.local&&m.done<m.target&&m.cycle-m.seconds>1e-7)
+ for(const m of p.bays)if(!m.auto&&!warming(s,m)&&m.stock.operator&&m.stock.local&&m.done<m.target&&m.cycle-m.seconds>1e-7)
    minutes=Math.min(minutes,(m.cycle-m.seconds)/60);
  return minutes
 }

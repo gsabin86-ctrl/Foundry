@@ -1,6 +1,8 @@
 import {outfeedPockets} from './rail.mjs';
 import {exchangeSeconds} from './outfeed.mjs';
-import {machineState} from './machine-state.mjs';
+import {hallLighting} from './night.js';
+import {warmupSeconds,warmRemaining} from './shift.mjs';
+import {machineState,spindleStart} from './machine-state.mjs';
 import {warehouseRack} from './warehouse-rack.js';
 import {warehouseColumns,warehouseSpot,rackPitch,rackCode} from './warehouse-layout.mjs';
 import {storageTrip} from './warehouse.mjs';
@@ -170,19 +172,15 @@ export class View{
   });
   addEventListener('keyup',e=>delete this.held[e.code]);addEventListener('blur',()=>{this.held={};this.drag=null});
   new ResizeObserver(()=>this.resize()).observe(el);
+  this.lighting=hallLighting(this);
   this.resize();this.thumbnails();this.theme();
   this.roof=null;
   requestAnimationFrame(t=>this.render(t))
  }
  theme(){
   this.dark=document.documentElement.dataset.theme==='dark';
-  this.sky.intensity=this.dark?.91:1.17;this.sun.intensity=this.dark?1.46:1.58;
-  this.scene.environmentIntensity=this.dark?.414:.468;
-  this.fill.intensity=this.dark?.59:.76;
-  this.sky.color.set(this.dark?0xd5e9ff:0xf6fbff);
-  this.sky.groundColor.set(this.dark?0x889dc1:0xd6e2f5);
-  if(this.walk)this.scene.background=new T.Color(this.dark?0x101923:0xd1e1ed);
   if(this.plan){retint(this.world,this.dark);this.surface();this.renderer.shadowMap.needsUpdate=true}
+  this.lighting.update(true)
  }
  thumbnails(){
    const obj=new T.Group();this.scene.add(obj);
@@ -268,6 +266,7 @@ export class View{
    this.taskLight.position.set(x+Math.sin(yaw)*.67,crib?2.45:1.96,z+Math.cos(yaw)*.67);
    this.taskLight.intensity=crib?1.27:.91
   }
+  this.taskLight.intensity*=1-this.scene.userData.night;
   c.left=-this.span/2;c.right=this.span/2;
   const offset=.019*clamp((1.56-this.angle)/.12,0,1)*clamp((this.span/this.width-.033)/.02,0,1);
   c.top=this.span*(.5+offset)/q;c.bottom=this.span*(offset-.5)/q;c.updateProjectionMatrix();
@@ -325,6 +324,7 @@ export class View{
   this.renderer.shadowMap.needsUpdate=true
  }
  surface(){
+  this.lighting.invalidate();
   if(this.floor)release(this.floor);
   this.floor=slab(this.plan,this.layers,this.cinema?null:this.selection);this.world.add(this.floor)
  }
@@ -342,6 +342,7 @@ export class View{
    if(this.plan!==p)this.trayFollow=null;
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=delta;
    this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
+   this.lighting.restore();
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
    const W=p.width*ft,D=p.depth*ft,back=-D/2+pitch/2,over=report(p).left<0;
@@ -388,6 +389,16 @@ export class View{
    const onClick=id=>this.onSelect(id);
    warehouseRack(p,add,moving,wall);
    stations(p,this,add,moving,wall,flag);finalGate(p,this,add,moving,wall);
+   // The first conveyor callback poses every mill, including later bays.
+   // Set the whole floor's power and warm-up state before that callback.
+   this.sim.push(()=>{
+     for(const engine of this.engines.values()){
+       const signal=machineState(p.shop,engine.m);
+       engine.cover.signal.set(signal.state);
+       engine.poweredDown=signal.state==='off';
+       engine.warmElapsed=signal===spindleStart?warmupSeconds-warmRemaining(p.shop,engine.m):null
+     }
+   });
    const b=new Parts();
    p.bays.forEach((m,i)=>{
     const z=center(p,i),spec=installed(m),hw=spec.w/2;
@@ -404,14 +415,15 @@ export class View{
       this.poseDoor(engine,engine.opening)
     }
     this.engines.set(m.id,engine);
-    this.sim.push(()=>cover.signal.set(machineState(p.shop,m).state));
     if(roundStock(m))this.sim.push(()=>{
       if(this.study)return;
       const run=active(p.shop,m);
       // Interior motion is most useful on approach, in Walk and in the cutaway.
       const close=this.walk||this.scale>1.65||this.selection===m.id||this.cinema?.subject===m.id;
-      if(!engine.drawn||run!==engine.live||close&&run){
-        engine.turnPose=cut.update(m.seconds/m.cycle,m.seconds,run);
+      const warm=engine.warmElapsed!==null;
+      if(!engine.drawn||run!==engine.live||warm!==engine.warming||close&&(run||warm)){
+        engine.turnPose=cut.update(m.seconds/m.cycle,m.seconds,run,engine.warmElapsed);
+        engine.warming=warm;
         engine.drawn=true;engine.live=run
       }
     });
@@ -455,6 +467,7 @@ export class View{
    this.roof.traverse(o=>{o.castShadow=false});
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back+.16],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
+   this.lighting.update(true)
  }
  trackPose(dt,x,y,z,width,angle,yaw){
    // Follow is opt-in. Ease the view even when consecutive loads change
@@ -566,7 +579,7 @@ export class View{
    this.walk=walk;this.held={};this.syncPipes();
   if(this.selection!==null){const saved=this.selection;this.selection=walk?null:saved;this.surface();this.selection=saved}
   this.roof.visible=walk;this.highlight(null);this.guide.visible=false;
-   this.scene.background=walk?new T.Color(this.dark?0x101923:0xd1e1ed):null;
+   this.scene.background=walk?new T.Color(this.dark?0x101923:0xd1e1ed):null;this.lighting.invalidate();
    if(walk){
     const index=this.plan.bays.findIndex(m=>m.id===id);
     const z=center(this.plan,index<0?Math.min(1,Math.max(0,this.plan.bays.length-1)):index);
@@ -615,7 +628,7 @@ export class View{
   this.feedback(p.x,p.z,this.look)
  }
  startStudy(m,j,frame){
-  this.endStudy();
+  this.endStudy();this.lighting.studio();
   const machine=j===-1,enclosure=j===-2,robot=j===-3,tender=this.tenders.get(m.id),bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
   const {d}=installed(m),z=center(this.plan,i);
   const final=j===-4;
@@ -806,6 +819,7 @@ export class View{
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}
     this.update?.(t,changed||resized)
   }
+  this.lighting.update();
   if(this.cinema){
     this.cinema.render(elapsed);
     requestAnimationFrame(time=>this.render(time));return
