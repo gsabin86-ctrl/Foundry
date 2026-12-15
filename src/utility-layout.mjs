@@ -3,7 +3,7 @@ import {center,ft,pitch,mx,out,tag,stageX} from './shop.mjs';
 import {steps} from './ops.mjs';
 import {lab} from './climate.mjs';
 import {qcActive} from './qc.mjs';
-import {pickup} from './handling.mjs';
+import {pickup,extraKit,barRobot} from './handling.mjs';
 import {sawBay,sawLayout} from './drive.mjs';
 import {cribSpots} from './tool-layout.mjs';
 import {storageTypes,cribName} from './tooling.mjs';
@@ -55,6 +55,12 @@ export function utilityPlan(p){
    const z=center(p,i),name=tag(m),{w,d,h}=machineSize(m),left=mx-w/2,rear=z-.402*d;
    drop(m.phase===3?'three':'single',name,m.amps,left+.185,h+.026,rear,i);
    drop('air',name,m.flow+(m.auto?m.extra:0),left+.393,h+.026,rear,i);
+   const kit=extraKit(m);
+   if(kit){
+     const point=barRobot(m)?[-5.94,2.62,z-.59]:[mx+w/2+.73,2.14,z+2.30];
+     drop('three',name+' · '+kit.name,kit.amps,...point,i);
+     drop('air',name+' · '+kit.name,kit.air,point[0]+.08,point[1],point[2],i)
+   }
    if(m.press)drop('three',name+' · Briquetter',m.pressAmps,pickup-.997,2.017,z-2.41,i);
    m.route.forEach((key,j)=>{
      const step=steps[key],label=name+' · '+(j+1)+' '+step.name,x=stageX(j,m.route.length,m);

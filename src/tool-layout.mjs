@@ -1,3 +1,4 @@
+import {swissRobot,millRail} from './handling.mjs';
 import {center,ft} from './shop.mjs';
 import {cribLoad,hasHolders,hasTable} from './tooling.mjs';
 
@@ -12,7 +13,9 @@ export function cellSpots(p,i){
  const m=p.bays[i],z=center(p,i);
  // Align the fronts across from the finishing stations. Keep the west
  // end clear of the machinist's path between the vise and the rollers.
- const front=z+2.19;
+ // The process rail occupies the drawer side of the usual row. Keep
+ // cabinets facing the aisle behind the line, clear of the reject chute.
+ const front=z+(swissRobot(m)||millRail(m)?-2.475:2.19);
  const spot=(type,x)=>({type,x,z:front+sizes[type].d/2,yaw:Math.PI,...sizes[type]});
  const row=[spot('box',1.73)];
  // The south exit spans x=3.268…4.584. When there is less than a metre

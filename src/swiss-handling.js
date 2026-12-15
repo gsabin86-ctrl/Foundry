@@ -1,6 +1,7 @@
 import {Vector3,Matrix4,InstancedMesh} from 'three';
 import {finishedTurn} from './turning-metal.js';
 import {metals} from './ops.mjs';
+import {handLoading} from './handling.mjs';
 import {carriageX} from './rail.mjs';
 import {swissArm} from './swiss-arm.js';
 import {person} from './people.js';
@@ -101,7 +102,7 @@ export function swissOutfeed(plan,shop,b,add,wall,engine){
  wall(X,Z,.471,.413,1.622,m.id);
  return {root,pose(o,t,exchange,clock){
    operator.dress(operatorAt(shop,m.id));
-   root.visible=hasOperator(shop,m)&&!m.stock.transfer&&cartCrew(shop,m)!=='operator';
+   root.visible=hasOperator(shop,m)&&!handLoading(m)&&cartCrew(shop,m)!=='operator';
    if(!root.visible)return;
    const carry=exchange!=null,active=carry||t!=null;
    const phase=carry?exchange:t??0;

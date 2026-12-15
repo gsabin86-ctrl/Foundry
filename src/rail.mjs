@@ -1,39 +1,55 @@
 import {seatingSeconds,gripEnd} from './outfeed.mjs';
 import {ease,interpolate} from './transfer.mjs';
 
+const eps=1e-8;
+const travel=(home,from)=>.32+Math.abs(from-home)/1.85;
 // The carriage follows one load as far as its last automatic operation.
-// Staffed operations and the central QC room do not claim the Swiss arm.
-export function railPlan(start,times,first){
- const home=start+.31,stops=times.filter(v=>v.handle);
+// Mill pallets arrive from a separate tending arm. Start the second rail
+// .485 m beyond its guard line, leaving room for the .38 m track end.
+export function railPlan(start,times,first,mill=false){
+ const home=start+(mill?.855:.31),stops=times.filter(v=>v.handle);
  let prev=home,depart=0;
  for(const v of stops){
-   v.from=prev;v.depart=depart;v.dock=v.x-.28;
+   v.from=prev;v.depart=depart;v.dock=mill?Math.max(home,v.x-.28):v.x-.28;
    prev=v.dock;depart=v.stop-.27
  }
  const last=a=>a.h&&first>=0?times[first]:stops.at(-1);
- const finish=a=>a.size>1?last(a)?.stop??0:0;
+ const finish=a=>mill||a.size>1?last(a)?.stop??0:0;
+ const release=stops.at(-1)?.stop??0;
+ const returnAt=mill?release+travel(home,prev):0;
  function position(t){
    for(const v of stops){
      if(t<v.stop-.27)return interpolate(v.from,v.dock,ease(t,v.depart,v.begin+.27))
    }
-   return prev
+   return mill?interpolate(prev,home,ease(t,release,returnAt)):prev
  }
- return {home,end:prev,finish,position,last}
+ return {home,end:prev,finish,position,last,mill,returnAt}
 }
-const eps=1e-8;
-const travel=(rail,back)=>.32+Math.abs(back.from-rail.home)/1.85;
-export const riding=(rail,a)=>!a.waiting&&a.t<rail.finish(a)-eps;
-export function carriageX(rail,tray){
- const back=tray.back;
- if(back)return interpolate(back.from,rail.home,ease(back.t,0,travel(rail,back)));
- const item=tray.loads.find(a=>riding(rail,a));
+// A second mill pallet may sit on the discharge rollers at t=0 while
+// its predecessor still owns the arm or the carriage is returning.
+export const riding=(rail,a)=>!a.waiting&&(!rail.mill||a.t>0)&&a.t<rail.finish(a)-eps;
+export function carriageX(rail,state){
+ const back=state.back;
+ if(back)return interpolate(back.from,rail.home,ease(back.t,0,travel(rail.home,back.from)));
+ const item=(rail.mill?state.items:state.loads).find(a=>riding(rail,a));
  return item?rail.position(item.t):rail.home
 }
 export function railReleased(lane,a,old){
  const {rail,m}=lane;
- if(!rail||!a.qty||!a.size||a.size===1)return;
+ if(!rail||!rail.mill&&(!a.qty||!a.size||a.size===1))return;
  const until=rail.finish(a);
- if(old<until-eps&&a.t>=until-eps)m.tray.back={from:rail.last(a).dock,t:old-until}
+ const state=rail.mill?lane.state:m.tray;
+ if(old<until-eps&&a.t>=until-eps)state.back={from:rail.last(a).dock,t:old-until}
+}
+export function backSeconds(rail,state){
+ return state.back?Math.max(0,travel(rail.home,state.back.from)-state.back.t):Infinity
+}
+export function returnHome(rail,state,delta){
+ if(!state.back)return 0;
+ const left=backSeconds(rail,state);
+ if(left<=delta+eps)state.back=null;
+ else state.back.t=Math.max(0,state.back.t+delta);
+ return Math.min(delta,left)
 }
 
 // A cutoff can occur while the arm is at the CMM. Keep its serial in
@@ -41,12 +57,7 @@ export function railReleased(lane,a,old){
 // belt waits for the last placement, even at fast forward or on reload.
 export function advanceRail(lane,elapsed,delta){
  const {rail,m,pending}=lane,t=m.tray;
- let used=0;
- if(t.back){
-   used=Math.min(delta,travel(rail,t.back)-t.back.t);
-   t.back.t+=used;
-   if(t.back.t>=travel(rail,t.back)-eps)t.back=null
- }
+ let used=returnHome(rail,t,delta);
  const head=pending[0];
  if(t.back||t.loads.some(a=>riding(rail,a)||!a.waiting&&a.t<.43-eps))return Infinity;
  while(t.picks.length){

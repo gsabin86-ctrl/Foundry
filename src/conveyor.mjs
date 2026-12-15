@@ -1,7 +1,8 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
-import {advanceRail,railReleased} from './rail.mjs';
+import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs';
 import {routePlan} from './process-route.mjs';
+import {gateHold,handLoading} from './handling.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
 import {finishReady} from './shift.mjs';
 import {seatingSeconds,returnSeconds} from './outfeed.mjs';
@@ -26,7 +27,9 @@ export function readPhases(phases){
      if(!a||!count(a.n)||a.n<=previous||a.n>v.sent||!Number.isFinite(a.t)||a.t<0||a.t>600||typeof a.h!=='boolean')break;
      previous=a.n;items.push({n:a.n,t:a.t,h:a.h})
    }
-   if(items.length===v.items.length)result.push([id,{key:v.key,done:v.done,held:v.held,sent:v.sent,seconds:v.seconds,items,
+   const b=v.back;
+   const back=b&&Number.isFinite(b.from)&&b.from>=0&&b.from<=7&&Number.isFinite(b.t)&&b.t>=0&&b.t<5?{from:b.from,t:b.t}:null;
+   if(items.length===v.items.length)result.push([id,{key:v.key,done:v.done,held:v.held,sent:v.sent,seconds:v.seconds,items,...(back?{back}:{}),
      exceptions:v.exceptions.filter(n=>count(n)&&n>v.sent&&n<=v.done)}])
  }
  return result
@@ -81,8 +84,11 @@ function obstructed(fleet,self,[x,z]){
  return false
 }
 function move(fleet,unit,dt,ready){
- const {lane,item}=unit,{gate,dwell}=lane;
+ const {lane,item}=unit,{gate,dwell,rail,state}=lane;
  if(lane.blocked&&item.t<lane.exchange)return false;
+ // Once a load has left the guarded stations the highway runs independently.
+ if(lane.hold&&item.t<rail.finish(item))return false;
+ if(rail?.mill&&!item.t&&(state.back||state.items.some(a=>riding(rail,a))))return false;
  let time=item.t+dt;
  // Roll up to the next unstaffed station, or hold the current operation
  // at its exact progress if the shift ended partway through it.
@@ -114,11 +120,12 @@ function step(p,lanes,delta,ready){
  const fleet=[];
  for(const lane of lanes){
    const {m,state}=lane;
+   lane.hold=lane.rail&&gateHold(m);
    lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
    if(!m.tray)arrivals(lane,delta);
    for(const item of state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)});
    if(m.tray){
-     lane.blocked=lane.exchange>0&&(!hasOperator(p.shop,m)||!!m.stock.transfer||cartCrew(p.shop,m)==='operator');
+     lane.blocked=lane.hold||lane.exchange>0&&(!hasOperator(p.shop,m)||handLoading(m)||cartCrew(p.shop,m)==='operator');
      lane.pending=[];
      for(const item of m.tray.loads){
        if(item.waiting)lane.pending.push(item);
@@ -130,12 +137,16 @@ function step(p,lanes,delta,ready){
  // Leading carriers move first. Downstream progress takes precedence
  // over new launches when a full belt backs up into a machine lane.
  fleet.sort((a,b)=>a.pos[1]-b.pos[1]||b.pos[0]-a.pos[0]);
- const robots=lanes.filter(l=>l.rail&&(l.m.tray.loads.length||l.m.tray.picks.length||l.m.tray.back));
+ const robots=lanes.filter(l=>l.rail&&!l.hold&&!l.mill&&(l.m.tray.loads.length||l.m.tray.picks.length||l.m.tray.back));
+ const mills=lanes.filter(l=>l.rail&&!l.hold&&l.mill&&(l.state.back||l.state.items.length||l.state.sent<l.last));
  let elapsed=0;
  do{
    const due=Math.min(...lanes.map(l=>l.m.tray||l.state.sent<l.last?l.due:Infinity));
-   if(!robots.length&&!fleet.length)elapsed=Math.min(delta,Math.max(elapsed,due));
-   const dt=Math.min(!robots.length&&fleet.length<=1&&due>delta?Infinity:.16,delta-elapsed);
+   if(!robots.length&&!fleet.length&&!mills.some(l=>l.state.back))elapsed=Math.min(delta,Math.max(elapsed,due));
+   let dt=Math.min(!robots.length&&fleet.length<=1&&due>delta?Infinity:.16,delta-elapsed);
+   // Release the next pallet at the instant the carriage reaches home,
+   // even when several complete transfers occur in one display frame.
+   for(const l of mills)dt=Math.min(dt,backSeconds(l.rail,l.state));
    elapsed+=dt;
    for(let i=0;i<fleet.length;){
      const u=fleet[i],{lane,item}=u;
@@ -148,7 +159,7 @@ function step(p,lanes,delta,ready){
    for(const lane of robots)lane.due=advanceRail(lane,elapsed,dt);
    for(const lane of lanes){
      const {m,state:s}=lane;
-     if((!m.tray&&s.sent>=lane.last)||lane.due>elapsed+eps)continue;
+     if(lane.hold||(!m.tray&&s.sent>=lane.last)||lane.due>elapsed+eps)continue;
      const pos=lane.position(0,false);
      if(obstructed(fleet,null,pos))continue;
      let item;
@@ -166,6 +177,7 @@ function step(p,lanes,delta,ready){
      const unit={lane,item,pos};fleet.push(unit);
      move(fleet,unit,age,ready)
    }
+   for(const l of mills)returnHome(l.rail,l.state,dt)
  }while(elapsed<delta-eps);
  for(const lane of robots)for(const pick of lane.m.tray.picks)if(pick.t<0)pick.t=0;
  for(const lane of lanes)if(lane.m.tray)for(const item of lane.pending){
@@ -181,7 +193,7 @@ export function advanceTraffic(p,delta,ready){
  for(const [i,m] of p.bays.entries()){
    if(!m.tray)continue;
    if(m.tray.settle>0){
-     const wait=!m.auto&&(!hasOperator(p.shop,m)||!!m.stock.transfer||cartCrew(p.shop,m)==='operator');
+     const wait=!m.auto&&(!hasOperator(p.shop,m)||handLoading(m)||cartCrew(p.shop,m)==='operator');
      m.tray.settle=wait?Math.min(seatingSeconds+returnSeconds,m.tray.settle):Math.max(0,m.tray.settle-delta)
    }
    if(!(m.tray.loads.length||m.tray.picks.length||m.tray.back)||lines.some(l=>l.m===m))continue;
@@ -199,6 +211,23 @@ export function advanceTraffic(p,delta,ready){
 }
 
 export function registerLane(p,scene,lane,ready){
+ // Edited routes and older saves may have launched several pallets before
+ // an arm was fitted. Keep the leader and re-queue the conflicting serials
+ // at the mill with any recorded inspection holds intact.
+ const {state,rail}=lane;
+ if(rail?.mill){
+   if(state.back&&!lane.times.some(v=>v.handle&&v.dock===state.back.from))state.back=null;
+   let occupied=false;
+   for(const [i,a] of state.items.entries()){
+     if(!riding(rail,a))continue;
+     if(occupied){
+       state.sent=a.n-1;
+       state.exceptions=state.items.splice(i).filter(item=>item.h).map(item=>item.n).concat(state.exceptions);
+       break
+     }
+     occupied=true;state.back=null
+   }
+ }else if(state.back)state.back=null;
  if(!scene.conveyors){
    const lines=scene.conveyors=[];
    liveBelts.set(p,scene);

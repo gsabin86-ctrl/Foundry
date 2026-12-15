@@ -31,7 +31,7 @@ try{
  const newShop=async()=>{await hit('#project');await hit('#newShop')};
  const stock='[data-system=stock]',rack=async()=>{await hit(stock);await hit('#reserveBlanks')};
  await hit('#toggle');
- assert.equal(await el('#revision').innerText(),'REV X');
+ assert.equal(await el('#revision').innerText(),'REV Y');
  await newShop();await el('#startWith').selectOption('reserve');
  await el('#newAmps').fill('200');await submit();
  await rack();

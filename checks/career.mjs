@@ -75,11 +75,11 @@ const add=(p,kind)=>edit(p,q=>assert(insert(q,unit(kind,q.next))),status(p).mode
  p=edit(p,route('grind','grind','wash'),86700);
  p=edit(p,route('grind','wash','grind'),0);
  p=edit(p,route('grind','wash'),-23400);
- p=edit(p,q=>{q.bays[0].auto=true;q.bays[0].tank.auto=true},52350);
+ p=edit(p,q=>{q.bays[0].auto=true;q.bays[0].tank.auto=true},80350);
  p=edit(p,q=>{q.shop.line.saw=true;q.shop.upgrade+=6500},53000);
  p=edit(p,q=>{q.shop.line.saw=false},-27900);
  p=edit(p,q=>{q.bays[0].price=9999999},0);
- p=edit(p,q=>{q.bays=[]},-Math.round((89800+39000+8700+52350)*.6));
+ p=edit(p,q=>{q.bays=[]},-Math.round((89800+39000+8700+80350)*.6));
  assert.equal(status(p).net,0);
  assert.equal(status(p).funding,3000000)
 }

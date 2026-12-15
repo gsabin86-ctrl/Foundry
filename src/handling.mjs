@@ -27,8 +27,21 @@ export const defaultBin=()=>({kg:0,shipped:0,cap:750,loads:0,sealed:0,bagSales:0
 export const truckState=()=>({liftTimeVersion:1,routeVersion:1,run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
 export const binFields=()=>({press:false,hopper:0,sack:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
-export const robotCell=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
-export const gateHold=m=>m.kind==='swiss'?!!m.headDoor:robotCell(m)&&(m.guard==='open'||m.guard==='reset');
+// Count installed arms, not feeders. An old tray can still be in transit
+// when the next order switches over to individual fixtures.
+export const swissRobot=m=>!!(m.auto&&m.kind==='swiss'&&(m.tray?.size>1||m.tray?.loads?.some(a=>a.size>1)));
+export const millTender=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
+export const millRail=m=>!!((m.kind==='mill'||m.kind==='five')&&(m.postRobot??m.auto)&&m.route?.some((_,i)=>!m.finishing?.[i]?.staffed));
+export const barRobot=m=>!!m.barRobot&&(m.kind==='swiss'||m.kind==='turn');
+export const handLoading=m=>!!m.stock?.transfer&&!barRobot(m);
+export const robotCell=m=>millTender(m)||swissRobot(m)||millRail(m);
+export const cellArms=m=>Number(millTender(m)||swissRobot(m))+Number(millRail(m))+Number(barRobot(m));
+// Illustrative add-on packages, separate from the original tending kit.
+export const magazineKit={name:'Bar loading gantry',cost:18000,amps:5,air:1};
+export const railKit={name:'Process robot',cost:28000,amps:8,air:1};
+export const extraKit=m=>barRobot(m)?magazineKit:millRail(m)?railKit:null;
+export const guardHold=m=>robotCell(m)&&(m.guard==='open'||m.guard==='reset');
+export const gateHold=m=>guardHold(m)||m.kind==='swiss'&&!!m.headDoor;
 export const stopped=(s,m)=>gateHold(m)||(m.press?pendingBag(s,m):(s.run?.id===m.id&&!s.run.placed||m.hopper>=m.boxLimit));
 export const tagged=(s,m)=>s.run?.id===m.id;
 export const bagTotal=(p,j)=>mass(p.shop.bins[j].sealed+p.bays.reduce((sum,m)=>sum+(m.material===j?m.sack:0),0));

@@ -1,3 +1,5 @@
+import {barRobot} from './handling.mjs';
+import {barGantry,gripAt as pick,seatAt as seat} from './bar-gantry.js';
 import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
@@ -13,12 +15,9 @@ import {operatorAt} from './personnel.mjs';
 const pi=Math.PI,sides=[-1,1];
 const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
  amber=0xf1a42c,rubber=0x1c242c;
-// The last 4.6 seconds cover releasing the bar and walking back to the
-// panel. A longer conventional lathe needs nearly five metres of travel.
-const pick=.24,seat=.77;
 // Until the loader clears the feeder, the inventory balance still
 // includes this bar in staged stock. Render it in exactly one place.
-export const handBar=m=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat;
+export const handBar=(m,s)=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat&&(barRobot(m)||onShift(s));
 export const seatedBar=m=>m.stock.staged>0&&m.stock.transfer>=seat;
 
 function cart(m,wheels){
@@ -135,13 +134,14 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
  const hand=barModel(m),bars=barModel(m,magazine(m));
  const operator=person(m.auto||!m.stock.operator?2:m.id);
  rack.name='Waist-height bar cart';stock.name='Staged round stock';
- hand.name='Bar in hands';bars.name='Feeder stock';
+ const gantry=barRobot(m)?barGantry(m,z,add,wall):null;
+ hand.name=gantry?'Bar in grippers':'Bar in hands';bars.name='Feeder stock';
  operator.root.name='Magazine loader';
  rack.position.set(barStand.x,0,z+barStand.z);
  stock.position.y=barStand.y;rack.add(stock);
  bars.position.z=z;
  add(bars);add(hand);add(operator.root);
- const stage={rack,stock,hand,magazine:bars,loader:operator,operator:operator.root,x:barStand.x,z:z+barStand.z};
+ const stage={rack,stock,hand,gantry,magazine:bars,loader:operator,operator:operator.root,x:barStand.x,z:z+barStand.z};
  scene.barStages.set(m.id,stage);
  // Preserve Walk's clearance margin and the selection box while the
  // cart is in transit. Its parked position must be free in the meantime.
@@ -162,13 +162,18 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
    }
    const loaded=Math.ceil(a.local/perBar(m)),seated=seatedBar(m);
    const staffed=onShift(p.shop);
-   hand.visible=staffed&&handBar(m);
+   hand.visible=handBar(m,p.shop);
    hand.update(m,hand.visible?[[0,0,0]]:[]);
    stock.update(m,Math.max(0,a.staged-Number(hand.visible||seated)));
    if(previous!==a.local||wasSeated!==seated){
      const count=loaded+Number(seated);
      bars.update(m,Array.from({length:count},(_,j)=>feederSeat(m,j)));
      previous=a.local;wasSeated=seated
+   }
+   if(gantry){
+     operator.root.visible=false;
+     gantry.update(feederSeat(m,loaded),hand);
+     return
    }
    operator.root.visible=staffed&&a.staged>0&&a.transfer>0;
    operator.dress(cartCrew(p.shop,m)==='support'?null:operatorAt(p.shop,m.id));

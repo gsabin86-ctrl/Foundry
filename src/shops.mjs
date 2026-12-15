@@ -93,8 +93,25 @@ export function swissTrayFloor(auto=true,job=1){
  advance(p,(m.cycle*m.tray.size-2)/60);
  return p
 }
-// Two real vendor deliveries. The Swiss specialist stays by the bar
-// machine. The floater finishes a blank before walking to the mill.
+// The Swiss has a second device at its magazine. At the mills, compare
+// a robot-tended vise with an operator handing off to a process robot.
+export function automationFloor(){
+ const p=swissTrayFloor(),swiss=p.bays[0];
+ p.name='Mixed automation';p.shop.phase3=350;
+ swiss.barRobot=true;swiss.target=500;swiss.stock.staged=3;swiss.stock.round-=3;
+ for(const kind of ['mill','five']){
+   const m=unit(kind,p.next);
+   m.auto=kind==='mill';m.postRobot=true;
+   m.route=m.auto?['deburr','optical']:['grind','cmm'];
+   m.finishing=m.route.map(finishDefaults);
+   if(!m.auto)m.finishing[0].staffed=true;
+   insert(p,m);
+   const cell=p.bays.find(a=>a.kind===kind);
+   cell.stock=stockFor(cell,false,true);
+   cell.target=24;cell.seconds=cell.cycle-(m.auto?8.1:12)
+ }
+ return p
+}
 // A short, paused demonstration. Leave the two Swiss cells enabled,
 // one waiting for its next bar, and run the five-axis route unattended.
 export function nightShiftFloor(){
@@ -108,6 +125,8 @@ export function nightShiftFloor(){
  return p
 }
 
+// Two real vendor deliveries. The Swiss specialist stays by the bar
+// machine. The floater finishes a blank before walking to the mill.
 export function sharedCrewFloor(){
  const p=emptyFloor(initial()),s=p.shop,l=s.line;
  p.name='Shared crew';l.saw=true;l.attendant=false;s.support=0;

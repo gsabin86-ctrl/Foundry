@@ -1,3 +1,4 @@
+import {barRobot} from './handling.mjs';
 import {handBar,seatedBar} from './bar-stage.js';
 import {inCycle} from './transfer.mjs';
 import {cribLoad} from './tooling.mjs';
@@ -165,9 +166,9 @@ export function logistics(ctx,type,widgets,chosen){
    const qty=Math.min(free,room),maxLoad=bar?max:Math.min(batch,max);
    const picked=bar?0:inCycle(m);
    pop('Stage material · '+tag(m),row(m)+`
-    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m)||seatedBar(m))))+' '+units+(bar&&handBar(m)?' · 1 in hand':''))}
+    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m,s)||seatedBar(m))))+' '+units+(bar&&handBar(m,s)?barRobot(m)?' · 1 gripped':' · 1 in hand':''))}
     ${bar?title('Magazine',(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title('Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
-    <div class="chipNote">${gate(m)} · ${bar?'A worker hand-loads the magazine from the waist rack. Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
+    <div class="chipNote">${gate(m)} · ${bar?(barRobot(m)?'The gantry loads one bar from the waist rack at a time. ':'A worker hand-loads the magazine from the waist rack. ')+'Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
     ${a.method==='saw'?sawReport(m):''}
     ${ready?ints('stageQty','Stage how many '+units+'?',Math.min(qty,bar?4:batch),qty,1)+`<div class="stockLine"><button type="button" class="subtle" id="whole">All remaining · ${fmt(qty)}</button><span id="trips" class="smallText"></span></div>`:`<p>${!stockFits(m)?'Start a new lot at the machine before staging.':!room?'The remaining job is covered.':!max?'Check your forklift load limit.':a.ordered?'Wait for put-away. Vendor stock cannot be staged in transit.':a.square||a.remnant?'Wait for the next blank. Check the bandsaw and operator in Receiving.':'No free stock for this lot. Order more at Receiving.'}</p>`}
     ${check('replenish','Auto-request when stock falls to 25%',a.autoStage)}

@@ -5,6 +5,7 @@ import {routePlan,quarantine} from './process-route.mjs';
 import {seatingSeconds,shelfOffset,returnSeconds,gripEnd} from './outfeed.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {stationMotion,swissOutfeed,loadPocket,binLift} from './swiss-handling.js';
+import {millHandling,millMotion} from './mill-handling.js';
 import {swissTray} from './swiss-tray.js';
 import {hasOperator,onShift} from './materials.mjs';
 import {inspectionMachine,workpiece} from './inspection.js';
@@ -39,14 +40,15 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
  });
  const state=laneState(scene,m,offset,period),tray=m.tray;
- const work=tray&&(tray.size>1||tray.loads.some(a=>a.size>1))?
+ const millRobot=mill&&!!plan.rail;
+ const work=millRobot?millHandling(plan,state,add,wall):tray&&(tray.size>1||tray.loads.some(a=>a.size>1))?
    swissOutfeed(plan,p.shop,b,add,wall,scene.engines?.get(m.id)):null;
  const holdPiece=workpiece(m);
  holdPiece.visible=false;add(holdPiece);
  const checkEnd=first>=0?times[first].stop:atGate+dwell;
  const pallets=[],assigned=new Map();
  function fixture(size=tray?.size,bin=!m.auto){
-   const o=size>1?swissTray({...m,auto:!bin}):workpiece(m);
+   const o=size>1?swissTray({...m,auto:!bin}):workpiece(m,millRobot);
    o.bin=bin;
    o.visible=false;add(o);return o
  }
@@ -94,6 +96,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
      o.position.set(x,seat+(pose<exchange&&pose>=0?binLift(pose):0),y);
      const u=t>handoff?ease(t,handoff,period):0;
      const fall=o.fill?seat+o.bottom-.953:drop;
+     o.locate?.();
      o.payload.position.set((cartX-stopX)*u,.062*Math.sin(u*Math.PI)-fall*u*u,(cartZ-stopZ)*u);
      if(o.fill){
        // One representative piece rises to the existing gauge datum.
@@ -126,11 +129,12 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    // Each station has one controller, even with many pallets on the line.
    for(const v of times){
      const a=v.current;
-     const motion=a&&a.o.fill&&v.handle?stationMotion(v,a.elapsed):null;
-     if(motion?.inward)task={object:a.o,motion};
+     const motion=a&&v.handle?(millRobot?millMotion(v,a.elapsed,a.o):a.o.fill?stationMotion(v,a.elapsed):null):null;
+     if(motion?.inward||motion?.align)task={object:a.o,motion};
      const process=motion?motion.process:(a?a.elapsed*v.duration/(v.stop-v.begin):0);
      const action=motion&&(motion.taking||motion.returning)?{
-       stage:motion.taking?'Load from tray':'Return to pocket',caption:'Robot transfer',contact:false,axes:{}
+       stage:millRobot?(motion.taking?'Load fixture':'Return to pallet'):(motion.taking?'Load from tray':'Return to pocket'),
+       caption:'Robot transfer',contact:false,axes:{}
      }:null;
      if(v.program){
        const probe=a&&!action?v.program.at(process):null;
@@ -141,7 +145,10 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        if(a)sample.probe=action||r
      }
    }
-   if(preview)work?.pose(null,null,null,0,task,true,sample.time);
+   if(preview){
+     if(millRobot)work.pose(task,sample.time);
+     else work?.pose(null,null,null,0,task,true,sample.time)
+   }
    return task
  }
  function draw(){
@@ -176,7 +183,8 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    }
    const waiting=landing&&{n:m.done+1,t:m.seconds-offset,h:false};
    const task=render(waiting?[...items,waiting]:items);
-   if(work){
+   if(millRobot)work.pose(task);
+   else if(work){
      const bin=exchange&&items.find(a=>a.t<exchange);
      work.pose(bin?assigned.get(bin.n):placing,phase,bin?bin.t:null,scene.time||0,task,scene.layers.flow)
    }

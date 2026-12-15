@@ -6,19 +6,20 @@ import {Shops,emptyFloor,shelfKey} from '../src/shops.mjs';
 const raw=initial();
 for(const kind of ['swiss','turn','mill','five']){
  const m=unit(kind,9);m.auto=true;m.guard='open';
- const guarded=kind==='mill'||kind==='five';
+ const guarded=kind!=='turn';
  assert.equal(robotCell(m),guarded);
  assert.equal(gateHold(m),guarded);
  m.auto=false;assert(!robotCell(m))
 }
 raw.bays[0].guard='open';raw.bays[3].guard='open';
 const p=readPlan(raw);
-assert.equal(p.bays[0].guard,'run');assert.equal(p.bays[3].guard,'open');
+assert.equal(p.bays[0].guard,'open');assert.equal(p.bays[3].guard,'open');
 const m=p.bays[3];m.stock.request=true;
 const qty=m.stock.local;
-advance(p,50);assert.equal(m.done,0);assert.equal(m.stock.local,qty);assert(p.bays[0].done>0);
+advance(p,50);assert.equal(m.done,0);assert.equal(m.stock.local,qty);assert.equal(p.bays[0].done,0);
+p.bays[0].guard='run';
 m.guard='reset';advance(p,20);assert.equal(m.done,0);
-m.guard='run';advance(p,40);assert(m.done>0);
+m.guard='run';advance(p,40);assert(m.done>0);assert(p.bays[0].done>0);
 const store=new Map();
 store.set('foundry-shipping-layout-v6',JSON.stringify(raw));
 const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};

@@ -6,17 +6,33 @@ import {mx,tag,center} from './shop.mjs';
 import {roundStock} from './drive.mjs';
 import {fixture} from './robot-path.mjs';
 import {buildTender} from './robot.js';
-import {gateHold} from './handling.mjs';
+import {gateHold,swissRobot,millRail,millTender,barRobot} from './handling.mjs';
+import {routePlan} from './process-route.mjs';
 import {source} from './transfer.mjs';
 
 const black=0x14202b,iron=0x314050,zinc=0xa5bac6,paint=0xffb91c,bright=0xffcb29;
 const pi=Math.PI,half=pi/2;
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
-export const guardName=m=>roundStock(m)?'Bar feeder':'Robot tending';
+export const guardName=m=>swissRobot(m)?'Tray robot':barRobot(m)?'Bar loading gantry':roundStock(m)?'Bar feeder':
+ millRail(m)?millTender(m)?'Tending + process robots':'Process robot':'Robot tending';
 export const gateLabel=m=>m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate';
-export function bounds(m){
- const bar=roundStock(m);
- return {bar,left:bar?-6.682:-5.987,right:bar?mx-machineSize(m).w/2-.056:mx+machineSize(m).w/2+.73,d:bar?1.016:fixture.guardZ,h:bar?1.824:2.14}
+const tenderEdge=m=>mx+machineSize(m).w/2+.73;
+const railFront=2.30,railHeight=2.14;
+function railBounds(m,plan){
+ const bar=roundStock(m),last=plan.times.findLast(v=>v.handle);
+ // The operator side of the stations forms the back of the enclosure.
+ // Leave the next staffed operation and the return belt outside it.
+ const left=bar?mx+machineSize(m).w/2+.04:tenderEdge(m);
+ const right=last?last.x+.587:plan.rail.home+.475;
+ return {bar,left,right,d:railFront,h:railHeight}
+}
+export function bounds(m,plan){
+ if(plan?.rail){
+   const rail=railBounds(m,plan);
+   return millTender(m)?{...rail,left:-5.987,d:fixture.guardZ}:rail
+ }
+ if(roundStock(m))return {bar:true,left:-6.682,right:mx-machineSize(m).w/2-.056,d:1.016,h:1.824};
+ return {bar:false,left:-5.987,right:tenderEdge(m),d:fixture.guardZ,h:2.14}
 }
 // A repeating wire pattern stays readable close up and mipmaps away at floor scale.
 function meshPanel(b,x,z,w,bottom,top,side=false){
@@ -52,8 +68,12 @@ function post(b,x,z,h){
  for(const y of [.346,h-.29])b.box(x,y,z,.091,.069,.091,iron)
 }
 export function guarding(p,m,i,scene,add,moving,wall){
+ if(millTender(m))guardTender(p,m,i,scene,add,moving,wall);
+ if(swissRobot(m)||millRail(m))guardRail(p,m,i,scene,add,moving,wall)
+}
+function guardTender(p,m,i,scene,add,moving,wall){
  const z=center(p,i),{left:L,right:R,d,h}=bounds(m),w=R-L,mid=(R+L)/2;
- const s=p.shop,width=machineSize(m).w;
+ const width=machineSize(m).w;
  const arm=buildTender(width);
  arm.root.position.set(mx,0,z);
  scene.tenders.set(m.id,arm);add(arm.root);
@@ -123,27 +143,7 @@ export function guarding(p,m,i,scene,add,moving,wall){
    if(scene.delta>0)slide+=Math.sign(target-slide)*Math.min(Math.abs(target-slide),scene.delta*1.36);
    o.position.set(L-.089,0,z+gateZ-smooth(slide)*gateW)
  });
- front.box(L-.091,1.135,edge,.123,.346,.158,iron);
- front.glow(L-.156,1.204,edge,.018,.064,.099,gateHold(m)?0xff7348:0x65f0b5);
- front.tube(L-.169,1.087,edge,.085,.062,0xd74622,'x');
- front.tube(L,h+.169,edge,.041,.354,black);
- front.tube(L,h+.383,edge,.122,.246,black);
- const led=new Parts();
- led.glow(0,0,0,.128,.061,.128,0xffffff);
- const lamp=led.done(),lens=lamp.children[0];
- const levels={alarm:[.463,0xff3025],idle:[.385,0xffda0e],production:[.307,0x17ff66]};
- arm.front.push(lamp);
- let last;
- moving(lamp,o=>{
-   const {state}=machineState(s,m);
-   if(last===state)return;
-   last=state;
-   o.visible=state!=='off';
-   if(!o.visible)return;
-   const [height,color]=levels[state];
-   o.position.set(L,h+height,z+edge);
-   lens.setColorAt(0,new T.Color(color));lens.instanceColor.needsUpdate=true
- });
+ gateSignal(front,L,z,edge,h,p.shop,m,moving,arm.front);
  const shutter=new Parts();
  panel(shutter,0,0,1.14,.958,1.349);
  const hatch=shutter.done();
@@ -156,4 +156,120 @@ export function guarding(p,m,i,scene,add,moving,wall){
  const guard=front.done(),screen=rear.done();
  arm.front.push(guard);arm.dockGuards=[...arm.front,screen,hatch];
  add(guard);add(screen)
+}
+
+function gateSignal(b,x,z,edge,h,s,m,moving,screens,face=false){
+ const lensColor=gateHold(m)?0xff7348:0x65f0b5;
+ if(face){
+   b.box(x,1.135,edge+.091,.158,.346,.123,iron);
+   b.glow(x,1.204,edge+.156,.099,.064,.018,lensColor);
+   b.tube(x,1.087,edge+.169,.085,.062,0xd74622,'z')
+ }else{
+   b.box(x-.091,1.135,edge,.123,.346,.158,iron);
+   b.glow(x-.156,1.204,edge,.018,.064,.099,lensColor);
+   b.tube(x-.169,1.087,edge,.085,.062,0xd74622,'x')
+ }
+ b.tube(x,h+.169,edge,.041,.354,black);
+ b.tube(x,h+.383,edge,.122,.246,black);
+ const led=new Parts();
+ led.glow(0,0,0,.128,.061,.128,0xffffff);
+ const lamp=led.done(),lens=lamp.children[0];
+ const levels={alarm:[.463,0xff3025],idle:[.385,0xffda0e],production:[.307,0x17ff66]};
+ screens.push(lamp);
+ let last;
+ moving(lamp,o=>{
+   const {state}=machineState(s,m);
+   if(last===state)return;
+   last=state;
+   o.visible=state!=='off';
+   if(!o.visible)return;
+   const [height,color]=levels[state];
+   o.position.set(x,h+height,z+edge);
+   lens.setColorAt(0,new T.Color(color));lens.instanceColor.needsUpdate=true
+ })
+}
+
+// Keep the side entrance on the machine side of the slide. The leaf
+// retracts toward the aisle into a pocket parallel to the fixed mesh.
+function railGate(b,L,z,h,d,bar,m,scene,moving,wall,screens){
+ const from=.724,to=1.51,w=to-from,pocket=bar?L-.076:L,track=pocket+.076;
+ const gate=new Parts();
+ panel(gate,0,0,w-.009,.126,h-.017,false,bright);
+ gate.box(0,h-.216,.033,.619,.231,.014,black);
+ gate.sign(tag(m),0,h-.216,.041,.561,.156,'white','#152634');
+ gate.box(-.159,1.062,.033,.097,.318,.014,black);
+ gate.box(-.147,1.062,.042,.031,.238,.01,zinc);
+ const leaf=gate.done();
+ leaf.name='Process cell sliding gate';leaf.rotation.y=-half;
+ leaf.traverse(o=>{o.castShadow=false});screens.push(leaf);
+ const target=m.guard==='open'?1:0;
+ let slide=scene.gateMotion===m.id?1-target:target;
+ moving(leaf,o=>{
+   if(scene.delta>0)slide+=Math.sign(target-slide)*Math.min(Math.abs(target-slide),scene.delta*1.36);
+   o.position.set(track,0,z+from+(.5+smooth(slide))*w)
+ });
+ b.box(track,h+.034,to,.097,.067,w*2+.092,black);
+ b.box(track,h+.074,to,.108,.024,w*2+.103,bright);
+ panel(b,pocket,(to+d)/2,d-to-.018,.132,h,true);
+ post(b,pocket,to,h);
+ wall(pocket,z+(to+d)/2,.083,d-to,h,m.id);
+ if(m.guard!=='open')wall(track,z+(from+to)/2,.083,w,h,m.id);
+ // The Swiss casting closes the inlet. A hand-loaded mill instead
+ // passes its part through the slot above the output rollers.
+ if(bar){
+   b.box(L,h/2,from,.062,h,.078,bright)
+ }else beltWindow(b,L,z,from,h,m,wall,true)
+}
+
+function beltWindow(b,x,z,end,h,m,wall,inlet=false){
+ const back=-.575,mid=(back+end)/2;
+ for(const [bottom,top] of [[.132,.553],[1.542,h]])panel(b,x,mid,end-back-.018,bottom,top,true);
+ // Keep the mill landing's support and the adjacent station clear.
+ post(b,x+(inlet?.062:0),end,h);post(b,x,back,h);
+ wall(x,z+mid,.082,end-back,h,m.id)
+}
+
+function guardRail(p,m,i,scene,add,moving,wall){
+ const plan=routePlan(p,m,i),{z,times}=plan;
+ if(!plan.rail)return;
+ const {left:L,right:R,d,h,bar}=railBounds(m,plan),b=new Parts().at(0,z);
+ const screens=[];
+ scene.guardScreens.set(m.id,screens);
+ const shared=millTender(m);
+ if(!shared)railGate(b,L,z,h,d,bar,m,scene,moving,wall,screens);
+ // A fully automated mill shares its existing partition and gate. The
+ // robot loading a vise and the one serving the line have separate tracks.
+ const front=bar?L-.076:L,width=R-front,count=Math.ceil(width/1.265),pitch=width/count;
+ for(let j=0;j<count;j++){
+   const x=front+j*pitch;
+   panel(b,x+pitch/2,d,pitch-.018,.136,h);
+   post(b,x,d,h)
+ }
+ post(b,R,d,h);
+ if(!shared)gateSignal(b,front,z,d,h,p.shop,m,moving,screens,true);
+ b.sign(bar?'TRAY CELL':'PROCESS CELL',front+pitch/2,1.443,d+.041,
+   Math.min(.93,pitch-.095),.205,'#14212e','#ffca2a');
+ b.box((front+R)/2,.018,d+.076,width,.03,.034,bright);
+ wall((front+R)/2,z+d,width,.081,h,m.id);
+
+ // Behind the belt, close only the open span between the machine and
+ // the first station. Leave access for staff and reject bins on the far side.
+ const far=times[0]?Math.min(R,times[0].x-.578):R;
+ const back=-.575;
+ if(far-L>.092){
+   const n=Math.ceil((far-L)/1.265),step=(far-L)/n;
+   for(let j=0;j<n;j++){
+     panel(b,L+(j+.5)*step,back,step-.018,.132,h);
+     if(j)post(b,L+j*step,back,h)
+   }
+   wall((L+far)/2,z+back,far-L,.081,h,m.id)
+ }
+ const join=far<R;
+ const edge=.751;
+ if(!join)beltWindow(b,R,z,edge,h,m,wall);
+ else post(b,R,edge,h);
+ panel(b,R,(edge+d)/2,d-edge-.018,.132,h,true);
+ wall(R,z+(edge+d)/2,.082,d-edge,h,m.id);
+ const mesh=b.done();mesh.name='Process rail guard';
+ add(mesh);screens.push(mesh)
 }

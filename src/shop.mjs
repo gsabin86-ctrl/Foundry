@@ -1,3 +1,4 @@
+import {extraKit} from './handling.mjs';
 import {trayLayout} from './tray-layout.mjs';
 import {emptyTray} from './trays.mjs';
 import {machineSize,fitsMachine} from './sizes.mjs';
@@ -31,7 +32,7 @@ export const installed=m=>({...catalog[m.kind],...machineSize(m)});
 export const packages=[[5,17],[7.5,27],[10,38],[15,55],[20,75],[30,111],[40,152],[50,190],[75,280]];
 export const rnd=n=>Math.round(n*100)/100;
 export const fmt=n=>rnd(n).toLocaleString('en-US');
-export const air=m=>rnd(m.flow+(m.auto?m.extra:0)+finishCount(m)*m.finish);
+export const air=m=>rnd(m.flow+(m.auto?m.extra:0)+finishCount(m)*m.finish+(extraKit(m)?.air||0));
 export const tag=m=>catalog[m.kind].code+'-'+String(m.id).padStart(2,'0');
 export function unit(kind,id,index=0,size){
  const spec=machineSize({kind,size});
@@ -57,7 +58,7 @@ export function initial(){
  const p=startup({version:7,retired:0,shop:baseShop(),name:'Main workshop',width:100,depth:100,minDepth:100,grow:true,hp:10,supply:38,other:0,next:5,utilities:[],bays});
  // Prior shift inventory puts the first sack one cut from pickup.
  const s=p.shop,f=s.freight;
- s.phase3=300;s.truck='staffed';bays.forEach(m=>commission(s,m,true));
+ s.phase3=320;s.truck='staffed';bays.forEach(m=>commission(s,m,true));
  [bays[0],bays[2],bays[3]].forEach((m,i)=>{
    const count=[12,8,6][i];
    s.shipping.slots[i]={id:m.id,batch:m.batch++,unitLb:parts(m),count,boxes:splitCartons(count,perCarton(s.shipping,m))};

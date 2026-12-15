@@ -1,3 +1,4 @@
+import {millRail} from './handling.mjs';
 import {person} from './people.js';
 import {mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
@@ -20,7 +21,10 @@ function stance(m,t){
  const mix=(a,b)=>interpolate(a,b,watch);
  const watch=e(10.6,11.38)-e(24.1,24.85);
  const out=e(3.14,4.13)-e(6.02,7.08)+e(28.2,28.95)-e(29.68,30.72);
- const back=e(34,34.68)-e(38.13,39.06);
+ // Face the conveyor at the downstream screen. Start the return
+ // turn only after stepping left, so the shoulder clears its post.
+ const rail=millRail(m);
+ const back=(rail?e(34.94,35.62):e(34,34.68))-e(38.13,39.06);
  const toPanel=e(11.34,11.74)-e(12.47,12.9);
  const toVise=e(22.96,23.29)-e(23.74,24.1);
  const panel=walkProgress(t,11.38,12.93),leave=walkProgress(t,22.97,24.1);
@@ -28,7 +32,7 @@ function stance(m,t){
  // longer on the wider enclosures. Stand clear of the door tracks.
  const button=spec.w/2-.39,windowX=.393+.21*(spec.w-2.62);
  const across=walkProgress(t,13.83,14.09+Math.hypot(button-windowX,.28)/1.12);
- const yaw=-1.16*out+1.45*back+1.12*(toVise-toPanel)+.67*Math.sin(across*Math.PI);
+ const yaw=-1.16*out-(rail?.39*(e(29.3,30.62)-e(34.22,34.96)):0)+1.45*back+1.12*(toVise-toPanel)+.67*Math.sin(across*Math.PI);
  const lower=1-ease(y,1.11,1.395);
  const atVise=e(6.62,7.91)-e(10.22,11.28)+e(24.2,25.1)-e(27.24,28.24);
  const reach=interpolate(.416+lower*.19,.668,atVise);

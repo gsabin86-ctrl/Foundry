@@ -1,10 +1,31 @@
-# Foundry · Revision X
+# Foundry · Revision Y
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![The last staffed cut, an automated shop after lights out and the next shift’s spindle warm-up](Workshop%20preview.png)
+![A Swiss bar loader, a guarded tray robot and a mill with robotic deburring and inspection](Workshop%20preview.png)
+
+## Automate part of a cell
+
+Open **My shops → New shop → Creative → Mixed automation · Swiss & mills**, enter **350 A** for the sample and press **Play**. Use **Cells** and the arrows to compare the three lines. The example is also in `Mixed automation.foundry.json` in the offline package.
+
+- **Swiss lathe** — Choose **Work order → Watch bar loader**. A three-gripper gantry lifts one 12-foot bar from the waist rack into an open magazine slot. At the other end, one rail robot fills the last pocket of a 25-pin tray and serves the optical check and wash.
+- **Vertical mill** — One arm tends the vise. A second travels between deburring and optical inspection. Select the mill, open **Route** and click the station name to replay **Load station**, **Process** or **Inspect**, and **Return part**.
+- **Five-axis mill** — An operator tends the vise, grinding is staffed and a robot loads the inline CMM. Turn individual finishing steps on or off for staffing in **Route**.
+
+On a Swiss lathe or turning center, choose **Setup → Bar magazine loading**. Hand loading is the default. The optional gantry works independently of machine tending. The forklift still delivers to the waist rack, and the loader waits for the forklift to clear. It stops when the magazine is full, staged stock runs out or the order has enough material. Eligible lights-out cells can top off overnight. Switching loaders during a lift returns the bar to its rack position.
+
+On a vertical or five-axis mill, choose **Setup → Post-process handling**. **Match machine tending** adds a process robot to an automated mill with at least one automatic finishing or inline inspection step. **Rail robot** also works with a human at the vise. **Conveyor fixtures** carries parts through automatic stations on their fixtures. A staffed station still needs its operator.
+
+Yellow mesh follows the travel of the tray and process robots. The bar feeder remains accessible. Open a gate in **Cells** to hold the bay, then close it and choose **Restart**. The Swiss headstock cover has its own control. The cycle viewer cuts away the near screens for a clear view.
+
+| Optional equipment | Career purchase | Three-phase load | Air | Simulated transfer |
+| --- | ---: | ---: | ---: | --- |
+| Bar loading gantry | $18,000 | 5 A | 1 SCFM | 10 s per bar, compared with 20 s by hand |
+| Mill process robot | $28,000 | 8 A | 1 SCFM | 2.45 s to load and 2.45 s to return, plus travel and station time |
+
+These values are game assumptions. The equipment and guard layouts illustrate workflow and space use. They are unsuitable for machine installation or safety planning.
 
 ## Watch the shift change
 
@@ -30,7 +51,7 @@ Open **My shops → New shop → Creative**. Choose a starting floor, enter **20
 
 Select a Swiss machine and choose **Watch tray** or **Watch bin** to follow the load. Drag, zoom or press **Esc** to stop following it. **Setup → Tending** switches the cell between attended and automated. Staffed finishing stations keep their own workers.
 
-- **One robot per automated cell** rides the linear rail alongside the rollers. It places each cutoff in an open pocket, follows the load to its automated stations and returns to the machine. New cutoffs wait in six separate pickup slots. A full rack pauses the Swiss until a slot opens. A staffed station along the rail loads from the opposite side.
+- **One robot per automated Swiss tray line** rides the linear rail alongside the rollers. It places each cutoff in an open pocket, follows the load to its automated stations and returns to the machine. New cutoffs wait in six separate pickup slots. A full rack pauses the Swiss until a slot opens. A staffed station along the rail loads from the opposite side.
 - **An attended cell** needs a Swiss operator. The operator takes each part from a receiving cup, seats it in an individual molded well and transfers the full bin to the rollers by its grips. The named crew system reserves that worker for the handoff, including the last bin of the order.
 - **Edit work order** sets the transfer quantity. The automated insert uses an 80 mm square working area with 8 mm of gripper clearance added to the largest finished diameter. Parts stand upright. The simulation fits five Ø6 mm pins or four Ø12 mm sleeves or bushings across each row. Those dimensions are game assumptions. The hand bin has 25 wells. Choose a smaller batch if needed or enter 1 for single-fixture flow.
 - **The last load leaves short**. A 28-pin job sends 25 and 3 to the same packing lot. Carton weight, volume and quantity limits still apply independently. The trays can share a carton or fill several cartons. Running out of stock midway through an unfinished order leaves the open tray in place.
@@ -61,7 +82,7 @@ In **Shop utilities → Personnel**, start from the existing operators or hire s
 | Floater with a preferred station | Covers the preferred station first and helps elsewhere between cycles. |
 | Floater with no preference | Responds to qualified calls. Limit the list to particular stations or leave it open to all matching skills. |
 
-A call reserves the worker during the walk. An attended station waits for arrival. Automatic bar machines can use named magazine loaders or the existing support crew. Automatic mills use their robot. **Staff & costs** still handles shift hours, support, drivers, inspection, packing, staging and staffed finishing positions. Existing shops retain simple staffing until you save a named team. **Use simple staffing** switches back to individual station checkboxes.
+A call reserves the worker during the walk. An attended station waits for arrival. Hand-fed automatic bar machines can use named magazine loaders or the existing support crew. Automatic mills use their robot. **Staff & costs** still handles shift hours, support, drivers, inspection, packing, staging and staffed finishing positions. Existing shops retain simple staffing until you save a named team. **Use simple staffing** switches back to individual station checkboxes.
 
 ## Watch a Swiss lathe turn in sections
 
@@ -196,11 +217,11 @@ Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2
 
 The vendor brings 16 brass bars. The forklift puts the bundle on the upper cantilever rack in Receiving. Ten lengths cover the 1,200-piece order at 132 pins per bar. Those ten move to the pickup tier while six stay in reserve. The forklift retrieves the ten and sets the carrier on a rolling waist-height rack. The worker moves the rack alongside the feeder and loads one length at a time by hand.
 
-In your own shop, select **Receiving → View shelf**, click a bar cart, or use **Stage material → View bar feeder**. Switch work orders in the close-up to compare diameters and alloys. The counts follow each bar from the vendor through reserve, pickup, forks, cart, hand and feeder. The feeder count includes the active bar. Only that bar shortens during production.
+In your own shop, select **Receiving → View shelf**, click a bar cart, or use **Stage material → View bar feeder**. Switch work orders in the close-up to compare diameters and alloys. The counts follow each bar from the vendor through reserve, pickup, forks, cart, hand or grippers, and feeder. The feeder count includes the active bar. Only that bar shortens during production.
 
 - All material-handling views share the same 12-foot geometry and stock specification. The machining cutaway retains its larger illustrative scale.
 - A cart holds up to 36 bars. The weight limit can reduce a trip. A second load waits in Receiving until the cart is empty. The reserve rack draws three bundles and the pickup shelf draws one. Large orders and older saves retain their complete inventory even above these display limits.
-- Magazine space is estimated from six inches of usable width. Hand loading takes 20 simulated seconds per bar. These are game settings. An assigned operator or an available support worker can load during staffed hours. A cart can use power assist when nobody is available to move it. The feeder still waits for a person. A lathe with stock can keep cutting during a top-off.
+- Magazine space is estimated from six inches of usable width. Hand loading takes 20 simulated seconds per bar. These are game settings. An assigned operator or an available support worker can load during staffed hours. A cart can use power assist when nobody is available to move it. With hand loading selected the feeder still waits for a person. A lathe with stock can keep cutting during a top-off.
 - In a narrow shop with the bandsaw before the lathes, Receiving flags a potential overlap with the ends of a long bar. Check the layout by widening the shop or placing the lathe bays first. The warning does not block the trip or reroute it.
 
 ## Follow a pallet from the saw to the mill
@@ -420,7 +441,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

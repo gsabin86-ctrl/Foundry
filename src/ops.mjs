@@ -16,9 +16,9 @@ import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volum
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
-import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
+import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
-import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor,sackPath} from './handling.mjs';
+import {barRobot,extraKit,robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor,sackPath} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
 export const metals=[
  {name:'6061 aluminum',short:'6061 AL',color:'#138ebd',metal:0xb6ccda},
@@ -120,8 +120,6 @@ export function withOps(raw,target,n,flag){
    });
    for(const k of ['lights','outside','oil','force'])m[k]=flag(v[k]);
    for(const [k,lo,hi,int] of [['job',0,2,true],['material',0,3,true],['price',0,1e8],['amps',0,5000],['phase',1,3,true],['wage',0,500],['fluid',0,500],['cycle',1,86400],['target',1,1e7,true],['every',0,1e6,true],['batch',1,1e9,true],['done',0,1e7,true],['held',0,1e7,true],['seconds',0,86400]])m[k]=get(v,k,lo,hi,int);
-   m.guard=robotCell(m)&&v.guard!=null?v.guard:'run';
-   if(!['open','reset','run'].includes(m.guard))bad();
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
    const oldTime=v.timing===3?null:v.timing===2?revUSwiss[m.size]:m.kind==='mill'||m.kind==='five'?
@@ -129,6 +127,11 @@ export function withOps(raw,target,n,flag){
    m.timing=3;
    retime(m,m.cycle===oldTime?.[m.job][m.material]);
    if(m.kind==='swiss')m.tray=readTray(m,v.tray);
+   if(roundStock(m)){
+     if(v.barRobot!==undefined)m.barRobot=flag(v.barRobot)
+   }else if(v.postRobot!==undefined)m.postRobot=flag(v.postRobot);
+   m.guard=robotCell(m)&&v.guard!=null?v.guard:'run';
+   if(!['open','reset','run'].includes(m.guard))bad();
    if(m.kind==='swiss'&&v.headDoor!=null){
      if(!['open','reset'].includes(v.headDoor))bad();
      m.headDoor=v.headDoor
@@ -161,6 +164,8 @@ export function capacity(p){
  if(s.line.saw){equipment+=s.line.sawCost;a3+=s.line.sawAmps}
  if(s.line.side)equipment+=s.line.sideCost;
  for(const m of p.bays){
+  const kit=extraKit(m);
+  if(kit){a3+=kit.amps;equipment+=kit.cost}
   if(m.press)a3+=m.pressAmps;
   equipment+=m.press?m.pressPrice:m.boxPrice;
   if(m.phase===3)a3+=m.amps;else{a1+=m.amps;ports++}
@@ -252,7 +257,7 @@ export function advance(p,mins){
    }
    const loaders=barLoaders(p);
    for(const m of loaders){
-     const left=(1-m.stock.transfer)*barLoadSeconds;
+     const left=(1-m.stock.transfer)*loadSeconds(m);
      if(left>1e-7)step=Math.min(step,left/60)
    }
    for(const m of p.bays){
@@ -345,8 +350,8 @@ function advanceCells(p,mins,loaders){
  // A newly seated bar can feed production only on the next interval.
  for(const m of loaders){
    const a=m.stock;
-   a.transfer=Math.min(1,a.transfer+mins*60/barLoadSeconds);
-   if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m);served(s,m.id,end)}
+   a.transfer=Math.min(1,a.transfer+mins*60/loadSeconds(m));
+   if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m);if(!barRobot(m))served(s,m.id,end)}
  }
  if(s.personnel)stepCrew(p,staffed*60);
  if(Math.floor(start/1440)!==Math.floor(end/1440))s.fluids.waterToday=0;

@@ -1,5 +1,6 @@
 // Physical route clocks shared by the simulation, live view and previews.
 import {railPlan} from './rail.mjs';
+import {swissRobot,millRail} from './handling.mjs';
 import {exchangeSeconds,shelfOffset,rollerOffset} from './outfeed.mjs';
 import {features,inspectionProgram,seat} from './probing.mjs';
 import {ease,interpolate,walkProgress,cycleSecond,beltTime,sites} from './transfer.mjs';
@@ -56,13 +57,14 @@ export function routePlan(p,m,i){
  const qc=k=>k==='optical'||k==='cmm';
  const first=m.route.findIndex(qc),start=mx+(mill?sites(m).belt[0]:machineSize(m).w/2+.305);
  const batched=m.tray&&(m.tray.size>1||m.tray.loads.some(a=>a.size>1));
+ const handling=swissRobot(m)||millRail(m);
  const exchange=batched&&!m.auto?exchangeSeconds:0;
  let cursor=exchange,prev=start+(exchange?rollerOffset:0);
  const times=m.route.map((k,j)=>{
    const x=stageX(j,n,m),program=qc(k)?inspectionProgram(m,k):null;
    const begin=cursor+(x-prev)/beltSpeed;
    const staffed=m.finishing?.[j]?.staffed;
-   const handle=batched&&m.auto&&!staffed?2.45:0;
+   const handle=handling&&!staffed?2.45:0;
    const duration=program?program.duration:finishSeconds(staffed);
    cursor=begin+duration+2*handle;
    prev=x;
@@ -79,7 +81,8 @@ export function routePlan(p,m,i){
  const [cartX,cartZ]=path.at(-1),[stopX,stopZ]=path.at(-2);
  const handoff=m.assembly&&!m.outside?Infinity:period-Math.hypot(cartX-stopX,cartZ-stopZ)/beltSpeed;
  const drop=seat+features(m).base-.953;
- const lead=.355,total=Math.max(mill?m.cycle:0,offset+cursor+1.03);
+ const rail=handling?railPlan(start,times,first,mill):null;
+ const lead=.355,total=Math.max(mill?m.cycle:0,offset+cursor+1.03,offset+(rail?.returnAt||0));
  const end=held=>!held?period:first>=0?times[first].stop+.78:atGate+dwell;
 
  // Reserve the QC stop until the side transfer has returned, even when
@@ -108,7 +111,6 @@ export function routePlan(p,m,i){
  }
 
 
- const rail=batched&&m.auto?railPlan(start,times,first):null;
  return {m,z,out,exchange,rail,first,start,mill,offset,times,final,dwell,atGate,period,lead,total,position,end,
    gate:final?atGate:Infinity,inspect:first>=0||!!final,cartX,cartZ,stopX,stopZ,handoff,drop}
 }

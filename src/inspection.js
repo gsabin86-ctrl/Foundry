@@ -8,11 +8,9 @@ import {features,seat,top,ruby,park} from './probing.mjs';
 
 const white=0xe6ebee,trim=0x39414c,black=0x141b24,rail=0xb7c3ce,gray=0x647587,blue=0x1f66af;
 const tau=2*Math.PI;
-function plateFixture(b){
+function plateFixture(b,indexed){
  // Dowel-located raised fixture leaves the side faces accessible.
  b.soft(0,.186,0,.45,.072,.429,0x4f606f);
- b.soft(0,.234,0,.374,.024,.281,0x25303a);
- b.box(0,.262,0,.312,.032,.226,rail);
  for(const a of [-1,1]){
    b.box(0,.225,.18*a,.286,.007,.007,black);
    for(const d of [-1,1]){
@@ -21,6 +19,36 @@ function plateFixture(b){
      b.tube(.186*a,.236,.178*d,.014,.003,gray)
    }
  }
+ if(!indexed){
+   b.soft(0,.234,0,.374,.024,.281,0x25303a);
+   b.box(0,.262,0,.312,.032,.226,rail);
+   return
+ }
+ // On the robot route the transport forks straddle a separate locator.
+ // The broad faces stay clear of the jaws, leaving the part accessible
+ // both on the extended slide and on the raised processing nest.
+ const slide=new Parts(),pads=new Parts(),nest=new Parts();
+ nest.fold(0,.246,0,.168,.044,.191,trim);
+ nest.box(0,.273,0,.184,.01,.206,rail);
+ for(const d of [-1,1]){
+   b.box(.124*d,.224,0,.061,.004,.35,black);
+   b.box(.124*d,.228,0,.042,.004,.35,rail);
+   slide.fold(.124*d,.239,-.058,.049,.018,.326,trim);
+   slide.box(.124*d,.254,-.058,.036,.012,.318,gray);
+   for(const a of [-1,1]){
+     pads.fold(.124*d,.267,.076*a,.038,.014,.047,trim);
+     pads.box(.124*d,.276,.076*a,.036,.004,.045,rail);
+   }
+ }
+ const forks=slide.done(),tips=pads.done(),datum=nest.done();
+ forks.add(tips);
+ forks.name='Pallet forks';datum.name='Process locator';
+ b.root.add(forks,datum);
+ return (extension=0,raised=0)=>{
+   forks.position.z=extension;
+   tips.position.y=-.016*raised;
+   datum.position.y=-.034*(1-raised)
+ }
 }
 function surface(parent,geometry,options,x=0,y=0,z=0){
  const o=new T.Mesh(geometry,groundMetal(new T.MeshStandardMaterial(options)));
@@ -28,7 +56,7 @@ function surface(parent,geometry,options,x=0,y=0,z=0){
  parent.add(o);return o
 }
 // Fixtures stay on the pallet while the actual job geometry is transferred.
-export function workpiece(m){
+export function workpiece(m,indexed=false){
  const b=new Parts(),payload=new T.Group(),metal=metals[m.material].metal,{round,x,scale,base}=features(m);
  b.soft(0,.046,0,.59,.082,.597,0x18515b);
  b.box(0,.092,0,.56,.018,.565,0x89a2b0);
@@ -43,6 +71,7 @@ export function workpiece(m){
    b.box(d*.231,.186,0,.053,.009,.084,rail);
    b.tube(d*.242,.192,0,.018,.004,trim)
  }
+ let locate;
  if(round){
    // A raised collet nest supports the flange from below. The bore stays open.
    const r=Math.max(.055,x+.026),h=base-.15;
@@ -56,10 +85,11 @@ export function workpiece(m){
    const body=finishedTurn(m,metal,scale);
    body.position.y=base;payload.add(body)
  }else{
-   plateFixture(b);
+   locate=plateFixture(b,indexed);
    const body=finishedMill(m,metal);body.position.y=top;payload.add(body)
  }
  const part=b.done();part.add(payload);part.payload=payload;
+ if(locate){part.locate=locate;locate()}
  // Dynamic elements do not cast a stale silhouette into the static shop map.
  part.traverse(o=>o.castShadow=false);
  return part

@@ -103,10 +103,12 @@ function slide(){
 
 // The right-angle extension keeps the bulky wrist outside the sweep of
 // the head. The parallel slide approaches the stock from above. The pads
-// close on the OD, including on parts with a through bore.
-function endEffector(){
+// close on the OD, including on parts with a through bore. Plate tooling
+// uses a longer cross-slide and two broad contact faces on each side.
+function endEffector(plate){
  const tool=new T.Group(),b=new Parts();
  const coupling=drop-.168*scale-.011;
+ const half=plate?plate+.062:.1195;
  b.tube(0,coupling,0,.091,.022,graphite);
  b.tube(0,coupling-.012,0,.096,.009,steel);
  b.tube(0,coupling-.02,0,.085,.009,ink);
@@ -114,10 +116,10 @@ function endEffector(){
  b.fold(0,.087,-nose/2,.053,.031,nose,steel);
  b.box(0,.105,-nose/2,.043,.005,nose,ink);
  b.fold(0,.092,-nose+.022,.092,.04,.104,graphite);
- b.fold(0,.091,-nose,.239,.025,.047,ink);
- b.box(0,.106,-nose,.229,.006,.042,bright);
- b.box(0,.077,-nose,.232,.006,.023,steel);
- b.box(0,.073,-nose,.221,.004,.008,ink);
+ b.fold(0,.091,-nose,2*half,.025,.047,ink);
+ b.box(0,.106,-nose,2*half-.01,.006,.042,bright);
+ b.box(0,.077,-nose,2*half-.007,.006,.023,steel);
+ b.box(0,.073,-nose,2*half-.018,.004,.008,ink);
  for(const side of [-1,1]){
    const x=side*.033;
    b.tube(x,.095,-nose/2,.009,nose-.061,side<0?blue:ink,'z');
@@ -126,8 +128,8 @@ function endEffector(){
      b.tube(x,.105,z,.011,.018,steel)
    }
    for(const z of [-.111,-.275])b.tube(x,.107,z,.008,.004,bright);
-   b.fold(side*.116,.091,-nose,.011,.029,.048,steel);
-   b.tube(side*.103,.11,-nose,.011,.005,graphite)
+   b.fold(side*(half-.0035),.091,-nose,.011,.029,.048,steel);
+   b.tube(side*(half-.0165),.11,-nose,.011,.005,graphite)
  }
  for(const z of [-.111,-.275])b.fold(0,.093,z,.082,.024,.014,graphite);
  b.glow(0,.114,-nose+.039,.034,.004,.011,teal);
@@ -135,20 +137,31 @@ function endEffector(){
  head.position.y=-drop/scale;head.scale.setScalar(1/scale);
  tool.add(head);
  for(const side of [-1,1]){
-   // Thin tips clear the adjacent pockets. The thicker slides stay
-   // above the work even at the enlarged inspection scale.
    const jaw=new Parts();
-   jaw.fold(.005*side,.066,0,.018,.016,.033,steel);
-   jaw.box(.0024*side,.033,0,.0032,.059,.018,bright);
-   jaw.box(.0024*side,0,0,.0032,.019,.016,steel);
-   jaw.box(.0004*side,0,0,.0008,.018,.014,ink);
-   jaw.tube(.006*side,.066,.017,.006,.003,ink,'z');
+   if(plate){
+     jaw.fold(.011*side,.064,0,.042,.018,.058,steel);
+     jaw.fold(.012*side,.044,0,.019,.025,.086,bright);
+     jaw.box(.012*side,.014,0,.016,.038,.164,graphite);
+     for(const end of [-1,1]){
+       jaw.fold(.012*side,0,end*.063,.016,.048,.042,steel);
+       jaw.box(.002*side,0,end*.063,.004,.044,.039,ink);
+       jaw.tube(.021*side,.007,end*.063,.011,.003,ink,'x')
+     }
+   }else{
+     // Thin tips clear the adjacent pockets. The thicker slides stay
+     // above the work even at the enlarged inspection scale.
+     jaw.fold(.005*side,.066,0,.018,.016,.033,steel);
+     jaw.box(.0024*side,.033,0,.0032,.059,.018,bright);
+     jaw.box(.0024*side,0,0,.0032,.019,.016,steel);
+     jaw.box(.0004*side,0,0,.0008,.018,.014,ink);
+     jaw.tube(.006*side,.066,.017,.006,.003,ink,'z')
+   }
    const pad=jaw.done();
-   pad.name=side<0?'Left OD pad':'Right OD pad';
+   pad.name=(side<0?'Left':'Right')+(plate?' plate jaw':' OD pad');
    pad.position.z=-nose;head.add(pad);pads.push(pad)
  }
  return {tool,close(grip,radius){
-   const gap=radius+(1-grip)*(.003+.005*T.MathUtils.smoothstep(radius,.021,.045));
+   const gap=plate?plate+(1-grip)*.022:radius+(1-grip)*(.003+.005*T.MathUtils.smoothstep(radius,.021,.045));
    pads[0].position.x=-gap;pads[1].position.x=gap
  }}
 }
@@ -156,13 +169,17 @@ function endEffector(){
 // The rail starts at the outfeed and ends at the last automated station.
 // All carriage positions and tool-center targets are world coordinates.
 export function swissArm(start,z,add,endX=start){
- const left=start+.31,right=Math.max(left,endX),axisZ=z+mountZ;
+ return transferArm(start+.31,endX,z,add)
+}
+export function transferArm(left,endX,z,add,plate=0){
+ const right=Math.max(left,endX),axisZ=z+mountZ;
  const root=linearAxis(left,right,axisZ),chain=cableChain(root,left,right,axisZ);
- const carriage=slide(),base=new T.Group(),{tool,close}=endEffector();
+ const carriage=slide(),base=new T.Group(),{tool,close}=endEffector(plate);
  const {platform,rotor,setJoints}=articulatedArm(tool);
  const {arm,fore,offset,shoulder}=fixture;
- root.name='Swiss tray transfer rail';
- carriage.name='Swiss tray transfer arm';
+ const name=plate?'Mill post-process':'Swiss tray transfer';
+ root.name=name+' rail';
+ carriage.name=name+' arm';
  base.add(platform,rotor);base.scale.setScalar(scale);
  base.position.y=shoulderY-shoulder*scale;
  rotor.traverse(o=>{o.castShadow=false});

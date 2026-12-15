@@ -15,6 +15,10 @@ checks/*
 !checks/model.mjs
 !checks/machine-state.mjs
 !checks/shifts.mjs
+!checks/mill-rail.mjs
+!checks/mill-hand.mjs
+!checks/cell-guards.mjs
+!checks/bar-gantry.mjs
 !checks/camera.mjs
 !checks/building.mjs
 !checks/warehouse.mjs

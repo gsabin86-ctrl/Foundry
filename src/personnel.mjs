@@ -2,7 +2,7 @@ import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
-import {stopped,gateHold} from './handling.mjs';
+import {stopped,gateHold,barRobot,handLoading} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits,lengthYield} from './workpieces.mjs';
 import {onShift as working,warming} from './shift.mjs';
@@ -119,7 +119,7 @@ export function crewNeeded(p,key){
  if(m&&binInHand(m))return true;
  if(!m||m.done>=m.target||!stockFits(m)||gateHold(m))return false;
  const a=m.stock,h=l.haul;
- if(roundStock(m)){
+ if(roundStock(m)&&!barRobot(m)){
    if(h?.id===m.id&&h.source==='round'&&h.picked&&h.crew==='operator')return true;
    // Support staff already carrying a bar finish that transfer. Don't
    // send a second person into the same animation halfway through it.
@@ -134,7 +134,7 @@ export function crewNeeded(p,key){
 function busy(p,id){
  if(id==='saw')return p.shop.line.cutTime>1e-8;
  const m=p.bays.find(m=>m.id===id),h=p.shop.line.haul;
- return binInHand(m)||m.stock.transfer>0||!m.auto&&m.seconds>1e-8||
+ return binInHand(m)||handLoading(m)||!m.auto&&m.seconds>1e-8||
    h?.id===id&&h.crew==='operator'&&h.picked
 }
 export function served(s,id,when){
@@ -178,7 +178,7 @@ export function assignCrew(p){
    const k=w.to??w.at;
    if(k==null)continue;
    if(held.has(k))Object.assign(w,parked());
-   else if(w.to!=null||busy(p,k)&&(calls.has(k)||p.bays.some(m=>m.id===k&&m.stock.transfer)))reserve(w,k)
+   else if(w.to!=null||busy(p,k)&&(calls.has(k)||p.bays.some(m=>m.id===k&&handLoading(m))))reserve(w,k)
  }
  if(working(s)){
    // Cover scarce skills first. If a second call needs the same person,

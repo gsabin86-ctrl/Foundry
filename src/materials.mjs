@@ -8,14 +8,15 @@ import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} fro
 import {newShipping,stagingPads,manualCount,manualStaging,sorterStaffed,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
 import {sortTravel} from './pack-layout.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
-import {newFreight,readLiftTime,releaseTruck,gateHold} from './handling.mjs';
-import {onShift} from './shift.mjs';
+import {newFreight,readLiftTime,releaseTruck,gateHold,barRobot,handLoading} from './handling.mjs';
+import {onShift,lightsOut} from './shift.mjs';
 import {tightBarRoute,roundStock,sawing,sawOrders,stockPath} from './drive.mjs';
 
 export const batch=blankBatch;
 export const shuttleSeconds=9;
 // Scenario limits for a single waist-height rack and a hand-loaded bar.
 export const barRackCapacity=36,barLoadSeconds=20;
+export const loadSeconds=m=>barRobot(m)?10:barLoadSeconds;
 export const perBar=lengthYield;
 export {onShift};
 export const staffed=(s,key)=>s.line[key]&&onShift(s);
@@ -133,14 +134,15 @@ const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(
 // the low rack for the next available person to load by hand.
 function assignCart(p,m){
  const s=p.shop;
- if(!onShift(s))return 'powered';
+ if(!onShift(s)||barRobot(m))return 'powered';
  if(ownLoader(s,m)&&!binInHand(m))return 'operator';
- const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(s,v)&&v.stock.transfer>0).length;
+ const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(s,v)&&handLoading(v)).length;
  return busy<s.support?'support':'powered'
 }
 export function cartCrew(s,m){
  const h=s.line.haul;
  if(h?.source!=='round'||!h.picked||h.id!==m.id)return null;
+ if(barRobot(m))return 'powered';
  if(onShift(s)&&((h.crew==='operator'&&ownLoader(s,m))||(h.crew==='support'&&s.support)))return h.crew;
  return 'powered'
 }
@@ -149,17 +151,18 @@ const availableLoaders=s=>Math.max(0,s.support-Number(s.line.haul?.crew==='suppo
 // empty pockets, after the lift has withdrawn from this particular rack.
 export function canLoadBar(s,m){
  const a=m.stock,h=s.line.haul;
- return roundStock(m)&&(!binInHand(m)||a.transfer>0)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
-   onShift(s)&&(ownLoader(s,m)||availableLoaders(s)>0&&!s.personnel?.workers.some(w=>w.to===m.id))&&barSlots(m)>0&&!gateHold(m)&&
+ const robot=barRobot(m);
+ const ready=robot?onShift(s)||lightsOut(m):onShift(s)&&(ownLoader(s,m)||availableLoaders(s)>0&&!s.personnel?.workers.some(w=>w.to===m.id));
+ return roundStock(m)&&ready&&(robot||!binInHand(m)||a.transfer>0)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
+   barSlots(m)>0&&!gateHold(m)&&
    !(h?.id===m.id&&h.source==='round')
 }
 // Keep a support worker with the bar already in hand. As each worker
 // becomes available, give the next turn to the least supplied machine.
 export function barLoaders(p){
  const s=p.shop,assigned=[],shared=[];
- if(!onShift(s))return assigned;
  for(const m of p.bays)if(canLoadBar(s,m)){
-   if(ownLoader(s,m))assigned.push(m);
+   if(barRobot(m)||ownLoader(s,m))assigned.push(m);
    else shared.push(m)
  }
  const n=availableLoaders(s);
@@ -462,7 +465,7 @@ export function shortages(p){
   if(open&&!hasOperator(s,m)&&(!s.personnel||!coming&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(open&&roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
-    if(!ownLoader(s,m)&&!s.support&&!coming&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&!coming&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
   }
   if(!roundStock(m)&&stored(p).some(r=>availableReturn(p,m,r))){
     ret.push(['warehouse','Bay '+(p.bays.indexOf(m)+1)+' has matching blanks in reserve',m.id]);continue

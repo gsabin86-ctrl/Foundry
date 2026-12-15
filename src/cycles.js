@@ -111,6 +111,12 @@ export function cycles(ctx){
        .map(([title,start,seek])=>[title,cycleSecond(m,start),cycleSecond(m,seek)]);
      if(m.route.length)chapters.push(['Route',v.sample.offset,v.sample.offset+v.sample.times[0].begin+.46]);
    }
+   const station=v.sample.times[j];
+   if(station?.handle){
+     const lead=Math.min(.355,station.begin),start=lead+station.handle,end=start+station.duration;
+     chapters=[['Load station',0,lead+1.365],[isQC(m.route[j])?'Inspect':'Process',start,start+station.duration*.48],
+       ['Return part',end,end+station.handle-1.365]]
+   }
    row.hidden=!chapters;
    if(chapters){
      chapters.forEach(([title,start,seek],i)=>{
@@ -122,6 +128,7 @@ export function cycles(ctx){
    }
    el('cycleSelect').value=idx;last=null;
    el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+machineSize(m).label:j<0?machineSize(m).label+'  ·  '+orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
+   if(station?.handle)el('cycleInfo').textContent+='   ·   Rail robot';
    el('cyclePart').textContent=job[1]+' · '+job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }

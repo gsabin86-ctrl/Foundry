@@ -2,6 +2,21 @@ import {mx} from './shop.mjs';
 import {ease,interpolate,beltTime,millTime,sites} from './transfer.mjs';
 import {isQC,finishStaffed} from './ops.mjs';
 
+// Keep both fingers, the transfer fixture and the carriage in view
+// during handoff. Move closer once the robot leaves the inspection area.
+export function processShot(m,sample,j,time){
+ const v=sample.times[j],manual=finishStaffed(m,j);
+ if(manual){
+   const side=sample.times.some((next,k)=>k>j&&next.handle)?-1:1;
+   return [1.283,.633*side,2.295,.302,side<0?Math.PI+.69:.865]
+ }
+ const target=isQC(m.route[j])?[1.352,0,1.638,.328,.267]:[1.283,0,2.58,.289,.432];
+ if(!v.handle)return target;
+ const stroke=Math.min(time-v.begin,v.stop-time);
+ const wide=[1.25,.759,2.465,.463,.877],u=ease(stroke,v.handle-.56,v.handle+.43);
+ return wide.map((a,i)=>interpolate(a,target[i],u))
+}
+
 // Camera follow uses the same absolute time as the vise, tool and conveyor.
 // These are framing targets, not a second set of transforms for the part.
 export function track(v,seconds){
@@ -25,9 +40,7 @@ export function track(v,seconds){
  if(flow>=0){
    let last=shots.at(-1)[1],end=0;
    for(const [j,step] of sample.times.entries()){
-     const x=step.x-mx,manual=finishStaffed(m,j);
-     const current=isQC(m.route[j])?[x,1.352,0,1.638,.328,.267]:
-       [x,1.283,manual?.633:0,manual?2.295:2.58,.289,manual?.865:.432];
+     const current=[step.x-mx,...processShot(m,sample,j,Math.min(flow,step.stop))];
      if(flow<=step.stop){
        const u=ease(flow,end,step.begin);
        state=current.map((v,i)=>interpolate(last[i],v,u));break

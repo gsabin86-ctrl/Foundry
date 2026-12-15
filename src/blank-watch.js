@@ -1,3 +1,4 @@
+import {barRobot,gateHold} from './handling.mjs';
 import {fromLot,storageTrip} from './warehouse.mjs';
 import {rackCode} from './warehouse-layout.mjs';
 import {barShelves} from './bar-rack.js';
@@ -9,7 +10,7 @@ import {work,metals} from './ops.mjs';
 import {blankFlow,sawCapacity,sawCycle,feedState} from './saw.mjs';
 import {ease,interpolate as mix} from './transfer.mjs';
 import {inCycle} from './transfer.mjs';
-import {staffed,barLoaders,barLoadSeconds,cartCrew,perBar,magazine,onShift} from './materials.mjs';
+import {staffed,barLoaders,loadSeconds,cartCrew,perBar,magazine,onShift} from './materials.mjs';
 
 const $=id=>document.getElementById(id);
 export function closeBlanks(view){
@@ -37,7 +38,8 @@ export function watchBlanks(view,id,mode,open,keepView=false){
  }else if(bar){
    x=mill?barStand.x:rackX(p)+.28;z=mill?center(p,i)+.864:rackZ(p,i);
    span=mill?4.585:5.746;y=mill?.587:1.295;
-   yaw=mill?-.306:1.054;angle=mill?.694:.421
+   yaw=mill?-.306:1.054;angle=mill?.694:.421;
+   if(mill&&barRobot(m)){angle=.423;y=1.232;span=3.84;yaw=-.414}
  }else{
    x=mill?millDock.x-.39:(pos?.x??rackX(p))+.41;
    z=mill?center(p,i)-.64:pos?.z??rackZ(p,i);
@@ -95,15 +97,15 @@ export function updateBlanks(view){
  }
  if(shot.bar){
    const a=m.stock,h=l.haul,{vendor,reserve,pickup,transit}=barShelves(p,m);
-   const inHand=Number(onShift(s)&&handBar(m)),seated=Number(seatedBar(m));
+   const robot=barRobot(m),inHand=Number(handBar(m,s)),seated=Number(seatedBar(m));
    const ready=a.staged-inHand-seated,loaded=Math.ceil(a.local/perBar(m))+seated;
    const path=h?.id===m.id?stockPath(p,h).at(h.time):null;
    const handling=path?.label+(path?.cartMove!=null&&cartCrew(s,m)==='powered'?' · power assist':'');
    const status=path?handling:!a.staged?loaded?'Feeding':reserve?'Ready to stage':'Waiting for stock':
       m.done+a.local>=m.target?'Lot covered':loaded>=magazine(m)?'Magazine full':
-      !onShift(s)?'Off shift':!barLoaders(p).includes(m)?'Waiting for loader':
-      seated?'Seated':(inHand?'Hand loading':'Collecting bar')+' · '+Math.ceil(barLoadSeconds*(1-a.transfer))+' s';
-   const fields=[['Vendor',vendor],['Reserve',reserve],['Pickup',pickup],['Forks',transit],['Cart',ready],['In hand',inHand],['Feeder',loaded]];
+      gateHold(m)?'On hold':!barLoaders(p).includes(m)?onShift(s)?'Waiting for loader':'Off shift':
+      seated?'Seated':(inHand?robot?'Robot loading':'Hand loading':'Collecting bar')+' · '+Math.ceil(loadSeconds(m)*(1-a.transfer))+' s';
+   const fields=[['Vendor',vendor],['Reserve',reserve],['Pickup',pickup],['Forks',transit],['Cart',ready],[robot?'Gripped':'In hand',inHand],['Feeder',loaded]];
    display(shot,fields,status+(a.want?' · '+a.want+' queued':''));
    return
  }

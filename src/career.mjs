@@ -1,3 +1,4 @@
+import {extraKit} from './handling.mjs';
 import {machineSize} from './sizes.mjs';
 import {cribLoad} from './tooling.mjs';
 import {robotPacking,packRobotPrice} from './shipping.mjs';
@@ -28,6 +29,8 @@ function cellItems(m,add){
  const spec=machineSize(m);
  add(spec.id,spec.price);
  if(m.auto)add('automation',28000);
+ const kit=extraKit(m);
+ if(kit)add(kit.name,kit.cost);
  if(robotPacking(m))add('packingRobot',packRobotPrice);
  if(m.press)add('press',85000);else add('hopper',1800);
  if(m.tank?.auto)add('sensor',350);

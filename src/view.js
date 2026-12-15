@@ -15,11 +15,11 @@ import {stagingPads,packingCount,outsourceActive,manualStaging} from './shipping
 import {fleet,sackYard} from './freight.mjs';
 function footprint(p){
  const f=p.shop.freight;
- return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p),manualStaging(p.shop.shipping)].join('|')
+ return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p),manualStaging(p.shop.shipping),p.bays.filter(swissRobot).map(m=>m.id).join(',')].join('|')
 }
 import {attendants} from './attend.js';
 import {operatorAt} from './personnel.mjs';
-import {track} from './tracking.js';
+import {track,processShot} from './tracking.js';
 import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
@@ -35,7 +35,8 @@ import {packingSpot,packZ} from './pack-layout.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {hasOperator} from './materials.mjs';
-import {robotCell} from './handling.mjs';
+import {routePlan} from './process-route.mjs';
+import {robotCell,handLoading,millTender,swissRobot} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
 import {services,airX,airZ,drums} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
@@ -266,6 +267,8 @@ export class View{
    this.taskLight.position.set(x+Math.sin(yaw)*.67,crib?2.45:1.96,z+Math.cos(yaw)*.67);
    this.taskLight.intensity=crib?1.27:.91
   }
+  // Look over the new screens during a close-up of a moving Swiss tray.
+  if(this.trayFollow)c.near=186.6;
   this.taskLight.intensity*=1-this.scene.userData.night;
   c.left=-this.span/2;c.right=this.span/2;
   const offset=.019*clamp((1.56-this.angle)/.12,0,1)*clamp((this.span/this.width-.033)/.02,0,1);
@@ -340,7 +343,7 @@ export class View{
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
    if(this.plan!==p)this.trayFollow=null;
-   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=delta;
+   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.guardScreens=new Map();this.delta=delta;
    this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
    this.lighting.restore();
    if(this.world)release(this.world);
@@ -444,7 +447,7 @@ export class View{
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
         operator.dress(operatorAt(p.shop,m.id));
-        o.visible=hasOperator(p.shop,m)&&!m.stock.transfer&&cartCrew(p.shop,m)!=='operator';
+        o.visible=hasOperator(p.shop,m)&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
         o.position.set(X,0,Z);
         if(o.visible)operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
       });
@@ -562,7 +565,14 @@ export class View{
  }
  boardView(){this.frameArea(0,5.08,-this.D/2+.433,Math.max(8.781,4.913*this.width/this.height),.181,.169)}
  cellView(m){
-   const {bar,left,right}=bounds(m),i=this.plan.bays.indexOf(m);
+   const i=this.plan.bays.indexOf(m),plan=routePlan(this.plan,m,i);
+   const {bar,left,right}=bounds(m,plan);
+   if(plan.rail){
+     const west=millTender(m)?left:Math.min(left,mx-installed(m).w/2);
+     const width=right-west;
+     this.frameArea((west+right)/2,1.02,plan.z+.525,Math.max(width+3.35,(5.7+.135*width)*this.width/this.height),.688,-.391);
+     return
+   }
    this.frameArea((left+right)/2+.569,1.236,center(this.plan,i)+.205,Math.max(bar?8.782:7.858,(bar?5.79:5.72)*this.width/this.height),.481,-.569)
  }
  focusCell(i){
@@ -583,7 +593,7 @@ export class View{
    if(walk){
     const index=this.plan.bays.findIndex(m=>m.id===id);
     const z=center(this.plan,index<0?Math.min(1,Math.max(0,this.plan.bays.length-1)):index);
-    const guarded=index>=0&&robotCell(this.plan.bays[index]);
+    const guarded=index>=0&&millTender(this.plan.bays[index]);
     this.player.position.set(guarded?-6.56:-4.709,1.675,z+(guarded?2.666:2.56));this.dip=-.217;this.look=guarded?-.818:-.853;
     if(this.plan.bays[index]?.kind==='swiss'){
       this.player.position.set(mx+.011,1.675,z+1.79);this.dip=-.17;this.look=0
@@ -634,7 +644,7 @@ export class View{
   const final=j===-4;
   const [x,y,cz,frameHeight,angle,yaw]=final?[out,m.inspection==='optical'?1.52:1.275,packZ(this.plan)+gateZ+.125,m.inspection==='direct'?1.72:2.14,.563,m.inspection==='optical'?-.72:-.88]:lens(m,j,z);
   const target=new V(x,y,cz);
-  const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,phase:robot||machine&&m.kind==='swiss'?0:.035,speed:1,playing:true,
+  const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,yawHome:yaw,angleHome:angle,phase:robot||machine&&m.kind==='swiss'?0:.035,speed:1,playing:true,
     duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
   const changer=machine&&!!engine.cut.findChange;
   v.home=()=>{
@@ -691,8 +701,9 @@ export class View{
     engine.cover.open(0);
     if(engine.attendant)engine.attendant.root.visible=false
   }
-  if((robot||machine)&&tender){
-    v.hidden=tender.front.filter(o=>o.visible);
+  if(!final){
+    const front=tender&&(robot||machine||enclosure)?tender.front:[];
+    v.hidden=[...new Set([...front,...(this.guardScreens.get(m.id)||[])])].filter(o=>o.visible);
     for(const o of v.hidden)o.visible=false
   }
   if(engine.worker)engine.worker.visible=false;
@@ -778,8 +789,14 @@ export class View{
   // A steady aisle view keeps the operator in frame while the spindle cuts.
   const aisle=v.robot&&v.service;
   if(aisle)target.set(mx-.83,1.27,v.z+1.29);
+  let transfer;
+  if(v.j>=0&&(v.sample.times[v.j].handle||finishStaffed(v.m,v.j)&&v.sample.times.slice(v.j+1).some(a=>a.handle))){
+    const [y,d,height,tilt,az]=processShot(v.m,v.sample,v.j,v.sample.time);
+    target.set(v.sample.times[v.j].x,y,v.z+d);
+    transfer={height,tilt:tilt-v.angleHome,yaw:az-v.yawHome}
+  }
   const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
-    v.robot?track(v,phase*v.duration):changer||swiss,inside=machine||shot?.inside;
+    v.robot?track(v,phase*v.duration):transfer||changer||swiss,inside=machine||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),v.gang?-.38:.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
