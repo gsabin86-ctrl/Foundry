@@ -9,15 +9,9 @@ import {startup,stockFor,perBar} from './materials.mjs';
 import {syncShift} from './shift-roster.mjs';
 import {assignCrew} from './personnel.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
+import {ft,pitch,raw,out,mx,stageX} from './floor.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
-export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
-export function stageX(i,n,m){
- const first=(n===5?3.79:3.409)-(n-1)*.609;
- if(!m||n<4||!['five','mill'].includes(m.kind))return first+i*1.218;
- // Keep the first station beyond the outfeed landing and robot guard.
- const x=Math.max(first,mx+machineSize(m).w/2+.73+.575+.04);
- return x+i*Math.min(1.218,(6.52-x)/(n-1))
-}
+export {ft,pitch,raw,out,mx,stageX};
 export const catalog={
  swiss:{title:'Swiss lathe',code:'SL',family:'Swiss',color:'#2675df',auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
  mill:{title:'Vertical mill',code:'VM',family:'Milling',color:'#00988e',auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
@@ -137,7 +131,7 @@ export function insert(p,m,i){
    const capacity=trayLayout(m).capacity;
    fresh.tray=emptyTray(Math.min(capacity,m.tray?.size??capacity))
  }
- delete fresh.headDoor;
+ delete fresh.headDoor;delete fresh.conveyor;
  retime(fresh);
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);
  if(p.shop.personnel)assignCrew(p);

@@ -5,6 +5,7 @@ export {padZ} from './sort-motion.mjs';
 export {cartonDefaults,cartonCapacity};
 import {drawing} from './workpieces.mjs';
 import {climateReady} from './climate.mjs';
+import {workerFor} from './presence.mjs';
 // Dispatch weights are scenario settings in pounds. Chip inventory stays in kg.
 export const limits=()=>({tractor:19300,trailer:13000,gross:78000,deck:40000,bag:140,bin:870,pallet:55,carton:1,forks:5500,fill:4000});
 export const kg=lb=>Math.round(lb*.45359237*1000)/1000;
@@ -49,8 +50,11 @@ export const occupied=c=>c.slots.filter(Boolean).length;
 export const sumLots=(c,key)=>c.lots.reduce((n,v)=>n+v[key],0);
 const packState=()=>({open:null,filled:0,pick:0,close:0,pad:-1});
 const design=m=>m?{kind:m.kind,job:m.job,material:m.material}:null;
-const finished=m=>m.done>=m.target&&!m.tray?.loads.length&&!m.tray?.count;
-export function accept(s,m,count,size=1){
+const finished=m=>m.done>=m.target&&!m.tray?.loads.length&&!m.tray?.count&&!m.conveyor?.pending;
+function passGate(c,v,count){
+ v.check-=count;v[v.assembly?'hold':'ready']+=count;c.inspected+=count
+}
+export function accept(s,m,count,size=1,inspected=0){
  if(!count)return;
  const c=s.shipping,unitLb=m.unitLb||parts(m),lots=m.outside?c.outsource.lots:c.lots;
  let v=lots.find(a=>a.id===m.id&&a.batch===m.batch&&a.unitLb===unitLb&&
@@ -75,7 +79,10 @@ export function accept(s,m,count,size=1){
    // difference between that count and this queue has left the door.
    v.ready+=count;c.outsource.queue+=count;s.vendor+=count
  }else{
-   s.line.queue+=count;v.check+=count
+   s.line.queue+=count;v.check+=count;
+   // A tray can arrive with some or all checks already completed
+   // at the physical final QC gate. Only queue outstanding checks.
+   if(inspected)passGate(c,v,inspected)
  }
 }
 export function release(c,id,batch){
@@ -162,6 +169,72 @@ export function outsourceLot(c){
    lots.find(v=>v.ready&&!v.open&&lotCapacity(c,v,v))||
    lots.find(v=>v.ready)
 }
+
+// Finish the available picks for one carton before switching jobs.
+// Waiting on more parts or a free staging pad never holds the worker.
+function benchTask(s,v,m,robot=false){
+ if(!v?.ready||v.close>=sendAt||!v.open&&!s.line.cartons)return;
+ const cap=lotCapacity(s.shipping,v,m);
+ if(!cap)return;
+ const seal=(sendAt-v.close)*sealSeconds(s.line,robot);
+ if(closing(v,cap))return {seconds:seal,busy:true};
+ const filled=Math.min(cap,v.ready,v.seal||Infinity);
+ if(filled<=v.filled)return;
+ const picks=(filled-v.filled-v.pick)*packSeconds(s.line,robot);
+ // A robot needs a dispatch event only when it releases a carton
+ // to a manual sorting belt.
+ if(robot)return closing({...v,filled},cap)?{seconds:picks+seal}:undefined;
+ return {seconds:picks,busy:v.pick>0||v.filled>0}
+}
+function packingTask(p,key){
+ const s=p.shop,c=s.shipping;
+ if(key==='sort'){
+   const trip=c.sorter.trip;
+   if(trip&&trip.time>=trip.belt)return {busy:trip.time>trip.belt};
+   return
+ }
+ if(key==='pack:outside'){
+   const v=outsourceLot(c);
+   return benchTask(s,v,v)
+ }
+ if(!String(key).startsWith('pack:'))return;
+ const lanes=packLanes(p),i=lanes.findIndex((m,i)=>packPost(m,i)===key);
+ if(i>=0&&!robotPacking(lanes[i]))return benchTask(s,stationLot(c,lanes,i),lanes[i])
+}
+export const packingDemand=(p,key)=>!!packingTask(p,key);
+export const packingBusy=(p,key)=>!!packingTask(p,key)?.busy;
+
+// Return seconds until dispatch can change. Splitting long advances at
+// these events keeps a part, a trip and a worker on the same clock.
+export function packingBoundary(p,travel=()=>8){
+ const s=p.shop,c=s.shipping,l=s.line,trip=c.sorter.trip;
+ if(!l.queue&&!c.outsource.queue&&!trip)return Infinity;
+ let next=Infinity;
+ function event(t){if(t>1e-7)next=Math.min(next,t)}
+ if(trip){
+   if(trip.time<trip.belt)event(trip.belt-trip.time);
+   else if(workerFor(p,'sort')){
+     const {place,end}=sortRoute(trip);
+     event(place-trip.time);event(end-trip.time)
+   }
+ }
+ function bench(v,m,i){
+   if(!v?.ready)return;
+   const robot=i>=0&&robotPacking(m),seal=sealSeconds(l,robot);
+   if(v.close>=sendAt){
+     if(i>=0&&v.pad<0&&destination(s,v)<0)return;
+     if(i<0||!manualStaging(c))event((1-v.close)*seal);
+     else if(!trip)event(travel(i));
+     return
+   }
+   if(robot?c.sorter.manual:workerFor(p,packPost(m,i)))event(benchTask(s,v,m,robot)?.seconds)
+ }
+ const lanes=packLanes(p);
+ lanes.forEach((m,i)=>bench(stationLot(c,lanes,i),m,i));
+ const outside=outsourceLot(c);
+ bench(outside,outside,-1);
+ return next
+}
 function assignOutside(o,bays){
  for(const v of o.lots){
    const m=bays.find(m=>m.id===v.id&&m.batch===v.batch&&m.outside&&(m.unitLb||parts(m))===v.unitLb);
@@ -233,11 +306,11 @@ function resetCarton(v){
 // of empty cartons but only customer shipments use pads and earn revenue.
 function workBench(s,lots,m,index,left,offShift){
  const c=s.shipping,l=s.line,robot=robotPacking(m),outside=index<0;
- const unattended=!robot&&(offShift||!l.packer);
+ const unattended=!robot&&(offShift||!s.personnel?.flex&&!l.packer);
  while(left>1e-8){
    const v=outside?outsourceLot(c):current(c,lots,m);
    // An already released carton keeps travelling when the shift ends.
-   if(!v?.ready||unattended&&(v.close<sendAt||!outside&&v.pad<0&&!l.sharedPacker))return;
+   if(!v?.ready||unattended&&(v.close<sendAt||!outside&&v.pad<0&&!l.sharedPacker&&!s.personnel?.flex))return;
    const lane=outside?v:m,cap=lotCapacity(c,v,lane);
    if(!cap)return;
    if(!v.open){
@@ -294,20 +367,24 @@ function sortCartons(s,ready,left,off,travel,bench){
      q.trip={pad,seat,size:sizeOf(v.open),base:cartonSeat(a,seat)[1],time:0,belt:travel(index)}
    }
    const trip=q.trip,{place,end}=sortRoute(trip),before=trip.time;
+   // A dispatch boundary can differ from the exact arrival by one
+   // floating-point rounding step after converting minutes to seconds.
+   const arrival=before+left;
+   const snap=t=>Math.abs(arrival-t)<1e-8;
    // A powered belt can bring the carton to the stop outside staffed
    // hours. The actual lift and walk require the assigned clerk.
-   if(off||!q.assigned){
-     if(before<trip.belt)trip.time=Math.min(trip.belt,before+left);
+   if(off||!s.personnel?.flex&&!q.assigned){
+     if(before<trip.belt)trip.time=snap(trip.belt)?trip.belt:Math.min(trip.belt,arrival);
      return
    }
-   trip.time=Math.min(end,before+left);
+   trip.time=snap(trip.belt)?trip.belt:snap(place)?place:snap(end)?end:Math.min(end,arrival);
    if(before<place&&trip.time>=place){
      const v=c.lots.find(v=>v.pad===trip.pad),index=bench.find(v);
      stage(s,v,index);resetCarton(v);
      bench.run(index,left-(place-before))
    }
    if(trip.time<end)return;
-   left-=end-before;q.trip=null
+   left=Math.max(0,left-(end-before));q.trip=null
  }
 }
 // A shared packer finishes the picks available for this carton and
@@ -376,17 +453,18 @@ export function serveDock(s,seconds,benches=1,bays,offSeconds=0,travel=()=>8,wal
  }
  if(bays)assignOutside(o,bays);
  const p={shop:s,bays:bays||[]};
+ const flex=s.personnel?.flex;
  const lanes=benches?packLanes(p):[];
  const desks=lanes.map((m,i)=>lotsAt(c,lanes,i));
  function pack(dt,off=false){
    if(dt<=1e-8)return;
-   if(l.sharedPacker&&l.packer&&!off){
+   if(!flex&&l.sharedPacker&&l.packer&&!off){
      sharePacking(p,lanes,desks,dt,walk,(span,seat)=>tick(span,false,seat))
    }else tick(dt,off)
  }
  function tick(dt,off,seat){
    const ready=[];
-   const away=i=>off||seat!==undefined&&seat!==i;
+   const away=i=>off||(flex?!workerFor(p,packPost(lanes[i],i)):seat!==undefined&&seat!==i);
    function run(i,span){
      if(!desks[i]?.length)return;
      const item=workBench(s,desks[i],lanes[i],i,span,away(i));
@@ -394,18 +472,18 @@ export function serveDock(s,seconds,benches=1,bays,offSeconds=0,travel=()=>8,wal
      if(item&&(item.v.pad!==t?.pad||t.time>=sortRoute(t).place))ready.push(item)
    }
    desks.forEach((_,i)=>run(i,dt));
-   if(c.sorter.trip||ready.length)sortCartons(s,ready,dt,off,travel,{run,find:v=>desks.findIndex(a=>a.includes(v))});
+   if(c.sorter.trip||ready.length)sortCartons(s,ready,dt,off||flex&&!workerFor(p,'sort'),travel,{run,find:v=>desks.findIndex(a=>a.includes(v))});
    if(o.queue)workBench(s,o.lots,null,-1,dt,away(-1))
  }
  let left=seconds;
  // Keep packing previously cleared work. A lab hold freezes the check clock.
- if(l.queue&&climateReady(s))for(const v of c.lots){
+ if(l.queue&&climateReady(s)&&(!flex||workerFor(p,'qc:0')))for(const v of c.lots){
    const cycle=checkSeconds[v.inspection];
    while(v.check&&left>1e-8){
      const dt=Math.min(left,Math.max(0,cycle-c.time));
      pack(dt);left-=dt;c.time+=dt;
      if(c.time+1e-8>=cycle){
-       v.check--;v[v.assembly?'hold':'ready']++;c.inspected++;c.time=0
+       passGate(c,v,1);c.time=0
      }
    }
    if(left<1e-8)break
@@ -589,7 +667,7 @@ export function readShipping(raw,p,validate,flag){
    }
  }
  if(l.queue!==sumLots(c,'check')+sumLots(c,'ready')+sumLots(c,'hold')||l.packed!==staged(c)+c.sent)bad();
- if(l.sharedPacker&&q.packer){
+ if(!raw.shop?.personnel?.flex&&l.sharedPacker&&q.packer){
    const {at,to,progress}=q.packer;
    const valid=k=>typeof k==='string'&&/^pack:(?:outside|\d{1,9})$/.test(k);
    if(!valid(at)||to!==null&&(!valid(to)||to===at)||!Number.isFinite(progress)||progress<0||

@@ -1,5 +1,5 @@
 import {canCover} from './personnel.mjs';
-import {workerFor} from './shift-roster.mjs';
+import {workerFor,coversPost} from './shift-roster.mjs';
 import {barRobot} from './handling.mjs';
 import {handBar,seatedBar} from './bar-stage.js';
 import {inCycle} from './transfer.mjs';
@@ -22,6 +22,8 @@ export function logistics(ctx,type,widgets,chosen){
  const zoom=f=>{document.getElementById('modal').close();ctx.select(null);ctx.view.following=false;f()};
  const btn=(id,label)=>`<button id="${id}" type="button" class="lightBtn">${icon('Focus')} ${label}</button>`;
  if(type==='pack'){
+   const flex=s.personnel?.flex;
+   const covered=k=>flex?coversPost(s,k):$('packer').checked;
    const lanes=packLanes(p),c=s.shipping,box=c.carton,ready=sumLots(c,'ready');
    const outside=outsourceActive(p),o=c.outsource,vendorLines=p.bays.filter(m=>m.outside);
    const sizes=[['shop','Shop size'],['compact','Compact'],['large','Large']];
@@ -44,7 +46,7 @@ export function logistics(ctx,type,widgets,chosen){
        const qty=(v?.filled||0)+Number(v?.pick>=.76),loose=(v?.ready||0)-qty;
        const cap=v?lotCapacity(preview,{...v,open:null},next):perCarton(preview,next);
        const active=v?.open?lotCapacity(c,v,m):cap;
-       const status=!robot&&!$('packer').checked?'No packer':!robot&&!onShift(s)?'Off shift':!active?'No fit':v?.close?
+       const status=!robot&&!covered('pack:'+(m?.id||0))?'No packer':!robot&&!onShift(s)?'Off shift':!active?'No fit':v?.close?
          (v.close>=sendAt?v.pad>=0?'To staging':'Waiting for pickup':'Sealing'):v?.pick?'Packing':
          !v?.open&&!l.cartons&&!val('orderCartons')?'No cartons':loose?'Ready':qty?'Filling':v?.hold?'Assembly':v?.check?'Final QC':'Waiting for cart';
        const dims=v?.dims||(next?envelope(next):null),a=cartonFor(preview,next);
@@ -73,7 +75,7 @@ export function logistics(ctx,type,widgets,chosen){
        const v=outsourceLot(c),size=v&&$('vendorSize'+v.id);
        const cap=v?lotCapacity(preview,v,size?{packSize:size.value}:v):0;
        const qty=(v?.filled||0)+Number(v?.pick>=.76);
-       const status=v?.close>=sendAt?'To vendor':!$('packer').checked?'No packer':!onShift(s)?'Off shift':!v?'Waiting for cart':
+       const status=v?.close>=sendAt?'To vendor':!covered('pack:outside')?'No packer':!onShift(s)?'Off shift':!v?'Waiting for cart':
          !cap?'No fit':v.close?'Sealing':v.pick?'Packing':!v.open&&!l.cartons&&!val('orderCartons')?'No cartons':qty?'Filling':'Ready';
        const detail=v?`<div class="between"><span>${lotName(v)}</span><strong>${qty} / ${fmt(cap)} packed</strong></div>
          <div class="meter"><div style="width:${cap?100*qty/cap:0}%"></div></div>
@@ -91,7 +93,7 @@ export function logistics(ctx,type,widgets,chosen){
      }
      if(dirty&&outside)$('viewOutside').innerHTML=icon('Focus')+' Apply &amp; watch';
      const manual=lanes.length-robots+Number(outside);
-     const count=$('packer').checked?Math.min(manual,$('sharedPacker').checked?1:manual):0;
+     const count=flex?s.personnel.workers.filter(w=>w.tasks.some(k=>String(k).startsWith('pack:'))).length:$('packer').checked?Math.min(manual,$('sharedPacker').checked?1:manual):0;
      $('staffPlan').textContent=robots+' robotic · '+manual+' manual · '+count+(count===1?' packer':' packers');
    };
    const cards=lanes.map((m,i)=>`<section class="binCard packCard">
@@ -127,10 +129,11 @@ export function logistics(ctx,type,widgets,chosen){
    </details>
    <h3>Staff & supplies</h3>
    ${pair(ints('orderCartons','Receive cartons',0,1e6)+ints('packSec','Single-piece box · s',l.packSec,3600,1))}
-   ${check('packer','Staff manual packing stations',l.packer)}
+   ${flex?'<p>Assign customer packing by cell and outside packing in Personnel. A manual bench waits until a packer arrives.</p>':''}
+   <div ${flex?'hidden':''}>${check('packer','Staff manual packing stations',l.packer)}
    ${check('sharedPacker','Share one packer across manual benches',!!l.sharedPacker)}
    <p>A shared packer walks between customer and outside orders. Other manual benches wait until the packer arrives.</p>
-   ${range('packWage','Hourly rate per packer',l.packWage)}
+   ${range('packWage','Hourly rate per packer',l.packWage)}</div>
    <p>Match follows machine automation. Each robot adds ${money(packRobotPrice)} and ${packRobotAmps} A of three-phase load. Robots can finish released work off shift. Each extra piece takes up to 2.8 seconds by robot or 4 seconds by hand.</p>`,'Apply packing',apply);
    if(outside)click('viewOutside',()=>{if(!$('form').reportValidity()||dirty&&apply()===false)return;zoom(()=>ctx.watchPacking(-1))});
    let dirty=false;

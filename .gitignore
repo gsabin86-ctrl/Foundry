@@ -52,6 +52,8 @@ checks/*
 !checks/department-people.mjs
 !checks/shared-packer.mjs
 !checks/shift-roster.mjs
+!checks/cross-*.mjs
+!checks/people-floor.mjs
 !checks/staffing-ui.mjs
 !checks/workspace.mjs
 !checks/playback.mjs

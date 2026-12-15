@@ -2,6 +2,7 @@ import {binInHand} from './outfeed.mjs';
 import {clearTrays} from './trays.mjs';
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
 import {fitsMachine} from './sizes.mjs';
+import {workerFor,coversPost} from './presence.mjs';
 import {shiftTotals} from './shift-roster.mjs';
 import {assignCrew,crewNeeded,served,canCover} from './personnel.mjs';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
@@ -21,7 +22,7 @@ export const loadSeconds=m=>barRobot(m)?10:barLoadSeconds;
 export const perBar=lengthYield;
 export {onShift};
 export const staffed=(s,key)=>s.line[key]&&onShift(s);
-export const driveOK=s=>s.truck==='auto'||staffed(s,'driver');
+export const driveOK=s=>s.truck==='auto'||(s.personnel?.flex?!!workerFor({shop:s},'driver'):staffed(s,'driver'));
 export const hasOperator=(s,m)=>m.auto||m.stock.operator&&onShift(s);
 export const sourceOf=(p,m)=>roundStock(m)?'round':m.stock.method==='saw'?'cut':'bought';
 export const waitingFor=m=>m.stock.local<=0&&m.done<m.target;
@@ -127,7 +128,7 @@ export function canTransfer(s,m){
  return !roundStock(m)&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
    !gateHold(m)&&hasOperator(s,m)&&!(h?.id===m.id&&h.source!=='inbound')
 }
-const ownLoader=(s,m)=>m.stock.operator&&(!m.auto||!!s.personnel);
+const ownLoader=(s,m)=>s.personnel?.flex?!!workerFor({shop:s},'bar:'+m.id):m.stock.operator&&(!m.auto||!!s.personnel);
 const barSlots=m=>magazine(m)-Math.ceil(m.stock.local/perBar(m));
 const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(m)));
 // A cart keeps the same attendant until its return trip is complete.
@@ -330,21 +331,27 @@ export function dispatch(p){
  }
  if(l.sawReady&&!sawOrders(p).slice(2).some(m=>m.id===l.sawReady&&m.stock.square&&sawDemand(p,m).blanks))delete l.sawReady;
  const c=s.shipping;c.pads=stagingPads(p);
- if(s.run||s.freight.move||s.freight.rig||l.haul||!driveOK(s))return;
+ // Queue a trip for a qualified floater before they reach the truck.
+ // driveOK still requires that person seated before any travel advances.
+ if(s.run||s.freight.move||s.freight.rig||l.haul||!driveOK(s)&&!(s.personnel?.flex&&onShift(s)&&l.driver))return;
  // One rotating queue gives material deliveries a turn between pickups.
  for(let i=0;i<4;i++){
    const task=(c.turn+i)%4;
    if(task===0||task===1)startRecovery(p,task===1);
    if(task===2)stockJob(p);
    if(task===3)releaseTruck(p);
-   if(s.run||s.freight.move||s.freight.rig||l.haul){c.turn=(task+1)%4;break}
+   if(s.run||s.freight.move||s.freight.rig||l.haul){
+     c.turn=(task+1)%4;
+     if(s.personnel?.flex)assignCrew(p);
+     break
+   }
  }
 }
 export const wantsStock=(p,m)=>stockFits(m)&&!m.stock.staged&&!gateHold(m)&&m.stock[sourceOf(p,m)]>0&&
  (m.stock.want>0||m.stock.autoStage&&m.stock.local<=Math.ceil((roundStock(m)?perBar(m):batch)/4)&&needsBatch(m));
 function stockJob(p){
  const s=p.shop,l=s.line;
- if(l.saw&&staffed(s,'attendant')&&!l.sawId&&!l.sawReady){
+ if(l.saw&&(staffed(s,'attendant')||coversPost(s,'saw'))&&!l.sawId&&!l.sawReady){
    const next=sawOrders(p).slice(2).find(m=>m.stock.square&&!m.stock.remnant&&m.stock.cut<sawCapacity&&sawDemand(p,m).blanks&&limit(p,m,true));
    if(next){
      l.haul={id:next.id,source:'feed',qty:1,picked:false,placed:false,time:0,side:l.side};
@@ -424,7 +431,12 @@ export function shortages(p){
  else if(open&&(returns.length||left.some(m=>m.stock.pull))&&!driveOK(s))ret.push(['warehouse','Warehouse waiting for forklift driver']);
  const tight=left.find(m=>tightBarRoute(p,m));
  if(tight)ret.push(['intake','Check 12 ft bar clearance at the saw',tight.id]);
- if(open&&!l.packer&&manualCount(p)){
+ if(open&&s.personnel?.flex){
+   if(!coversPost(s,'qc:0')&&(s.shipping.lots.some(v=>v.check)||left.some(m=>!m.outside)))ret.push(['personnel','Final QC needs an inspector']);
+   for(const m of packLanes(p))if(!robotPacking(m)&&!coversPost(s,'pack:'+(m?.id??0)))
+     ret.push(['personnel',(m?'Bay '+(p.bays.indexOf(m)+1):'Previous orders')+' needs a packer']);
+   if(!coversPost(s,'pack:outside')&&(s.shipping.outsource.queue||left.some(m=>m.outside)))ret.push(['personnel','Outside processing needs a packer'])
+ }else if(open&&!l.packer&&manualCount(p)){
    const lanes=packLanes(p);
    if(lanes.some((m,i)=>!robotPacking(m)&&(!m||m.done<m.target||stationLot(s.shipping,lanes,i)?.ready)))
      ret.push(['pack','Packing needs an operator'])
@@ -435,7 +447,7 @@ export function shortages(p){
    ret.push([s.personnel?'personnel':'stock','Saw needs an operator']);
  const c=s.shipping;
  if(open&&manualStaging(c)&&!c.sorter.assigned&&(l.queue||left.some(m=>!m.outside)||c.sorter.trip))
-   ret.push(['shipping','Lot staging needs a sorter']);
+   ret.push([s.personnel?.flex?'personnel':'shipping','Lot staging needs a sorter']);
  if(sumLots(c,'hold'))ret.push(['shipping','Assembly release needed']);
  const pack=packingIssue(s,p.bays);
  if(pack)ret.push([pack.startsWith('Staging')?'shipping':pack.startsWith('Loaded')?'loads':'pack',pack]);
@@ -446,7 +458,7 @@ export function shortages(p){
    }
    if(s.freight.jobs.some(a=>pounds(a.kg)+c.limits.bag>c.limits.forks))ret.push(['loads','Sealed sack exceeds lift rating'])
  }
- if(open&&!driveOK(s)&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push(['crew','Forklift needs a driver']);
+ if(open&&!driveOK(s)&&!coversPost(s,'driver')&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push([s.personnel?.flex?'personnel':'crew','Forklift needs a driver']);
  if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
  for(const m of p.bays)if(open&&m.done===m.target&&binInHand(m)&&!hasOperator(s,m)&&!canCover(s,m))
    ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator for the last bin']);
@@ -456,7 +468,7 @@ export function shortages(p){
   if(open&&!hasOperator(s,m)&&(!s.personnel||!covered&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(open&&roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
-    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&!covered&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&(s.personnel?.flex?!coversPost(s,'bar:'+m.id):!covered&&(!s.personnel||m.auto)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
   }
   if(!roundStock(m)&&stored(p).some(r=>availableReturn(p,m,r))){
     ret.push(['warehouse','Bay '+(p.bays.indexOf(m)+1)+' has matching blanks in reserve',m.id]);continue

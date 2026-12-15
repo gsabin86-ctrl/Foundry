@@ -5,5 +5,5 @@ export const gripStart=1.11,gripEnd=1.80,pickupSlots=6;
 export const rackFull=m=>m.auto&&m.tray?.picks.length>=pickupSlots;
 export const shelfOffset=.627,rollerOffset=.566;
 export const binInHand=m=>!m.auto&&!!m.tray&&(
-  m.tray.settle>0||m.tray.loads.some(a=>a.size>1&&(a.waiting||a.t<exchangeSeconds))
+  m.tray.settle>1e-8||m.tray.loads.some(a=>a.size>1&&(a.waiting||a.t<exchangeSeconds-1e-8))
 );

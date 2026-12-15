@@ -1,3 +1,4 @@
+import {coversPost} from './presence.mjs';
 import {need,fill,availableWater,volume,concentration,level,low,dry,rates} from './fluids.mjs';
 import {onShift} from './materials.mjs';
 import {getJob,runHours} from './ops.mjs';
@@ -32,8 +33,9 @@ export function coolant(ctx,ui,id){
  }
  if(!m){supplies();return}
  const t=m.tank,v=volume(t),d=need(s,m),r=rates(m,getJob(m)[4]);
- const person=onShift(s)&&(s.support>0||(!m.auto&&m.stock.operator));
- const reading=!m.oil&&!!v,manual=!!v&&person,haveRoom=d.oil+d.water>1e-8;
+ const flex=s.personnel?.flex,key='coolant:'+m.id;
+ const person=flex?coversPost(s,key):onShift(s)&&(s.support>0||(!m.auto&&m.stock.operator));
+ const reading=!flex&&!m.oil&&!!v,manual=!!v&&person,haveRoom=d.oil+d.water>1e-8;
  const rate=100*d.oil/(d.oil+d.water||1);
  pop('Coolant · '+tag(m),`
    ${opt('tankId','Machine tank',p.bays.map(q=>[q.id,tag(q)+' · '+(q.oil?'Straight oil':'Water soluble')+' · '+fmt(level(q)*100)+'% full']),m.id)}
@@ -45,7 +47,7 @@ export function coolant(ctx,ui,id){
    ${stock}<div class="supplyActions">${link('supplies','Restock drums & set water supply')}${locate}</div>
    <details><summary>Loss assumptions & schedule</summary>
    <p>At ${runHours(s,m)} running hours per day, this setup loses ${gal(r.net*runHours(s,m))} per day. ${m.oil?'In addition to unrecovered drag-out, a running oil machine loses 5 gal per 8,760 hours.':'75% of the base loss is water evaporation. The mixer replaces the missing water and concentrate to restore 10%.'} Adjust rates in Setup and recovery in Chips.</p>
-   <p>Automatic fill starts at 90%. At 75%, production pauses. Manual fills need an operator or support worker on shift.</p></details>`,'Apply sensor',()=>{
+   <p>Automatic fill starts at 90%. At 75%, production pauses. Assign manual top-ups in Personnel. An assigned employee responds at 90% or when requested.</p></details>`,'Apply sensor',()=>{
     const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
     v.tank.auto=$('sensor').checked;if(v.tank.auto&&low(v))fill(n.shop,v);
     if(!change(n,ctx.id))return false;toast(v.tank.auto?'Automatic top-up enabled':'Manual service enabled')
@@ -53,15 +55,21 @@ export function coolant(ctx,ui,id){
  let measured=false;
  function sync(){
    const auto=$('sensor').checked,checked=!reading||measured||auto,can=auto||manual||!v;
-   const note=auto?'Sensor · fills at 90%. ':!can?'Assign an operator or support worker on shift. ':reading&&!checked?'Check the concentration before dispensing. ':'';
+   const note=auto?'Sensor · fills at 90%. ':flex?(s.personnel.service[key]!=null?'Service queued. ':!person?'Assign a top-up in Personnel. ':m.oil?'Manual oil service · 60 s. ':'Manual concentration check and fill · 90 s. '):!can?'Assign an operator or support worker on shift. ':reading&&!checked?'Check the concentration before dispensing. ':'';
    $('reading').textContent=note+(checked?(reading?'Tank '+concentration(m).toFixed(3)+'% · ':'')+(!haveRoom?'Tank full.':d.error||('Add '+gal(d.oil)+(m.oil?' oil.':' concentrate + '+gal(d.water)+' water ('+rate.toFixed(2)+'% mix).'))):'');
    if($('readMix')){$('readMix').hidden=auto;$('readMix').disabled=!person||measured}
-   $('fillTank').disabled=!checked||!can||!!d.error||!haveRoom;
+   if(flex)$('fillTank').textContent=auto||!v?'Fill tank':'Request top-up';
+   $('fillTank').disabled=flex&&!auto&&s.personnel.service[key]!=null||!checked||!can||!!d.error||!haveRoom;
  }
  if(reading)click('readMix',()=>{measured=true;sync()});
  click('fillTank',()=>{
    const n=structuredClone(p),q=n.bays.find(v=>v.id===m.id);
    q.tank.auto=$('sensor').checked;
+   if(flex&&v&&!q.tank.auto){
+     n.shop.personnel.service[key]=0;
+     if(change(n,ctx.id)){$('modal').close();toast(tag(q)+' top-up queued')}
+     return
+   }
    if(fill(n.shop,q)){change(n,ctx.id);$('modal').close();toast(tag(q)+' filled · '+gal(d.oil+d.water))}
  });
  $('sensor').onchange=sync;$('tankId').onchange=()=>coolant(ctx,ui,+$('tankId').value);click('supplies',supplies);bindLocation();sync()

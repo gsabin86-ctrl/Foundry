@@ -2,7 +2,7 @@
 // measurement rail, with the customer conveyor running along the east wall.
 import * as T from 'three';
 import {Parts} from './models.js';
-import {out} from './shop.mjs';
+import {out,labWest,labEntry} from './floor.mjs';
 import {climateReady,climateLabel} from './climate.mjs';
 import {ease} from './transfer.mjs';
 
@@ -137,9 +137,9 @@ function transfer(b){
 }
 
 export function metrologyRoom(p,scene,add,wall,z,full){
- const west=full?.647:3.396,width=east-west,x=(east+west)*.5;
+ const west=labWest(full),width=east-west,x=(east+west)*.5;
  const depth=front-rear,mid=(rear+front)*.5;
- const entry=west+.968,opening=1.14,a=entry-opening*.5,d=entry+opening*.5;
+ const entry=labEntry(full),opening=1.14,a=entry-opening*.5,d=entry+opening*.5;
  const guts=new Parts(),side=new Parts(),facade=new Parts(),sliding=new Parts(),back=new Parts();
  const gate=new Parts(),roof=new Parts();
  const display=telemetry(p.shop);
@@ -243,8 +243,12 @@ export function metrologyRoom(p,scene,add,wall,z,full){
    const {angle,yaw}=scene.cinema?.pose||scene;
    const low=!scene.study&&angle<.205;
    const player=scene.player.position;
-   const distance=Math.max(Math.abs(player.x-entry),Math.abs(player.z-z-front));
-   const near=scene.walk&&walk&&distance<1.223;
+   const proximity=o=>Math.max(Math.abs(o.x-entry),Math.abs(o.z-z-front));
+   let distance=scene.walk&&walk?proximity(player):Infinity;
+   for(const actor of scene.crewWalkers||[]){
+     if(actor.visible)distance=Math.min(distance,proximity(actor.position))
+   }
+   const near=distance<1.223;
    open=near?Math.max(1-ease(distance,.55,1.14),Math.min(1,open+dt*6.2)):Math.max(0,open-dt*2.04);
    door.position.x=entry+1.134*open;
    const study=!!scene.study;

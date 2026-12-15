@@ -18,7 +18,8 @@ export function packingPreview(view,m,settings,canvas,index,packSec){
  const robot=robotPacking(m),picks=Math.min(2,cap);
  if(!robot){
    const post=packPost(m,index);
-   const employee=workerFor(view.plan,view.plan.shop.line.sharedPacker?'pack':post);
+   const s=view.plan.shop;
+   const employee=workerFor(view.plan,!s.personnel?.flex&&s.line.sharedPacker?'pack':post);
    line.packer=!!employee;
    shop.postStaff={[post]:employee}
  }

@@ -1,5 +1,5 @@
-import {center,mx} from './shop.mjs';
-import {machineSize} from './sizes.mjs';
+import {center} from './shop.mjs';
+import {barHome} from './crew-path.mjs';
 import {stockPath,barStand} from './drive.mjs';
 import {barLoaders,cartCrew} from './materials.mjs';
 import {handLoading} from './handling.mjs';
@@ -34,14 +34,14 @@ export function barAttendant(p,scene){
    if(h?.source!=='round'||!h.picked)return;
    const i=p.bays.findIndex(m=>m.id===h.id),m=p.bays[i],crew=cartCrew(s,m);
    if(!crew||crew==='powered')return;
-   const attendant=crew==='support'?supportWorker(p,'cart'):workerFor(p,m.id);
+   const attendant=s.personnel?.flex?workerFor(p,'bar:'+m.id):
+     crew==='support'?supportWorker(p,'cart'):workerFor(p,m.id);
    if(!attendant)return;
    const path=stockPath(p,h),pose=path.at(h.time),stage=scene.barStages.get(m.id);
    const worker=stage.loader,o=worker.root;
    worker.dress(attendant);
    o.visible=true;
-   const z=center(p,i),x=stage.x,{w,d}=machineSize(m);
-   const homeX=mx+w/2-.46,homeZ=d/2+.902;
+   const z=center(p,i),x=stage.x,[homeX,homeZ]=barHome(p,m);
    const gripX=1.928+.436;
    const distance=Math.hypot(homeX-barStand.x-gripX,homeZ-barStand.z);
    const travel=distance/1.12+.26;

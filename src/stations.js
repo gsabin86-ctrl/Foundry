@@ -276,19 +276,32 @@ export function stations(p,scene,add,moving,wall,flag){
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });
  if(scene.barStages.size)barAttendant(p,scene);
+ scene.crewWalkers=[];
  for(const worker of s.personnel?.workers||[]){
    const rig=person(worker.id);
-   rig.root.name='Machinist · '+worker.name;
+   rig.root.name=(s.personnel.flex?'Employee · ':'Machinist · ')+worker.name;
+   scene.crewWalkers.push(rig.root);
    moving(rig.root,(o,t)=>{
      const m=typeof worker.at==='number'&&p.bays.find(m=>m.id===worker.at);
      // While working, the station animates this same employee's hands.
+     const post=String(worker.at);
+     const idleLoader=post.startsWith('bar:')&&!scene.barStages.get(+post.slice(4))?.operator.visible;
      o.visible=onShift(s)&&!!s.personnel?.workers.includes(worker)&&!!(worker.to!=null||worker.at==null||
-       worker.at==='saw'&&j<0||m?.auto&&!handLoading(m)&&cartCrew(s,m)!=='operator');
+       idleLoader||post.startsWith('coolant:')||worker.at==='saw'&&j<0||m?.auto&&!handLoading(m)&&cartCrew(s,m)!=='operator');
      if(!o.visible)return;
      rig.dress(worker);
      const a=crewPose(p,worker);
-     o.position.set(a.x,0,a.z);o.rotation.y=a.yaw;
-     rig.pose({time:t,walk:a.walk,stride:a.stride,look:.11})
+     const trip=worker.to!=null,near=trip&&worker.walk>worker.travel/2;
+     const end=near?String(worker.to):post;
+     const stop=trip?1-ease(near?worker.travel-worker.walk:worker.walk,0,.56):0;
+     // Step onto the cab sill or ease down into the packaging chair
+     // before handing off to the seated employee at that post.
+     const cab=end==='driver'?stop:0,chair=end.startsWith('pack:')?stop:0;
+     const service=!trip&&s.personnel.service?.[post]||0;
+     const reach=ease(service,0,1.1);
+     o.position.set(a.x,.217*cab,a.z);o.rotation.y=a.yaw;
+     rig.pose({time:t,walk:a.walk,stride:a.stride,look:.11+.29*reach,squat:.25*chair,
+       bend:.24*reach+.17*cab,right:reach?[.19,.964+.058*Math.sin(service*1.6),-.476*reach]:undefined})
    })
  }
  flag(home,2.578,doorZ(p),'Driver','crew',()=>onShift(s)&&!driveOK(s)&&p.bays.length);

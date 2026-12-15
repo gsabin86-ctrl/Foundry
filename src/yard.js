@@ -379,7 +379,7 @@ export function waste(p,scene,add,moving,wall){
      sleeves[j].visible=stroke>0;
      sleeves[j].position.x=forkLength+stroke*(j+1)/2
    }
-   o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length);
+   o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length)||!!(s.personnel?.flex&&worker);
    bundle.visible=round&&load;
    flats.visible=bar&&!round&&load;
    loadPallet.visible=!bar&&load&&s.line.haul?.source!=='inbound';

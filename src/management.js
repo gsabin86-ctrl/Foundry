@@ -1,3 +1,4 @@
+import {onePerson} from './task-catalog.mjs';
 import {warehouseArea,warehouseSlots} from './warehouse-layout.mjs';
 import {toolPlan} from './tooling.mjs';
 import {climateReady,climateLabel,lab} from './climate.mjs';
@@ -7,7 +8,9 @@ import {fmt,tag,unit,report,air} from './shop.mjs';
 import {onShift} from './materials.mjs';
 import {laneTypes,lotName,stagingPads,packingCount,outsourceActive,sumLots,occupied,manualStaging} from './shipping.mjs';
 import {assigned,qcActive} from './qc.mjs';
-import {floorPlan} from './quality-rounds.mjs';
+import {floorPlan,sampleSeconds} from './quality-rounds.mjs';
+import {workerFor,coversPost} from './presence.mjs';
+import {inspectionQueue} from './inspection-tasks.mjs';
 import {fleet,sackYard} from './freight.mjs';
 const $=id=>document.getElementById(id);
 const row=(name,value)=>`<div class="between reportLine"><span>${name}</span><strong>${value}</strong></div>`;
@@ -30,14 +33,15 @@ export function difficulty(){
 export function setupMode(p,mode){
  if(mode==='creative')return {ok:true};
  const s=p.shop;
- Object.assign(s,{shifts:1,shiftHours:8,support:1,truck:'staffed'});
+ Object.assign(s,{shifts:1,shiftHours:8,support:0,truck:'staffed'});
  Object.assign(s.line,{saw:false,driver:true,packer:true});
+ onePerson(p);
  return startCareer(p,mode)
 }
 export function previewMode(mode,p){
  const career=mode!=='creative';
  document.querySelectorAll('#difficulty button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
- $('modeNote').textContent=modes[mode][2];
+ $('modeNote').textContent=modes[mode][2]+(career?' Start with one employee covering all manual tasks.':'');
  $('startFloor').hidden=career;
  $('startWith').disabled=career;
  if(!career)return '';
@@ -71,7 +75,7 @@ export function balance(p){
  const value=career?amount(Math.round(q.cash)):'Start career';
  if($('bankMode').textContent!==label)$('bankMode').textContent=label;
  if($('bankCash').textContent!==value)$('bankCash').textContent=value;
- if($('qcNum'))$('qcNum').textContent=!climateReady(p.shop)?'Climate hold':onShift(p.shop)?p.shop.qc.people+' staff · '+fmt(sumLots(p.shop.shipping,'check'))+' queued':'Off shift';
+ if($('qcNum'))$('qcNum').textContent=!climateReady(p.shop)?'Climate hold':onShift(p.shop)?(p.shop.personnel?.flex?(workerFor(p,'qc:0')?'Staffed':coversPost(p.shop,'qc:0')?'On call':'Unassigned'):p.shop.qc.people+' staff')+' · '+fmt(inspectionQueue(p))+' queued':'Off shift';
  if($('shipNum')){
    const c=p.shop.shipping,hand=manualStaging(c);
    $('shipNum').textContent=hand&&!c.sorter.assigned?'No sorter':sumLots(c,'hold')?sumLots(c,'hold')+' on hold':
@@ -120,23 +124,33 @@ export function finance(ctx){
 }
 export function qualityPanel(ctx,ui){
  const {plan:p,pop,click,icon,change}=ctx,s=p.shop,c=s.shipping,q=s.qc;
+ const flex=s.personnel?.flex,covered=flex?p.bays.filter(m=>coversPost(s,'round:'+m.id)):[];
+ const atBench=covered.find(m=>workerFor(p,'round:'+m.id));
  const {opt,ints,pair}=ui,customers=p.bays.filter(m=>!m.outside);
  const lanes=customers.map(m=>`<div class="qcLane"><b>${tag(m)}</b><div>${opt('qcGate'+m.id,lotName(m),Object.entries(laneTypes),m.inspection)}</div><button class="previewFinal" type="button" data-final="${m.id}" title="Watch current final inspection" aria-label="Watch final QC for ${tag(m)}">${icon('CirclePlay')}</button></div>`).join('');
- const rows=q.history.slice(0,6).map(v=>row('WO-'+(6000+v.id)+' · L'+v.batch+' · #'+v.part,'D'+(1+Math.floor(v.minute/1440))+' · '+(v.fail?'Held':'Pass'))).join('');
+ const rows=q.history.slice(0,6).map(v=>{
+   const label='WO-'+(6000+v.id)+' · L'+v.batch+' · #'+v.part;
+   const when='D'+(1+Math.floor(v.minute/1440))+' · '+(v.fail?'Held':'Pass');
+   return row(label,when)+(v.employee?`<small data-inspector="${v.employee}"></small>`:'')
+ }).join('');
  const plans=p.bays.map(m=>floorPlan(p,m));
  const review=plans.filter(r=>r.findings>=r.review).length;
  const behind=plans.reduce((sum,r)=>sum+Math.max(0,r.due-r.checked),0);
  const rounds=p.bays.map((m,i)=>{
    const r=plans[i],missed=Math.max(0,r.due-r.checked);
-   const status=missed?missed+' short':r.next?'Next #'+fmt(r.next):'Complete';
+   const sample=q.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
+   const status=sample?'#'+fmt(sample.part)+' · '+Math.floor(sample.elapsed)+' / '+sampleSeconds+' s':
+     missed?missed+' short':r.next?'Next #'+fmt(r.next):'Complete';
+   const cover=!covered.includes(m)?'Unassigned':!onShift(s)?'Off shift':workerFor(p,'round:'+m.id)?'At bench':'On call';
    return `<div class="summary">${row(tag(m)+' · L'+m.batch,fmt(r.checked)+' / '+fmt(r.samples)+' checked')}
+    ${flex?row('In-process inspection',cover):''}
     ${row('At '+fmt(3600/m.cycle)+' parts/h',fmt(r.perHour)+' checks/h')}
     ${row(fmt(m.done)+' / '+fmt(m.target)+' made',status)}
     ${row(fmt(r.findings)+' held',r.findings>=r.review?'Review lot':'Review at '+r.review)}</div>`
  }).join('');
  pop('Final quality control',`<section class="bankHero qcHero">
    <span class="eyebrow">PRODUCTION  →  FINAL QC  →  PACKING</span>
-   <div class="qcCounts"><div><b>${fmt(sumLots(c,'check'))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
+   <div class="qcCounts"><div><b>${fmt(inspectionQueue(p))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
    <div class="yardActions">${action('qcFocus',icon('Focus')+' Overview')+action('qcEnter',icon('Footprints')+' Enter lab')+action('qcTour','Rounds')}</div>
    </section>
    <section class="climatePanel">
@@ -145,8 +159,9 @@ export function qualityPanel(ctx,ui){
     <label class="check"><input type="checkbox" id="qcHvac" ${q.hvac?'checked':''}>Climate control · ${lab.amps} A / 3φ</label>
     <p>Release requires ${lab.stable} minutes at ${lab.temp} ± ${lab.spread} °C and ${lab.low}–${lab.high}% RH. Parts queue while the room recovers. These limits are simulation settings.</p>
    </section>
-   <p>One inspector per shift stays at final QC. Additional inspectors sample production across the bays. Off shift, parts wait for final release.</p>
-   ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}
+   ${flex?`<p>Assign final QC and each cell’s in-process checks in Personnel. Parts wait for someone at the lab. Floor samples take ${sampleSeconds} seconds at the cell, plus walking time.</p>`:
+     `<p>One inspector per shift stays at final QC. Additional inspectors sample production across the bays. Off shift, parts wait for final release.</p>
+     ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}`}
    <div class="summary" id="qcRoster"></div>
    ${rounds?`<details ${review?'open':''}><summary>Floor sampling · AQL 1.0${review?' · '+review+' for review':''}${behind?' · '+behind+' short':''}</summary>
     <p>Each work order has a sample target based on lot size and general level II normal inspection. The first piece starts the checks. Later picks vary across the lot as parts finish. The hourly estimate assumes continuous production.</p>
@@ -156,7 +171,8 @@ export function qualityPanel(ctx,ui){
    <p>Choose calipers and micrometers at the granite table, the optical comparator or the bridge CMM. Changes apply to new pieces. The play button applies your choices and previews one part. Outside jobs use their separate exit.</p>
    ${lanes||'<p>Add a customer lane to bring in the comparator and CMM.</p>'}
    <details><summary>In-process inspection log · ${q.findings} held</summary>${rows||'<p>No samples yet.</p>'}</details>`,'Apply QC',()=>{
-    const n=structuredClone(p);Object.assign(n.shop.qc,{people:+$('inspectors').value,wage:+$('qcWage').value});
+    const n=structuredClone(p);
+    if(!flex)Object.assign(n.shop.qc,{people:+$('inspectors').value,wage:+$('qcWage').value});
     n.shop.qc.hvac=$('qcHvac').checked;
     if(!n.shop.qc.hvac)n.shop.qc.stable=0;
     for(const m of n.bays)if(!m.outside)m.inspection=$('qcGate'+m.id).value;
@@ -164,15 +180,27 @@ export function qualityPanel(ctx,ui){
     return change(n,ctx.id)
    });
  const update=()=>{
-  const count=+$('inspectors').value;
   const condition={qc:{...q,hvac:$('qcHvac').checked}};
   $('climateStatus').textContent=(climateReady(condition)?'':'Hold · ')+climateLabel(condition);
   $('climateStatus').classList.toggle('off',!climateReady(condition));
+  if(flex){
+   $('qcTour').disabled=!covered.length;
+   $('qcTour').title=atBench?'Follow the floor inspector':covered.length?'View a sampling bench':'Assign in-process inspection in Personnel';
+   const worker=workerFor(p,'qc:0');
+   $('qcRoster').innerHTML=row('Final QC','')+row('In-process coverage',covered.length+' / '+p.bays.length+' cells');
+   $('qcRoster').querySelector('strong').textContent=worker?.name||(!onShift(s)?'Off shift':coversPost(s,'qc:0')?'Awaiting inspector':'Unassigned');
+   return
+  }
+  const count=+$('inspectors').value;
   $('qcTour').disabled=count<2||!onShift(s);
   $('qcTour').title=count<2?'Add a second inspector for floor rounds':!onShift(s)?'Inspectors are off shift':'Follow the first floor inspector';
   $('qcRoster').innerHTML=row(onShift(s)?'On shift':'Off shift','1 final · '+Math.max(0,count-1)+' on rounds')+row('Daily QC payroll',money(count*hours(s)*+$('qcWage').value))
  };
  $('form').oninput=update;update();
+ for(const label of document.querySelectorAll('[data-inspector]')){
+   const worker=s.personnel?.workers.find(w=>w.id===+label.dataset.inspector);
+   label.textContent=worker?.name??'Former employee'
+ }
  function applyThen(fn){
    if(!$('form').reportValidity())return;
    $('form').requestSubmit();
@@ -181,13 +209,16 @@ export function qualityPanel(ctx,ui){
  for(const b of document.querySelectorAll('[data-final]'))b.onclick=()=>applyThen(()=>ctx.preview(+b.dataset.final,-4));
  click('qcEnter',()=>applyThen(ctx.enterLab));
  click('qcFocus',()=>applyThen(()=>ctx.quality()));
- click('qcTour',()=>applyThen(()=>ctx.quality(assigned(ctx.plan,0))))
+ click('qcTour',()=>applyThen(()=>ctx.quality(flex?ctx.plan.bays.find(m=>m.id===(atBench||covered[0]).id):assigned(ctx.plan,0))))
 }
 export function departments(ctx){
  const {plan:p,pop,click}=ctx,s=p.shop,c=s.shipping,f=fleet(p),r=capacity(p);
  const qc=qcActive(p),tooling=toolPlan(p);
+ const flex=s.personnel?.flex;
+ const qcPeople=flex?s.personnel.workers.filter(w=>w.tasks.some(k=>k==='qc:0'||String(k).startsWith('round:'))).length:s.qc.people;
+ const outside=!outsourceActive(p)?'Inactive':(flex?coversPost(s,'pack:outside'):s.line.packer)?'1 bench · Covered':'1 bench · Unassigned';
  pop('Shop departments',`<p>Each machine gets a shelf and a production lane. Active lots keep their staging space until pickup. Each customer lane has its own packing cart and a dedicated robot or seated packer.</p>
- <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC inspectors',s.qc.people+' per shift')+row('Customer packing',packingCount(p))+row('Outside packing',outsourceActive(p)?'1 staffed bench':'Inactive')+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
+ <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC coverage',qcPeople+' per shift')+row('Customer packing',packingCount(p))+row('Outside packing',outside)+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
  <p>Shipping allocates two cells per customer lane, up to six. ${manualStaging(c)?'Manual lot staging · '+(c.sorter.assigned?'one sorter per shift.':'sorter needed.'):'Automatic transfer heads place cartons on lot pallets.'} The chip yard shares one bin per active alloy across conventional hoppers. The scrap company collects any surplus.</p>
  <div class="yardActions">${action('depFloor','Resize floor')+action('depCrib','Tool crib')+action('depQC','Final QC')+action('depScrap','Chip yard')+action('depShip','Shipping')}</div>`,'Done');
  click('depCrib',()=>ctx.panel('crib'));click('depFloor',ctx.layout);click('depQC',()=>ctx.panel('qc'));click('depShip',()=>ctx.panel('shipping'));click('depScrap',()=>ctx.panel('reclaim'))

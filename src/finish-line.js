@@ -1,7 +1,7 @@
 import {steps} from './ops.mjs';
 import {finishSeconds} from './process-route.mjs';
 import {finishStaffed,onShift} from './shift.mjs';
-import {workerFor} from './shift-roster.mjs';
+import {coversPost,workerFor} from './shift-roster.mjs';
 import {person} from './people.js';
 import {Parts} from './models.js';
 import {finishingStation} from './finishing.js';
@@ -32,7 +32,8 @@ export function finishStage(p,m,j,x,z,b,add,wall,flag,opposite=false){
      item.tube(.211*d,.168,.35,.034,.079,0x262e32)
    }
    wall(x,z+side*1.197,.625,.554,1.79,m.id);
-   flag(x,2.59,z+side*.74,steps[k].abbr+' operator','crew',()=>onShift(p.shop)&&!workerFor(p,post))
+   flag(x,2.59,z+side*.74,steps[k].abbr+' operator',p.shop.personnel?.flex?'personnel':'crew',
+     ()=>onShift(p.shop)&&!(p.shop.personnel?.flex?coversPost(p.shop,post):workerFor(p,post)))
  }
  const handles=item.done();add(handles);
  if(side<0){handles.rotation.y=Math.PI;staffer.root.rotation.y=Math.PI}
@@ -56,7 +57,7 @@ export function finishStage(p,m,j,x,z,b,add,wall,flag,opposite=false){
      }
      if(staff){
        const operator=staffer.root;operator.visible=!!worker;
-       if(!worker)return {stage:onShift(p.shop)?'Operator needed':'Off shift',caption:'Staffed',contact:false,axes:{}};
+       if(!worker)return {stage:!onShift(p.shop)?'Off shift':coversPost(p.shop,post)?'Awaiting operator':'Operator needed',caption:'Staffed',contact:false,axes:{}};
        staffer.dress(worker);
        const grasp=e(.045,.087)-e(.28,.31)+e(.698,.735)-e(.93,.964);
        const start=e(.327,.375)-e(.405,.456);

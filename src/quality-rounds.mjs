@@ -2,6 +2,7 @@
 // upper lot size, sample count and review threshold. The game spreads
 // these checks over production and only holds individual failed pieces.
 // Reference: https://qmbench.com/reference/aql/1/
+export const sampleSeconds=25;
 const plans=[
  [150,13,1],[500,50,2],[1200,80,3],[3200,125,4],[10000,200,6],
  [35000,315,8],[150000,500,11],[500000,800,15],[Infinity,1250,22]

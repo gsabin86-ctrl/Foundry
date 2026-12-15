@@ -6,21 +6,25 @@ import {features,inspectionProgram,seat} from './probing.mjs';
 import {ease,interpolate,walkProgress,cycleSecond,beltTime,sites} from './transfer.mjs';
 import {machineSize} from './sizes.mjs';
 import {center,mx,out,stageX} from './shop.mjs';
+import {positions,quarantine,gateZ,holdZ} from './floor.mjs';
 import {loosePath} from './pack-layout.mjs';
 import {roundStock} from './drive.mjs';
+import {checkSeconds} from './shipping.mjs';
 
 export const beltSpeed=1.72;
 export const finishSeconds=staffed=>staffed?8.2:4.2;
 const lerp=interpolate,clamp=x=>Math.max(0,Math.min(1,x));
-export const positions={direct:-1.286,optical:-2.804,cmm:-4.129},quarantine=-5.311;
-export const gateZ=2.19,holdZ=.76;
+export {positions,quarantine,gateZ,holdZ};
 
 // Final checks share a single, reversible transfer. Inspection dwell starts
 // only after the pallet reaches its locating stop on the side table.
-export function finalProgram(m){
+export function finalProgram(m,staffed=false){
  const kind=m.inspection,dx=positions[kind],shape=features(m);
  const program=kind==='cmm'?inspectionProgram(m,'cmm'):null;
- const travel=.37-dx*.59,dwell=program?.duration??(kind==='optical'?2.84:4.21);
+ const travel=.37-dx*.59;
+ // Only measurement time varies. The transfer and the inspector's walk
+ // stay at the same speed for a staffed cycle as for the legacy preview.
+ const dwell=staffed?checkSeconds[kind]-2*travel:program?.duration??(kind==='optical'?2.84:4.21);
  const duration=travel*2+dwell;
  const distance=kind==='direct'?0:positions.direct-dx-.34;
  const walkSeconds=distance/1.16+.26;
@@ -36,7 +40,7 @@ export function finalProgram(m){
    const walk=distance*(reach+back);
    const heading=distance?Math.PI*.5*(ease(reach,0,.18)-ease(reach,.74,1)-
      ease(back,0,.18)+ease(back,.74,1)):0;
-   const base=program&&checking?program.at(off):null;
+   const base=program&&checking?program.at(staffed?u*program.duration:off):null;
    const capture=kind==='optical'&&u>.075&&u<.928;
    const contact=kind==='direct'&&u>.496&&u<.568;
    const stage=checking?(kind==='direct'?'Measure width':'Check profile'):off<0?'Transfer to final QC':
@@ -70,7 +74,8 @@ export function routePlan(p,m,i){
    prev=x;
    return {x,begin,stop:cursor,program,handle,duration}
  });
- const final=m.outside?null:finalProgram(m),dwell=final?.duration??0;
+ const staffedQC=!!p.shop.personnel?.flex&&!m.outside;
+ const final=m.outside?null:finalProgram(m,staffedQC),dwell=final?.duration??0;
  const path=loosePath(p,m,gateZ,holdZ);
  const travel=(out-prev)/beltSpeed+cursor;
  const atGate=travel+(z-path[0][1])/beltSpeed;
@@ -111,6 +116,6 @@ export function routePlan(p,m,i){
  }
 
 
- return {m,z,out,exchange,rail,first,start,mill,offset,times,final,dwell,atGate,period,lead,total,position,end,
+ return {m,z,out,exchange,rail,first,start,mill,offset,times,final,staffedQC,dwell,atGate,period,lead,total,position,end,
    gate:final?atGate:Infinity,inspect:first>=0||!!final,cartX,cartZ,stopX,stopZ,handoff,drop}
 }

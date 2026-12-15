@@ -8,6 +8,7 @@ import {warmupSeconds,warmWindow,warmRemaining,lightsOut} from './shift.mjs';
 import {machineState,spindleStart} from './machine-state.mjs';
 import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
 import {roundStock} from './drive.mjs';
+import {moveDuties} from './task-catalog.mjs';
 import {roster,stationLabel} from './roster.js';
 import {drawing,lengthYield,cycleTimes,retime} from './workpieces.mjs';
 import {outfeedPockets} from './rail.mjs';
@@ -128,14 +129,14 @@ function indicator(m){
    const label=state==='off'?m.reason:m===spindleStart?'Warming up':state==='production'?'In production':state==='idle'?'Idle':'Alarm';
    return '<span id="machineSignal" data-status="'+state+'" title="'+m.reason+'">'+label+'</span>'
 }
-function finishControls(m,j,icon){
+function finishControls(m,j,icon,flex){
  const f=m.finishing[j];
  if(!f)return '';
  const modes=[['auto','Bot','Automated'],['staffed','User','Staffed']];
  return `<div class="finishControls">
     <div class="finishModes" role="group" aria-label="Step ${j+1} tending">${modes.map(([key,glyph,name])=>`<button data-finish-mode="${j}" value="${key}" aria-pressed="${(key==='staffed')===f.staffed}">${icon(glyph)}${name}</button>`).join('')}</div>
-    ${f.staffed?`${check('finishAssign'+j,'Operator on each shift',f.assigned)}
-       ${range('finishRate'+j,'Hourly rate',f.wage)}
+    ${f.staffed?`<div ${flex?'hidden':''}>${check('finishAssign'+j,'Operator on each shift',f.assigned)}
+       ${range('finishRate'+j,'Hourly rate',f.wage)}</div>
        <div class="finishState" id="finishState${j}"></div>`:''}
    </div>`
 }
@@ -213,7 +214,7 @@ export function controls(ctx){
     const out=$('finishState'+j);
     if(!out||!f?.staffed)return;
     out.classList.toggle('short',!finishReady(s,m,j));
-    out.textContent=!f.assigned?'Line paused · Assign an operator':!onShift(s)?'Line paused · Off shift':hours(s)+' h/day · '+money(f.wage*hours(s))+' labor/day'
+    out.textContent=s.personnel?.flex?(!f.assigned?'Assign in Personnel':finishReady(s,m,j)?'Operator present':'Parts queue here until an operator arrives'):!f.assigned?'Line paused · Assign an operator':!onShift(s)?'Line paused · Off shift':hours(s)+' h/day · '+money(f.wage*hours(s))+' labor/day'
   });
   if(m&&$('machineSignal')){
     const signal=machineState(s,m);
@@ -265,7 +266,7 @@ export function controls(ctx){
    el.hidden=!m;if(!m){lastCell=null;el.innerHTML='';return}
    if(m.id!==lastCell){tab='job';el.scrollTop=0;lastCell=m.id}
    const j=getJob(m),c=installed(m),i=p.bays.indexOf(m),s=p.shop;
-   const team=(!m.auto||roundStock(m))?'<button type="button" class="lightBtn" id="cellStaff">'+icon('User')+'<span id="cellWorker"></span>'+icon('ChevronRight')+'</button>':'';
+   const team=(s.personnel?.flex||!m.auto||roundStock(m))?'<button type="button" class="lightBtn" id="cellStaff">'+icon('User')+'<span id="cellWorker"></span>'+icon('ChevronRight')+'</button>':'';
    let content='';
    if(tab==='job'){
      content=`<div class="order">
@@ -311,14 +312,14 @@ export function controls(ctx){
    }else if(tab==='route'){
     const first=m.route.findIndex(isQC),post=m.route.findIndex(k=>!isQC(k));
     const handling=millRail(m)?'A sliding robot transfers parts between the conveyor and each automatic station. Staffed stations keep their operators.':m.tray?.size>1?m.auto?'One robot travels on a rail between the Swiss outfeed, inspection and automated finishing. Cutoffs wait in separate pickup pockets until it returns.':'The operator collects parts in a molded bin with one pocket per part.':'Stations run in order.';
-    content=`<p class="mini">${handling} A staffed finishing step pauses the line when its operator is absent.</p>
+    content=`<p class="mini">${handling} ${s.personnel?.flex?'Assign staffed steps in Personnel. Parts wait at each step until someone arrives.':'A staffed finishing step pauses the line when its operator is absent.'}</p>
      <div class="routeList">${m.route.map((k,i)=>`<section class="routeStep"><div class="stageLine">
       <b style="background:${steps[k].color}">${i+1}</b>
       <button data-watch="${i}" title="Watch this station">${steps[k].name}${icon('Eye')}</button>
       <button data-up="${i}" aria-label="Move step up" ${i===0?'disabled':''}>${icon('ArrowUp')}</button>
       <button data-down="${i}" aria-label="Move step down" ${i===m.route.length-1?'disabled':''}>${icon('ArrowDown')}</button>
       <button data-delete="${i}" aria-label="Remove step">${icon('X')}</button>
-     </div>${finishControls(m,i,icon)}</section>`).join('')||'<p>Direct to the outbound line.</p>'}</div>
+     </div>${finishControls(m,i,icon,s.personnel?.flex)}</section>`).join('')||'<p>Direct to the outbound line.</p>'}</div>
      <div class="addStep">${opt('step','Add a station',isCareer(p)?choices.map(([k,name])=>[k,name+' · '+money(stationPrices[k])]):choices,first<0?'optical':'blast')}<button class="primary" id="addStep" ${m.route.length>=5?'disabled':''}>${icon('Plus')} Add</button></div>
      <p class="mini">${m.route.length} of 5 stations · ${first<0?'No in-line inspection':post<0?'Inspection only':first>post?'Finishing starts before QC':'QC before finishing'}</p>
      ${opt('destination','Outbound door',[[0,'Customer shipping'],[1,'Outside processing']],+m.outside)}
@@ -403,10 +404,11 @@ export function controls(ctx){
    }
    if(tab==='route'){
     // Keep mode, assignment and pay attached to each occurrence of a step.
-    const rows=m.route.map((k,j)=>({k,f:m.finishing[j]&&{...m.finishing[j]}}));
+    const rows=m.route.map((k,j)=>({k,oldIndex:j,f:m.finishing[j]&&{...m.finishing[j]}}));
     function applyRoute(focus){
       const scroll=el.querySelector('.scrollBody').scrollTop;
       const next=structuredClone(ctx.plan),q=next.bays[i];
+      moveDuties(next.shop,q.id,rows.map(row=>row.oldIndex));
       q.route=rows.map(row=>row.k);q.finishing=rows.map(row=>row.f);
       if(!hasQC(q))q.force=false;
       if(!change(next,q.id)){inspect();return false}
@@ -472,7 +474,7 @@ export function controls(ctx){
       $('kit').textContent=(q.auto?c.kit:c.manual)+' · Rear chip conveyor';
       $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+
         (kit?title(kit.name,kit.amps+' A · 3φ · '+money(kit.cost)):'')+
-        (isCareer(p)&&prior!==kit?title('Handling change',money((kit?.cost||0)-.6*(prior?.cost||0))):'')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+(s.personnel?title('Operator pay','In team payroll'):title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0)))+title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0)))+title('Line schedule',runHours(s,q)+' h/day')+(isCareer(p)&&m.auto!==q.auto?title(q.auto?'Automation cost':'Automation resale',money(q.auto?28000:16800)):'')
+        (isCareer(p)&&prior!==kit?title('Handling change',money((kit?.cost||0)-.6*(prior?.cost||0))):'')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+(s.personnel?title('Operator pay','In team payroll'):title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0)))+(s.personnel?.flex?'':title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0))))+title('Line schedule',runHours(s,q)+' h/day')+(isCareer(p)&&m.auto!==q.auto?title(q.auto?'Automation cost':'Automation resale',money(q.auto?28000:16800)):'')
     }
     $('machineSize').onchange=()=>{
       const size=machineSize(read()),original=size.id===c.id;
@@ -604,12 +606,12 @@ export function controls(ctx){
     }))});
     stagePanel('Shifts, staffing & costs',staffing,
      `<button type="button" id="manageTeam" class="lightBtn">${icon('CircleUserRound')} Manage personnel ${icon('ChevronRight')}</button>
-     <p>Staffed roles appear in Personnel. Switch off a role here to remove its assignment and pay.</p>
+     <p>${s.personnel?.flex?'Set responsibilities and hourly rates in Personnel. Each employee is paid once per shift.':'Staffed roles appear in Personnel. Switch off a role here to remove its assignment and pay.'}</p>
      <p>After the last shift the lights go out and staffed cells power down. They spend the first 15 minutes of the next day warming up. A 24-hour schedule keeps the floor running through shift changes.</p>
      ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
      ${opt('fourWay','Steering',[[0,'Conventional · forward and reverse'],[1,'Four-way · side travel for mill loads']],+s.line.side)}
      <div id="sideFields">${numField('sideCost','Four-way option ($)',s.line.sideCost,1e8)}</div>
-     <section class="stockRow">
+     <section class="stockRow" ${s.personnel?.flex?'hidden':''}>
      <h3>Assign operators</h3>
      ${pair(ints('rosterQC','QC staff / shift',s.qc.people,p.bays.length+1,1)+ints('rosterRate','QC rate ($/hr)',s.qc.wage,150,1))}
      <p>One person stays in final QC. Additional inspectors walk the production lanes.</p>
@@ -622,12 +624,12 @@ export function controls(ctx){
        m.finishing.map((f,j)=>f?.staffed?check('staffFinish'+m.id+'_'+j,tag(m)+' · '+(j+1)+' '+steps[m.route[j]].name+' · '+money(f.wage)+'/hr',f.assigned):'').join('')).join('')}
      <p>Set machine tending in Setup. Choose Automated or Staffed and the hourly rate for each finishing step in Route.</p>
      </section>
-     ${pair(ints('support','Support crew / shift',s.support,100)+ints('staffLimit','People per restroom',s.staffLimit,100,1))}
+     ${pair('<div '+(s.personnel?.flex?'hidden':'')+'>'+ints('support','Support crew / shift',s.support,100)+'</div>'+ints('staffLimit','People per restroom',s.staffLimit,100,1))}
      ${check('autoWC','Scale restrooms with peak headcount',s.autoWC)}
      <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
-     ${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div>
+     <div ${s.personnel?.flex?'hidden':''}>${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div></div>
      ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
-     <details><summary>Cost assumptions</summary><p>Set hourly pay in Personnel for named machinists, or in Setup when using simple staffing. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
+     <details><summary>Cost assumptions</summary><p>Set pay and responsibilities in Personnel. In a shared shift an employee can cover several finishing steps. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
      q=>{
       const c=capacity(assign(q));
       $('packStaffing').hidden=!q.line.packer;$('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;

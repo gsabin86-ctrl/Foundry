@@ -493,7 +493,7 @@ export class View{
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
         const worker=workerFor(p,m.id);
-        o.visible=!!worker&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
+        o.visible=!!worker&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
         if(!o.visible)return;
         operator.dress(worker);
         o.position.set(X,0,Z);
@@ -571,7 +571,7 @@ export class View{
    this.gateQC.room.step(0)
  }
  roundView(m){
-   const z=this.gateQC.walkers[0]?.position.z??center(this.plan,this.plan.bays.indexOf(m));
+   const z=this.gateQC.walkers.find(o=>o.visible)?.position.z??center(this.plan,this.plan.bays.indexOf(m));
    this.frameArea(7.876,1.07,z,Math.max(4.44,3.46*this.width/this.height),.49,.62);
    this.rounds=true
  }
@@ -913,7 +913,7 @@ export class View{
     Math.max(8.06-compact*.96,this.width/this.height*(5.71+pose.l*.21)),.892-.147*compact,-.24+.54*yard)
   }
   if(this.rounds){
-   const walker=this.gateQC.walkers?.[0];
+   const walker=this.gateQC.walkers?.find(o=>o.visible);
    if(!walker?.visible||this.walk||this.following)this.rounds=false;
    else this.target.z=walker.position.z
   }

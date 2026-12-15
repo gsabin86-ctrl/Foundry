@@ -4,10 +4,10 @@ import {person} from './people.js';
 import {inspectionMachine,workpiece} from './inspection.js';
 import {features,seat} from './probing.mjs';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
-import {roundBay,floorWalker} from './quality-rounds.mjs';
+import {roundBay,floorWalker,sampleSeconds} from './quality-rounds.mjs';
 import {qcActive,assigned,currentSample} from './qc.mjs';
 import {onShift} from './materials.mjs';
-import {workerFor} from './shift-roster.mjs';
+import {workerFor,coversPost} from './shift-roster.mjs';
 import {isQC} from './ops.mjs';
 import {ft,center,out,tag,pitch} from './shop.mjs';
 import {gateZ,positions,quarantine} from './process-route.mjs';
@@ -102,7 +102,8 @@ export function qualityDepartment(p,scene,add,moving,wall){
  scene.sim.push(()=>{
    if(!scene.gateQC.owner)update()
  });
- if(s.qc.people>1&&p.bays.length)patrols(p,scene,add,moving,wall,b);
+ if(s.personnel?.flex)samplePosts(p,scene,moving,wall,b);
+ else if(s.qc.people>1&&p.bays.length)patrols(p,scene,add,moving,wall,b);
  add(b.done())
 }
 
@@ -115,6 +116,39 @@ function sampleBench(b,m,x,z){
  b.sign('IPQC   /   '+tag(m),.365,.673,0,.621,.143,'white','#1d4c68',Math.PI/2);
  b.box(.366,.546,0,.017,.021,.626,jade);
  b.sign('IPQC    '+tag(m),.058,.023,.691,.978,.197,'white','#146e83',Math.PI/2,true)
+}
+
+// The travelling worker is drawn by the shared crew system until arrival.
+// Each covered nest gets a local measuring pose only while it is occupied.
+function samplePosts(p,scene,moving,wall,b){
+ const s=p.shop,x=out+.829;
+ p.bays.forEach((m,i)=>{
+   const post='round:'+m.id;
+   if(!coversPost(s,post))return;
+   const z=center(p,i),shape=features(m);
+   sampleBench(b,m,x,z);
+   wall(x,z,.759,.882,1.295,'qc');
+   const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
+   const piece=workpiece(m);piece.position.set(x,seat,z);
+   piece.rotation.y=Math.PI/2;
+   moving(piece,o=>{o.visible=!!pending()&&scene.layers.flow});
+   const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
+   who.root.add(gage.tool);who.root.visible=false;
+   who.root.position.set(x+.704,0,z);who.root.rotation.y=Math.PI/2;
+   moving(who.root,o=>{
+     const worker=workerFor(p,post);
+     o.visible=!!worker;
+     if(!worker){
+       const n=walkers.indexOf(o);
+       if(n>=0)walkers.splice(n,1);
+       return
+     }
+     if(!walkers.includes(o))walkers.push(o);
+     who.dress(worker);
+     const u=scene.layers.flow?(pending()?.elapsed||0)/sampleSeconds:0;
+     gage.pose(who,shape.measure*shape.scale,u,scene.time,{jawDepth:shape.depth})
+   })
+ })
 }
 
 function patrols(p,scene,add,moving,wall,b){

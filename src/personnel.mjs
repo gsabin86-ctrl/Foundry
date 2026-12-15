@@ -1,4 +1,6 @@
-import {nextName,shiftRoster,syncShift} from './shift-roster.mjs';
+import {readTaskRoster} from './task-catalog.mjs';
+import {assignTasks,taskDemand,taskBoundary,stepTasks} from './task-dispatch.mjs';
+import {nextName,shiftRoster,syncShift,coversPost} from './shift-roster.mjs';
 import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
@@ -26,6 +28,7 @@ export const eligible=(w,t)=>!!t&&w.skills.includes(t.skill)&&
  (w.dedicated?w.home===t.id:!w.stations.length||t.id===w.home||w.stations.includes(t.id));
 // An occupied floater leaves a queued call, not a vacant position.
 export function canCover(s,post){
+ if(s.personnel?.flex)return coversPost(s,post==='saw'?'saw':post.id);
  const t=post==='saw'?{id:'saw',skill:'saw'}:{id:post.id,skill:post.kind};
  return s.personnel?.workers.some(w=>eligible(w,t))
 }
@@ -112,6 +115,7 @@ export function dismiss(p,id){
 // Only call the saw if stock can be cut or fetched. Keep the person
 // through a complete blank before reconsidering a waiting machine.
 export function crewNeeded(p,key){
+ if(p.shop.personnel?.flex)return taskDemand(p,key);
  const s=p.shop,l=s.line;
  if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some(m=>
    (m.stock.remnant>0||m.stock.square>0)&&m.stock.cut<sawCapacity&&sawDemand(p,m).blanks>0));
@@ -138,7 +142,7 @@ function busy(p,id){
    h?.id===id&&h.crew==='operator'&&h.picked
 }
 export function served(s,id,when){
- if(s.personnel)s.personnel.served[id]=when
+ if(s.personnel&&!s.personnel.flex)s.personnel.served[id]=when
 }
 function coverage(p){
  const s=p.shop;
@@ -152,6 +156,7 @@ function recruit(p,w,post){
 export function assignCrew(p){
  const s=p.shop,r=s.personnel;
  if(!r)return;
+ if(r.flex)return assignTasks(p);
  const slots=stations(p),posts=new Map(slots.map(t=>[t.id,t]));
  // Changes to the layout can remove a desk or automate a cell. Keep
  // the person on payroll and drop only references to vanished posts.
@@ -215,6 +220,7 @@ export function assignCrew(p){
 export function crewBoundary(p,minutes){
  const s=p.shop;
  if(!s.personnel||!working(s))return minutes;
+ if(s.personnel.flex)return taskBoundary(p,minutes);
  for(const w of s.personnel.workers)if(w.to!=null)minutes=Math.min(minutes,(w.travel-w.walk)/60);
  for(const m of p.bays)if(!m.auto&&!warming(s,m)&&m.stock.operator&&m.stock.local&&m.done<m.target&&m.cycle-m.seconds>1e-7)
    minutes=Math.min(minutes,(m.cycle-m.seconds)/60);
@@ -223,6 +229,7 @@ export function crewBoundary(p,minutes){
 export function stepCrew(p,seconds){
  const r=p.shop.personnel;
  if(!r||!seconds)return;
+ if(r.flex)return stepTasks(p,seconds);
  for(const w of r.workers)if(w.to!=null){
    w.walk+=seconds;
    if(w.walk>=w.travel-1e-7)Object.assign(w,{...parked(),at:w.to})
@@ -232,6 +239,7 @@ export function stepCrew(p,seconds){
 export function readPersonnel(raw,p){
  const a=raw.shop?.personnel;
  if(a==null)return;
+ if(a.flex===true){readTaskRoster(a,p);assignTasks(p);return}
  const fail=()=>{throw Error('Invalid shift roster')};
  if(!Array.isArray(a.workers)||a.workers.length>maxCrew||!Number.isSafeInteger(a.next)||a.next<1||a.next>1e8)fail();
  const r=p.shop.personnel={next:a.next,workers:[],served:{}};

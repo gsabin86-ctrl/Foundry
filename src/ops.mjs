@@ -1,13 +1,14 @@
-import {advanceTraffic} from './conveyor.mjs';
+import {advanceInspections} from './inspection-tasks.mjs';
+import {advanceTraffic,creditCut,readTraffic} from './conveyor.mjs';
 import {hours,finishStaffed,finishReady,finishBlocked,cuttingHours,poweredDown,warming,warmWindow,warmupSeconds} from './shift.mjs';
-import {pickupSlots,rackFull,seatingSeconds} from './outfeed.mjs';
+import {pickupSlots,rackFull,seatingSeconds,binInHand,exchangeSeconds} from './outfeed.mjs';
 import {trayLayout} from './tray-layout.mjs';
-import {emptyTray,readTray,collectCutoff,credit} from './trays.mjs';
+import {emptyTray,readTray,collectCutoff} from './trays.mjs';
 import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
-import {syncShift,shiftTotals} from './shift-roster.mjs';
+import {syncShift,shiftTotals,coversPost} from './shift-roster.mjs';
 import {assignCrew,crewBoundary,stepCrew,served,readPersonnel} from './personnel.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
@@ -118,23 +119,24 @@ export function withOps(raw,target,n,flag){
  readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
  readQC(src,target,n);readCareer(raw,target);
+ readTraffic(raw,target);
  readPersonnel(raw,target);
  syncShift(target,src.postStaff);
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
  return target
 }
 export {hours};
-// There is no interstage queue in a lane. A required attended operation
-// therefore restricts that lane, even if the mill itself can run lights out.
+// Flexible crews queue work at attended operations. For planning, use
+// scheduled coverage even while the named operator is across the shop.
 export function runHours(s,m){
- if(!m.auto&&m.stock?.operator===false)return 0;
- if(m.finishing?.some(f=>f?.staffed&&!f.assigned))return 0;
+ if(!m.auto&&(s.personnel?.flex?!coversPost(s,m.id):m.stock?.operator===false))return 0;
+ if(!s.personnel?.flex&&m.finishing?.some(f=>f?.staffed&&!f.assigned))return 0;
  return cuttingHours(s,m)
 }
-const cuttingShift=(s,m)=>!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
+const cuttingShift=(s,m)=>!(s.personnel?.flex&&binInHand(m))&&!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
 export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
-export function freshJob(m){if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
+export function freshJob(m){delete m.conveyor;if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
  const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
  const {count:crew,pay}=shiftTotals(p);
@@ -177,7 +179,7 @@ export function capacity(p){
  p.bays.forEach((m,i)=>{
    if(m.done>=m.target)return;
    m.route.forEach((k,j)=>{
-     if(finishStaffed(m,j)&&!m.finishing[j].assigned)alerts.push(['crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+' needs an operator'])
+     if(finishStaffed(m,j)&&!m.finishing[j].assigned)alerts.push([s.personnel?.flex?'personnel':'crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+' needs an operator'])
    })
  });
  p.bays.forEach((m,i)=>{if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
@@ -244,6 +246,14 @@ export function advance(p,mins){
    }
    for(const m of p.bays){
      if(poweredDown(s,m))continue;
+     // Finish seating the cutoff and moving the bin before a new
+     // attended cycle can claim the operator again.
+     if(s.personnel?.flex&&binInHand(m)&&hasOperator(s,m)){
+       let left=m.tray.settle;
+       for(const load of m.tray.loads)if(load.size>1&&(load.waiting||load.t<exchangeSeconds))
+         left=Math.max(left,exchangeSeconds-load.t);
+       if(left>1e-8)step=Math.min(step,left/60)
+     }
      if(m.chipBuffer){
        const next=chipBoundary(s,m);
        if(next>1e-7)step=Math.min(step,next/60)
@@ -282,6 +292,7 @@ function advanceCells(p,mins,loaders){
  const hourly=wages(p);
  serve(p,staffed*60,Math.max(0,mins-staffed)*60);
  condition(s,mins);
+ if(s.personnel?.flex)advanceInspections(p,staffed*60);
  s.laborSpent+=hourly*staffed/60;
  for(const m of p.bays){
    const off=poweredDown(s,m);
@@ -330,7 +341,7 @@ function advanceCells(p,mins,loaders){
    if(!m.auto)served(s,m.id,end);
    addChips(s,m,count*getJob(m)[4]);
    s.processed+=count;s.hold+=held;
-   if(!m.tray)credit(s,m,count-held)
+   if(!m.tray)creditCut(s,m,count-held,count)
  }
  advanceTraffic(p,mins*60,staffed>0&&climateReady(s));
  // Continue cutting any bar already in the spindle during a top-off.

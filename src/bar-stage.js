@@ -2,7 +2,7 @@ import {barRobot} from './handling.mjs';
 import {barGantry,gripAt as pick,seatAt as seat} from './bar-gantry.js';
 import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
-import {machineSize} from './sizes.mjs';
+import {barHome} from './crew-path.mjs';
 import {barStand,stockPath} from './drive.mjs';
 import {barRackCapacity,magazine,perBar} from './materials.mjs';
 import {supportWorker} from './bar-attendant.js';
@@ -18,6 +18,7 @@ const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
  amber=0xf1a42c,rubber=0x1c242c;
 function magazineWorker(p,m){
  if(barRobot(m)||!m.stock.staged||!m.stock.transfer)return;
+ if(p.shop.personnel?.flex)return workerFor(p,'bar:'+m.id);
  return workerFor(p,m.id)||supportWorker(p,m.id)
 }
 // If a loader leaves halfway through a transfer, the unseated bar
@@ -97,7 +98,7 @@ export function feederSeat(m,j){
 // With the stock clear, pivot through the open left side of the bay
 // before lowering into the free position. Hands and stock use the same
 // local frame for the entire turn, including the approach and release.
-function loadBar(m,operator,hand,time,z,loaded){
+function loadBar(m,operator,hand,time,z,loaded,[homeX,homeZ]){
  const a=m.stock,u=a.transfer,e=(l,r)=>ease(u,l,r);
  const source=Math.min(a.staged,barRackCapacity)-1;
  const [cross,level]=barSlot(m,source);
@@ -113,7 +114,6 @@ function loadBar(m,operator,hand,time,z,loaded){
  const reach=mix(mix(sz-atRack,.425,draw),atBed-tz,extend);
  const y=mix(mix(sy,1.467,lift),ty,lower);
  const angle=pi*(1-pivot);
- const spec=machineSize(m),homeX=mx+spec.w/2-.46,homeZ=spec.d/2+.902;
  const arrive=walkProgress(u,0,.17),leave=walkProgress(u,.8,1),away=1-arrive+leave;
  const walk=mix(homeX,X,1-away);
  const walkZ=mix(mix(Z,1.103,e(.8,.846)+1-e(.126,.17)),homeZ,1-e(0,.063)+e(.936,1));
@@ -184,6 +184,6 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
    operator.root.visible=!!worker;
    if(!worker)return;
    operator.dress(worker);
-   loadBar(m,operator,hand,t,z,loaded)
+   loadBar(m,operator,hand,t,z,loaded,barHome(p,m))
  })
 }

@@ -105,7 +105,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        const stage=times.find((v,j)=>(v.handle||v.program||['grind','deburr'].includes(m.route[j]))&&t>=v.begin&&t<v.stop);
        const gauge=stage||final&&t>=atGate&&t<atGate+dwell;
        const lift=stage?.handle?stationMotion(stage,t-stage.begin).lift:gauge?clamp(Math.min(t-(stage?.begin??atGate),(stage?.stop??atGate+dwell)-t)/.38):0;
-       o.fill(count,gauge?Math.max(0,count-1):-1,lift,1,size);
+       o.fill(count,gauge?Math.max(0,count-1-(item.checked||0)):-1,lift,1,size);
        if(!preview&&bad&&!h&&t>=checkEnd&&t<checkEnd+.78){
          // Pull the flagged piece aside while the accepted pockets travel on.
          const f=ease(t-checkEnd,0,.78);

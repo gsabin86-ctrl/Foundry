@@ -102,7 +102,7 @@ export function swissOutfeed(plan,p,b,add,wall,engine){
  wall(X,Z,.471,.413,1.622,m.id);
  return {root,pose(o,t,exchange,clock){
    const worker=workerFor(p,m.id);
-   root.visible=!!worker&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
+   root.visible=!!worker&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
    if(!root.visible)return;
    operator.dress(worker);
    const carry=exchange!=null,active=carry||t!=null;

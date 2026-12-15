@@ -1,8 +1,8 @@
 import {manualPosts,sorterStaffed} from './shipping.mjs';
-import {onShift} from './shift.mjs';
+export {workerFor,coversPost} from './presence.mjs';
 
-// Machinists can walk between stations. Department positions are fixed to
-// their work area. Both get persistent identities in the same shift list.
+// Older layouts store fixed department positions separately. After
+// conversion, every paid role belongs to a named member of personnel.
 const given=['Maya','Luis','Jordan','Kai','Renee','Victor','Nia','Devin','Alex','Emma'];
 const family=['Chen','Ruiz','Reed','Patel','Brooks','Hayes','Walker','Kim','Lee','Rivera'];
 export function nextName(workers){
@@ -18,6 +18,7 @@ export const shiftRoster=p=>[...(p.shop.personnel?.workers||[]),...Object.values
 // A preview of edits must not change anyone's name or saved position.
 function positions(p,post){
  const s=p.shop,l=s.line;
+ if(s.personnel?.flex)return;
  if(!s.personnel){
    for(const m of p.bays)if(!m.auto&&m.stock.operator)post(m.id,m.wage);
    if(l.saw&&l.attendant)post('saw',l.sawWage)
@@ -74,11 +75,4 @@ export function syncShift(p,previous=p.shop.postStaff){
  }
  s.postStaff=Object.fromEntries(jobs.map(w=>[w.key,w]));
  return s.postStaff
-}
-export function workerFor(p,key){
- const s=p?.shop;
- if(!s||!onShift(s))return;
- if(s.personnel&&(key==='saw'||typeof key==='number'))
-   return s.personnel.workers.find(w=>w.at===key&&w.to==null);
- return s.postStaff?.[key]
 }

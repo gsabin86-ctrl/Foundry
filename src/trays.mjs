@@ -28,7 +28,8 @@ export function readTray(m,v){
    const size=num(a.size,1,bin?25:trayLayout({...m,auto:true}).capacity),qty=num(a.qty,1,size),n=num(a.n,previous+qty,m.done-t.count);
    const held=num(a.bad,0,qty);
    flagged+=held;previous=n;
-   t.loads.push({n,size,qty,...(bin?{bin}:{}),bad:held,h:qty===held,t:a.t,waiting:a.waiting})
+   const checked=num(a.checked??0,0,qty-1);
+   t.loads.push({n,size,qty,...(bin?{bin}:{}),...(checked?{checked}:{}),bad:held,h:qty===held,t:a.t,waiting:a.waiting})
  }
  if(v.back!=null){
    const {from,t:time}=v.back;
@@ -68,15 +69,20 @@ export function collectCutoff(m,rejected,delay){
  if(t.count===t.size||m.done===m.target)depart(m,delay);
  else if(!m.auto)t.settle+=returnSeconds
 }
-export function credit(s,m,count,size=1){
+export function credit(s,m,count,size=1,inspected=0){
  if(count<=0)return;
- accept(s,m,count,size);
+ accept(s,m,count,size,inspected);
  if(!m.outside)noteSale(s,m,count)
 }
 
 // On sale or changeover, move the remaining work to its original lot
 // before its machine and routing disappear from the layout.
 export function clearTrays(s,m,route=m){
+ if(m.conveyor){
+   const count=m.conveyor.pending;
+   delete m.conveyor;
+   credit(s,route,count)
+ }
  if(!m.tray)return;
  const t=m.tray;
  m.tray=emptyTray(t.size);
@@ -87,8 +93,9 @@ export function clearTrays(s,m,route=m){
 
 export function editTrays(before,next){
  for(const m of next.bays){
-   if(!m.tray)continue;
    const old=before.bays.find(v=>v.id===m.id);
+   if(m.conveyor&&old&&['outside','assembly','inspection','unitLb'].some(k=>m[k]!==old[k]))clearTrays(next.shop,m,old);
+   if(!m.tray)continue;
    if(!old?.tray||old.batch!==m.batch||old.job!==m.job||old.material!==m.material)continue;
    if(old.auto!==m.auto){
      m.tray.picks=[];m.tray.back=null;m.tray.settle=0;

@@ -1,8 +1,10 @@
 import {occupied,staged,boxCount,stagedBoxes,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg,manualStaging,sendAt} from './shipping.mjs';
 import {sortRoute} from './sort-motion.mjs';
+import {inspectionQueue} from './inspection-tasks.mjs';
 import {setSorting} from './pack-layout.mjs';
 import {schedule,onDeck,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {driveOK,wantsStock,onShift} from './materials.mjs';
+import {coversPost,workerFor} from './shift-roster.mjs';
 import {callDue} from './handling.mjs';
 import {roundStock} from './drive.mjs';
 import {fmt,tag} from './shop.mjs';
@@ -16,6 +18,7 @@ export function dockPanel(ctx,type,ui){
  const {pop,click,change,icon,toast,plan:p}=ctx;
  const {pair,title,ints,opt,check,numField,bar,panel}=ui;
  const s=p.shop,c=s.shipping,l=c.limits,f=s.freight,r=f.rig;
+ const flex=s.personnel?.flex,driverCovered=flex&&coversPost(s,'driver');
  const open=id=>panel(id);
  const view=gate=>{$('modal').close();ctx.dock(gate)};
  const request=kind=>{
@@ -23,7 +26,7 @@ export function dockPanel(ctx,type,ui){
    (kind==='customer'?n.shop.shipping:n.shop.freight).request=true;
    if(!change(n,ctx.id))return;
    $('modal').close();
-   toast(!driveOK(s)?onShift(s)?'Pickup queued · assign a driver':'Pickup queued · driver off shift':r||s.line.haul||s.run||f.move?'Pickup queued for the shop forklift':'Flatbed requested')
+   toast(!driveOK(s)?!onShift(s)?'Pickup queued · driver off shift':driverCovered?'Pickup queued for the driver':'Pickup queued · assign a driver':r||s.line.haul||s.run||f.move?'Pickup queued for the shop forklift':'Flatbed requested')
  };
  if(type==='shipping'){
    const customer=p.bays.filter(m=>!m.outside),held=c.lots.filter((v,i,a)=>v.hold&&a.findIndex(x=>x.hold&&x.id===v.id&&x.batch===v.batch)===i);
@@ -32,11 +35,12 @@ export function dockPanel(ctx,type,ui){
    const busy=loaded||c.request||!pick.any;
    const q=c.sorter,t=q.trip,inHand=t&&t.time<sortRoute(t).place;
    const waiting=c.lots.filter(v=>v.close===sendAt&&v.pad>=0).length-Number(!!inHand);
-   const activity=!t?'Waiting for cartons':!inHand?'Returning to belt':(t.time<t.belt?'On belt':'Sorting')+' → '+cellName(t.pad);
+   const sorter=workerFor(p,'sort');
+   const activity=!t?'Waiting for cartons':t.time>=t.belt&&flex&&!sorter?'Waiting for sorter':!inHand?'Returning to belt':(t.time<t.belt?'On belt':'Sorting')+' → '+cellName(t.pad);
    function apply(){
      const n=structuredClone(p),a=n.shop.shipping;
      a.trigger=value('shipTrigger');a.auto=$('autoPick').checked;
-     setSorting(a,$('stageMode').value==='manual',$('stageAssigned').checked,value('stageWage'));
+     setSorting(a,$('stageMode').value==='manual',flex?coversPost(s,'sort'):$('stageAssigned').checked,flex?q.wage:value('stageWage'));
      for(const m of n.bays)if(!m.outside){m.inspection=$('gate'+m.id).value;m.assembly=$('asm'+m.id).checked}
      held.forEach((v,i)=>{if($('release'+i).dataset.ok)release(a,v.id,v.batch)});
      if(!change(n,ctx.id))return false;
@@ -55,10 +59,11 @@ export function dockPanel(ctx,type,ui){
    ${pick.blocked&&!loaded?`<p class="loadWarning">${pick.blocked}. See Truck loads.</p>`:''}</div>
    <div class="yardActions">${button('viewDock',icon('Focus')+' View staging')+button('callOrders',icon('Truck')+(loaded?' Loading':c.request?' Queued':' Call flatbed'),true,busy)}</div>
    <section class="binCard">
-    ${opt('stageMode','Lot staging',[['auto','Automatic · transfer heads'],['manual','Manual · one sorter']],q.manual?'manual':'auto')}
+    ${opt('stageMode','Lot staging',[['auto','Automatic · transfer heads'],['manual',flex?'Manual · Personnel':'Manual · one sorter']],q.manual?'manual':'auto')}
     <div id="stageManual">
-     ${pair(check('stageAssigned','Assign each shift',q.assigned)+ints('stageWage','Sorter rate ($/hr)',q.wage,150,1))}
+     ${flex?'':pair(check('stageAssigned','Assign each shift',q.assigned)+ints('stageWage','Sorter rate ($/hr)',q.wage,150,1))}
      <div class="smallText" id="stagePay"></div>
+     ${flex?button('stageRoster','Open Personnel'):''}
      <p>One sorter takes sealed cartons from the conveyor to the matching lot pallet. Other cartons wait at their packing stations.</p>
     </div>
     <div class="smallText" id="stageStatus"></div>
@@ -67,7 +72,7 @@ export function dockPanel(ctx,type,ui){
    ${ints('shipTrigger','Preferred pickup threshold (1–6 cells)',c.trigger,6,1)}
    <p>Two cells per customer lane, up to six. Auto pickup also calls when all cells are occupied or a lot finishes packing.</p>
    <div class="between"><h3>Shipping runway</h3><button type="button" class="subtle" id="viewGate">${icon('Focus')} View line</button></div>
-   <div class="runwaySteps">${sumLots(c,'check')} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} in packing</div>
+   <div class="runwaySteps">${inspectionQueue(p)} in QC &nbsp; → &nbsp; ${sumLots(c,'hold')} in assembly &nbsp; → &nbsp; ${sumLots(c,'ready')} in packing</div>
    ${held.map((v,i)=>`<div class="between binCard"><b>${lotName(v)} · ${c.lots.filter(x=>x.id===v.id&&x.batch===v.batch).reduce((n,x)=>n+x.hold,0)} held</b>${button('release'+i,'Release to pack')}</div>`).join('')}
    <p>Set the final check for new parts. Assembly holds the lot until you release it here. Outside processing uses its own door.</p>
    ${customer.map(m=>`<div class="binCard">
@@ -77,19 +82,27 @@ export function dockPanel(ctx,type,ui){
    <p>${fmt(c.inspected)} final checks · ${fmt(c.released)} released from assembly. Each pallet holds one work order and lot. A reserved cell reopens after departure.</p>`,'Apply shipping',apply);
    let dirty=false;
    function preview(){
-     const manual=$('stageMode').value==='manual',staff=$('stageAssigned').checked;
+     const manual=$('stageMode').value==='manual';
      $('stageManual').hidden=!manual;
-     if(!manual&&!$('stageWage').validity.valid)$('stageWage').value=q.wage;
-     $('stagePay').textContent=staff?(onShift(s)?'On shift':'Off shift')+' · '+money(value('stageWage')*hours(s))+' labor/day':'No sorter assigned · cartons wait';
+     if(flex){
+       $('stageRoster').textContent=dirty?'Apply & open Personnel':'Open Personnel';
+       $('stagePay').textContent=!coversPost(s,'sort')?'Assign lot staging in Personnel. Cartons wait for a sorter.':
+         !onShift(s)?'Sorter off shift':sorter?sorter.name+' · at staging':'Sorter on call';
+     }else{
+       if(!manual&&!$('stageWage').validity.valid)$('stageWage').value=q.wage;
+       $('stagePay').textContent=$('stageAssigned').checked?(onShift(s)?'On shift':'Off shift')+' · '+money(value('stageWage')*hours(s))+' labor/day':'No sorter assigned · cartons wait';
+     }
      const changing=manual!==manualStaging(c)&&(t&&t.time>t.belt||c.lots.some(v=>v.close>sendAt));
      $('stageStatus').textContent=changing?'Current transfer finishes before the switch.':manual?activity+' · '+waiting+' queued':'Transfer heads place cartons directly on lot pallets.';
      if(dirty)$('viewDock').innerHTML=icon('Focus')+' Apply &amp; view'
    }
    preview();$('form').oninput=()=>{dirty=true;preview()};
+   if(flex)click('stageRoster',()=>{if(!dirty||$('form').reportValidity()&&apply())panel('personnel','sort')});
    click('viewDock',()=>{if(!dirty||$('form').reportValidity()&&apply())view(false)});click('viewGate',()=>view(true));click('goWeights',()=>open('loads'));
    click('callOrders',()=>request('customer'));
    held.forEach((v,i)=>click('release'+i,()=>{
-    const el=$('release'+i);el.dataset.ok=el.dataset.ok?'':'1';el.textContent=el.dataset.ok?'✓ Release on apply':'Release to pack'
+    const el=$('release'+i);el.dataset.ok=el.dataset.ok?'':'1';el.textContent=el.dataset.ok?'✓ Release on apply':'Release to pack';
+    dirty=true;preview()
    }));return
  }
  const pending=[],retire=fleet(p).retire;
@@ -102,7 +115,7 @@ export function dockPanel(ctx,type,ui){
  if(c.request||r?.kind!=='customer'&&dueOrders(c))pending.push('shipping');
  if(f.request||r?.kind!=='scrap'&&dueScrap(p))pending.push('scrap');
  const names={gross:'Gross limit',deck:'Trailer payload',tractor:'Tractor tare',trailer:'Trailer tare',fill:'New sack fill',bag:'Sack + skid tare',bin:'Empty yard bin',forks:'Lift limit per item',carton:'Empty carton',pallet:'Shipping pallet'};
- const label=driveOK(s)?r?schedule(r).at(r.time).label:f.move?'Sealed sack':s.run?'Chip hopper':s.line.haul?'Material delivery':'Available':onShift(s)?'Driver needed':'Driver off shift';
+ const label=driveOK(s)?r?schedule(r).at(r.time).label:f.move?'Sealed sack':s.run?'Chip hopper':s.line.haul?'Material delivery':'Available':!onShift(s)?'Driver off shift':driverCovered?'Driver on call':'Driver needed';
  function manifest(trip,ratings){
    const a=payload(trip,ratings),limit=available(ratings);
    const left=trip.kind==='customer'?occupied(c)-trip.pallets.length:f.stacks.flat().length+schedule(trip).items.filter(it=>it.type==='bag'&&trip.time>=it.pick).length-trip.bags.length+s.bins.filter((b,i)=>(b.kg||retire.includes(i))&&!trip.grades.includes(i)).length;
@@ -120,7 +133,7 @@ export function dockPanel(ctx,type,ui){
    </details></div>`
  }
  pop('Truck loads',`<div class="summary">${title('Shop forklift · 01',label)}
- ${title(s.truck==='staffed'?'One driver per shift':'Autonomous',c.clock?int(100*c.busy/c.clock)+'% busy':'Starting shift')}
+ ${title(s.truck==='staffed'?flex?'Staffed forklift':'One driver per shift':'Autonomous',c.clock?int(100*c.busy/c.clock)+'% busy':'Starting shift')}
  ${pending.length?`<div class="smallText">Waiting · ${pending.join(' · ')}</div>`:''}</div>
  ${r?manifest(r,r.limits):''}
  <div class="yardActions">${button('goShip',icon('Package')+' Shipping')+button('goYard',icon('Boxes')+' Chip yard')}</div>

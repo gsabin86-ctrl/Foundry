@@ -1,5 +1,6 @@
 import {climateDefaults,lab,inBand} from './climate.mjs';
-import {roundBay,floorPlan,floorWalker} from './quality-rounds.mjs';
+import {roundBay,floorPlan,floorWalker,sampleSeconds} from './quality-rounds.mjs';
+import {coversPost} from './shift-roster.mjs';
 
 // The first inspector is reserved for the release bench. Floor inspectors
 // get a separate production-based sample budget for each work order.
@@ -28,7 +29,8 @@ export function readQC(src,p,n){
    const stamp=row.stamp??visit*roundMinutes;
    n(stamp,0,q.elapsed+1e-6);
    return {id:n(row.id,1,1e8,true),batch:n(row.batch,1,1e9,true),part:n(row.part,1,1e7,true),
-     person:n(row.person,1,20,true),visit,stamp,minute:n(row.minute,0,1e12,true),fail:row.fail}
+     person:n(row.person,1,20,true),...(row.employee!=null?{employee:n(row.employee,1,1e9,true)}:{}),
+     visit,stamp,minute:n(row.minute,0,1e12,true),fail:row.fail}
  });
  if(v.lanes===undefined){
    // Legacy saves retain only the most recent twenty sample results.
@@ -45,7 +47,14 @@ export function readQC(src,p,n){
    if(!m)continue;
    if(q.lanes.some(r=>r.id===id))invalid();
    const checked=n(row.checked,0,Math.min(q.samples,m.done),true);
-   q.lanes.push({id,batch,checked,findings:n(row.findings,0,Math.min(checked,q.findings),true)})
+   const record={id,batch,checked,findings:n(row.findings,0,Math.min(checked,q.findings),true)};
+   if(row.pending&&src.personnel?.flex){
+     const a=row.pending;
+     if(typeof a.fail!=='boolean')invalid();
+     n(a.elapsed,0,sampleSeconds);
+     record.pending={part:n(a.part,1,m.done,true),fail:a.fail,elapsed:a.elapsed}
+   }
+   q.lanes.push(record)
  }
 }
 export function currentSample(p,j){
@@ -62,9 +71,21 @@ export function assigned(p,j){
 }
 export function samplePart(p,m,first,count=1){
  const s=p.shop,q=s.qc;
- if(q.people<2)return null;
+ if(s.personnel?.flex?!coversPost(s,'round:'+m.id):q.people<2)return null;
  const {next}=floorPlan(p,m);
  if(!next||next>m.done+count)return null;
+ let record=q.lanes.find(r=>r.id===m.id&&r.batch===m.batch);
+ if(!record){
+   q.lanes=q.lanes.filter(r=>p.bays.some(b=>b.id===r.id&&b.batch===r.batch));
+   record={id:m.id,batch:m.batch,checked:0,findings:0};q.lanes.push(record)
+ }
+ if(s.personnel?.flex){
+   // A nest holds one piece. Record the check only after the worker has
+   // walked to this bay and spent the full measurement time there.
+   if(record.pending)return null;
+   const fail=!!(m.force&&next===m.done+1||m.every&&next%m.every===0);
+   return record.pending={part:next,fail,elapsed:0}
+ }
  const person=floorWalker(p,m)+1;
  if(!person)return null;
  // Allow 25 simulated seconds to gauge and five to walk each bay.
@@ -78,11 +99,6 @@ export function samplePart(p,m,first,count=1){
  if(part>m.done+count)return null;
  const time=first+(part-m.done-1)*m.cycle/60,stamp=q.elapsed+(time-s.minutes);
  const visit=Math.floor(stamp/roundMinutes),fail=!!(m.force&&part===m.done+1||m.every&&part%m.every===0);
- let record=q.lanes.find(r=>r.id===m.id&&r.batch===m.batch);
- if(!record){
-   q.lanes=q.lanes.filter(r=>p.bays.some(b=>b.id===r.id&&b.batch===r.batch));
-   record={id:m.id,batch:m.batch,checked:0,findings:0};q.lanes.push(record)
- }
  q.samples++;record.checked++;
  if(fail){q.findings++;record.findings++}
  const log={id:m.id,batch:m.batch,part,person,visit,stamp,minute:Math.floor(time),fail};

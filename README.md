@@ -1,10 +1,21 @@
-# Foundry · Revision AB
+# Foundry · Revision AC
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Share a shift across cells
+
+In **Shop utilities → Personnel**, select a name and check the responsibilities that person can cover. To let the inspector help with boxes, select Jordan, leave **Final QC** checked, then check **Customer packing** under VM-03. Choose **Save team**. When another qualified packer is there, Jordan can stay in the lab. If Jordan is away, work waits for a qualified employee to arrive.
+
+- **All areas** filters the list by cell. **Assign all** checks that group. A cell can have separate people for tending, bar loading, coolant service, in-process inspection, each manual finishing step and customer packing. Only installed manual jobs appear.
+- Shop duties include the forklift, bandsaw, final QC, packing for outside processing and manual lot staging. Switch the equipment to manual to make a staffed post available. Receiving, scrap and shipping share the forklift and its driver.
+- **All tasks, including future cells** keeps one employee qualified as the floor changes. Choose **Shift options → One-person shift** to keep only the selected employee and give them all duties. Review payroll before saving. New Career and empty Creative shops begin with one generalist at $28 per hour.
+- Each person has one hourly rate, even if several tasks are checked. The roster repeats for each scheduled shift. **Staff & costs** manages shift hours and equipment. A manual station without an assigned person can wait indefinitely.
+- The timing strip shows work, walking and paid idle time. Working includes watching an attended cut. The time beside a task is that employee’s work on it. Wait measures how long the task needed someone and nobody was there. Different jobs can wait at the same time. **Shift options → Reset time records** starts a fresh comparison without changing payroll or production.
+- People finish the current operation before walking to the next call. Longer waits get priority among eligible jobs. Workers follow predefined aisles at a nominal 1.35 m/s. Manual oil service takes 60 seconds and checking and topping up a mixed tank takes 90 seconds. These are simulation assumptions. People and vehicles do not dynamically avoid each other.
 
 ## Meet the demo shift
 
@@ -18,11 +29,9 @@ Open **Shop utilities → Personnel** to see everyone assigned to the current sh
 | Kai Patel | One forklift for receiving, deliveries, scrap and shipping |
 | Renee Brooks | Manual customer and outside-processing packing |
 
-The five-axis mill, automated packing benches and demo finishing steps use automation. A shared worker can only work in one place at a time. Follow Maya or Luis in **Cinema → Machinist**. Open **Packing** to switch between one shared packer and separate packers. Shared workers spend time walking between benches.
+The five-axis mill, automated packing benches and demo finishing steps use automation. Follow a named worker in **Cinema → Machinist**. The demo has five people on the floor during staffed hours. Off-shift employees leave the floor.
 
-The roster, headcount and labor cost use the same assignments. Staffed department positions in **Staff & costs** appear by name in **Personnel**, including additional inspectors, support, finishing and lot staging. Unstaffed positions and off-shift workers have no human model on the floor.
-
-Older local starter workshops with the original staffing settings pick up the five-person shift. Customized teams and imported shops keep their staffing levels. To try the new demo separately, choose **My shops → New shop → Creative → Example production line**.
+The starter workshop starts timing automatically. Existing customized teams, imported shops and other scenario presets keep their original staffing until you select **Save team** in Personnel. This converts the existing paid positions and starts the timers. To try a separate demo, choose **My shops → New shop → Creative → Example production line**.
 
 ## Move around the shop on a touchscreen
 
@@ -121,15 +130,7 @@ Choose **Cinema** beside Build and Walk. The automatic tour visits receiving, th
 
 Try **New shop → Creative → Shared crew**, enter **200 A**, and create the shop. Choose **Cinema → Machinist → Taylor Reed**, then click **Shop paused**. About seven seconds later Taylor finishes a blank and walks to VM-01. Maya Chen stays at SL-02. Watch the saw queue while Taylor tends the mill.
 
-In **Shop utilities → Personnel**, start from the existing operators or hire someone. Set a name, hourly pay and skills for Swiss, turning center, vertical mill, five-axis mill and bandsaw work. The team repeats on each scheduled shift. Each hire adds one position and one wage per shift, including time spent walking or waiting.
-
-| Assignment | How it works |
-| --- | --- |
-| Dedicated | Reserves one qualified station, including idle time. |
-| Floater with a preferred station | Covers the preferred station first and helps elsewhere between cycles. |
-| Floater with no preference | Responds to qualified calls. Limit the list to particular stations or leave it open to all matching skills. |
-
-A call reserves the worker during the walk. An attended station waits for arrival. Hand-fed automatic bar machines can use named magazine loaders or the existing support crew. Automatic mills use their robot. **Staff & costs** still handles shift hours, support, drivers, inspection, packing, staging and staffed finishing positions. Existing shops retain simple staffing until you save a named team. **Use simple staffing** switches back to individual station checkboxes.
+Save the team in **Personnel** to try different coverage. Give Taylor the saw only, then add VM-01 and compare how long the mill waits for attention. Use **Hire** to try a second person on the same set of jobs. One checked task creates a dedicated role. A person with several checked tasks can move between them.
 
 ## Watch a Swiss lathe turn in sections
 
@@ -328,7 +329,7 @@ The default cycle is 26 shop seconds for one piece, closure and transfer. Each a
 
 ## Sort sealed cartons by lot
 
-Open **Shipping → Lot staging**. Existing shops start on **Automatic**. Choose **Manual · one sorter**, set an hourly rate and assign the position. **Apply & view** takes you to the conveyor stop. **Staff & costs** also lets you fill or vacate the position. Packing and staging are separate jobs.
+Open **Shipping → Lot staging**. Existing shops start on **Automatic**. Choose **Manual**, open **Personnel** and check **Lot staging** for the employee who will handle sealed cartons. Packing and staging are separate jobs and can share a worker.
 
 One worker takes one sealed carton at a time to the pallet reserved for that work order and lot. The next sealed carton waits at its packing station. If the sorter is absent, a carton can reach the stop and wait there. A carried carton finishes its manual transfer before a switch to automatic handling. Staging counts increase when the carton lands on the pallet. **Auto pickup** controls dispatch of the truck independently.
 
@@ -415,7 +416,7 @@ Open **Final QC** in Shop utilities to view the department, set a final inspecti
 | Optical comparator | 20 s | The operator reviews a projected profile. |
 | Bridge CMM | 75 s | A ruby stylus touches the part and retracts between contacts. |
 
-One inspector per shift stays in final QC. Additional inspectors cover groups of bays. **Final QC → Floor sampling** shows the target, planned checks per hour, next pick and any shortfall. **Rounds** follows the inspector. A 1,200-piece order targets 80 checks, averaging four per hour at 60 parts per hour. The first piece starts the plan. Later picks vary within successive production intervals. Off-shift production, travel and gauge time can leave the inspector behind.
+Assign **Final QC** to cover the lab and **In-process inspection** for each cell to sample. A shared inspector can leave the lab between checks. Each cell holds one pending sample. **Final QC → Floor sampling** shows the target, planned checks per hour, next pick and any shortfall. **Rounds** follows the inspector. A 1,200-piece order targets 80 checks, averaging four per hour at 60 parts per hour. The first piece starts the plan. Later picks vary within successive production intervals. Off-shift production, travel and gauge time can leave the inspector behind.
 
 Sample sizes and review thresholds use the [AQL 1.0 general level II normal sampling table](https://qmbench.com/reference/aql/1/). For the example lot, the third sampled defect flags a review. Foundry holds individual defects. Floor checks are spread over production and do not constitute a formal [lot acceptance decision](https://www.itl.nist.gov/div898/handbook/pmc/section2/pmc21.htm). Every customer piece still needs final release.
 
@@ -466,7 +467,7 @@ From the offline bundle, open **Bar delivery.foundry.json** with the folder butt
 - The example Swiss tank draws 32 gallons of straight oil. Other machine types start with a 10% concentrate mixture. If a full first charge is unavailable the machine waits. Replenish supplies to fill empty tanks.
 - Each tank loses fluid only while its machine is cutting. **Setup** edits the base loss. **Chips** adds an optional press. Recovery is limited by chip production and carryout, with recovered fluid going back into that tank. A fully recovering press leaves a modeled five gallons of residual loss per 8,760 oil-machine running hours at the default settings.
 - In a water-soluble tank, 75% of the base loss is modeled as water evaporation. An on-shift operator or support worker uses **Read refractometer**, then **Top off**. The disperser replaces the missing components to restore 10%. An example $350 sensor can do this automatically at 90% full. Production stops at 75%.
-- The **Power** and **Compressed air** cards flag capacity shortfalls for planning. **Staff & costs** controls shifts, attendance, forklift type and hourly rates. Shop service and cost figures are illustrative.
+- The **Power** and **Compressed air** cards flag capacity shortfalls for planning. **Staff & costs** controls shifts and forklift type. **Personnel** controls the team, responsibilities and hourly rates. Shop service and cost figures are illustrative.
 
 ## Explore and save
 

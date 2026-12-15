@@ -4,11 +4,16 @@ import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs
 import {routePlan} from './process-route.mjs';
 import {gateHold,handLoading} from './handling.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
-import {finishReady} from './shift.mjs';
+import {finishReady,finishStaffed} from './shift.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {seatingSeconds,returnSeconds} from './outfeed.mjs';
 import {credit} from './trays.mjs';
+import {sumLots} from './shipping.mjs';
 const liveBelts=new WeakMap(),plans=new WeakMap();
 const spacing=.73,eps=1e-8;
+// A separately assigned loader can top up the magazine while the
+// machinist seats a part or transfers a bin at the other end.
+const tenderAway=(s,m)=>!hasOperator(s,m)||!s.personnel?.flex&&(handLoading(m)||cartCrew(s,m)==='operator');
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e7;
 export function readPhases(phases){
  if(!Array.isArray(phases))return [];
@@ -35,8 +40,36 @@ export function readPhases(phases){
  return result
 }
 
+const flowKey=m=>[m.kind,m.batch,m.job,m.material].join('/');
+const newFlow=m=>({key:flowKey(m),done:m.done,held:m.held,sent:m.done,seconds:m.seconds,items:[],exceptions:[],pending:0});
+// In a shared crew, a cut piece can wait for the person who just made it.
+// Keep the real belt queue in the shop save, independent of camera state.
+export function readTraffic(raw,p){
+ if(!raw.shop?.personnel?.flex)return;
+ for(const [i,m] of p.bays.entries()){
+   if(m.tray)continue;
+   const saved=raw.bays[i]?.conveyor;
+   if(saved?.key!==flowKey(m)){m.conveyor=newFlow(m);continue}
+   const flow=readPhases([[m.id,saved]])[0]?.[1];
+   if(!flow||flow.done!==m.done||flow.held!==m.held||!count(saved.pending)||
+     saved.pending>m.done-m.held||saved.pending>m.done-flow.sent+flow.items.length)
+     throw Error('Invalid production conveyor');
+   flow.pending=saved.pending;m.conveyor=flow
+ }
+}
+export function creditCut(s,m,good,total=good){
+ if(!s.personnel?.flex)return credit(s,m,good);
+ m.conveyor??=newFlow({...m,done:m.done-total,held:m.held-total+good,seconds:0});
+ m.conveyor.pending+=good
+}
 export function laneState(scene,m,offset,period){
- const key=[m.kind,m.batch,m.job,m.material].join('/'),old=scene.armPhases.get(m.id);
+ const key=flowKey(m),old=scene.armPhases.get(m.id);
+ if(scene.plan?.shop?.personnel?.flex){
+   // Older camera-only carriers were already counted as delivered.
+   scene.armPhases.delete(m.id);
+   if(m.tray)return newFlow(m);
+   return m.conveyor??=newFlow(m)
+ }
  if(m.tray){
    // V saves may have already-credited one-piece animations in flight.
    // Keep those as visual-only fixtures. New loads live in the shop plan.
@@ -92,10 +125,18 @@ function move(fleet,unit,dt,ready){
  let time=item.t+dt;
  // Roll up to the next unstaffed station, or hold the current operation
  // at its exact progress if the shift ended partway through it.
- for(const stage of lane.unstaffed)if(item.t<stage.stop){
+ for(const stage of lane.unstaffed)if(item.t<stage.stop-eps){
    time=Math.min(time,Math.max(item.t,stage.begin));break
  }
- if(!ready&&item.t<gate+dwell)time=Math.min(time,Math.max(item.t,gate-.58));
+ if(!ready&&item.t<gate+dwell-eps)time=Math.min(time,Math.max(item.t,lane.staffedQC?gate:gate-.58));
+ // Keep the tray on the transfer for one physical check per pocket.
+ // Each return to the belt is a safe handoff for a shared inspector.
+ let checks=0;
+ if(lane.staffedQC&&item.qty&&time>=gate+dwell-eps){
+   const remaining=item.qty-(lane.first>=0?item.bad:0)-(item.checked||0);
+   checks=Math.max(0,Math.min(remaining-1,Math.floor((time-gate+eps)/dwell)));
+   if(checks)time=Math.max(gate,time-checks*dwell)
+ }
  const end=lane.end(item.h);
  let pos=lane.position(Math.min(time,end),item.h);
  // Never let a follower overtake a pallet stopped for a probe, a
@@ -111,12 +152,14 @@ function move(fleet,unit,dt,ready){
    time=lo;pos=lane.position(time,item.h)
  }
  const old=item.t;
+ if(checks)item.checked=(item.checked||0)+checks;
  unit.pos=pos;item.t=time;
  railReleased(lane,item,old);
  return time>=end-eps
 }
 
 function step(p,lanes,delta,ready){
+ if(p.shop.personnel?.flex)ready=ready&&!!workerFor(p,'qc:0')&&!p.shop.shipping.lots.some(v=>v.check);
  const fleet=[];
  for(const lane of lanes){
    const {m,state}=lane;
@@ -125,7 +168,7 @@ function step(p,lanes,delta,ready){
    if(!m.tray)arrivals(lane,delta);
    for(const item of state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)});
    if(m.tray){
-     lane.blocked=lane.hold||lane.exchange>0&&(!hasOperator(p.shop,m)||handLoading(m)||cartCrew(p.shop,m)==='operator');
+     lane.blocked=lane.hold||lane.exchange>0&&tenderAway(p.shop,m);
      lane.pending=[];
      for(const item of m.tray.loads){
        if(item.waiting)lane.pending.push(item);
@@ -154,7 +197,13 @@ function step(p,lanes,delta,ready){
      const batch=item.qty!=null;
      const items=batch?lane.m.tray.loads:lane.state.items;
      items.splice(items.indexOf(item),1);fleet.splice(i,1);
-     if(batch)credit(p.shop,item.bin?{...lane.m,auto:false}:{...lane.m,auto:true},item.qty-item.bad,item.size)
+     if(batch){
+       const good=item.qty-item.bad;
+       credit(p.shop,{...lane.m,auto:!item.bin},good,item.size,lane.staffedQC?good:0)
+     }
+     else if(!item.h&&lane.state.pending>0){
+       lane.state.pending--;credit(p.shop,lane.m,1,1,lane.staffedQC?1:0)
+     }
    }
    for(const lane of robots)lane.due=advanceRail(lane,elapsed,dt);
    for(const lane of lanes){
@@ -185,26 +234,97 @@ function step(p,lanes,delta,ready){
  }
 }
 
+function modelLane(p,m,i){
+ let plan=plans.get(m);
+ const key=[i,p.width,p.depth,p.bays.length,p.shop.personnel?.flex,m.auto,m.tray?.size,m.size,m.job,m.material,m.outside,m.inspection,
+   m.assembly,m.route,m.finishing.map(v=>v?.staffed),p.bays.map(v=>v.outside)].join('/');
+ if(plan?.key!==key){
+   plan={...routePlan(p,m,i),key,state:{items:[]}};
+   plans.set(m,plan)
+ }
+ if(m.conveyor)plan.state=m.conveyor;
+ return plan
+}
+const laneFor=(p,m,i)=>liveBelts.get(p)?.conveyors.find(l=>l.m===m)??modelLane(p,m,i);
+export function inspectionQueue(p){
+ let count=sumLots(p.shop.shipping,'check');
+ if(!p.shop.personnel?.flex)return count;
+ for(const [i,m] of p.bays.entries()){
+   const items=m.tray?.loads??m.conveyor?.items;
+   if(m.outside||!items?.length)continue;
+   const lane=laneFor(p,m,i),after=lane.times.at(-1)?.stop??lane.exchange;
+   for(const a of items){
+     if(a.waiting||a.t<after||a.t>=lane.gate+lane.dwell-eps||a.h&&lane.first>=0)continue;
+     count+=a.qty?a.qty-(lane.first>=0?a.bad:0)-(a.checked||0):1
+   }
+ }
+ return count
+}
+// Call for a worker only when a real carrier has reached the stop.
+export function timeAtPost(p,key,startedOnly=false){
+ const final=key==='qc:0',plus=final?null:key.split(':'),j=plus&&+plus[2];
+ let left=Infinity;
+ for(const [i,m] of p.bays.entries()){
+   if(final?m.outside:m.id!==+plus[1]||!finishStaffed(m,j))continue;
+   const items=m.tray?.loads??m.conveyor?.items;
+   if(!items?.length)continue;
+   const lane=laneFor(p,m,i);
+   const {begin,stop}=final?{begin:lane.gate,stop:lane.gate+lane.dwell}:lane.times[j];
+   for(const a of items){
+     if(a.waiting||a.h&&lane.first>=0&&(final||j>lane.first))continue;
+     if((startedOnly?a.t>begin+eps:a.t>=begin-eps)&&a.t<stop-eps)left=Math.min(left,stop-a.t)
+   }
+ }
+ return left
+}
+// Split a long tick when a carrier reaches a call point. This prevents
+// a waiting worker being logged as idle during a short finishing cycle.
+export function nextInspection(p){
+ let next=Infinity;
+ for(const [i,m] of p.bays.entries()){
+   const items=m.tray?.loads??m.conveyor?.items;
+   // A mill deposits the next fixture while its gripper is returning,
+   // just before the production counter increments.
+   const early=m.done<m.target&&m.conveyor?.sent===m.done&&m.seconds>m.cycle-15;
+   if(!items?.length&&!early)continue;
+   const lane=laneFor(p,m,i);
+   if(early&&lane.offset&&finishStaffed(m,0)){
+     const arrival=lane.offset+lane.times[0].begin-m.seconds;
+     if(arrival>eps)next=Math.min(next,arrival)
+   }
+   for(const a of items){
+     if(a.waiting)continue;
+     const held=a.h&&lane.first>=0;
+     for(const [j,v] of lane.times.entries()){
+       if(held&&j>lane.first)break;
+       if(!finishStaffed(m,j)||a.t>=v.stop-eps)continue;
+       if(a.t<v.begin-eps)next=Math.min(next,v.begin-a.t);
+       break
+     }
+     if(!held&&a.t<lane.gate-eps)next=Math.min(next,lane.gate-a.t)
+   }
+ }
+ return next
+}
 // Production drives the same carriers that the renderer draws. A shop
 // advanced without a renderer uses the same distances and stage durations.
 export function advanceTraffic(p,delta,ready){
  const view=liveBelts.get(p);
  const lines=view?view.conveyors.slice():[];
  for(const [i,m] of p.bays.entries()){
-   if(!m.tray)continue;
+   if(!m.tray){
+     if(p.shop.personnel?.flex&&!lines.some(l=>l.m===m)){
+       m.conveyor??=newFlow(m);
+       lines.push(modelLane(p,m,i))
+     }
+     continue
+   }
    if(m.tray.settle>0){
-     const wait=!m.auto&&(!hasOperator(p.shop,m)||handLoading(m)||cartCrew(p.shop,m)==='operator');
+     const wait=!m.auto&&tenderAway(p.shop,m);
      m.tray.settle=wait?Math.min(seatingSeconds+returnSeconds,m.tray.settle):Math.max(0,m.tray.settle-delta)
    }
    if(!(m.tray.loads.length||m.tray.picks.length||m.tray.back)||lines.some(l=>l.m===m))continue;
-   let plan=plans.get(m);
-   const key=[i,p.width,p.depth,p.bays.length,m.auto,m.tray.size,m.size,m.job,m.material,m.outside,m.inspection,
-     m.assembly,m.route,m.finishing.map(v=>v?.staffed),p.bays.map(v=>v.outside)].join('/');
-   if(plan?.key!==key){
-     plan={...routePlan(p,m,i),key,state:{items:[]}};
-     plans.set(m,plan)
-   }
-   lines.push(plan)
+   lines.push(modelLane(p,m,i))
  }
  if(lines.length)step(p,lines,delta,ready);
  if(view)view.trafficAdvanced=true

@@ -1,0 +1,152 @@
+import {tasksFor,reconcile,rest} from './task-catalog.mjs';
+import {walkTime} from './crew-path.mjs';
+import {onShift,warming} from './shift.mjs';
+import {binInHand} from './outfeed.mjs';
+import {roundStock,sawOrders} from './drive.mjs';
+import {sawDemand,sawCapacity} from './saw.mjs';
+import {gateHold} from './handling.mjs';
+import {low,dry,need,fill} from './fluids.mjs';
+import {lengthYield,stockFits} from './workpieces.mjs';
+import {packingDemand,packingBusy,packingBoundary} from './shipping.mjs';
+import {sortTravel} from './pack-layout.mjs';
+import {nextInspection,inspectionDemand,inspectionBusy,inspectionBoundary} from './inspection-tasks.mjs';
+
+const clock=new WeakMap();
+const truck=s=>s.run||s.line.haul||s.freight.move||s.freight.rig;
+const cell=(p,key)=>p.bays.find(m=>m.id===+String(key).split(':')[1]);
+const cooling=key=>String(key).startsWith('coolant:');
+const serviceSeconds=m=>m.oil?60:90;
+export function taskDemand(p,key){
+ const s=p.shop,l=s.line,h=l.haul;
+ if(key==='driver')return !!truck(s);
+ if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some((m,i)=>m.stock.cut<sawCapacity&&
+    (m.stock.remnant>0||m.stock.square>0&&(i<2||l.sawReady===m.id)&&h?.source!=='feed')&&sawDemand(p,m).blanks>0));
+ if(typeof key==='number'){
+   const m=p.bays.find(m=>m.id===key);
+   if(!m||m.auto)return false;
+   if(binInHand(m))return true;
+   return !warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
+     !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!(h?.id===m.id&&h.source!=='inbound'))
+ }
+ if(key.startsWith('bar:')){
+   const m=cell(p,key),a=m?.stock;
+   if(!m||!stockFits(m)||gateHold(m))return false;
+   if(h?.source==='round'&&h.id===m.id)return h.picked&&h.crew==='operator';
+   return !!a.staged&&(!binInHand(m)||a.transfer>0)&&m.done+a.local<m.target&&
+     Math.ceil(a.local/lengthYield(m))<Math.max(1,Math.floor(6/a.diameter))
+ }
+ if(cooling(key)){
+   const m=cell(p,key);
+   return !!m&&!m.tank.auto&&(low(m)||s.personnel.service[key]!=null)&&!need(s,m).error
+ }
+ if(key==='sort'||key.startsWith('pack:'))return packingDemand(p,key);
+ return inspectionDemand(p,key)
+}
+function engaged(p,key){
+ const s=p.shop;
+ if(key==='driver')return truck(s)?.time>0;
+ if(key==='saw')return s.line.cutTime>1e-7;
+ if(typeof key==='number'){
+   const m=p.bays.find(m=>m.id===key);
+   return m.seconds>1e-7||binInHand(m)||!roundStock(m)&&!!m.stock.transfer
+ }
+ if(key.startsWith('bar:')){
+   const m=cell(p,key);
+   return !!m.stock.transfer||s.line.haul?.id===m.id&&s.line.haul.crew==='operator'
+ }
+ if(cooling(key))return s.personnel.service[key]>0;
+ if(key==='sort'||key.startsWith('pack:'))return packingBusy(p,key);
+ return inspectionBusy(p,key)
+}
+function coverage(p){
+ const s=p.shop,here=new Set(s.personnel.workers.filter(w=>w.to==null).map(w=>w.at));
+ s.line.attendant=here.has('saw');
+ for(const m of p.bays)m.stock.operator=here.has(m.id)
+}
+
+// The same dispatch decisions drive both the work clock and the people.
+// Reserve a whole trip, cut, inspection or pick. At each safe handoff,
+// give the longest waiting eligible station a turn.
+export function assignTasks(p){
+ const s=p.shop,r=s.personnel,jobs=reconcile(p),team=r.workers;
+ const calls=new Set(jobs.filter(t=>taskDemand(p,t.key)).map(t=>t.key));
+ const held=new Set(),occupied=new Set();
+ for(const w of team){
+   if(w.to!=null){
+     const travel=walkTime(p,w);
+     if(w.travel!==travel){w.walk*=travel/w.travel;w.travel=travel}
+     held.add(w);occupied.add(w.to)
+   }else if(w.at!=null&&calls.has(w.at)&&(w.arrived||engaged(p,w.at))){
+     held.add(w);occupied.add(w.at)
+   }
+ }
+ if(onShift(s)){
+   const open=team.filter(w=>!held.has(w)),requests=[];
+   for(const key of calls)if(!occupied.has(key)){
+     const pool=open.filter(w=>w.tasks.includes(key)).sort((a,b)=>
+       Number(b.at===key)-Number(a.at===key)||a.tasks.length-b.tasks.length);
+     if(pool.length)requests.push({key,pool})
+   }
+   requests.sort((a,b)=>(r.wait[b.key]||0)-(r.wait[a.key]||0)||a.pool.length-b.pool.length);
+   // Try a different qualified employee before leaving a request open.
+   const selected=new Map();
+   function place(req,seen){
+     for(const w of req.pool){
+       if(seen.has(w))continue;
+       seen.add(w);
+       const prev=selected.get(w);
+       if(!prev||place(prev,seen)){selected.set(w,req);return true}
+     }
+     return false
+   }
+   for(const req of requests)place(req,new Set());
+   for(const [w,{key}] of selected){
+     held.add(w);occupied.add(key);
+     if(w.at!==key){w.to=key;w.walk=0;w.travel=walkTime(p,w)}
+   }
+   for(const w of open)if(!held.has(w)&&occupied.has(w.at))Object.assign(w,rest())
+ }
+ coverage(p);
+ clock.set(r,calls)
+}
+export function taskBoundary(p,minutes){
+ const s=p.shop,r=s.personnel;
+ if(!onShift(s))return minutes;
+ let seconds=Math.min(minutes*60,nextInspection(p),packingBoundary(p,i=>sortTravel(p,i)));
+ for(const w of r.workers){
+   if(w.to!=null)seconds=Math.min(seconds,w.travel-w.walk);
+   else if(w.at!=null){
+     if(cooling(w.at))seconds=Math.min(seconds,serviceSeconds(cell(p,w.at))-(r.service[w.at]||0));
+     else if(/^(qc|round|finish):/.test(w.at))seconds=Math.min(seconds,inspectionBoundary(p,w.at))
+   }
+ }
+ return seconds>1e-8?seconds/60:Math.min(minutes,1/600)
+}
+export function stepTasks(p,seconds){
+ const s=p.shop,r=s.personnel,calls=clock.get(r)||new Set();
+ if(!seconds)return;
+ const working=new Set();
+ for(const w of r.workers){
+   const t=w.time,k=w.at;
+   delete w.arrived;
+   if(w.to!=null){
+     t.walk+=seconds;w.walk+=seconds;
+     if(w.walk>=w.travel-1e-7)Object.assign(w,{...rest(),at:w.to,arrived:true});
+   }else if(k!=null&&calls.has(k)){
+     working.add(k);t.work+=seconds;t.by[k]=(t.by[k]||0)+seconds;
+     if(cooling(k)){
+       const m=cell(p,k);
+       r.service[k]=(r.service[k]||0)+seconds;
+       if(r.service[k]>=serviceSeconds(m)-1e-7){fill(s,m);delete r.service[k]}
+     }
+   }else t.idle+=seconds
+ }
+ for(const {key} of tasksFor(p)){
+   if(!calls.has(key)||working.has(key))r.wait[key]=0;
+   else{
+     r.wait[key]=(r.wait[key]||0)+seconds;
+     r.delay[key]=(r.delay[key]||0)+seconds
+   }
+ }
+ coverage(p)
+}
