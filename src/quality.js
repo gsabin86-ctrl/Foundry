@@ -9,7 +9,7 @@ import {qcActive,assigned,currentSample} from './qc.mjs';
 import {onShift} from './materials.mjs';
 import {isQC} from './ops.mjs';
 import {ft,center,out,tag,pitch} from './shop.mjs';
-import {ease,interpolate} from './transfer.mjs';
+import {ease,interpolate,walkProgress} from './transfer.mjs';
 
 const blue=0x214c72,ink=0x1b2d40,steel=0x758d9c,jade=0x19b8a6;
 const positions={direct:-1.286,optical:-2.804,cmm:-4.129},quarantine=-5.311;
@@ -22,10 +22,20 @@ export function finalProgram(m){
  const program=kind==='cmm'?inspectionProgram(m,'cmm'):null;
  const travel=.37-dx*.59,dwell=program?.duration??(kind==='optical'?2.84:4.21);
  const duration=travel*2+dwell;
+ const distance=kind==='direct'?0:positions.direct-dx-.34;
+ const walkSeconds=distance/1.16+.26;
  return {kind,duration,at(t,reject=false){
    const off=t-travel,u=Math.min(1,Math.max(0,off/dwell));
    const checking=off>=0&&off<dwell;
    const slide=ease(t,0,travel)-ease(t,travel+dwell,duration);
+   // Walk at a separate cadence from the pallet. The inspector is in
+   // place before the first check and stays there until it finishes.
+   const reach=walkProgress(t,.18,.18+walkSeconds);
+   const back=walkProgress(t,travel+dwell,travel+dwell+walkSeconds);
+   const step=reach-back;
+   const walk=distance*(reach+back);
+   const heading=distance?Math.PI*.5*(ease(reach,0,.18)-ease(reach,.74,1)-
+     ease(back,0,.18)+ease(back,.74,1)):0;
    const base=program&&checking?program.at(off):null;
    const capture=kind==='optical'&&u>.075&&u<.928;
    const contact=kind==='direct'&&u>.496&&u<.568;
@@ -35,7 +45,7 @@ export function finalProgram(m){
    const destination=toHold?interpolate(quarantine,dx,slide):dx*slide;
    const caption=base?'Point '+base.point+' of '+base.total:checking?kind==='direct'?(shape.round?'Calipers · nose OD':'Calipers · width'):'Optical comparator':'Pallet transfer';
    const axes=base?base.axes:contact?{[shape.round?'OD':'Width']:shape.measure}:{};
-   return {stage:toHold?'Quarantine':stage,contact:contact||capture,...base,axes,caption,dx:destination,slide,u,
+   return {stage:toHold?'Quarantine':stage,contact:contact||capture,...base,axes,caption,dx:destination,slide,u,step,walk,heading,
      shape:checking?shape:null,capture,width:shape.measure*shape.scale,depth:shape.depth}
  }}
 }
@@ -96,15 +106,16 @@ export function qualityDepartment(p,scene,add,moving,wall){
    room.pose(kind,state);
    lens?.(kind==='optical'?state:null);
    cmm?.('cmm',kind==='cmm'&&state?.shape?state:null);
-   const manual=kind==='direct',u=state?.slide||0;
-   const path=manual?0:ease(u,.08,.99),walk=(positions[kind]-positions.direct+.34)*path;
-   const motion=manual?0:Math.sin(Math.PI*path),hands=1-ease(u,0,.15);
+   const manual=kind==='direct'||!state,u=state?.slide||0;
+   const path=manual?0:state.step,walk=(positions[kind]-positions.direct+.34)*path;
+   const motion=manual?0:Math.min(1,1.83*Math.sin(Math.PI*path)),hands=1-ease(u,0,.15);
    inspector.root.position.set(hand+walk,0,z+.704+.249*path+.144*motion);
+   inspector.root.rotation.y=manual?0:state.heading;
    inspector.root.visible=scene.study?.j===-4||onShift(s);
    const key=kind==='cmm'?ease(state?.u||0,.02,.057)-ease(state?.u||0,.092,.134):0;
    const left=[-.135,1.082,-.343*hands],right=[.198-.118*key,1.093+.108*key,-.343*hands-.301*key];
    gage.pose(inspector,state?.width||.26,manual&&state?state.u:0,scene.time,
-     manual?{jawDepth:state?.depth}:{walk:walk/.49,stride:motion*.82,stepX:1,stepZ:0,bend:.137-.104*path,look:.508-(kind==='optical'?.716:.251)*path,turn:.24*path,left,right});
+     manual?{jawDepth:state?.depth}:{walk:state.walk/1.23,stride:motion,stepZ:-1,bend:.137-.104*path,look:.508-(kind==='optical'?.716:.251)*path,turn:.24*path,left,right});
    gage.tool.position.x+=hand;gage.tool.position.z+=z+.704
  };
  update();scene.gateQC={owner:null,queue:[],pose:update,walkers:[],room};

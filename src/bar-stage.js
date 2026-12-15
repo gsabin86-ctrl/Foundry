@@ -1,5 +1,6 @@
 import {Parts} from './models.js';
-import {catalog,mx,center,tag} from './shop.mjs';
+import {mx,center,tag} from './shop.mjs';
+import {machineSize} from './sizes.mjs';
 import {barStand,stockPath} from './drive.mjs';
 import {barRackCapacity,magazine,perBar} from './materials.mjs';
 import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
@@ -7,12 +8,14 @@ import {magazineBed} from './cabinetry.js';
 import {person} from './people.js';
 import {drawing} from './workpieces.mjs';
 import {metals,work} from './ops.mjs';
-import {ease,interpolate as mix} from './transfer.mjs';
+import {ease,interpolate as mix,walkProgress} from './transfer.mjs';
 
 const pi=Math.PI,sides=[-1,1];
 const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
  amber=0xf1a42c,rubber=0x1c242c;
-const pick=.24,seat=.84;
+// The last 4.6 seconds cover releasing the bar and walking back to the
+// panel. A longer conventional lathe needs nearly five metres of travel.
+const pick=.24,seat=.77;
 // Until the loader clears the feeder, the inventory balance still
 // includes this bar in staged stock. Render it in exactly one place.
 export const handBar=m=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat;
@@ -97,30 +100,30 @@ function loadBar(m,operator,hand,time,z,loaded){
  const [tx,ty,tz]=feederSeat(m,loaded);
  // Lift vertically off the bundle before pulling toward the aisle.
  // Line up above the destination before lowering past the feed dogs.
- const lift=e(pick,.334),draw=e(.293,.392),pivot=e(.393,.648);
- const extend=e(.65,.749),lower=e(.753,seat);
+ const lift=e(pick,.334),draw=e(.293,.392),pivot=e(.393,.592);
+ const extend=e(.593,.682),lower=e(.688,seat);
  const atRack=Math.max(.962,Math.min(1.175,sz-.51));
  const atBed=.777+.086*tz;
  const X=mix(barStand.x,tx,pivot),Z=mix(mix(atRack,.755,draw),atBed,extend);
  const reach=mix(mix(sz-atRack,.425,draw),atBed-tz,extend);
  const y=mix(mix(sy,1.467,lift),ty,lower);
  const angle=pi*(1-pivot);
- const spec=catalog[m.kind],homeX=mx+spec.w/2-.46,homeZ=spec.d/2+.902;
- const arrive=e(0,.17),leave=e(.877,1),away=1-arrive+leave;
+ const spec=machineSize(m),homeX=mx+spec.w/2-.46,homeZ=spec.d/2+.902;
+ const arrive=walkProgress(u,0,.17),leave=walkProgress(u,.8,1),away=1-arrive+leave;
  const walk=mix(homeX,X,1-away);
- const walkZ=mix(mix(Z,1.132,e(.877,.912)+1-e(.114,.17)),homeZ,1-e(0,.042)+e(.974,1));
- const yaw=angle+pi*(.5*e(0,.038)+.5*e(.114,.17)-1)-.5*pi*(e(.877,.907)-e(.973,1));
- const phase=arrive+leave+.364*pivot;
- const stride=.814*(Math.sin(pi*arrive)+Math.sin(pi*leave))+.28*Math.sin(pi*pivot);
+ const walkZ=mix(mix(Z,1.103,e(.8,.846)+1-e(.126,.17)),homeZ,1-e(0,.063)+e(.936,1));
+ const yaw=angle+pi*(.5*e(0,.038)+.5*e(.126,.17)-1)-.5*pi*(e(.8,.84)-e(.958,1));
+ const phase=((homeX-barStand.x)*arrive+(homeX-tx)*leave+1.14*pivot)/1.23;
+ const stride=Math.min(1,1.78*(Math.sin(pi*arrive)+Math.sin(pi*leave)))+.28*Math.sin(pi*pivot);
  operator.root.position.set(walk,0,z+walkZ);operator.root.rotation.y=yaw;
- const take=e(.17,.233),release=e(.842,.877),contact=take-release;
+ const take=e(.17,.233),release=e(seat,.8),contact=take-release;
  const grip=contact>0;
  const spread=mix(.259,.391,contact);
  const wrist=side=>grip?[side*spread,mix(.975,y,contact)+.082*Math.sin(pi*contact),-mix(.114,reach,contact)]:undefined;
  const bend=contact*mix(mix(.6+.22*ease(reach,.56,.795),.068,draw),.43,extend);
  operator.pose({time,bend,turn:.156*Math.sin(pi*pivot),look:.171+.431*bend,
-   left:wrist(-1),right:wrist(1),walk:phase*3.185,stride,stepZ:-1,
-   barGrip:grip?{radius:barDiameter(m)/2,closed:e(.212,pick)-e(.819,seat)}:null});
+   left:wrist(-1),right:wrist(1),walk:phase,stride,stepZ:-1,
+   barGrip:grip?{radius:barDiameter(m)/2,closed:e(.212,pick)-e(seat-.021,seat)}:null});
  if(hand.visible){
    hand.position.set(X-reach*Math.sin(angle),y,z+Z-reach*Math.cos(angle));
    hand.rotation.y=angle

@@ -1,11 +1,12 @@
 import {sackSize} from './shipping.mjs';
 // Coordinates in metres. The same path and event times drive the scene and the mass ledger.
 export const yardWidth=20.6, pitchM=6.096, home=-9.91, road=-8.15, binOffset=9.357, pickup=-.796, gap=1.319;
+export const flatbedHeight=1.248,forkLength=1.9;
 // Routes are authored in seconds. Their events and elapsed time use shop minutes.
 export const pickupRate=1/60;
 // Earlier saves counted six shop seconds for each second of forklift travel.
 export const readLiftTime=(raw,time)=>raw.shop.liftTimeVersion===undefined?time/6:time;
-export const bagX=pickup-1.74,stackPitch=1.155,stackZ=i=>8.38+i*1.613;
+export const bagX=pickup-1.74,stackBase=.044,stackPitch=1.155,stackZ=i=>8.38+i*1.613;
 const half=Math.PI/2;
 export function newFreight(){
  return {binSlots:[null,null,null,null],returned:0,pads:4,autoPads:true,trigger:80,stacks:Array.from({length:6},()=>[]),jobs:[],move:null,request:false,rig:null,visits:0,shippedBags:0,lastBags:0,lastKg:0}
@@ -23,7 +24,7 @@ export const binZ=(grade,slots)=>[-5.86,-2.68,2.68,5.86][slots?.[grade]??grade];
 export const yardZ=(p,j)=>doorZ(p)+binZ(j,p.shop.freight?.binSlots);
 export const mass=n=>Math.round(n*1000)/1000;
 export const defaultBin=()=>({kg:0,shipped:0,cap:750,loads:0,sealed:0,bagSales:0,oilL:0,mixL:0,trips:0});
-export const truckState=()=>({liftTimeVersion:1,run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
+export const truckState=()=>({liftTimeVersion:1,routeVersion:1,run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
 export const binFields=()=>({press:false,hopper:0,sack:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
 export const robotCell=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
@@ -58,6 +59,7 @@ export function readHandling(src,shop,raw,p,n,flag){
  const checked=(x,hi=1e12)=>{n(x,0,hi);return x};
  Object.assign(shop,truckState());
  if(src.liftTimeVersion!==undefined&&src.liftTimeVersion!==shop.liftTimeVersion)throw Error('Unknown forklift timing format');
+ if(src.routeVersion!==undefined&&src.routeVersion!==shop.routeVersion)throw Error('Unknown forklift path format');
  shop.bins.forEach((b,i)=>{
   const o=modern?src.bins[i]:defaultBin();
   for(const k of ['sealed','bagSales','oilL','mixL','trips'])b[k]=checked(o[k])
@@ -103,11 +105,15 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const cache=new Map();
 // The lift reverses along the open rear pickup strip, through two rounded corners to
 // the door, then backs around on the exterior apron before approaching the skip.
-function route(p,id,grade,bag=null){
- const i=bag?bag.index:p.bays.findIndex(m=>m.id===id),key=[p.width,p.depth,i,grade,bag?.pad,bag?.level,yardZ(p,grade)].join('/');
+function route(p,id,grade,bag,legacy){
+ const i=bag?bag.index:p.bays.findIndex(m=>m.id===id),key=[p.width,p.depth,i,grade,bag?.pad,bag?.level,yardZ(p,grade),legacy].join('/');
  if(cache.has(key))return cache.get(key);
  const edge=-p.width*.1524,door=doorZ(p),z=i<0?door:bayZ(p,i)-2.41;
  const x=i<0?-5.1:bag?bagX:pickup,end=x-gap,bz=yardZ(p,grade),r=1.68;
+ // Stay toward the machine side of the aisle to leave room for the
+ // counterweight beside the saw. Swing about the front axle so the
+ // fork tips clear the mill's receiving rollers before straightening.
+ const aisle=legacy?road:road+.34,axle=legacy?0:.275,corner=legacy?r:.48;
  const spans=[];let k={x:home,z:door,a:0,l:.05,tilt:0,dirt:0},t=0;
  function pose(dt,label,fn){
    dt*=pickupRate;
@@ -122,21 +128,24 @@ function route(p,id,grade,bag=null){
    const d=Math.hypot(x-k.x,z-k.z);
    if(d>.00001)pose(d/speed,label,(u,v)=>({x:mix(v.x,x,u),z:mix(v.z,z,u)}))
  }
- function turn(radius,da,sign,label){
+ function turn(radius,da,sign,label,offset=0){
    const q=sign*radius*Math.sign(da);
-   pose(Math.abs(da)*radius/1.42,label,(u,v)=>({x:v.x+q*(Math.sin(v.a+da*u)-Math.sin(v.a)),z:v.z+q*(Math.cos(v.a)-Math.cos(v.a+da*u)),a:v.a+da*u}))
+   pose(Math.abs(da)*Math.max(offset?1:0,radius/1.42),label,(u,v)=>{
+     const a=v.a+da*u,ds=Math.sin(a)-Math.sin(v.a),dc=Math.cos(a)-Math.cos(v.a);
+     return {x:v.x+q*ds-offset*dc,z:v.z-q*dc-offset*ds,a}
+   })
  }
  function toCell(label){
   if(i>0){
-   drive(road-r,door,label);turn(r,half,1,label);
-   drive(road,z-r,label);turn(r,-half,1,label)
+   drive(aisle-r,door,label);turn(r,half,1,label);
+   drive(aisle,z-corner-axle,label);turn(corner,-half,1,label,axle)
   }
   drive(end-1.117,z,label);drive(end,z,label,.68)
  }
  function leave(label){
   if(i>0){
-   drive(road+r,z,label);turn(r,half,-1,label);
-   drive(road,door+r,label);turn(r,-half,-1,label)
+   drive(aisle+corner-axle,z,label);turn(corner,half,-1,label,axle);
+   drive(aisle,door+r,label);turn(r,-half,-1,label)
   }
   drive(home,door,label)
  }
@@ -153,7 +162,7 @@ function route(p,id,grade,bag=null){
   drive(lane-bend,dest,'Approaching storage');
   tween(.6+bag.level*.53,'Lifting to tier '+(bag.level+1),{l:.255+stackPitch*bag.level});
   drive(station,dest,'Placing super sack',1.11);
-  tween(.73,'Setting pallet down',{l:.05+stackPitch*bag.level});
+  tween(.73,'Setting pallet down',{l:stackBase+.05+stackPitch*bag.level});
   const place=t;
   drive(lane-bend,dest,'Withdrawing forks',1.16);
   tween(.66+bag.level*.38,'Lowering forks',{l:.05});
@@ -193,8 +202,8 @@ function route(p,id,grade,bag=null){
  if(cache.size>400)cache.clear();
  cache.set(key,trip);return trip
 }
-export const sackPath=(p,v)=>route(p,v.id,v.grade,v);
-export const pathFor=(p,run)=>route(p,run.id,run.grade);
+export const sackPath=(p,v,legacy=false)=>route(p,v.id,v.grade,v,legacy);
+export const pathFor=(p,run,legacy=false)=>route(p,run.id,run.grade,null,legacy);
 export const callDue=(p,m)=>!m.press&&m.hopper>0&&(m.waiting||m.hopper>=m.boxLimit*.85||(p.shop.dispatch>0&&m.age>=p.shop.dispatch)||m.done>=m.target);
 export function roomFor(p,m){
  const b=p.shop.bins[m.material];

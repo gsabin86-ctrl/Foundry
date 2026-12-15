@@ -1,9 +1,10 @@
 import {sites} from './transfer.mjs';
+import {chapters} from './cut-time.mjs';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {millPose,millFeatures,millScale} from './mill-path.mjs';
+import {millPose,millProgram,millFeatures,millScale} from './mill-path.mjs';
 import {millStock} from './mill-stock.js';
 
 const graphite=0x202c35,rail=0x65737e,steel=0x91a0aa,bright=0xccd3d5,ink=0x10181e;
@@ -478,7 +479,7 @@ export function milling(m){
  const color=metals[m.material].metal;
  const [frame,saddle,table,extend]=mount(five,color);
  root.add(station);station.position.set(-.133,0,.024);station.add(frame,saddle);saddle.add(table);table.add(pivot);pivot.add(rotor);
- const vise=fixture(five),dock=sites(m.kind).vise;
+ const vise=fixture(five),dock=sites(m).vise;
  pivot.position.y=base;rotor.add(vise);
  const blank=new T.Group();blank.position.y=.158;rotor.add(blank);
  if(five)pivot.add(cradle());
@@ -487,7 +488,8 @@ export function milling(m){
  const liquid=new T.Group();station.add(liquid);liquid.position.y=base+.158;
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
- return {root,update(phase,seconds,running,a=null){
+ const {blocks,duration}=millProgram(m);
+ return {root,duration,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null){
    const pose=millPose(phase,m);
    // Use the same swept solid in the gripper, on the parallels and
    // during cutting. Change parent only at coincident docking poses.

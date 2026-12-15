@@ -84,7 +84,7 @@ try{
  assert.equal(loading.freight.rig?.kind,'customer');
  const rigTime=loading.freight.rig.time;
  near((await pack.step(1000)).freight.rig.time,rigTime+1,'Flatbed clock');
- assert.equal((await pack.step(90000)).freight.rig,null);
+ assert.equal((await pack.step(120000)).freight.rig,null);
  await pack.step(1000);
  await pack.close();
  assert.equal(clock({minutes:1439.9999},true),'Day 1 · 23:59:59');

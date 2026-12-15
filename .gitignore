@@ -32,6 +32,9 @@ checks/*
 !checks/packing.mjs
 !checks/pack-layout.mjs
 !checks/pack-motion.mjs
+!checks/clearance.mjs
+!checks/sizes.mjs
+!checks/equipment.mjs
 !checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs

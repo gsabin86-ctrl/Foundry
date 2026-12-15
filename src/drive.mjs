@@ -1,4 +1,4 @@
-import {bayZ,doorZ,gap,home,pickupRate} from './handling.mjs';
+import {bayZ,doorZ,gap,home,pickupRate,flatbedHeight} from './handling.mjs';
 import {warehouseSpot,rackCode} from './warehouse-layout.mjs';
 
 export const roundStock=m=>m.kind==='swiss'||m.kind==='turn';
@@ -53,10 +53,15 @@ export function sawStation(p,m){
  const z=bayZ(p,shelf)+(first?2.456:shelf===sawBay(p)?2.385:2.372);
  return {x,z,shelf,tier,index,y:.659+tier*.761,pick:.157}
 }
-export const millDock={x:-5.06,z:-1.47,y:.95};
+// Leave the 1.26 m wide lift a straight chip lane behind the shuttle.
+export const millDock={x:-5.06,z:-1.21,y:.95};
 // Measured from the chip door. Leave the ends of a 12 ft bundle
 // clear of the warehouse front while backing in from the flatbed.
 export const receivingInset=3.526;
+// The door aligns with the vendor's rear load. Park the trailer farther
+// outside and present its cargo on the near side, within standard tine
+// length. The mast must stop short of the trailer rail and wheel hubs.
+export const vendorDeck={loadX:-5.25,offset:.77,loadZ:5.53};
 // The waist rack rolls to the truck. A truck at the feeder itself
 // would back into the next mill or through the last bay's end wall.
 export const barStand={x:-4.64,z:1.68,y:.92},barDockX=-8.56;
@@ -73,7 +78,7 @@ const half=Math.PI/2,vendorArrival=3.25;
 const cache=new Map();
 // All positions are integrated along the heading. Turning reverses curvature
 // when backing up. Only a four-way carriage can translate across its heading.
-export function stockPath(p,h){
+export function stockPath(p,h,legacy=false){
  const i=p.bays.findIndex(m=>m.id===h.id),m=p.bays[i];
  if(!m)return null;
  const inbound=h.source==='inbound',bar=roundStock(m);
@@ -82,9 +87,9 @@ export function stockPath(p,h){
  const hub=sawBay(p),stage=saw?sawStation(p,m):null,j=stage?.shelf??i;
  const shuttle=h.source==='feed';
  const flat=shuttle?transferDrop(p):inbound&&!bar&&m.stock.method==='saw'?flatDrop(p,m):null;
- const key=[p.width,p.depth,i,j,hub,flat?.y,h.source,h.origin,h.slot,h.split,h.side,bar,m.stock.method].join('/');
+ const key=[p.width,p.depth,i,j,hub,flat?.y,h.source,h.origin,h.slot,h.split,h.side,bar,m.stock.method,legacy].join('/');
  if(cache.has(key))return cache.get(key);
- const r=1.22,Z=doorZ(p),z=bayZ(p,i)+(bar||inbound?0:millDock.z);
+ const r=1.22,Z=doorZ(p),z=bayZ(p,i)+(bar||inbound?0:legacy?-1.47:millDock.z);
  const sourceZ=stage?.z??flat?.z??rackZ(p,j);
  const shelf=stage?.x??flat?.x??rackX(p),tray=shelf+gap;
  const flatHeight=flat?.y??.209;
@@ -202,12 +207,12 @@ export function stockPath(p,h){
    return unload(pick)
  }
  if(inbound){
-  const door=Z-receivingInset,bed=-p.width*.1524-5.25;
+  const door=Z-receivingInset,bed=-p.width*.1524+vendorDeck.loadX;
   adjust(vendorArrival,'Vendor flatbed arriving',{});
   roll(x-r,Z,'To Receiving');arc(-1,false,'Turning to Receiving');
   roll(x,door+r,'Approaching intake');arc(-1,false,'Facing flatbed');
   roll(bed+3.61,door,'Leaving through Receiving');
-  adjust(1.34,'Matching deck height',{l:1.248});
+  adjust(1.34,'Matching deck height',{l:flatbedHeight});
   roll(bed+gap,door,'Taking vendor load',.78);
   const pick=t;
   adjust(.88,'Lifting bundle',{l:1.513});

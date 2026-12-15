@@ -1,3 +1,4 @@
+import {machineSize} from './sizes.mjs';
 import {cribLoad} from './tooling.mjs';
 import {robotPacking,packRobotPrice} from './shipping.mjs';
 import {lengthYield,drawing} from './workpieces.mjs';
@@ -6,7 +7,6 @@ import {lengthYield,drawing} from './workpieces.mjs';
 export const costs={oil:1100,concentrate:1650,carton:1.25,fit:6,qc:90000};
 const movingBase=5000,rigPerCell=3500;
 const starts={easy:10000000,medium:3000000,hard:750000};
-const machines={swiss:190000,mill:88000,turn:115000,five:285000};
 export const stationPrices={cmm:68000,optical:19000,coat:46000,grind:39000,blast:17000,deburr:12500,wash:8700};
 const contracts={swiss:[18,13,28],turn:[39,30,48],mill:[66,89,78],five:[166,112,154]};
 const day=1440,term=30*day,installments=60,installment=starts.hard/installments,goal=1000000;
@@ -25,7 +25,8 @@ const fail=()=>{throw Error('Invalid career accounts. Check the shop save.')};
 // Fixed catalogue prices apply to both purchases and resale. Reordering
 // stations is free. Each extra copy counts toward the purchase price.
 function cellItems(m,add){
- add(m.kind,machines[m.kind]);
+ const spec=machineSize(m);
+ add(spec.id,spec.price);
  if(m.auto)add('automation',28000);
  if(robotPacking(m))add('packingRobot',packRobotPrice);
  if(m.press)add('press',85000);else add('hopper',1800);

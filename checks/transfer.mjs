@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import {tendAt,sites,loadTime,beltTime,depositTime,source} from '../src/transfer.mjs';
-import {millPose} from '../src/mill-path.mjs';
+import {tendAt,sites,loadTime,beltTime,depositTime,source,millTime,cycleSecond,handlingSeconds,inCycle} from '../src/transfer.mjs';
+import {millPose,millCutSeconds} from '../src/mill-path.mjs';
 import {seat,top} from '../src/probing.mjs';
-import {catalog} from '../src/shop.mjs';
+import {catalog,initial,mx,unit,insert} from '../src/shop.mjs';
+import {emptyFloor} from '../src/shops.mjs';
+import {active,advance} from '../src/ops.mjs';
+import {sizes} from '../src/sizes.mjs';
+import {attendants} from '../src/attend.js';
+import {routeLine} from '../src/routes.js';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
 for(const kind of ['mill','five']){
@@ -33,4 +38,75 @@ for(const kind of ['mill','five']){
    if(t>0)assert(Math.hypot(...a.tcp.map((v,j)=>v-at(t-.01).tcp[j]))<.026)
  }
 }
-console.log('PASS · single billet, vise clamping, door travel, cutter clearance and pallet registration on both mills');
+// Test the same animated operator as the floor. Neither a 15 minute
+// custom cycle nor a larger enclosure should stretch a walk into the cut.
+const noop=()=>{};
+for(const kind of ['mill','five'])for(const size of sizes[kind]){
+ const p=initial(),m=p.bays.find(m=>m.kind===kind);
+ Object.assign(m,{auto:false,size:size.id,route:[],outside:true});
+ const duration=millCutSeconds(m);
+ close(duration+handlingSeconds,m.cycle);
+ const engine={cover:{open:noop},cut:{duration,update:(u,seconds)=>{
+   close(seconds,u*engine.cut.duration);return {contact:false}
+ }}};
+ const scene={sim:[],tenders:new Map(),engines:new Map([[m.id,engine]]),samples:{},
+   layers:{flow:true},armPhases:new Map(),trays:new Map([[m.id,{update:noop}]]),delta:0};
+ attendants(m,0,engine,scene,noop);
+ const person=engine.attendant.root;
+ function walk(cycle){
+   m.cycle=cycle;engine.cut.duration=millCutSeconds(m);
+   close(cycleSecond(m,loadTime),cycle);
+   close(cycleSecond(m,depositTime),cycle-7.9);
+   m.seconds=1.22;assert.equal(inCycle(m),0);
+   m.seconds=1.23;assert.equal(inCycle(m),1);
+   let last,then,watch;
+   const trail=[];
+   for(let i=0;i<=800;i++){
+     // Sample all steps up to the viewing window in real time, then
+     // sample the long part of the program by its normalized stroke.
+     const t=i/20,seconds=t<15.3?t:cycleSecond(m,t);
+     close(cycleSecond(m,millTime(m,seconds)),seconds);
+     engine.run(seconds,true,true);
+     if(last)assert(person.position.distanceTo(last)/(seconds-then)<1.85,'Walking pace at '+size.id+' '+t);
+     if(t>15.1&&t<22.7){
+       watch??=person.position.clone();
+       close(watch.distanceTo(person.position),0);
+       assert(watch.x<mx+size.w/2-.76,'The operator has stepped to the window');
+       assert(person.rotation.y>.1,'Watching the cutting area')
+     }
+     last=person.position.clone();then=seconds;trail.push(last)
+   }
+   // Four metres with the blank and a brisk empty return.
+   const rate=(a,b)=>trail[a*20].distanceTo(trail[b*20])/(b-a);
+   assert(rate(4,6)>1);assert(rate(35,38)>1);
+   return trail
+ }
+ const normal=walk(m.cycle),long=walk(900);
+ normal.forEach((pos,i)=>close(long[i].distanceTo(pos),0));
+ m.seconds=0;
+ const objects=[];
+ routeLine(p,m,p.bays.indexOf(m),null,scene,noop,o=>objects.push(o),noop,noop);
+ const pallet=objects.at(-1);
+ for(const t of [0,10,14,19,22.7,31,32.05,32.14,34.05]){
+   const sec=cycleSecond(m,t);
+   scene.delta=sec-m.seconds;m.seconds=sec;scene.sim.forEach(f=>f());
+   assert.equal(pallet.payload.visible,t>=depositTime);
+   close(pallet.position.x,mx+size.w/2+.36)
+ }
+}
+// A long turning program must never release phantom parts onto a
+// conveyor while the bar is still in the spindle.
+for(const kind of ['swiss','turn']){
+ const p=emptyFloor(initial());insert(p,unit(kind,1));
+ const m=p.bays[0];
+ m.outside=true;m.route=[];m.stock.local=m.stock.received=3;
+ assert.ok(active(p.shop,m));
+ const s={samples:{},sim:[],armPhases:new Map(),layers:{flow:true},delta:1},objects=[];
+ routeLine(p,m,0,null,s,noop,o=>objects.push(o),noop,noop);
+ const part=objects.at(-1),tick=()=>{advance(p,1/60);s.sim.forEach(f=>f());return part.visible};
+ for(let i=1;i<m.cycle;i++)assert.equal(tick(),false);
+ assert.equal(tick(),true);assert.equal(m.done,1);
+ for(let i=0;i<45;i++)tick();
+ assert.equal(tick(),false)
+}
+console.log('PASS · fixed tending pace, watch stance, handoff and one actual release across all mill sizes and both lathes');

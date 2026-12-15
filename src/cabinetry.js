@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {catalog,tag} from './shop.mjs';
+import {catalog,tag,installed} from './shop.mjs';
 
 const black=0x10161c,rubber=0x1d252d,carbon=0x273341,iron=0x44505c,steel=0x9eaab4,
  silver=0xc8d0d6,white=0xe7ebec,ivory=0xf3f4ef,seal=0x151b20,amber=0xf7b316;
@@ -200,7 +200,7 @@ function decal(b,x,y,z){
 }
 
 export function cabinet(b,m,Parts){
- const {w,d,h,color,code}=catalog[m.kind],right=w/2,left=-right,f=d/2;
+ const {w,d,h,color,code,label}=installed(m),right=w/2,left=-right,f=d/2;
  const swiss=m.kind==='swiss',turn=m.kind==='turn',five=m.kind==='five',mill=!turn&&!swiss;
  const base=.578,high=h-base,cy=base+high/2;
  b.shadow(0,0,w*1.7,d*1.74);
@@ -246,7 +246,7 @@ export function cabinet(b,m,Parts){
  front.fold(0,h-.113,f+.033,w,.213,.068,carbon);
  front.fold(0,h-.253,f+.046,w,.057,.09,color);
  front.box(0,h-.225,f+.078,w,.009,.009,steel);
- const name=swiss?'SL   /   SWISS':turn?'TC   /   TURN':five?'MT   /   5 AXIS':'VM   /   VERTICAL';
+ const name=swiss?'SL   /   Ø'+label:turn?'TC   /   '+label:(five?'MT':'VM')+'   /   '+label;
  front.sign(name,left+.564,h-.114,f+.07,.933,.128,'#f5f7f9','');
  front.sign('F O U N D R Y',right-.424,h-.115,f+.07,.664,.097,'#bdccd4','');
  for(let i=0;i<2;i++)front.glow(0,h-.249,(i-.5)*d*.52,w*.562,.025,.092,0xefffff);
@@ -267,7 +267,7 @@ export function cabinet(b,m,Parts){
  front.box(0,.602,f+.054,w,.045,.113,iron);
  front.box(0,.643,f+.059,w,.037,.138,silver);
  front.box(0,.665,f+.065,w,.016,.083,black);
- const lip=swiss?.252:turn?.665:five?.226:.203,side=swiss?.529:turn?.739:.621;
+ const lip=swiss?right-.405:turn?.665:five?.226:.203,side=swiss?.529:turn?.739:.621;
  const start=left+lip,end=right-side,mid=(start+end)/2;
  const H=top-.675,Y=.675+H/2;
  for(const [x,size] of [[left+lip/2,lip],[right-side/2,side]]){
@@ -279,6 +279,17 @@ export function cabinet(b,m,Parts){
    front.fold(left+.332,Y,f+.062,.493,.637,.021,0xd1d7db);
    slot(front,left+.33,Y-.253,f+.076,.363,7);
    front.soft(left+.508,Y+.132,f+.092,.023,.172,.051,carbon)
+ }else if(swiss){
+   // The main door opens onto the guide bushing. Access the Z1 slide
+   // through a separate opaque panel at the bar feeder end.
+   const cx=left+lip*.5;
+   front.fold(cx,Y,f+.058,lip-.038,H-.042,.017,rubber);
+   front.fold(cx,Y,f+.072,lip-.05,H-.056,.019,white);
+   front.sign('Z1    /    HEADSTOCK',cx,Y-.296,f+.084,lip-.195,.06,'#273540','');
+   for(const dy of [-.437,.437])front.fold(left+.05,Y+dy,f+.086,.03,.158,.029,steel);
+   front.soft(start-.085,Y,f+.096,.051,.197,.033,black);
+   front.tube(start-.085,Y+.033,f+.118,.021,.02,steel,'z');
+   slot(front,cx,.762,f+.084,lip-.161,5)
  }else slot(front,left+lip/2,.736,f+.053,lip-.061,5);
  decal(front,left+lip/2,top-.174,f+.061);
  const twin=mill,doors=[];
@@ -344,8 +355,8 @@ export function magazine(b,m){
    b.fold(x,.537,.253,.245,.698,.024,white);slot(b,x,.279,.269,.172,5)
  }
  b.fold(mid,1.054,0,3.79,.291,.86,carbon);
- const end=mid+1.855,spout=-catalog[m.kind].w/2+.018;
- b.tube((spout+end)/2,spindle,0,.147,spout-end,steel,'x');
+ const end=mid+1.855,spout=-installed(m).w/2+.018;
+ if(m.kind==='turn')b.tube((spout+end)/2,spindle,0,.147,spout-end,steel,'x');
  b.tube(end+.016,spindle,0,.187,.032,iron,'x');
  b.fold(mid,1.087,.417,3.79,.378,.118,white);
  b.box(mid,.985,.479,3.78,.057,.009,c);

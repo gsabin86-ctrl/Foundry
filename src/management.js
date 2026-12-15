@@ -3,7 +3,7 @@ import {toolPlan} from './tooling.mjs';
 import {climateReady,climateLabel,lab} from './climate.mjs';
 import {startCareer,careerStatus,setupPrice,repay,machinePrice,salePrice} from './career.mjs';
 import {hours,money,capacity} from './ops.mjs';
-import {fmt,tag,unit,report} from './shop.mjs';
+import {fmt,tag,unit,report,air} from './shop.mjs';
 import {onShift} from './materials.mjs';
 import {laneTypes,lotName,stagingPads,packingCount,outsourceActive,sumLots,occupied} from './shipping.mjs';
 import {assigned,qcActive} from './qc.mjs';
@@ -57,9 +57,8 @@ export function costsUI(p,root){
 export function refreshLibrary(p){
  const career=isCareer(p);
  for(const b of document.querySelectorAll('[data-add]')){
-  const m=unit(b.dataset.add,1),q=b.querySelector('.sub');
-  if(!q.dataset.details)q.dataset.details=q.textContent;
-  q.textContent=career?money(machinePrice(m))+' · '+(m.auto?'Auto':'Staffed'):q.dataset.details
+  const kind=b.dataset.add,choice=$('size-'+kind),m=unit(kind,1,0,choice.value);
+  choice.nextElementSibling.textContent=career?money(machinePrice(m)):air(m)+' SCFM'
  }
 }
 export function balance(p){

@@ -1,10 +1,37 @@
-# Foundry · Revision R
+# Foundry · Revision S
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A 1× saw delivery from pickup to the first cut, with the forklift parked after unloading](Workshop%20preview.png)
+![A machinist watching a mill, a Swiss guide bushing, a finishing cut and a flatbed pickup](Workshop%20preview.png)
+
+## Watch an operator through a complete cycle
+
+Open **Cycles → VM-03 · Operator · Full cycle**, then choose **Watch operator**. The camera stays in the aisle as the operator carries a blank to the vise, closes the doors, starts the cycle and steps over to the window. Use **Follow part** to return to the moving camera. **Unload** jumps to the end of the cut. **Watch robot** gives the same fixed view at automated mills.
+
+A mill's loading and unloading sequence takes about 30.5 seconds in total. Extra program time goes into machining. At 1× the operator walks the same route at the same pace on a 225-second cycle and a 15-minute cycle. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
+
+## Choose a machine size
+
+Use the selector under each machine name before clicking or dragging it onto the floor. To change an installed machine, choose **Setup → Machine size**. The enclosure, operator position, outfeed, guarding, power and air drops follow the selected size. **Clearances** shows the revised service space within the same 20 ft lane. In Career, changing size trades in the old machine at 60% of its catalogue price.
+
+| Family | Size choices | Work order fit |
+| --- | --- | --- |
+| Swiss | 8, 12, 20, 32 or 38 mm | Maximum round stock diameter. The 8 and 12 mm machines start on the Ø6.35 mm pin. The sleeve and bushing need Ø12.7 mm stock. |
+| Turning center | 6, 8 or 10 inch chuck | Set the jaw range under **Setup**. Bar stock must fit both the jaws and the spindle passage. |
+| Vertical mill | VF-1 through VF-6 classes | Check the blank against X, Y and Z travel. These programs use three axes. |
+| Five-axis mill | UMC-500, UMC-750 or UMC-1000 classes | Check the blank against linear travel. Existing programs index the trunnion between cuts. |
+
+Mill travel references come from the Haas [VF range comparison](https://legacy-aem.haascnc.com/content/dam/haascnc/assets/sales-and-marketing/public/machines/vertical-mills/vf/2026-07-VF-4Pager-39-4139.pdf#page=3) and [UMC model guide](https://haascnc.com/content/dam/haascnc/assets/printdocuments/21.05_us_modelguide.pdf#page=2). These are generic size classes. Enclosure dimensions, jaw ranges, prices, air and electrical loads are gameplay estimates. The fit check omits fixture interference and the rotary sweep of a tilted part.
+
+## Read a cutting cycle
+
+**Watch cycle → Cutaway** shows the current operation, tool, feed in mm/min during engagement and spindle speed in rpm. Use the chapter buttons to compare rough stock against the final contour. Turning programs leave material for the finish insert. Mills step down through successive levels and leave 0.35 mm for the floor finish.
+
+The program adds cutting time from path length and feed to the time for positioning, tool changes and handling. Changing alloy can change the minimum cycle in the work order. Opening an older save raises shorter cycles to the new minimum while preserving their completion fraction. For example, the titanium AS-121 bushing now takes 99 seconds. The rates are illustrative and unsuitable for programming a real machine.
+
+At the vendor flatbed the driver stops outside the trailer. The forks enter at deck height and lift the stock before withdrawing. On outbound visits the driver uses extending forks to reach the load, then retracts before turning. Older saved trips preserve their pickup and placement status.
 
 ## Control shop time
 
@@ -147,29 +174,30 @@ These game estimates use a 124 × 40 mm rectangular section, illustrative materi
 
 ## Follow the Swiss bushing
 
-Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open **Cycles** and select **SL-03 · Swiss lathe · Cabin latch bushing**. Use the five chapter buttons or pause and scrub the cycle.
+Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open **Cycles** and select **SL-03 · Swiss lathe · Cabin latch bushing**. Use the chapter buttons or pause and scrub the cycle. The normal view starts at the guide bushing. **View headstock** reveals the sliding spindle and telescoping feed tube behind the casting. **Back to cutting area** keeps the current time.
 
 | Chapter | What moves |
 | --- | --- |
 | Drill | Y1 lowers the main gang until the carbide drill faces the bar on center. Z1 feeds the rotating stock onto the stationary drill. |
-| Ream | The bar retracts clear of the drill. Y1 lowers the gang one socket pitch to center the reamer. Z1 advances the bar again to finish the bore. |
-| Turn | Y1 returns to the profiling insert. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
+| Rough ID / Finish ID | After the Ø5.4 mm drill, the gang presents a micro boring bar. X1 sets the radial offset. Z1 feeds the stock for the Ø5.86 mm rough bore and Ø6.00 mm finish bore. |
+| Rough OD / Finish OD | Y1 returns to the profiling insert. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
 | Part off | Y1 brings the parting blade to center height, lifting both front tools clear. The subspindle grips the part at matching speed before cutoff. |
 | Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
+| Eject | X2 moves toward the operator and the subspindle drops the part into the receptacle feeding the conveyor. |
 
-The drill and reamer point toward the main spindle from a vertically stacked pair of holders on the X1/Y1 gang. They share the slide with the OD insert and parting blade. The subspindle stays parked during front work. Two banks of four tools face the subspindle from a separate rear slide.
+The two front holders face the material from the X1/Y1 gang. They share the slide with the OD insert and parting blade. The independent back-working tools sit on the operator side.
 
-This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve skips that operation and the solid pin also skips drilling and reaming.
+This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 
 ## Follow a drawing
 
 The **Workpiece library** preset uses a 100 × 260 ft floor and starts with stock and coolant in every cell. Open **Cycles** to pick a part by name. The offline package also includes **Workpiece library.foundry.json**.
 
-Select a machine, then open **Work order → Edit or start work order**. The picker lists only programs for that machine family. Changing the drawing selects its stock, tools, default alloy and cycle. Selecting another alloy updates chip yield and the estimated shipped weight. You can enter a measured weight to override the shipping estimate. **Watch cycle → Cutaway** shows the active tool and work coordinates.
+Select a machine, then open **Work order → Edit or start work order**. The picker lists only programs that fit the selected machine and setup. Changing the drawing selects its stock, tools, default alloy and cycle. Selecting another alloy updates chip yield and the estimated shipped weight. You can enter a measured weight to override the shipping estimate. **Watch cycle → Cutaway** shows the active tool and work coordinates.
 
 | Machine | Work orders | Tooling and features |
 | --- | --- | --- |
-| Swiss lathe | AS-102 sensor sleeve, AS-118 instrument pin, AS-121 cabin latch bushing | A small profiling insert and parting blade work from round bar. Sleeve and bushing use a drill and reamer. The bushing also uses a rear countersink. The stepped pin is solid. |
+| Swiss lathe | AS-102 sensor sleeve, AS-118 instrument pin, AS-121 cabin latch bushing | A small profiling insert and parting blade work from round bar. The sleeve is reamed. The bushing uses a micro boring bar and a rear countersink. The stepped pin is solid. |
 | Turning center | AT-214 bearing collar, AT-227 instrument bezel, AT-254 cable guide roller | The turret pilots, drills and bores the large IDs. The roller has a reamed bore and a round insert forms its groove. |
 | Vertical mill | AM-304 avionics cover plate, AM-326 sensor mounting plate, AM-369 hinge mounting block | End mills cut a channel, parallel slots or paired pockets. A 140° twist drill produces blind holes. |
 | Five-axis mill | AF-405 gimbal seat block, AF-451 instrument saddle, AF-478 optical baseplate | An end mill cuts the seat, pocket or concentric recesses. The trunnion indexes for flat-bottom drilling at 22°, 18° or 15°. |
@@ -236,7 +264,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 
-The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. The timeline is compressed. Roughing and finishing on the turning examples share a single contour pass. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
+The enclosures and mechanisms are original, generic 3D models. The shop uses a shared set of reflected light fixtures, glazed doors, painted castings, steel finishes, contact shading and depth of field. Small cutters, the stylus and some stock are enlarged for readability. These illustrative parts and tool motions are unsuitable as controller programs. The example five-axis program uses indexed positioning between cuts. Full loading cycles apply to the two mill types. Turning and Swiss examples retain their bar-fed programs. Generated jobs still use the work order's cycle time and inspection settings.
 
 ## Run a first job
 
@@ -284,7 +312,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, the operator and service views, cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

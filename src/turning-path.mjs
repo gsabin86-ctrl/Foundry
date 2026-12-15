@@ -1,3 +1,4 @@
+import {timeCuts,materialRate} from './cut-time.mjs';
 // Axial stations in mm from the front face, with *diameters* in mm.
 // The drawing, blank, turning pass, transfer, and inspection use these same
 // surfaces. A short chamfer at either end is included in the finished length.
@@ -30,10 +31,12 @@ export function profile(q,f){
 function operations(d,swiss,roller){
  const ops=[];
  if(d.bore){
-   if(swiss||roller){
+   if(swiss&&d.edge){
+     ops.push(['drill',5.4,'Carbide drill'],['bore',d.bore,'Micro boring bar'])
+   }else if(swiss||roller){
      ops.push(['drill',d.bore-.2,'Carbide drill'],['ream',d.bore,'Machine reamer'])
    }else{
-     ops.push(['pilot',8,'Pilot drill'],['drill',d.bore-1,'Core drill'],['bore',d.bore,'ID boring bar'])
+     ops.push(['pilot',8,'Pilot drill'],['drill',d.bore-2,'Core drill'],['bore',d.bore,'ID boring bar'])
    }
  }
  ops.push(['od',0,roller?'Round profiling insert':swiss?'35° OD profiling insert':'55° OD turning insert']);
@@ -55,144 +58,233 @@ export function turningSpec(m){
  const form=d.contour.map(([x,od])=>[x/lengthMM,od/mm]);
  const length=lengthMM*scale,kerf=ops.find(op=>op.type==='cutoff').size*scale,cut=swiss?-.16:-.317;
  const base=cut+kerf/2,front=base+length;
- return {swiss,mm,radius,length,form,boreMM:d.bore,bore:d.bore*scale/2,lengthMM,diameterMM,scale,
+ const q={swiss,mm,radius,length,form,boreMM:d.bore,bore:d.bore*scale/2,lengthMM,diameterMM,scale,
     cut,base,front,tilt:swiss?0:-.44,roller,kerf,safe:swiss?.128:.179,
     // The main gang carries the profile tool at Y1 zero, the parting blade
     // below it, and the two main-facing sockets above it. Z1 feeds the bar.
     frontOffset:.154,frontPitch:.09,gangPitch:.088,drillZ:base+.024,
     // X2 crosses to the independent backworking post only after pickup.
-    oppositeOffset:.268,pitch:.095,subHome:.26,rearTip:.211,
-    edge:(d.edge||0)*scale,period:d.edge?1.25:1,
-    ops,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)}
+    oppositeOffset:.268,pitch:.095,subHome:.26,rearTip:.211,dropZ:.334,dropX:.416,
+    edge:(d.edge||0)*scale,
+    ops,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)};
+ return Object.assign(q,program(q,m))
 }
-
-// Integer turns close the loop, including acceleration and coast-down.
-export function spindleAngle(q,t){
- t*=q.period;
- const begin=.032,brake=.853,stop=.91,total=(brake+stop-begin)*.5;
- const area=t<begin?t*t/(2*begin):t<brake?t-begin/2:
-    total-Math.max(0,stop-t)**2/(2*(stop-brake));
- return Math.PI*2*(q.swiss?25:20)*area/total
+// Tool blocks carry real event times in seconds. Each profile pass is
+// interpolated by its true arc length, including shoulders and chamfers.
+function program(q,m){
+ const {swiss,ops,axials,scale,lengthMM:L}=q,grade=materialRate(m);
+ const blocks=[],strokes=[],passes=[];
+ const hold=seconds=>{const b={seconds};blocks.push(b);return b};
+ const feed=(length,rate,chapter)=>{
+   const b={length,rate:rate*grade,chapter};blocks.push(b);return b
+ };
+ let prior=0;
+ for(let i=0;i<axials;i++){
+   const op=ops[i],boring=op.type==='bore';
+   for(const size of boring?[op.size-(swiss?.14:.4),op.size]:[op.size]){
+     const finish=boring&&size===op.size,ream=op.type==='ream';
+     const point=['pilot','drill'].includes(op.type)?.31*size/2:0;
+     const label=boring?finish?'Finish bore':'Rough bore':ream?'Finish ream':op.type==='pilot'?'Pilot drill':'Drill bore';
+     const chapter=boring?finish?'Finish ID':'Rough ID':ream?'Ream':op.type==='pilot'?'Pilot':'Drill';
+     const current=strokes.at(-1);
+     const index=hold(finish?.32:swiss?.73:1.25),align=hold(.49),approach=hold(.43);
+     const cut=feed(L+point+q.kerf*.22/scale,boring?finish?87:136:ream?100:148,chapter);
+     const relief=boring?hold(.14):null,retract=hold(.95),clear=hold(.61);
+     strokes.push({index,align,approach,cut,relief,retract,clear,tool:i,prev:current?.tool??-1,
+       prior,width:size*scale/2,point:point*scale,label,finish:finish||ream});
+     prior=size*scale/2
+   }
+ }
+ const select=hold(swiss?.94:1.49);
+ const allowance=swiss?.12:.22,doc=swiss?.86:2.05;
+ const min=Math.min(...q.form.map(a=>a[1]))*q.mm/2;
+ const rough=Math.max(1,Math.ceil((q.mm/2-min-allowance)/doc));
+ for(let p=1;p<=rough+1;p++){
+   const finish=p>rough;
+   const form=q.form.map(([u,k])=>[u,finish?k:mix(1,Math.min(1,k+allowance*2/q.mm),p/rough)]);
+   const distance=[0];
+   for(let j=1;j<form.length;j++){
+     const [a,b]=form[j-1],[x,y]=form[j];
+     distance.push(distance.at(-1)+Math.hypot((x-a)*L,(y-b)*q.mm/2))
+   }
+   const start=hold(.51);
+   const cut=feed(distance.at(-1),finish?105:181,finish?'Finish OD':p===1?'Rough OD':null);
+   const retract=hold(.54),clear=hold(finish?.45:.86);
+   passes.push({form,distance,start,cut,retract,clear,finish})
+ }
+ const collect=hold(swiss?1.31:.72),clamp=hold(.46);
+ const part=feed((q.mm-q.boreMM)/2,swiss?58:79,'Part off');
+ const pull=hold(1.13),cross=hold(.91);
+ let rear;
+ if(q.edge){
+   const approach=hold(.75),chamfer=feed(q.edge/scale,24,'Back work');
+   const retract=hold(.61),align=hold(.78);
+   rear={approach,chamfer,retract,align}
+ }
+ const open=hold(.23),eject=hold(.19),fall=hold(.257),send=hold(.76),reset=hold(1.02);
+ if(swiss)open.chapter='Eject';
+ const target=(swiss?[90,60,80]:[145,108,170])[m.job??0];
+ const duration=timeCuts(blocks,Math.max(target,m.cycle||0));
+ const stop=part.end+.53;
+ // An integer number of turns before release avoids an angular jump on reset.
+ const rpm=Math.round((stop-.53)*(swiss?2700:1280)*grade/60)*60/(stop-.53);
+ return {blocks,strokes,passes,select,collect,clamp,part,pull,cross,rear,open,eject,fall,send,reset,duration,rpm,stop}
 }
+export const turnSeconds=m=>turningSpec(m).duration;
 
-// Turn the bar under stationary drills. The Swiss drills at the bushing,
-// then feeds that same drilled length through it for OD turning. The fixed
-// headstock lathe extends the blank first and traverses the turret instead.
+
+const progress=(t,b)=>clamp((t-b.start)/b.seconds);
+const run=(t,b)=>slide(t,b.start,b.end);
+function motor(q,t){
+ const ramp=.53,v=Math.min(t,q.stop-t),rpm=q.rpm;
+ const area=t<ramp?t*t/(2*ramp):v<ramp?q.stop-ramp-Math.max(0,v)**2/(2*ramp):t-ramp/2;
+ return {angle:2*Math.PI*rpm*area/60,rpm:rpm*clamp(v/ramp)}
+}
+export function spindleAngle(q,phase){return motor(q,clamp(phase)*q.duration).angle}
+function along(pass,u){
+ const {form,distance}=pass,travel=u*distance.at(-1);
+ for(let i=1;i<distance.length;i++){
+   if(distance[i]>=travel)return mix(form[i-1][0],form[i][0],(travel-distance[i-1])/(distance[i]-distance[i-1]))
+ }
+ return 1
+}
+export function passRadius(q,index,u){
+ if(index<0)return q.radius;
+ const {form}=q.passes[index];
+ return profile({form,radius:q.radius},u)
+}
+// Each block uses seconds from the same drawing-specific clock. A Swiss
+// advances the bar through the guide. A fixed headstock uses turret Z.
 export function pathAt(q,phase){
- const t=clamp(phase)*q.period;
+ const t=clamp(phase)*q.duration;
  const {swiss,radius:r,length:L,cut,kerf,safe,axials,base,front,bore,scale}=q;
  const park=swiss?q.drillZ:front+.05;
- const odStart=axials?.462:.084,odEnd=.655;
- const feed=clamp((t-odStart)/(odEnd-odStart));
- const shape=profile(q,feed);
- const partOff=slide(t,.776,.853),neck=mix(r,bore,partOff);
- const pickup=slide(t,.679,.756)-slide(t,.863,.925);
- const shift=slide(t,.694,.731)-slide(t,.916,.989);
- const zOD=swiss?base:front-L*feed;
- let xTip=swiss?base+L*feed:front;
+ const spin=motor(q,t);
+ let rpm=spin.rpm,subAngle=spin.angle;
  let x=safe,z=swiss?base:park,index=0,axialZ=park,axialY=-.28;
- let prior=bore,width=bore,depth=L,point=0,toolIndex=axials,contact=false,stage;
- let axial=false,gangY=swiss?q.gangPitch*shift:0,subY=0,head=swiss?L*feed:0;
- if(axials&&t<.436){
-   const step=.405/axials,i=Math.min(axials-1,Math.floor(t/step));
-   const u=clamp(t/step-i),seek=slide(u,0,.19),retract=slide(u,.746,.91);
-   const op=q.ops[i];
-   axial=true;toolIndex=i;
-   prior=i?q.ops[i-1].size*scale*.5:0;width=op.size*scale*.5;
-   // Program from the drill point. Continue until the full cutting
-   // diameter clears the back face of the finished part.
-   if(op.type==='pilot'||op.type==='drill')point=.31*width;
-   const reach=L+point+kerf*.22;
-   const motion=slide(u,.29,.746);
-   depth=motion*reach;
+ let prior=bore,width=bore,depth=L,point=0,toolIndex=axials,stage;
+ let axial=false,gangY=0,subY=0,head=0,pass=0,feed=0,swept=0,shift=0;
+ let back=false,backDepth=0,backLift=0,pickup=0,chuck=swiss?q.subHome:0;
+ let rate=0,finish=false,stroke=-1;
+ const detached=t>=q.part.end,neck=mix(r,bore,progress(t,q.part));
+ const gripAt=front-q.noseGrip;
+ const slot=i=>swiss?i<0?0:-(q.frontOffset+i*q.frontPitch):i<0?0:-(axials-i)*Math.PI/3;
+ if(axials&&t<q.select.end){
+   stroke=q.strokes.findIndex(s=>t<s.clear.end);
+   if(stroke<0)stroke=q.strokes.length-1;
+   const s=q.strokes[stroke];
+   axial=true;toolIndex=s.tool;prior=s.prior;width=s.width;point=s.point;finish=s.finish;
+   const op=q.ops[toolIndex],u=progress(t,s.cut),release=run(t,s.retract);
+   const start=slot(s.prev<0?(swiss?-1:0):s.prev);
+   const station=mix(start,slot(toolIndex),run(t,s.index))*(1-slide(t,q.select.start,q.select.end-.05));
+   depth=u*s.cut.length*scale;
+   const approach=run(t,s.approach);
+   // Both boring strokes use the same insert. Move the cross slide to
+   // the requested ID, then back the edge off before the return stroke.
+   const engaged=run(t,s.align)-run(t,s.clear);
+   const boreOffset=op.type==='bore'?(width-bore)*engaged-
+      (swiss?.05:.1)*scale*(run(t,s.relief)-run(t,s.clear)):0;
    if(swiss){
-     // Seat the selected tool transversely. During cutting only the bar
-     // travels longitudinally. Keep the machined bore when Z1 backs out.
-     const slot=q.frontOffset+i*q.frontPitch;
-     gangY=-mix(i?slot-q.frontPitch:0,slot,seek)*(1-slide(t,.405,.436));
-     const clearance=q.drillZ-base;
-     head=(clearance*slide(u,.244,.29)+depth)*(1-retract);
-     xTip=base+head
+     x=safe+boreOffset;
+     gangY=station;
+     head=((q.drillZ-base)*approach+depth)*(1-release)
    }else{
-     const approach=mix(park,front,slide(u,.244,.29));
-     axialZ=mix(approach-depth,park,retract);
-     index=-(axials-i)*Math.PI/3;
-     if(i)index-=Math.PI/3*(1-seek);
-     index*=1-slide(t,.405,.436);
-     x=safe*(1-slide(u,.19,.244)+slide(u,.914,.965));
-     z=axialZ
+     x=safe*(1-engaged)+boreOffset;
+     axialZ=mix(mix(park,front,approach)-depth,park,release);
+     z=axialZ;index=station
    }
-   contact=u>=.29&&u<.746&&depth>=point*prior/width;
-   stage=u<.19?(swiss?'Y1 · index front tool':'Index turret'):u<.746&&!contact?(swiss?'Z1 · approach':'Axial approach'):
-     contact?(swiss?'Z1 · '+(i?'ream':'drill')+' bore':({pilot:'Pilot hole',drill:'Drill bore',ream:'Ream to size',bore:'Finish bore'})[op.type]):
-     t>.405?'Select OD tool':swiss?'Z1 · retract stock':'Axial retract'
- }else if(t<odEnd){
-   const begin=axials?.436:.018;
-   z=mix(swiss?base:park,zOD,slide(t,begin,odStart));
-   x=mix(safe,shape,slide(t,begin,odStart));
-   contact=t>=odStart;
-   stage=!contact?'OD approach':swiss?'Slide headstock · turn OD':q.roller?'Contour roller groove':'Turn OD · axial feed'
+   if(t>=s.cut.start&&t<s.cut.end&&depth>=point*prior/width)rate=s.cut.rate;
+   stage=t>=q.select.start?'Select OD tool':t<s.index.end?(swiss?'Y1 · index front tool':'Index turret'):
+     t<s.cut.start?(swiss?'Z1 · approach':'Axial approach'):
+     t<s.cut.end?(swiss?'Z1 · ':'')+s.label:t<s.retract.start?'Clear bore wall':swiss?'Z1 · retract stock':'Axial retract'
+ }else if(t<q.collect.start){
+   pass=q.passes.findIndex(s=>t<s.clear.end);
+   const s=q.passes[pass];
+   finish=s.finish;
+   swept=along(s,progress(t,s.cut));
+   feed=swept*(s.finish?1:1-run(t,s.clear));
+   const shape=passRadius(q,pass,swept);
+   x=mix(safe,shape,run(t,s.start)-run(t,s.retract));
+   if(swiss)head=L*feed;
+   else z=mix(park,front-L*feed,run(t,s.start)-run(t,s.clear));
+   if(t>=s.cut.start&&t<s.cut.end)rate=s.cut.rate;
+   stage=t<s.cut.start?'OD approach':t>=s.cut.end?'Clear OD tool':
+     finish?'Finish OD':('Rough OD · '+(pass+1)+'/'+(q.passes.length-1))
  }else{
-   x=mix(profile(q,1),safe,slide(t,odEnd,.676));
-   if(t>.731)x=neck+(safe-r)*(1-slide(t,.739,.776))+(safe-bore)*slide(t,.853,.889);
-   z=swiss?mix(base,cut,shift):
-     mix(base,park,slide(t,.676,.694))+(cut-park)*(slide(t,.731,.749)-slide(t,.889,.916));
-   if(!swiss){
-     index=Math.PI/3*shift;
-     if(axials)index-=axials*Math.PI/3*slide(t,.916,.989)
+   pass=q.passes.length-1;feed=swept=1;
+   const blade=slide(t,q.collect.start,q.collect.end-.05),clear=run(t,q.pull);
+   shift=blade-clear;
+   const reset=run(t,q.cross);
+   if(swiss){
+     head=L*(1-reset);gangY=q.gangPitch*shift;
+     // The headstock carries the work until cutoff. The subspindle
+     // withdraws beyond the foremost back tool before traversing X2.
+     pickup=blade-clear;
+     chuck=mix(q.subHome,gripAt,blade)+(q.dropX-gripAt)*clear+(q.subHome-q.dropX)*run(t,q.reset);
+     const rear=q.rear;
+     subY=(rear?q.oppositeOffset:q.dropZ)*run(t,q.cross)-q.dropZ*run(t,q.reset);
+     if(rear){
+       subY+=(q.dropZ-q.oppositeOffset)*run(t,rear.align);
+       const land=q.rearTip-bore+L-q.noseGrip;
+       backLift=clear-run(t,rear.align);
+       backDepth=q.edge*progress(t,rear.chamfer);
+       chuck+=(land-q.dropX)*run(t,rear.approach)-backDepth+(q.dropX-land+q.edge)*run(t,rear.retract);
+       const local=t-q.cross.start,span=rear.retract.end-q.cross.start;
+       if(local>0){
+         const rearSpin=motor({stop:span,rpm:Math.round((span-.53)*20)*60/(span-.53)},Math.min(local,span));
+         subAngle+=rearSpin.angle;rpm=rearSpin.rpm
+       }
+       back=t>=rear.chamfer.start&&t<rear.chamfer.end;
+       if(back)rate=rear.chamfer.rate
+     }
+     z=mix(base,cut,shift)
    }
-   contact=t>=.776&&t<.853;
-   if(t>.694)toolIndex=axials+1;
-   stage=t<.694?'Tool retract':t<.731?(swiss?'Select cutoff blade':'Index turret'):
-     t<.776?(swiss?'Sub-spindle pickup':'Position catcher'):t<.853?'Part off':
-     t<.923?(swiss?'Transfer to sub-spindle':'Catch part'):(swiss?'Eject · reset headstock':'Feed next blank')
+   // Keep the turret at clearance until indexing and Z positioning
+   // are complete, and clear the blade before traversing back out.
+   if(!swiss){
+     index=Math.PI/3*(blade-slide(t,q.pull.start+.72,q.pull.end))+slot(0)*reset;
+     z=mix(park,cut,slide(t,q.clamp.start,q.clamp.start+.21)-slide(t,q.pull.start+.38,q.pull.start+.72))
+   }
+   x=mix(safe,neck,slide(t,q.clamp.start+.21,q.clamp.end)-slide(t,q.pull.start,q.pull.start+.38));
+   if(t>=q.part.start&&t<q.part.end)rate=q.part.rate;
+   if(t>=q.collect.start)toolIndex=axials+1;
+   stage=t<q.collect.end?(swiss?'Sub-spindle pickup':'Position catcher'):t<q.part.start?'Select cutoff blade':
+      t<q.part.end?'Part off':swiss?'Z2 · clear guide':'Catch part';
+   if(swiss&&t>=q.cross.start){
+     const rear=q.rear;
+     if(rear&&t<rear.align.start){
+       toolIndex=axials+2;
+       stage=t<q.cross.end?'X2 · align back tools':t<rear.approach.end?'Z2 · approach':
+         back?'Chamfer rear bore':'Z2 · withdraw'
+     }else stage=t<q.open.start?'X2 · move to parts chute':t<q.send.start?'Eject into chute':
+       t<q.reset.start?'Slide to conveyor':'Return sub-spindle'
+   }else if(!swiss&&t>=q.cross.start)stage='Feed next blank'
  }
- const detached=t>=.853;
- const gripAt=front-q.noseGrip,unload=q.edge?1.178:.925;
- let chuck=swiss?mix(q.subHome,gripAt,pickup):0;
- let back=false,backDepth=0,backLift=0,subAngle=spindleAngle(q,phase);
- if(q.edge&&detached){
-   // At the rear post only the sub spindle feeds the detached bushing.
-   // First draw clear in Z2, then cross in X2 with the collet closed.
-   const across=slide(t,.92,.978)-slide(t,1.097,1.144);
-   const clear=.365,land=q.rearTip-q.bore+L-q.noseGrip;
-   subY=-q.oppositeOffset*across;
-   backLift=slide(t,.88,.932)-slide(t,1.11,1.172);
-   backDepth=q.edge*slide(t,1.016,1.063);
-   chuck=mix(gripAt,clear,slide(t,.863,.92))+(land-clear)*slide(t,.978,1.016)
-      -backDepth+(clear-land+q.edge)*slide(t,1.063,1.097)+(q.subHome-clear)*slide(t,1.144,unload);
-   subAngle+=2*Math.PI*6*slide(t,.917,1.114);
-   back=t>=1.016&&t<1.063;
-   contact=back;
-   if(t>=.92)toolIndex=axials+2;
-   stage=t<.92?'Z2 · clear guide':t<.978?'Align rear station':t<1.016?'Z2 · approach':
-     back?'Chamfer rear bore':t<1.097?'Z2 · withdraw':t<unload?'Return to chute':'Eject bushing'
- }
- const grip=swiss?slide(t,.756,.773)-slide(t,unload,unload+.011):0;
- const release=slide(t,unload+.011,unload+.028),drop=unload+.029;
- const fall=swiss?slide(t,drop,q.period-.001):clamp((t-.853)/.062);
+ const grip=swiss?run(t,q.clamp)-run(t,q.open):0;
+ const release=run(t,q.eject),fall=swiss?progress(t,q.fall):clamp((t-q.part.end)/.26);
+ const discharge=swiss?run(t,q.send):run(t,q.cross);
+ const catchZ=run(t,q.collect)-run(t,q.cross);
+ const receiveZ=swiss&&t>=q.fall.start?q.dropZ:subY;
+ let xTip=swiss?base+head:front;
  if(swiss){
-   if(detached)xTip=chuck+q.noseGrip-.057*release;
-   axialZ=q.drillZ;
-   axialY=gangY+q.frontOffset
+   if(detached)xTip=(t>=q.fall.start?q.dropX:chuck)+q.noseGrip-.057*release;
+   axialZ=q.drillZ;axialY=gangY+q.frontOffset
  }
- const reset=slide(t,.929,.988);
- head*=1-reset;
- const end=detached?cut-kerf*.5+(swiss?kerf:kerf+L)*reset:zOD;
- const radial=width===0?0:q.ops[toolIndex].type==='bore'?width:0;
+ const end=detached?cut-kerf*.5+(swiss?kerf:kerf+L)*run(t,q.cross):xTip;
+ const radial=axial&&q.ops[toolIndex].type==='bore'?width:0;
  const axes=axial?{X:radial*2/scale,Z:swiss?-head/scale:(axialZ-front)/scale}:
-    {X:2*x/scale,Z:swiss?-L*feed*(1-reset)/scale:(z-front)/scale};
- return {stage,axes,contact,toolIndex,tool:q.tools[toolIndex],
-   feed,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
-   head,gangY,subY,subAngle,back,backLift,backDepth,catchZ:slide(t,.688,.758)-slide(t,.916,.995),
-   neck,radius:shape,open:slide(t,.916,.929)-slide(t,.988,1)}
+    {X:2*x/scale,Z:swiss?-head/scale:(z-front)/scale};
+ return {stage,axes,contact:rate>0,feedRate:rate,rpm:Math.round(rpm),toolIndex,tool:q.tools[toolIndex],
+   feed,swept,pass,stroke,finish,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
+   head,gangY,subY,subAngle,back,backLift,backDepth,catchZ,receiveZ,discharge,
+   neck,radius:passRadius(q,pass,swept),open:slide(t,q.stop,q.pull.end)-run(t,q.cross)}
 }
 
 // A closed radial section with the nose at x=0. While drilling, the
 // point cuts a cone between the pilot and the full tool diameter.
 export function turnSection(q,state){
  const {length:L,radius:r}=q;
- const {feed=1,depth=L,prior=q.bore,width=q.bore,point=0}=state||{};
+ const {swept:feed=1,pass=q.passes.length-1,depth=L,prior=q.bore,width=q.bore,point=0}=state||{};
  const full=depth-point,tip=point?depth-point*prior/width:depth;
  const inside=point?Math.max(prior,width*clamp(depth/point)):depth>0?width:prior;
  const section=[[0,inside]];
@@ -201,13 +293,17 @@ export function turnSection(q,state){
    if(Math.abs(a-x)+Math.abs(b-y)>1e-10)section.push([x,y])
  }
  if(feed>0){
-   for(const [u,k] of q.form){
+   for(const [u,k] of q.passes[pass].form){
      if(u>=feed)break;
      push(-u*L,r*k)
    }
-   push(-feed*L,profile(q,feed))
+   push(-feed*L,passRadius(q,pass,feed))
  }
- if(feed<1){push(-feed*L,r);push(-L,r)}
+ if(feed<1){
+   push(-feed*L,passRadius(q,pass-1,feed));
+   if(!pass)push(-L,r);
+   else for(const [u,k] of q.passes[pass-1].form)if(u>feed)push(-u*L,r*k)
+ }
  const rear=full>=L?width:tip<=L?prior:width*(depth-L)/point;
  const edge=state?state.backDepth||0:q.edge;
  push(-L,rear+edge);

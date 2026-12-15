@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import {sizes,machineSize,fitsMachine,defaults} from '../src/sizes.mjs';
+import {unit,initial,insert,readPlan,air,mx,stageX} from '../src/shop.mjs';
+import {emptyFloor} from '../src/shops.mjs';
+import {drawing,minimumCycle} from '../src/workpieces.mjs';
+import {switchLot,orderMaterial} from '../src/materials.mjs';
+import {sites} from '../src/transfer.mjs';
+import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
+
+const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
+for(const [kind,profiles] of Object.entries(sizes)){
+ assert.equal(unit(kind,1).size,defaults[kind]);
+ let area=0,price=0;
+ for(const spec of profiles){
+   const p=emptyFloor(initial());
+   for(let i=0;i<3;i++){
+     const cell=unit(kind,p.next,i,spec.id);
+     assert(insert(p,cell));
+     const m=p.bays.at(-1);
+     assert.equal(machineSize(m),spec);
+     assert.equal(m.amps,spec.amps);
+     assert.equal(air(m),spec.flow+Number(m.auto));
+     assert.equal(m.price,spec.price);
+     assert(fitsMachine(m,drawing(m)));
+     assert.equal(m.cycle,minimumCycle(m));
+     if(spec.travel){
+       assert.equal(sites(m).belt[0],spec.w/2+.36);
+       for(const count of [4,5]){
+         let prev=mx+spec.w/2+.73;
+         for(let j=0;j<count;j++){
+           const x=stageX(j,count,m);
+           assert(x-prev>=(j>0?1.15:.58),'outfeed clearance '+spec.id);
+           prev=x
+         }
+         assert(prev<=6.52+1e-8)
+       }
+     }
+   }
+   const saved=copy(p);
+   assert.deepEqual(saved.bays.map(m=>m.size),Array(3).fill(spec.id));
+   assert(spec.w*spec.d>area&&machinePrice(p.bays[0])>price);
+   area=spec.w*spec.d;price=machinePrice(p.bays[0]);
+   if(kind==='swiss'&&spec.bar<12.7){
+     const m=p.bays[0];
+     assert.equal(m.job,1);
+     assert.throws(()=>switchLot(p,m,1,0),/capacity/);
+     m.job=0;assert.throws(()=>orderMaterial(p,m,2),/capacity/)
+   }
+ }
+}
+{
+ const p=initial(),m=p.bays[0];
+ m.size='sl8';assert.throws(()=>copy(p),/capacity/);
+ m.size='vf6';assert.throws(()=>copy(p),/size/);
+ for(const v of p.bays)delete v.size;
+ m.seconds=10;m.cycle=20;
+ const q=copy(p);
+ assert.equal(q.bays[0].seconds,q.bays[0].cycle/2);
+ assert.deepEqual(q.bays.map(v=>v.size),['sl32','sl32','vf2','umc500']);
+ assert.equal(copy(q).bays[0].seconds,q.bays[0].seconds)
+}
+{
+ const p=emptyFloor(initial());insert(p,unit('turn',1));
+ const m=p.bays[0];m.jawMin=32;m.jawMax=48;
+ assert.equal(copy(p).bays[0].jawMin,32);
+ m.jawMax=37;assert.throws(()=>copy(p),/capacity/)
+}
+{
+ const p=emptyFloor(initial());assert(startCareer(p,'medium').ok);
+ const q=copy(p);insert(q,unit('mill',1));
+ assert.equal(bookChange(p,q).cost,machinePrice(q.bays[0]));
+ const r=copy(q);r.bays[0].size='vf6';
+ assert.equal(bookChange(q,r).cost,machineSize('mill').price*-.6+machineSize(r.bays[0]).price)
+}
+console.log('PASS · 17 machine profiles, work envelopes, Swiss stock, chuck setup, conveyor alignment, trade-in costs and older jobs')

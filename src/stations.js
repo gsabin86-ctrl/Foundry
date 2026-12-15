@@ -1,3 +1,4 @@
+import {machineSize} from './sizes.mjs';
 import {placeBarRack} from './bar-rack.js';
 import {placeBarStage} from './bar-stage.js';
 import {barAttendant} from './bar-attendant.js';
@@ -15,7 +16,7 @@ import {Parts} from './models.js';
 import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX,sawLayout,sawOrders,flatPickupY} from './drive.mjs';
 import {staffed,driveOK,hasOperator,sourceOf} from './materials.mjs';
-import {ft,mx,center,tag,catalog} from './shop.mjs';
+import {ft,mx,center,tag} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
 import {ease,interpolate} from './transfer.mjs';
@@ -228,9 +229,12 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
    const contact=ease(u,.045,.18),carry=ease(u,.22,.67);
    // The end bay faces the short transverse takeoff. For an inline
    // outfeed the operator stays on the wall side for the whole stroke.
-   const swing=a?Math.max(0,a.retract-ease(u,.77,1)):0;
+   // Wait for the head to rise, then step up to the takeoff. A longer
+   // machine stroke should never stretch the walk to the next pallet.
+   const approach=a?ease(a.retract,.78,.99):0,back=ease(u,.77,1);
+   const swing=approach-back;
    o.position.set(S.operatorX+(i?.308:0)*swing,0,S.operatorZ+(i?(.448+.402*carry)*swing:0));
-   const yaw=i?-pi/2-.782*swing:-.673+1.464*contact-2.292*carry;
+   const yaw=i?-pi/2-.782*swing:-.673+(1.464*contact-2.292*carry)*(1-back);
    o.rotation.y=yaw;
    const press=busy()?Math.sin(a.feed*pi)**12:0;
    const reach=side=>{
@@ -239,7 +243,9 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
      return [dx*Math.cos(yaw)-dz*Math.sin(yaw)+side*.058,v.y,-Math.max(.181,dx*-Math.sin(yaw)-dz*Math.cos(yaw))]
    };
    sawOperator.pose({time:t,turn:.069,look:.24,bend:contact*(v&&v.y<1?.42:.11),left:reach(-1),right:reach(1),
-     walk:swing,stride:i?Math.sin(pi*swing)*.52:0,stepX:-1,stepZ:0})
+     walk:(.544*(approach+back)+.402*(carry+back))/1.23,
+     stride:i?Math.min(1,Math.sin(pi*swing)*.9+.32*Math.sin(pi*carry)):0,
+     stepX:back>0?-.69:.69,stepZ:back>0?.72:-.72})
  });
  wall(x,S.z-.209,1.521,1.21,2.186,'saw');
  flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
@@ -259,7 +265,7 @@ export function stations(p,scene,add,moving,wall,flag){
      if(!rear.includes(m))rack(p,m,i,b,rackX(p),rackZ(p,i),moving,wall,flag);
      placeMillStock(p,m,i,scene,add)
    }
-   const h=catalog[m.kind].h;
+   const h=machineSize(m).h;
    flag(mx,h+.674,z,tag(m)+' operator','crew',()=>!hasOperator(s,m)&&m.done<m.target);
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });

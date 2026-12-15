@@ -1,5 +1,6 @@
+import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
-import {stockFits,jobs,getJob} from './workpieces.mjs';
+import {stockFits,jobs,getJob,minimumCycle} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
@@ -44,12 +45,9 @@ export function baseShop(){
  staffLimit:8,autoWC:true,wc:1,phase3:280,phase1:65,drops:12,base3:20,base1:8,airAmps:23,water:true,oil:2,concentrate:1,waterGal:300,upgrade:0,
  ...truckState(),enroute:[],bins:metals.map(binState),laborSpent:0,processed:0,hold:0,vendor:0}
 }
-export const machineTypes={
- swiss:[26,190000,.01],mill:[34,88000,.04],turn:[32,99000,.04],five:[46,235000,.04]
-};
 export function baseCell(kind,idx=0){
- const j=idx%jobs[kind].length,job=jobs[kind][j],k=machineTypes[kind];
- return {guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:k[0],price:k[1],phase:3,wage:28,fluid:k[2],oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
+ return {guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 export function withOps(raw,target,n,flag){
@@ -99,6 +97,9 @@ export function withOps(raw,target,n,flag){
    if(!['open','reset','run'].includes(m.guard))bad();
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
+   // Keep fractional progress for legacy jobs that skipped roughing.
+   const minimum=minimumCycle(m);
+   if(m.cycle<minimum){m.seconds=m.seconds/m.cycle*minimum;m.cycle=minimum}
  });
  readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);

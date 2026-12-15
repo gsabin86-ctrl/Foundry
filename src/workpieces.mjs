@@ -1,13 +1,15 @@
-import {millFeatures,millTools} from './mill-path.mjs';
+import {millFeatures,millTools,millCutSeconds} from './mill-path.mjs';
 import {turningSpec,turningTools} from './turning-path.mjs';
+
+import {handlingSeconds} from './transfer.mjs';
 
 // A drawing belongs to one machine family. Persist its code with stock so
 // an index in one catalogue can never silently select another family's part.
 const schedule={
- swiss:[['AS-102','Sensor sleeve',85,1],['AS-118','Instrument pin',56,2],['AS-121','Cabin latch bushing',73,3]],
- turn:[['AT-214','Bearing collar',136,1],['AT-227','Instrument bezel',97,0],['AT-254','Cable guide roller',158,2]],
- mill:[['AM-304',null,211,0],['AM-326',null,154,3],['AM-369',null,232,1]],
- five:[['AF-405',null,350,3],['AF-451',null,295,0],['AF-478',null,392,1]]
+ swiss:[['AS-102','Sensor sleeve',1],['AS-118','Instrument pin',2],['AS-121','Cabin latch bushing',3]],
+ turn:[['AT-214','Bearing collar',1],['AT-227','Instrument bezel',0],['AT-254','Cable guide roller',2]],
+ mill:[['AM-304',null,0],['AM-326',null,3],['AM-369',null,1]],
+ five:[['AF-405',null,3],['AF-451',null,0],['AF-478',null,1]]
 };
 export const turned=m=>m.kind==='swiss'||m.kind==='turn';
 export const stockLength=3657.6;
@@ -17,8 +19,9 @@ const kg=(mm3,grade)=>mm3*density[grade]*1e-6;
 const inch=25.4;
 const lb=mass=>Math.round(mass/.45359237*1000)/1000;
 function make(kind,job,grade){
- const [code,title,cycle]=schedule[kind][job],m={kind,job,material:grade};
+ const [code,title]=schedule[kind][job],m={kind,job,material:grade};
  const round=turned(m),geometry=round?turningSpec(m):millFeatures(m);
+ const cycle=round?geometry.duration:Math.round(millCutSeconds(m)+handlingSeconds);
  const name=title||geometry.name,tools=(round?turningTools(m):millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
  let blank,net,yieldCount,stock,size,barIn=0;
  if(round){
@@ -57,13 +60,14 @@ function stockArea(round,g){return round?Math.PI*g.mm*g.mm/4:g.height*g.thicknes
 const catalog=Object.fromEntries(Object.entries(schedule).map(([kind,rows])=>[kind,
  rows.map((row,job)=>density.map((_,grade)=>make(kind,job,grade)))]));
 export const jobs=Object.fromEntries(Object.entries(schedule).map(([kind,rows])=>[kind,
- rows.map((row,i)=>catalog[kind][i][row[3]].row)]));
+ rows.map((row,i)=>catalog[kind][i][row[2]].row)]));
 export function drawing(m){
  const rows=Object.hasOwn(catalog,m.kind)&&catalog[m.kind][m.job];
- const part=rows&&rows[m.material??schedule[m.kind][m.job][3]];
+ const part=rows&&rows[m.material??schedule[m.kind][m.job][2]];
  if(!part)throw Error('Unknown drawing for this machine');
  return part
 }
+export const minimumCycle=m=>drawing(m).cycle;
 export const getJob=m=>drawing(m).row;
 export const stockFits=m=>!m.stock||(!m.stock.drawing||m.stock.drawing===drawing(m).code)&&
   (!turned(m)||m.stock.method==='buy'&&Math.abs(m.stock.diameter-drawing(m).barIn)<1e-6);

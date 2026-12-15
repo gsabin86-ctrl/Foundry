@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import {fixture as f,pose} from '../src/robot-path.mjs';
-import {catalog} from '../src/shop.mjs';
+import {sizes} from '../src/sizes.mjs';
 import {tendAt,loadTime,sites,source} from '../src/transfer.mjs';
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' differs from '+y);
-for(const kind of ['mill','five']){
- const limit=catalog[kind].w/2;
- const {vise,belt}=sites(kind);
+for(const kind of ['mill','five'])for(const size of sizes[kind]){
+ const m={kind,size:size.id,auto:true},limit=size.w/2;
+ const {vise,belt}=sites(m);
+ near(belt[0],limit+.36);
  let park;
  for(let i=0;i<=loadTime*100;i++){
-   const sample=tendAt(kind,i/100);
+   const sample=tendAt(m,i/100);
    const {rail,yaw,lift,bend,roll,pitch,twist,gap}=pose(sample);
    const foreAngle=lift-bend;
    const elbowRadius=f.offset+f.arm*Math.cos(lift);
@@ -31,14 +32,14 @@ for(const kind of ['mill','five']){
    assert.ok(rail+rear*Math.cos(yaw)-.175*Math.sin(yaw)>-4.57);
    assert.ok(rail-.324>f.railLeft+.116&&rail+.324<limit+.65-.116);
    assert.ok(x+.26<limit+.69);
-   if(Math.abs(x-vise[0])<.26&&z<catalog[kind].d/2+.185)near(sample.door,1)
+   if(Math.abs(x-vise[0])<.26&&z<size.d/2+.185)near(sample.door,1)
  }
  for(const [time,at] of [[1.23,source],[8.95,vise],[26.24,vise],[32.05,belt]]){
-   const sample=tendAt(kind,time);
+   const sample=tendAt(m,time);
    sample.tcp.forEach((v,j)=>near(v,at[j]));near(sample.gap,.18)
  }
- const start=pose(tendAt(kind,0)),end=pose(tendAt(kind,loadTime));
+ const start=pose(tendAt(m,0)),end=pose(tendAt(m,loadTime));
  for(const joint in start.axes)near(start.axes[joint],end.axes[joint]);
  near(start.rail,end.rail)
 }
-console.log('Rail travel, pick, vise load, parked cutting, unloading and belt release verified for both mills.');
+console.log('Rail travel, pick, vise load, parked cutting, unloading and belt release verified across all mill sizes.');

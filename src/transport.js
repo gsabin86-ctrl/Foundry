@@ -1,12 +1,12 @@
 import {barBundle} from './round-bar.js';
 import {flatBundle} from './flat-stock.js';
-import {stockPath,roundStock,receivingInset} from './drive.mjs';
+import {stockPath,roundStock,receivingInset,vendorDeck} from './drive.mjs';
 import {makeDock} from './dock.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {schedule,palletZ,sackSlot,truckX,deckY,sackYard} from './freight.mjs';
-import {binOffset,binZ,stackZ,stackPitch,doorZ,sackPath,gap,bagX,bayZ} from './handling.mjs';
+import {schedule,palletZ,sackSlot,truckX,shippingX,deckY,sackYard} from './freight.mjs';
+import {binOffset,binZ,stackZ,stackBase,stackPitch,doorZ,sackPath,gap,bagX,bayZ} from './handling.mjs';
 
 const ink=0x152b41,nav=0x314a60,steel=0x778b9c,alloy=0xbacbda,white=0xf6f6ef,red=0xd33426,scarlet=0xed4832,dark=0x17212d,amber=0xffbe2e,wood=0xb7834d;
 const pi=Math.PI;
@@ -23,8 +23,8 @@ function semi(){
   for(let j=0;j<27;j++)b.box(side*1.307,1.116,-7.24+.589*j,.015,.087,.291,j%2?white:red);
   for(const z of [-4.5,4.612])b.box(side*1.308,1.022,z,.024,.135,.526,amber)
  }
- b.box(0,deckY-.103,.445,2.515,.206,16.026,steel);
- for(let j=-5;j<=5;j++)b.box(.22*j,deckY,.445,.209,.02,15.995,j%2?0x9e774d:0xb78a5e);
+ b.box(0,deckY-.123,.445,2.515,.206,16.026,steel);
+ for(let j=-5;j<=5;j++)b.box(.22*j,deckY-.01,.445,.209,.02,15.995,j%2?0x9e774d:0xb78a5e);
  b.box(0,.71,8.412,2.464,.382,.139,ink);
  for(const side of [-1,1]){
   b.glow(side*.967,.76,8.486,.477,.163,.027,0xff4b27);
@@ -120,6 +120,25 @@ function pallet(j){
  }
  return motor(b.done())
 }
+// The same skid and quantity on each side of the pickup event. Tines
+// slide between the stringers, below the floor of the crate.
+export function vendorCrate(){
+ const b=new Parts(),pieces=[];
+ for(const z of [-.405,0,.405])b.box(0,.04,z,.926,.08,.085,wood);
+ b.box(0,.098,0,.926,.036,.904,0xc1874c);
+ for(const side of [-1,1]){
+   b.box(0,.252,side*.434,.922,.288,.041,0xba8148);
+   b.box(.438*side,.252,0,.046,.288,.831,0xc88c54)
+ }
+ for(let i=0;i<12;i++){
+   const part=new Parts();
+   part.soft(.203*(i%4-1.5),.143,.251*(Math.floor(i/4)-1),.165,.053,.239,alloy);
+   const o=part.done();pieces.push(o);b.root.add(o)
+ }
+ const root=b.done();
+ root.update=qty=>pieces.forEach((o,i)=>o.visible=i<qty);
+ return root
+}
 export function deck(p,scene,add,moving,wall,containers,piles){
  const f=p.shop.freight,e=-p.width*.1524,d=doorZ(p);
  const base=new Parts(),root=scene.yard;
@@ -162,17 +181,13 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  root.add(rig);
  const round=barBundle();
  round.name='Vendor round stock';
- round.rotation.y=-pi/2;round.position.set(0,1.248,5.53);
+ round.rotation.y=-pi/2;round.position.set(vendorDeck.offset,deckY,vendorDeck.loadZ);
  rig.add(round);scene.vendorBars=round;
  const flats=flatBundle();
  flats.name='Vendor flat stock';
  flats.rotation.y=pi;flats.position.copy(round.position);
  rig.add(flats);scene.vendorFlats=flats;
- const load=new Parts();
- load.box(0,deckY+.07,0,1.16,.14,1.06,wood);
- for(let i=0;i<12;i++)load.soft(.234*(i%4-1.5),deckY+.17,.28*(Math.floor(i/4)-1),.184,.059,.267,alloy);
- for(const j of [-1,1])load.box(j*.547,deckY+.291,0,.044,.338,1.036,wood);
- const crate=load.done();crate.position.z=5.53;rig.add(crate);
+ const crate=vendorCrate();crate.position.copy(round.position);crate.rotation.y=pi;rig.add(crate);
  const incoming=[round,flats,crate];
  const entrance=carrierLane(e,d,1),exit=carrierLane(e,d,-1);
  root.add(entrance,exit);
@@ -205,14 +220,15 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   incoming.forEach((o,i)=>o.visible=!!machine&&!h.picked&&i===(roundStock(machine)?0:machine.stock.method==='saw'?1:2));
   if(round.visible)round.update(machine,h.qty);
   if(flats.visible)flats.update(machine,h.qty);
+  if(crate.visible)crate.update(h.qty);
   if(vendor){
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;
-    local(rig,-5.25,0,-receivingInset-5.53+v.truckZ);
+    local(rig,vendorDeck.loadX-vendorDeck.offset,0,-receivingInset-vendorDeck.loadZ+v.truckZ);
     for(const tie of [...straps,...orderTies,...bagTies])tie.visible=false
   }
   if(r){
-    const x=r.kind==='customer'?-2*e+11.4:truckX;
+    const x=r.kind==='customer'?-2*e+shippingX:truckX;
     local(rig,x,0,pos.truckZ);exit.position.x=entrance.position.x=x-truckX;
     const inbound=r.time<path.entry,depart=r.time>=path.departure;
     straps.forEach((band,i)=>band.visible=(inbound&&i>0&&i<=r.grades.length&&!r.returns.includes(r.grades[i-1]))||(depart&&i<r.grades.length));
@@ -230,7 +246,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
     })
   }
   dock(r,path,pos);
-  f.stacks.forEach((list,i)=>list.forEach((v,k)=>getBag(v.grade,e-binOffset,.044+k*stackPitch,d+stackZ(i))));
+  f.stacks.forEach((list,i)=>list.forEach((v,k)=>getBag(v.grade,e-binOffset,stackBase+k*stackPitch,d+stackZ(i))));
   for(let j=0;j<4;j++){
    if(!containers[j])continue;
    const scheduled=!!r&&r.grades.includes(j);

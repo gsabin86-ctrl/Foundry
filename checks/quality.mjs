@@ -4,6 +4,7 @@ import {emptyFloor} from '../src/shops.mjs';
 import {capacity,advance,freshJob} from '../src/ops.mjs';
 import {qcActive,assigned,currentSample} from '../src/qc.mjs';
 import {floorPlan} from '../src/quality-rounds.mjs';
+import {finalProgram} from '../src/quality.js';
 import {accept,serveDock,release,stagingPads,sumLots} from '../src/shipping.mjs';
 import {dispatch} from '../src/materials.mjs';
 
@@ -11,6 +12,25 @@ function setup(n=1){
  const p=emptyFloor(initial());
  for(let j=0;j<n;j++)assert(insert(p,unit('mill',j+1)));
  dispatch(p);return p
+}
+// A longer inspection means more time at the instrument. Walking to and
+// from it stays at shop-floor pace, with no motion during measurement.
+for(const inspection of ['optical','cmm']){
+ const p=finalProgram({...setup().bays[0],inspection});
+ let before=p.at(0),peak=0,working=false;
+ for(let i=1;i<=Math.ceil(p.duration*50);i++){
+   const state=p.at(i/50);
+   const rate=(state.walk-before.walk)*50;
+   assert(rate>=-1e-7&&rate<1.4);
+   peak=Math.max(peak,rate);
+   if(state.shape){
+     working=true;
+     assert.equal(state.step,1);assert.equal(state.heading,0)
+   }
+   before=state
+ }
+ assert(working&&peak>1);
+ assert.equal(before.step,0);
 }
 // Legacy bypasses now use the staffed hand bench. A queued job keeps
 // its original inspection method even if the lane is reassigned.
@@ -49,16 +69,17 @@ for(const [method,cycle] of [['direct',25],['optical',20],['cmm',75]]){
  assert.equal(capacity(p).crew,base.crew+2);
  assert.equal(capacity(p).pay,base.pay+64);
  assert.deepEqual([assigned(p,0).id,assigned(p,1).id],[1,3]);
- for(const m of p.bays){m.stock.local=m.stock.received=12;m.cycle=119;m.every=0}
+ const onePiece=p.bays[0].cycle/60;
+ for(const m of p.bays){m.stock.local=m.stock.received=12;m.every=0}
  p.bays[0].force=true;
- advance(p,2);
+ advance(p,onePiece);
  assert.equal(q.samples,2);assert.equal(q.findings,1);assert.equal(s.hold,1);
  // Each floor inspector takes one of two simultaneously completed parts.
  // The adjacent bay gets a check on its next available piece.
- const loaded=readPlan(p);advance(loaded,2);assert.equal(loaded.shop.qc.samples,4);
+ const loaded=readPlan(p);advance(loaded,onePiece);assert.equal(loaded.shop.qc.samples,4);
  assert.deepEqual([assigned(loaded,0).id,assigned(loaded,1).id],[2,4]);
  assert.equal(currentSample(loaded,0).part,2);
- advance(p,10);assert.equal(q.samples,4);
+ advance(p,onePiece*5);assert.equal(q.samples,4);
  assert.deepEqual(q.history.map(v=>v.id),[4,2,3,1]);
  assert.equal(s.hold,1);
  assert.equal(stagingPads(p),6);
@@ -117,6 +138,10 @@ for(const cycle of [60,30]){
  s.minutes=1440;advance(p,50);
  const loaded=readPlan(p);assert.equal(loaded.shop.qc.history.length,20);
  assert(floorPlan(loaded,loaded.bays[0]).checked>20);
+ // Normal saves respect the machining minimum. Restore this synthetic
+ // throughput for the rest of the high-volume sampling test.
+ assert.equal(loaded.bays[0].cycle,unit('mill',1).cycle);
+ loaded.bays[0].cycle=m.cycle;
  advance(loaded,65);assert.equal(loaded.bays[0].done,1200);assert.equal(loaded.shop.qc.samples,80)
 }
 {

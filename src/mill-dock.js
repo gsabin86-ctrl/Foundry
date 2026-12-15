@@ -32,14 +32,14 @@ function stand(m){
  const b=new Parts();
  if(globalThis.document)b.shadow(0,-.651,1.846,3.069);
  for(const s of sides){
-   for(const z of [-1.866,-1.038,-.409,.542]){
+   for(const z of [drop-.396,drop+.36,-.409,.542]){
      b.fold(.566*s,.43,z,.052,.818,.059,frame);
      b.fold(.566*s,.028,z,.096,.047,.092,steel);
      b.tube(.566*s,.011,z,.095,.022,rubber)
    }
    // The forklift enters at negative X. Side rails and drive covers
    // stay below deck height so both tines can withdraw horizontally.
-   b.fold(.563*s,.467,-1.46,.048,.062,.79,frame);
+   b.fold(.563*s,.467,drop,.048,.062,.75,frame);
    b.fold(.544*s,.813,drop,.054,.128,.896,blue);
    b.box(.573*s,.766,drop,.008,.018,.89,amber);
    b.fold(.548*s,.208,drop,.052,.106,.898,frame);
@@ -53,13 +53,13 @@ function stand(m){
    }
    b.fold(.508*s,.889,.587,.086,.141,.049,amber)
  }
- rollers(b,deck,-1.889,-.466,17);
- rollers(b,lower,-1.889,-.466,17);
+ rollers(b,deck,drop-.419,-.466,14);
+ rollers(b,lower,drop-.419,-.466,14);
  // Brake motor, reduction housing, output shaft and registration stops.
- b.tube(.631,.674,-1.467,.152,.283,blue,'z');
- for(let i=0;i<6;i++)b.tube(.631,.674,-1.56+i*.035,.163,.012,steel,'z');
- b.fold(.619,.666,-1.269,.181,.189,.151,steel);
- b.tube(.578,.666,-1.263,.08,.18,frame,'x');
+ b.tube(.631,.674,drop,.152,.283,blue,'z');
+ for(let i=0;i<6;i++)b.tube(.631,.674,drop-.09+i*.035,.163,.012,steel,'z');
+ b.fold(.619,.666,drop+.201,.181,.189,.151,steel);
+ b.tube(.578,.666,drop+.207,.08,.18,frame,'x');
  b.fold(0,.451,.57,1.137,.734,.056,blue);
  b.fold(0,.579,.605,.953,.244,.028,frame);
  b.box(0,.759,.607,1.122,.034,.024,amber);

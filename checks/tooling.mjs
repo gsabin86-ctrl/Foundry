@@ -41,7 +41,7 @@ for(const bad of ['foo','__proto__',3]){
 
 const library=workpieceFloor();
 const kits=toolPlan(library);
-assert.deepEqual([kits.count,kits.used,kits.types,kits.holders,kits.tables],[2,37,23,6,3]);
+assert.deepEqual([kits.count,kits.used,kits.types,kits.holders,kits.tables],[2,37,25,6,3]);
 for(const t of kits.entries)moveSpare(t.m,t.index);
 const manual=capacity(library);
 library.shop.toolCrib='vending';

@@ -1,8 +1,9 @@
+import {machineSize} from './sizes.mjs';
 import * as T from 'three';
 import {person} from './people.js';
 import {cabinet,magazine} from './cabinetry.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {catalog,mx,out} from './shop.mjs';
+import {mx,out} from './shop.mjs';
 
 const ink=0x192e43,nav=0x253e58,rubber=0x1f2b35,alu=0x9eb0bd,snow=0xf3f6f6,steel=0x5e7587,dark=0x30475a,blue=0x176adb,orange=0xff9324,gold=0xffbf2a,mint=0x11bf9f,aqua=0x34edcb;
 const shapes={box:new T.BoxGeometry(),round:new RoundedBoxGeometry(1,1,1,2,.067),fold:new RoundedBoxGeometry(1,1,1,1,.016),cyl:new T.CylinderGeometry(.5,.5,1,28),disc:new T.CylinderGeometry(.5,.5,1,48),ball:new T.SphereGeometry(.5,14,10)};
@@ -116,7 +117,7 @@ export function release(root){
 
 export function body(b,m){return cabinet(b,m,Parts)}
 function chips(b,m){
- const start=catalog[m.kind].d/2;
+ const start=machineSize(m).d/2;
  b.beam([.574,.235,-start+.093],[.574,1.37,-2.114],.601,.29,nav);
  for(const x of [.275,.872])b.beam([x,.296,-start+.06],[x,1.483,-2.153],.067,.306,blue);
  b.box(.574,1.39,-2.22,.684,.205,.41,nav);
@@ -136,7 +137,7 @@ export function belt(b,x1,x2,z){
 }
 export function worker(variant=0){return person(variant).root}
 export function cell(b,m){
- const {w}=catalog[m.kind],cover=body(b,m);chips(b,m);
+ const {w}=machineSize(m),cover=body(b,m);chips(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{
   // The stock shuttle and return lift are built in mill-dock.js.

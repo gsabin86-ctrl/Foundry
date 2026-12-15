@@ -8,6 +8,7 @@ import {tightBarRoute,barStand,stockPath} from '../src/drive.mjs';
 import {barDiameter,barLength,barModel,barBundle,barSlot} from '../src/round-bar.js';
 import {placeBarStage,feederSeat} from '../src/bar-stage.js';
 import {barShelves} from '../src/bar-rack.js';
+import {sizes} from '../src/sizes.mjs';
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 const clone=p=>readPlan(JSON.parse(JSON.stringify(p)));
@@ -18,6 +19,23 @@ function model(p,i){
  return {stage:scene.barStages.get(m.id),tick}
 }
 const matrix=new Matrix4(),size=new Vector3();
+// Measure the real operator, including both turns at the control, for
+// every enclosure size. The bar must seat before the walk back starts.
+for(const kind of ['swiss','turn'])for(const profile of sizes[kind]){
+ const p=emptyFloor(initial());insert(p,unit(kind,1,1));
+ const m=p.bays[0];m.size=profile.id;m.auto=false;m.stock.staged=9;
+ const {stage,tick}=model(p,0);
+ let last,home;
+ const hz=25;
+ for(let i=1;i<=barLoadSeconds*hz;i++){
+   m.stock.transfer=i/(barLoadSeconds*hz);tick();
+   const point=stage.operator.position.clone();
+   if(last)assert(last.distanceTo(point)*hz<1.9,profile.id+' walking pace');
+   if(i/hz>=16)assert(!stage.hand.visible);
+   home??=point;last=point
+ }
+ assert(last.distanceTo(home)<.01)
+}
 function check(group,m,n,full=true){
  const bars=group.getObjectByName('Round stock');
  assert.equal(bars.count,n);
@@ -48,11 +66,11 @@ for(const [kind,job] of [['swiss',1],['turn',0],['swiss',0],['swiss',2]]){
  const loaded=magazine(m)-1;
  assert(feederSeat(m,0)[3]<barLength);
  near(feederSeat(m,1)[3],barLength);
- for(const t of [0,.239,.24,.49,.815,.84,.99]){
+ for(const t of [0,.239,.24,.49,.769,.77,.815,.84,.99]){
    a.transfer=t;tick();
    check(stage.stock,m,12-Number(t>=.24));
-   check(stage.hand,m,Number(t>=.24&&t<.84));
-   check(stage.magazine,m,loaded+Number(t>=.84),false);
+   check(stage.hand,m,Number(t>=.24&&t<.77));
+   check(stage.magazine,m,loaded+Number(t>=.77),false);
    assert.equal(stage.stock.userData.barCount+stage.hand.userData.barCount+stage.magazine.userData.barCount,loaded+12);
    if(t===.24){
      const [cross,y]=barSlot(m,11);

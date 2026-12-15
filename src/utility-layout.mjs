@@ -1,4 +1,5 @@
-import {center,ft,pitch,mx,out,catalog,tag,stageX} from './shop.mjs';
+import {machineSize} from './sizes.mjs';
+import {center,ft,pitch,mx,out,tag,stageX} from './shop.mjs';
 import {steps} from './ops.mjs';
 import {lab} from './climate.mjs';
 import {qcActive} from './qc.mjs';
@@ -51,12 +52,12 @@ export function utilityPlan(p){
      x+.891*cs+.913*sn,1.71,z-.891*sn+.913*cs,overflow?'return':null)
  });
  p.bays.forEach((m,i)=>{
-   const z=center(p,i),name=tag(m),{w,d,h}=catalog[m.kind],left=mx-w/2,rear=z-.402*d;
+   const z=center(p,i),name=tag(m),{w,d,h}=machineSize(m),left=mx-w/2,rear=z-.402*d;
    drop(m.phase===3?'three':'single',name,m.amps,left+.185,h+.026,rear,i);
    drop('air',name,m.flow+(m.auto?m.extra:0),left+.393,h+.026,rear,i);
    if(m.press)drop('three',name+' · Briquetter',m.pressAmps,pickup-.997,2.017,z-2.41,i);
    m.route.forEach((key,j)=>{
-     const step=steps[key],label=name+' · '+(j+1)+' '+step.name,x=stageX(j,m.route.length);
+     const step=steps[key],label=name+' · '+(j+1)+' '+step.name,x=stageX(j,m.route.length,m);
      if(step.qc){
        // Keep the cable on the rear edge of the table, off the bridge rails.
        drop('single',label,step.amps,x+.272,.886,z-.593,i)

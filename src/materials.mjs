@@ -1,4 +1,5 @@
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
+import {fitsMachine} from './sizes.mjs';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} from './saw.mjs';
 import {newShipping,stagingPads,manualCount,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
@@ -78,6 +79,7 @@ export function archiveLot(p,m){
  if(balance>a.used)p.shop.archive.push({id:m.id,batch:m.batch,material:m.material,kind:m.kind,job:m.job,method:a.method,diameter:a.diameter,...Object.fromEntries(Object.keys(lot()).map(k=>[k,a[k]])),received:balance})
 }
 export function switchLot(p,m,grade,job,reset=false){
+ if(!fitsMachine(m,drawing({...m,job,material:grade})))throw Error('This workpiece exceeds machine or jaw capacity.');
  if(!reset&&grade===m.material&&job===m.job)return;
  archiveLot(p,m);
  m.stock={...stockFor({...m,job},p.shop.line.saw),operator:m.stock.operator,reserve:m.stock.reserve}
@@ -92,6 +94,7 @@ export function limit(p,m,inbound){
 }
 export function orderMaterial(p,m,qty,method=m.stock.method,diameter=m.stock.diameter){
  const a=m.stock;
+ if(!fitsMachine(m,drawing(m)))throw Error('Check workpiece size against machine capacity.');
  if(a.pull||p.shop.line.haul?.id===m.id&&p.shop.line.haul.source==='reclaim')throw Error('Finish the warehouse transfer before ordering.');
  if(!Number.isInteger(qty)||qty<1||qty>1e7||a.ordered)throw Error('Check vendor quantity or outstanding delivery');
  if(!['saw','buy','machined'].includes(method)||roundStock(m)&&method!=='buy'||method==='saw'&&!p.shop.line.saw)throw Error('Choose an available stock form');

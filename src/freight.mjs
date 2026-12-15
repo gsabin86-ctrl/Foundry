@@ -1,9 +1,11 @@
 import {grossPallet,deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
-import {home,binOffset,binZ,stackZ,stackPitch,newFreight,sackPath,gap,mass,readLiftTime} from './handling.mjs';
+import {home,binOffset,binZ,stackZ,stackBase,stackPitch,newFreight,sackPath,pathFor,gap,mass,readLiftTime,flatbedHeight,forkLength} from './handling.mjs';
+import {stockPath} from './drive.mjs';
 import {shipSale} from './career.mjs';
 export {binZ};
 
-export const truckX=-18.48,deckY=1.235,deckSlot=j=>-6.33+2.49*j;
+export const truckX=-18.48,deckY=flatbedHeight,deckSlot=j=>-6.33+2.49*j;
+export const shippingX=11.4,palletBase=.055;
 export const palletZ=(r,i)=>.445+2.49*(i-(r.pallets.length-1)/2);
 export function sackSlot(r,i){
  const n=r.grades.length,start=-7.5+2.49*n,rows=Math.ceil(r.bags.length/2);
@@ -92,10 +94,15 @@ export function startRecovery(p,customer){
 // inventory transfers sample the same sequence of lift and set-down events.
 const memo=new WeakMap();
 export function schedule(rig){
- if(memo.has(rig))return memo.get(rig);
+ if(!memo.has(rig))memo.set(rig,yardPath(rig));
+ return memo.get(rig)
+}
+function yardPath(rig,legacy=false){
  const customer=rig.kind==='customer',width=rig.width*.3048;
- const segments=[],items=[],lane=customer?width+6.8:-13.86,rad=1.415,half=Math.PI/2;
- let k={x:width/2+home,z:0,a:0,l:.06,reach:gap},t=0;
+ // Back into alignment across the aisle. A forward turn sweeps the
+ // tines and the outer corner of a full bin across the trailer rail.
+ const segments=[],items=[],lane=customer?width+6.8:-13.86,rad=legacy?1.415:-1.415,half=Math.PI/2;
+ let k={x:width/2+home,z:0,a:0,l:.06,reach:gap,tip:forkLength},t=0;
  function motion(dt,label,fn){
   const start=t,v=k;t+=dt;k={...v,...fn(1,v)};
   segments.push({stop:t,label,at:q=>({...v,...fn(Math.max(0,Math.min(1,(q-start)/dt)),v)})})
@@ -107,7 +114,11 @@ export function schedule(rig){
   const d=Math.hypot(x-k.x,z-k.z);
   if(d<1e-5)return;
   if(Math.abs((x-k.x)*Math.sin(k.a)-(z-k.z)*Math.cos(k.a))>.0001)throw Error('Crosswise yard movement');
-  motion(d/speed+.18,label,(u,v)=>({x:v.x+(x-v.x)*u,z:v.z+(z-v.z)*u}))
+  motion(d/speed+.18,label,(u,v)=>{
+    const a=speed<2?.19:.078;
+    const f=(u<a?u*u/(2*a):u>1-a?1-a-(1-u)**2/(2*a):u-a/2)/(1-a);
+    return {x:v.x+(x-v.x)*f,z:v.z+(z-v.z)*f}
+  })
  }
  function turn(side,reverse,label){
   const da=(reverse?1:-1)*side*half,q=-side*rad;
@@ -115,18 +126,32 @@ export function schedule(rig){
  }
  function transfer(item,src,dst,label){
    item.start=t;
+   const order=item.type==='order',bag=item.type==='bag';
+   const travel=order?1.49:bag?gap:2.08;
+   // Reach just under each pallet. Stop the fork tips short of the
+   // opposite sack, even when loading both sides from one aisle.
+   const tip=reach=>Math.max(forkLength,reach+((order||bag)?.50:.92));
    for(const [phase,loc] of [src,dst].entries()){
-    const [x,z,h]=loc,sign=x>lane?1:-1,reach=item.type==='order'?(sign<0?1.38:1.79):item.type==='bag'?(sign===1?gap:2.19):1.955;
+    const [x,z]=loc,sign=x>lane?1:-1,atDeck=customer?sign>0:sign<0;
+    const h=legacy?(atDeck?1.235:bag?loc[2]-stackBase:0):loc[2];
+    const oldReach=order?(sign<0?1.38:1.79):bag?(sign===1?gap:2.19):1.955;
+    // The axle stops at the same line for either sack row, 2.22 m
+    // from the trailer centre. The sleeves make up the difference.
+    const reach=legacy?oldReach:atDeck?2.22+(bag?truckX-x:0):travel;
     const text=phase?label:'Pickup · '+label;
     straight(lane,z-rad,text);
     turn(sign,false,text);
-    tween(.41+h*.334,text,{l:h+(phase?.239:.05),reach});
+    const l=h+(phase?.239:.05);
+    const adjust=(seconds,height,offset)=>legacy?seconds:Math.max(seconds,
+      .16+Math.abs(k.l-height)/.72,.16+Math.abs(k.reach-offset)/.76);
+    tween(adjust(.41+h*.334,l,reach),text,{l,reach,tip:tip(reach)});
     straight(x-sign*reach,z,text,1.026);
     if(!phase)item.pick=t;
     tween(.49,phase?'Setting down · '+label:'Lifting · '+label,{l:h+(phase?.05:.239)});
     if(phase)item.place=t;
     straight(lane+sign*rad,z,'Clearing forks',1.26);
-    tween(.31+h*.274,label,{l:phase?.065:.284,reach:item.type==='bag'?gap:1.955});
+    const lowered=phase?.065:.284,offset=phase?gap:travel;
+    tween(adjust(.31+h*.274,lowered,offset),label,{l:lowered,reach:offset,tip:tip(offset)});
     turn(sign,true,label)
    }
    item.end=t;item.src=src;item.dst=dst;items.push(item)
@@ -148,7 +173,7 @@ export function schedule(rig){
  }
  const arrive=t,initialZ=k.z,approach=segments.slice();
  rig.pallets.forEach((a,i)=>{
-   transfer({type:'order',index:a.index},[width+2.86,padZ(a.index),0],[width+11.4,palletZ(rig,i),deckY],'Load '+cellName(a.index)+' · WO-'+(6000+a.id))
+   transfer({type:'order',index:a.index},[width+2.86,padZ(a.index),palletBase],[width+shippingX,palletZ(rig,i),deckY],'Load '+cellName(a.index)+' · WO-'+(6000+a.id))
  });
  rig.grades.forEach((grade,i)=>{
   const pos=[-binOffset,binZ(grade,rig.binSlots),0],retire=rig.returns.includes(grade);
@@ -157,7 +182,7 @@ export function schedule(rig){
  });
  rig.bags.forEach((bag,i)=>{
   transfer({type:'bag',grade:bag.grade,index:i},
-   [-binOffset,stackZ(bag.col),bag.tier*stackPitch],
+   [-binOffset,stackZ(bag.col),stackBase+bag.tier*stackPitch],
    sackSlot(rig,i),
    'Load sack '+(i+1)+' / '+rig.bags.length)
  });
@@ -174,7 +199,17 @@ export function schedule(rig){
     const truckZ=time<entry?36*(1-time/entry)**2:time>departure?-35*((time-departure)/entry)**2:0;
     return {...b.at(time),truckZ,label:b.label}
  }};
- memo.set(rig,path);return path
+ return path
+}
+// A revised manoeuvre may take longer. Preserve the same side of each
+// inventory handoff in saves made before the backing turns were added.
+function migrateTrip(trip,prev,path){
+ const events=p=>p.items?[0,p.arrive,...p.items.flatMap(i=>[i.pick,i.place,i.end]),p.leave,p.duration]:
+    [0,p.pick,p.clear,p.dump,p.place??p.drop,p.duration].filter(Number.isFinite);
+ const old=events(prev),next=events(path);
+ const i=old.findIndex(t=>t>=trip.time);
+ if(i<1)return;
+ trip.time=trip.time===old[i]?next[i]:next[i-1]+(next[i]-next[i-1])*(trip.time-old[i-1])/(old[i]-old[i-1])
 }
 // The trailer arrives with replacement bins. Each leaves the deck at fork pickup.
 export function onDeck(r){
@@ -238,7 +273,15 @@ export function stepRecovery(p,dt,canDrive){
 }
 export function readFreight(raw,p,n,flag){
  decodeFreight(raw,p,n,flag);
- provision(p)
+ provision(p);
+ if(raw.shop.routeVersion===undefined){
+   const s=p.shop,trip=s.run||s.freight.move||s.line.haul;
+   if(trip){
+     const route=s.run?pathFor:s.freight.move?sackPath:stockPath;
+     const old=route(p,trip,true),next=route(p,trip);
+     if(old&&next)migrateTrip(trip,old,next)
+   }
+ }
 }
 function decodeFreight(raw,p,n,flag){
  const s=p.shop,f=s.freight=newFreight();
@@ -305,6 +348,7 @@ function decodeFreight(raw,p,n,flag){
   if(new Set(grades).size!==grades.length||new Set(pallets.map(a=>a.index)).size!==pallets.length)bad();
   if(r.kind==='customer'?(grades.length||bags.length||!pallets.length):(pallets.length||!grades.length&&!bags.length))bad();
   const v=f.rig={...rigBase(),kind:r.kind,width:n(r.width,80,200,true),time:check(r.time,1e5),weights:r.weights.map(v=>check(v)),loaded:r.loaded.map(v=>check(v)),bags,grades,returns,pallets,binSlots:f.binSlots.slice()};
+  if(raw.shop.routeVersion===undefined)migrateTrip(v,yardPath(v,true),schedule(v));
   if(v.width!==p.width){
     const old=schedule(v);
     v.width=p.width;memo.delete(v);

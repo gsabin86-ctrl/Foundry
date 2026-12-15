@@ -39,6 +39,17 @@ i.rule{width:1px;height:22px;background:var(--bd);display:block}
 #machines{display:grid;gap:10px;margin-top:18px}
 .machine{border:1px solid var(--bd);min-height:75px;padding:7px 10px 7px 6px;gap:9px;border-radius:11px;justify-content:flex-start;text-align:left;position:relative;background:white;box-shadow:0 2px 3px #14274604;touch-action:manipulation;user-select:none;cursor:grab}
 .machine:active{cursor:grabbing}
+.machineRow{position:relative;--thumb:62px}
+.machineRow .machine{width:100%;min-height:63px;gap:8px}
+.machineRow .machine img{width:var(--thumb);height:49px}
+.machineRow .machine span{margin-bottom:25px;font-size:13px;white-space:nowrap}
+.modelLine{position:absolute;left:calc(15px + var(--thumb));top:calc(50% + 1px);display:flex;align-items:center;gap:7px;pointer-events:none}
+.modelLine select{pointer-events:auto}
+#machines .modelLine select{font-size:12px;width:94px;padding:2px 3px;min-height:23px;border-radius:5px;cursor:pointer}
+#machines .modelLine small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:1160px){.machineRow{--thumb:51px}}
+#cycleUI .cycleCaption #cycleHead{background:#23414a;color:#7ef1e2;font-size:12px;justify-self:start;height:28px;margin-top:4px;padding:3px 10px}
+#cycleUI .cycleCaption #cycleHead[hidden]{display:none}
 .machine:hover:enabled{border-color:#75a1fb;background:#f6f9ff;box-shadow:0 2px 8px #3e78ed14;color:inherit}
 .machine img{width:73px;height:58px;object-fit:contain;pointer-events:none;filter:drop-shadow(1px 4px 2px #1232542b)}
 .machine .sub{display:block;font-variant-numeric:tabular-nums;margin-top:3px;font-size:12px}

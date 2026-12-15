@@ -1,6 +1,7 @@
 import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
-import {millTime,loadTime,beltTime,sites,ease,depositTime} from './transfer.mjs';
+import {cycleSecond,beltTime,sites,ease,depositTime} from './transfer.mjs';
+import {machineSize} from './sizes.mjs';
 import {hasOperator,onShift} from './materials.mjs';
 import {finalProgram,gateZ,holdZ} from './quality.js';
 import {roundStock} from './drive.mjs';
@@ -8,7 +9,7 @@ import {inspectionMachine,workpiece} from './inspection.js';
 import {inspectionProgram,seat} from './probing.mjs';
 export {workpiece} from './inspection.js';
 import {Parts} from './models.js';
-import {ft,center,mx,out,pitch,catalog,stageX} from './shop.mjs';
+import {ft,center,mx,out,pitch,stageX} from './shop.mjs';
 import {packingSpot,vendor} from './pack-layout.mjs';
 import {steps,active,isQC} from './ops.mjs';
 const steel=0x697f92,ink=0x1e3247,red=0xd82c40;
@@ -27,11 +28,11 @@ function rejectBox(b,x,z){
 }
 export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  const z=center(p,i),back=-p.depth*ft/2+pitch/2+(m.outside?vendor:0),n=m.route.length;
- const mill=!roundStock(m),offset=mill?beltTime:0;
- const first=m.route.findIndex(isQC),start=mx+catalog[m.kind].w/2+(mill?.36:.305);
+ const mill=!roundStock(m),offset=mill?cycleSecond(m,beltTime):0;
+ const first=m.route.findIndex(isQC),start=mx+(mill?sites(m).belt[0]:machineSize(m).w/2+.305);
  const times=[];let cursor=0,prev=start;
  m.route.forEach((k,j)=>{
-  const x=stageX(j,n),program=isQC(k)?inspectionProgram(m,k):null;
+  const x=stageX(j,n,m),program=isQC(k)?inspectionProgram(m,k):null;
   const finish=program?null:finishStage(p.shop,m,j,x,z,b,add,wall,flag);
   const hold=program?program.duration:finish.length;
   const update=program?inspectionMachine(x,z,k,(j+1)+'  '+steps[k].abbr,add):null;
@@ -54,9 +55,10 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  const run=dock?dock.x+.71-out:1.56;
  const period=toDoor+(gate&&m.assembly?2.61-holdZ:run+(dock?.95:0))/1.72+1.1;
  const lead=.355;
- const total=Math.max(mill?loadTime:0,offset+cursor+1.03);
+ const total=Math.max(mill?m.cycle:0,offset+cursor+1.03);
+ const saved=(scene.armPhases.get(m.id)??0)*(period+offset)-offset;
  const sample=scene.samples[m.id]={
-    time:mill?(scene.armPhases.get(m.id)??0)*(period+offset)-offset:n?times[0].begin*.5:0,
+    time:saved>0?saved:mill?m.seconds-offset:0,
     showHold:false,probe:null,times,total,offset,
     inspection(j){
       if(j===-4)return [piece];
@@ -74,12 +76,16 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  };
  // An already produced sample must finish its trip even if stock or
  // staffing runs out before the next machine cycle can start.
- let last=m.held,made=m.done,clearing=false;
+ let last=m.held,made=m.done,clearing=saved>0;
  if(gate&&!active(p.shop,m)&&p.shop.shipping.lots.some(v=>v.id===m.id&&v.batch===m.batch&&v.check)){
    clearing=true;sample.time=travel
  }
  add(piece);
  scene.sim.push(()=>{if(!scene.study)render(piece)});
+ function resetRoute(){
+   sample.time=mill?m.seconds-offset:0;
+   sample.demo=false;sample.showHold=false;clearing=false
+ }
  function render(o){
   const finalReject=first<0&&!!final;
   if(!scene.study&&last<m.held&&(first>=0||finalReject)){
@@ -90,27 +96,26 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
   }
   const waiting=shared?.owner===m.id&&sample.time<atGate+dwell&&!(onShift(p.shop)&&climateReady(p.shop));
   const enabled=active(p.shop,m);
+  if(!waiting&&scene.delta>0&&(mill&&enabled||clearing||sample.showHold||sample.demo))sample.time+=scene.delta;
   if(!scene.study&&m.done!==made){
-   if(!enabled&&m.done>made){
-     clearing=true;
-     if(sample.time<0)sample.time=0
+   // A turned component leaves the receptacle only after a real cutoff.
+   // Keep the previous sample moving through QC while the next part runs.
+   if(!waiting&&m.done>made&&!sample.demo){
+     if(!mill){clearing=true;sample.time=m.seconds}
+     else if(!enabled){clearing=true;sample.time=Math.max(0,sample.time)}
    }
    made=m.done
   }
-  if(!waiting&&scene.delta>0&&(enabled||clearing||sample.showHold||sample.demo))sample.time+=scene.delta;
-  if(sample.time>=period&&!scene.study){
-   sample.time=(sample.time+offset)%(period+offset)-offset;sample.demo=false;sample.showHold=false;clearing=false
-  }
-  const live=scene.layers.flow&&(enabled||clearing||sample.demo||sample.showHold);
+  if(sample.time>=period&&!scene.study)resetRoute();
+  const live=scene.layers.flow&&(mill&&enabled||clearing||sample.demo||sample.showHold);
   if(mill){
     // Tie a live gripper and its stock pocket to the same blank
     // that the shop clock will consume. A cycle preview is independent.
-    const now=scene.study?sample.time+offset:millTime(m);
+    const now=scene.study?sample.time+offset:m.seconds;
     // The outbound pallet waits until the gripper releases the part.
     // Once on the belt it resumes its own clock.
-    if(!scene.study&&enabled&&!sample.demo&&!clearing&&sample.time<depositTime-offset)
+    if(!scene.study&&enabled&&!sample.demo&&!clearing&&sample.time<depositTime-beltTime)
       sample.time=Math.min(0,now-offset);
-    if(!scene.study)scene.armPhases.set(m.id,Math.min(1,now/(period+offset)));
     sample.tending=scene.engines.get(m.id).run(now,enabled||sample.demo,!!scene.study||hasOperator(p.shop,m),!!scene.study)
   }
   // One inspector owns the final transfer. Overnight parts wait on the belt.
@@ -148,9 +153,9 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
   const distance=Math.max(0,a-toDoor)*1.72;
   o.position.set(x+Math.min(run,distance),seat,Math.max(back,a<travel?z:z-(a-travel)*1.72)-(dock?Math.max(0,distance-run):0));
   if(mill){
-    o.payload.visible=a+offset>=depositTime;
+    o.payload.visible=a>=depositTime-beltTime;
     if(a<0){
-      o.position.z=z+sites(m.kind).belt[2]*(1-ease(a+offset,33.22,offset));
+      o.position.z=z+sites(m).belt[2]*(1-ease(a+beltTime,33.22,beltTime));
       o.visible=live
     }
   }
@@ -162,12 +167,16 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    o.position.set(out+(checking?.dx||0)+(m.assembly?-1:1)*Math.max(0,next-turn),seat,back+gateZ-Math.min(turn,next))
   }
   if(quarantined&&a>=atGate+dwell){
-    o.visible=false;sample.showHold=false;sample.demo=false;sample.time=-offset;clearing=false
+    o.visible=false;resetRoute()
   }
   if(reject){
     const f=clamp((a-times[first].stop)/.78);
     o.position.set(times[first].x,seat,z-1.032*f*f*(3-2*f));
-    if(f===1){sample.showHold=false;sample.demo=false;sample.time=0;o.visible=false;clearing=false}
+    if(f===1){resetRoute();o.visible=false}
+  }
+  if(!scene.study&&!sample.demo){
+    if(sample.time>0)scene.armPhases.set(m.id,(sample.time+offset)/(period+offset));
+    else scene.armPhases.delete(m.id)
   }
   holdPiece.visible=first>=0&&m.held>0&&!sample.showHold;
   for(const v of times)if(v.program){

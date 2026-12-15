@@ -17,6 +17,7 @@ import {capacity} from './ops.mjs';
 import icons from './icons.json';
 import {View} from './view.js';
 import {utilityPlan,airX,airZ} from './utility-layout.mjs';
+import {sizes,defaults,machineSize,envelopeLabel} from './sizes.mjs';
 import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,insert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
 
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
@@ -140,7 +141,7 @@ function recall(from,to){
  to.push(plan);plan=from.pop();refresh(null)
 }
 function add(kind,target,source){
- const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length),i=where(plan,kind,target);
+ const fresh=clone(plan),m=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length,$('size-'+kind).value),i=where(plan,kind,target);
  if(!insert(fresh,m,i)){
   if(isCareer(plan)){document.body.classList.remove('drawer');dimension('full');return}
   toast(plan.depth>=420?'Maximum of 20 bays reached.':'No open bay. Increase depth or enable auto-expand.');
@@ -148,12 +149,22 @@ function add(kind,target,source){
  }
  const added=fresh.bays[i],grown=fresh.depth!==plan.depth;
  document.body.classList.remove('drawer');if(!change(fresh,added.id))return;
- toast(tag(added)+' added to '+catalog[kind].family+' · Choose a job, then order stock at Receiving'+(grown?' · +20 ft depth':''))
+ toast(tag(added)+' · '+machineSize(added).label+' added to '+catalog[kind].family+' · Choose a job, then order stock at Receiving'+(grown?' · +20 ft depth':''))
 }
 function library(){
- $('machines').innerHTML=Object.entries(catalog).map(([kind,k])=>`<button draggable="true" data-add="${kind}" class="machine" aria-label="Add ${k.title}" title="Add ${k.title} · ${k.example}">
- <img src="${k.image}" alt="" draggable="false"><span>${k.title}<i class="sub">${air(unit(kind,1))} SCFM · ${k.auto?'Auto':'Staffed'}</i></span>${icon('Plus')}</button>`).join('');
+ $('machines').innerHTML=Object.entries(catalog).map(([kind,k])=>`<div class="machineRow">
+ <button draggable="true" data-add="${kind}" class="machine" aria-label="Add ${k.title}">
+ <img src="${k.image}" alt="" draggable="false"><span>${k.title}</span>${icon('Plus')}</button>
+ <div class="modelLine"><select id="size-${kind}" aria-label="${k.title} size">${sizes[kind].map(s=>`<option value="${s.id}"${defaults[kind]===s.id?' selected':''}>${s.label}</option>`).join('')}</select><small></small></div></div>`).join('');
  all('[data-add]').forEach(button=>{
+  const kind=button.dataset.add,choice=$('size-'+kind);
+  const summarize=()=>{
+    const m=unit(kind,1,0,choice.value),s=machineSize(m);
+    refreshLibrary(plan);
+    const summary=s.label+' · '+envelopeLabel(s)+' · '+fmt(s.w/ft)+' × '+fmt(s.d/ft)+' ft · '+m.amps+' A · '+(m.auto?'Automated':'Staffed');
+    button.title='Add '+catalog[kind].title+' · '+summary;choice.title=summary
+  };
+  choice.onchange=summarize;summarize();
   button.onclick=()=>add(button.dataset.add);
   button.ondragstart=e=>{
    dragKind=button.dataset.add;e.dataTransfer.setData('text/plain',dragKind);e.dataTransfer.effectAllowed='copy';
@@ -469,6 +480,7 @@ function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Outside work goes to a shared packer at the purple door. Click Outsourcing to follow a carton. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
  <h3>Blank reserve and buildings</h3><p>Open Receiving → Blank reserve. The forklift returns excess blanks from mill pallets and the saw. Select a matching work order to issue them from their numbered position. A full rack holds up returns. With auto-size on, Creative widens Receiving as needed. Career buildings stay fixed. Open the floor area and choose Price a move to compare the cost, spaces and cash left.</p>
+ <h3>Machine sizes</h3><p>Choose a size under the machine name before adding or dragging it. Open Setup to see its stock limit or axis travels and service space. A different size changes the enclosure, air, power and price. Work orders are limited to drawings that fit. The smallest Swiss models start with the quarter-inch pin.</p>
  <h3>Shop clock</h3><p>At 1× the shop runs in real time. Click the multiplier at the lower left to select 2× or 4× and again to return to 1×. Click the clock to skip ahead once. Returning from a hidden tab resumes where you left off.</p>
  <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
@@ -478,7 +490,7 @@ function help(){
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
  <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work as pieces come off each machine. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
- <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
+ <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. On a staffed mill, choose Full cycle and Watch operator for a fixed view. During a Swiss cutaway, View headstock reveals the separate Z1 slide. Chapter buttons jump to roughing, finishing and handoffs. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
  <h3>Explore the floor</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
  <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Select Utilities above the floor to show power and air lines. Choose one color to isolate it, or open Drops to locate a connection. Power compares three independent budgets. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>

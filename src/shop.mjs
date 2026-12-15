@@ -1,23 +1,43 @@
+import {machineSize,fitsMachine} from './sizes.mjs';
+import {drawing} from './workpieces.mjs';
 import {commission} from './fluids.mjs';
 import {sackSize,parts,splitCartons,perCarton} from './shipping.mjs';
 import {startup,stockFor,perBar} from './materials.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
 export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
-export const stageX=(i,n)=>(n===5?3.79:3.409)+(i-(n-1)*.5)*1.218;
+export function stageX(i,n,m){
+ const first=(n===5?3.79:3.409)-(n-1)*.609;
+ if(!m||n<4||!['five','mill'].includes(m.kind))return first+i*1.218;
+ // Keep the first station beyond the outfeed landing and robot guard.
+ const x=Math.max(first,mx+machineSize(m).w/2+.73+.575+.04);
+ return x+i*Math.min(1.218,(6.52-x)/(n-1))
+}
 export const catalog={
- swiss:{title:'Swiss lathe',example:'32 mm sliding headstock',code:'SL',family:'Swiss',color:'#2675df',w:2.15,d:1.25,h:2.28,cfm:6,auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
- mill:{title:'Vertical mill',example:'Haas VF-2',code:'VM',family:'Milling',color:'#00988e',w:2.62,d:2.14,h:2.72,cfm:4,auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
- turn:{title:'Turning center',example:'Haas ST-20',code:'TC',family:'Turning',color:'#5958b9',w:3.15,d:1.8,h:2.12,cfm:4,auto:true,kit:'Automatic bar feeder',manual:'Bar feeder & operator'},
- five:{title:'5-axis mill',example:'Haas UMC-500',code:'MT',family:'Milling',color:'#00988e',w:2.83,d:2.39,h:2.83,cfm:4,auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'}
+ swiss:{title:'Swiss lathe',code:'SL',family:'Swiss',color:'#2675df',auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
+ mill:{title:'Vertical mill',code:'VM',family:'Milling',color:'#00988e',auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
+ turn:{title:'Turning center',code:'TC',family:'Turning',color:'#5958b9',auto:true,kit:'Automatic bar feeder',manual:'Bar feeder & operator'},
+ five:{title:'5-axis mill',code:'MT',family:'Milling',color:'#00988e',auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'}
 };
+for(const [kind,c] of Object.entries(catalog)){
+ const {w,d,h,flow}=machineSize(kind);
+ Object.assign(c,{w,d,h,cfm:flow})
+}
+export const installed=m=>({...catalog[m.kind],...machineSize(m)});
 // Illustrative pairs, deliberately not a universal horsepower conversion.
 export const packages=[[5,17],[7.5,27],[10,38],[15,55],[20,75],[30,111],[40,152],[50,190],[75,280]];
 export const rnd=n=>Math.round(n*100)/100;
 export const fmt=n=>rnd(n).toLocaleString('en-US');
 export const air=m=>rnd(m.flow+(m.auto?m.extra:0)+finishCount(m)*m.finish);
 export const tag=m=>catalog[m.kind].code+'-'+String(m.id).padStart(2,'0');
-export function unit(kind,id,index=0){return {...baseCell(kind,index),kind,id,flow:catalog[kind].cfm,auto:catalog[kind].auto,extra:1,post:false,finish:2}}
+export function unit(kind,id,index=0,size){
+ const spec=machineSize({kind,size});
+ let job=baseCell(kind,index);
+ // The two smallest guide bushings take the 1/4 inch pin order.
+ if(!fitsMachine({kind,size},drawing({...job,kind})))job=baseCell(kind,1);
+ return {...job,kind,id,size:spec.id,flow:spec.flow,amps:spec.amps,price:spec.price,
+   auto:catalog[kind].auto,extra:1,post:false,finish:2}
+}
 export function initial(){
  const bays=['swiss','swiss','mill','five'].map((k,i)=>unit(k,i+1,i===1?1:0));
  bays[0].post=true;
@@ -114,7 +134,15 @@ export function readPlan(data){
    if(last!==family&&families.has(family))bad();
    families.add(family);last=family;
    plan.bays.push({kind:b.kind,id:n(b.id,1,plan.next-1,true),auto:flag(b.auto),post:flag(b.post),flow:n(b.flow,0,999),extra:n(b.extra,0,999),finish:n(b.finish,0,999)});
+   const m=plan.bays.at(-1),spec=machineSize(b);
+   m.size=spec.id;
+   if(spec.chuck&&(b.jawMin!==undefined||b.jawMax!==undefined)){
+     m.jawMin=n(b.jawMin,0,spec.bar);
+     m.jawMax=n(b.jawMax,m.jawMin,spec.bar)
+   }
    seen.add(b.id)
  }
- return withOps(data,plan,n,flag)
+ withOps(data,plan,n,flag);
+ if(plan.bays.some(m=>!fitsMachine(m,drawing(m))))throw Error('Workpiece exceeds machine or jaw capacity');
+ return plan
 }

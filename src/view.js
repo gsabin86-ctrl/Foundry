@@ -28,16 +28,17 @@ import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ} from './pack-layout.mjs';
 import {servicePanel} from './utility-layout.mjs';
-import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
+import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {hasOperator} from './materials.mjs';
 import {robotCell} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
 import {services,airX,airZ,drums} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
-import {retint,Parts,release,body,cell,worker,clearLabels} from './models.js';
+import {person} from './people.js';
+import {retint,Parts,release,body,cell,clearLabels} from './models.js';
 import {factory,slab,lines,walkRoof} from './factory.js';
-import {catalog,tag,mx,ft,out,pitch,center,report} from './shop.mjs';
+import {catalog,installed,tag,mx,ft,out,pitch,center,report} from './shop.mjs';
 const V=T.Vector3,pi=Math.PI,clamp=T.MathUtils.clamp;
 const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
 // Lens presets share a focal point with the work envelope. Use the same
@@ -49,15 +50,15 @@ const inside={
  five:[-.133,1.238,.024,1.09,.421,.61]
 };
 function lens(m,j,z){
- const {d,h}=catalog[m.kind];
+ const {d,h}=installed(m);
  if(j===-3)return [mx,1.25,z,2.465,0,0];
  if(j===-2)return [mx-.125,h*.483+.11,z+d*.162,(h+(roundStock(m)?.48:.61))*1.548,.166,-.325];
  if(j===-1){
    const [x,y,dz,...settings]=inside[m.kind];
    return [mx+x,y,z+dz,...settings]
  }
- if(!isQC(m.route[j]))return [stageX(j,m.route.length),1.261,z+(finishStaffed(m,j)?.62:.045),2.437,.307,finishStaffed(m,j)?.852:.353];
- return [stageX(j,m.route.length),1.358,z,1.49,.36,.235]
+ if(!isQC(m.route[j]))return [stageX(j,m.route.length,m),1.261,z+(finishStaffed(m,j)?.62:.045),2.437,.307,finishStaffed(m,j)?.852:.353];
+ return [stageX(j,m.route.length,m),1.358,z,1.49,.36,.235]
 }
 export class View{
  constructor(el,onSelect,onDrop,leave,feedback){
@@ -370,22 +371,21 @@ export class View{
    stations(p,this,add,moving,wall,flag);finalGate(p,this,add,moving,wall);
    const b=new Parts();
    p.bays.forEach((m,i)=>{
-    const z=center(p,i),spec=catalog[m.kind],hw=spec.w/2;
+    const z=center(p,i),spec=installed(m),hw=spec.w/2;
     b.at(mx,z);
     const cover=cell(b,m),cut=roundStock(m)?turning(m):milling(m);
     cut.root.position.set(mx,0,z);add(cut.root);
     cut.root.traverse(o=>o.castShadow=false);
-    const engine={cover,cut,seconds:0};
+    const engine={cover,cut};
     this.engines.set(m.id,engine);
     this.sim.push(()=>cover.signal.set(machineState(p.shop,m).state));
     if(roundStock(m))this.sim.push(()=>{
       if(this.study)return;
       const run=active(p.shop,m);
-      if(run)engine.seconds+=this.delta;
       // Interior motion is most useful on approach, in Walk and in the cutaway.
       const close=this.walk||this.scale>1.65||this.selection===m.id;
       if(!engine.drawn||run!==engine.live||close&&run){
-        cut.update((engine.seconds%cut.duration)/cut.duration,engine.seconds,run);
+        cut.update(m.seconds/m.cycle,m.seconds,run);
         engine.drawn=true;engine.live=run
       }
     });
@@ -396,14 +396,19 @@ export class View{
     if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
     else{
       wall(mx-3.683,z,1.859,1.332,1.238,m.id);
-      wall(mx-3.69,z-1.47,1.24,.986,1.42,m.id);
+      wall(millDock.x,z+millDock.z,1.24,.986,1.42,m.id);
       wall(mx+hw+.36,z+.66,.71,.493,1.044,m.id);
     }
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);
     if(!roundStock(m))attendants(m,z,engine,this,add);
     else if(!m.auto){
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
-      engine.worker=moving(worker(m.id),(o,t)=>{o.visible=hasOperator(p.shop,m)&&!m.stock.transfer&&cartCrew(p.shop,m)!=='operator';o.position.set(X-.117*Math.sin(t*.756),0,Z);o.rotation.y=.143*Math.cos(t*.8)});
+      const operator=person(m.id);
+      engine.worker=moving(operator.root,(o,t)=>{
+        o.visible=hasOperator(p.shop,m)&&!m.stock.transfer&&cartCrew(p.shop,m)!=='operator';
+        o.position.set(X,0,Z);
+        if(o.visible)operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
+      });
       wall(X,Z,.471,.413,1.622,m.id)
     }
     routeLine(p,m,i,b,this,moving,add,wall,flag);
@@ -484,7 +489,7 @@ export class View{
  watch(m,j){
    const i=this.plan.bays.indexOf(m),sample=this.samples[m.id];
    sample.seek(j);sample.demo=true;
-   this.frameArea(stageX(j,m.route.length),1.477,center(this.plan,i),4.176,.237,.054)
+   this.frameArea(stageX(j,m.route.length,m),1.477,center(this.plan,i),4.176,.237,.054)
  }
  boardView(){this.frameArea(0,5.08,-this.D/2+.433,Math.max(8.781,4.913*this.width/this.height),.181,.169)}
  cellView(m){
@@ -512,7 +517,7 @@ export class View{
     const guarded=index>=0&&robotCell(this.plan.bays[index]);
     this.player.position.set(guarded?-6.56:-4.709,1.675,z+(guarded?2.666:2.56));this.dip=-.217;this.look=guarded?-.818:-.853;
     if(this.plan.bays[index]?.kind==='swiss'){
-      this.player.position.set(mx-.24,1.675,z+1.79);this.dip=-.17;this.look=0
+      this.player.position.set(mx+.011,1.675,z+1.79);this.dip=-.17;this.look=0
     }
     this.canvas.focus({preventScroll:true})
    }
@@ -532,7 +537,7 @@ export class View{
  startStudy(m,j,frame){
   this.endStudy();
   const machine=j===-1,enclosure=j===-2,robot=j===-3,tender=this.tenders.get(m.id),bar=roundStock(m),i=this.plan.bays.indexOf(m),engine=this.engines.get(m.id),sample=this.samples[m.id];
-  const {d}=catalog[m.kind],z=center(this.plan,i);
+  const {d}=installed(m),z=center(this.plan,i);
   const final=j===-4;
   const [x,y,cz,frameHeight,angle,yaw]=final?[out,m.inspection==='optical'?1.52:1.275,packZ(this.plan)+gateZ+.125,m.inspection==='direct'?1.72:2.14,.563,m.inspection==='optical'?-.72:-.88]:lens(m,j,z);
   const target=new V(x,y,cz);
@@ -540,6 +545,16 @@ export class View{
     duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
+  const access=document.getElementById('cycleHead');
+  access.hidden=!robot&&!(machine&&engine.cut.partition);
+  const alternate=robot?m.auto?'Watch robot':'Watch operator':'View headstock';
+  access.textContent=alternate;
+  access.onclick=()=>{
+    v.service=!v.service;
+    if(!robot)engine.cut.partition.cover.visible=!v.service;
+    access.textContent=v.service?robot?'Follow part':'Back to cutting area':alternate;
+    v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
+  };
   if(machine)engine.cover.visible=false;
   this.roof.visible=enclosure||robot||final||j>=0;this.syncPipes();
   if(final){
@@ -577,6 +592,8 @@ export class View{
   const v=this.study;if(!v)return;
   this.study=null;this.clock=null;
   this.roof.visible=this.walk;this.roof.endWall.visible=true;
+  document.getElementById('cycleHead').onclick=null;
+  if(v.engine.cut.partition)v.engine.cut.partition.cover.visible=true;
   v.engine.cover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
   if(v.engine.attendant)v.engine.attendant.root.visible=true;
@@ -619,9 +636,14 @@ export class View{
   this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const swiss=machine?engine.cut.camera?.(phase):null;
+  const swiss=machine&&v.service?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
+    machine?engine.cut.camera?.(phase):null;
   if(swiss)target.set(mx+swiss.x,1.247,v.z+swiss.z);
-  const shot=v.robot?track(v,phase*v.duration):swiss,inside=machine||shot?.inside;
+  // A steady aisle view keeps the operator in frame while the spindle cuts.
+  const aisle=v.robot&&v.service;
+  if(aisle)target.set(mx-.83,1.27,v.z+1.29);
+  const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
+    v.robot?track(v,phase*v.duration):swiss,inside=machine||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
@@ -646,7 +668,7 @@ export class View{
   this.clock=t;
   const dt=Math.min(elapsed,.087);
   if(!this.world)return;
-  if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
+  if(this.study){this.renderStudy(elapsed);requestAnimationFrame(time=>this.render(time));return}
   this.packSample?.(dt);
   toolMotion(this,dt);
   if(this.walk){this.taskLight.intensity=0;this.move(dt)}

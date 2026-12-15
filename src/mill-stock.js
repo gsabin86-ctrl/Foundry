@@ -104,6 +104,10 @@ function sweep(group,c,color){
    `)
  };
  const cover=sheet(group,pts,skin);
+ // Keep the floor of the previous level ahead of the cutter, and the
+ // rough floor behind it. Only the skim pass exposes the finished face.
+ const floor=sheet(group,pts,metal(color,.63,.36));
+ floor.name='Rough floor';cover.name='Uncut floor';
  function section(){
    const g=new T.CylinderGeometry(r*mm,r*mm,c.depth*mm,32,1,true,-Math.PI,Math.PI);
    const o=new T.Mesh(g,metal(color,.546,.208));
@@ -111,15 +115,25 @@ function sweep(group,c,color){
  }
  const heel=section(),tip=section();
  heel.position.set(...face(entry,-c.depth/2));heel.rotation.y=Math.PI;
- return (active,done,v,depth)=>{
-   cover.visible=!done;
-   const open=active&&depth>0;
+ return (active,done,v,depth,pose)=>{
+   const pass=active?pose.pass:0;
+   const previous=pass?c.levels[pass-1]:0;
+   const next=c.levels[pass];
+   const progress=active?pose.plunge:0;
+   const open=progress>0;
+   const current=previous+(next-previous)*progress;
+   cover.visible=!done&&!(v===1&&open);
+   cover.position.y=-previous*mm;
+   floor.visible=open&&current<c.depth-1e-7;
+   floor.position.y=-current*mm;
    const [x,y]=c.trace(v);
    const closing=c.type!=='slot'&&v>.5&&Math.hypot(x-entry[0],y-entry[1])<2*r;
-   heel.visible=tip.visible=open&&!closing;
+   heel.visible=tip.visible=open&&!closing&&v<1;
    if(heel.visible){
      const [x1,y1]=c.trace(Math.min(1,v+.0001));
-     tip.position.set(...face([x,y],-c.depth/2));tip.rotation.y=Math.PI+Math.atan2(y1-y,x1-x);
+     tip.position.set(...face([x,y],-(current+previous)/2));tip.rotation.y=Math.PI+Math.atan2(y1-y,x1-x);
+     heel.position.y=tip.position.y;
+     heel.scale.y=tip.scale.y=(current-previous)/c.depth;
      heel.rotation.y=0
    }
    const start=Math.round((open?v:0)*slices)*6;
@@ -160,5 +174,5 @@ export function millStock(parent,m,color){
  const group=finishedMill(m,color);
  parent.add(group);
  const caps=millFeatures(m).cuts.map(c=>(c.type==='hole'?drill:sweep)(group,c,color));
- return pose=>caps.forEach((update,i)=>update(i===pose.op,i<pose.done,pose.travel,pose.depth))
+ return pose=>caps.forEach((update,i)=>update(i===pose.op,i<pose.done,pose.travel,pose.depth,pose))
 }

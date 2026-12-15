@@ -2,16 +2,17 @@ import {barBundle} from './round-bar.js';
 import {flatBundle} from './flat-stock.js';
 import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
-import {deck} from './transport.js';
+import {deck,vendorCrate} from './transport.js';
 import {sackPath,pendingBag,bagX} from './handling.mjs';
 import {stockPath} from './drive.mjs';
 import {driveOK} from './materials.mjs';
 import * as T from 'three';
 import {Parts,forklift} from './models.js';
 import {driver} from './amenities.js';
-import {ft,center,mx,raw,tag,catalog} from './shop.mjs';
+import {ft,center,mx,raw,tag} from './shop.mjs';
+import {machineSize} from './sizes.mjs';
 import {active,metals,hours} from './ops.mjs';
-import {pathFor,doorZ,yardZ,binOffset,yardWidth,home,pickup,gap} from './handling.mjs';
+import {pathFor,doorZ,yardZ,binOffset,yardWidth,home,pickup,gap,forkLength} from './handling.mjs';
 const ink=0x1a3148,nav=0x384d61,silver=0x92a5b5,light=0xced7de,yellow=0xffbd2b,orange=0xed8420,white=0xf2f2eb,blue=0x2765bd;
 function dynamic(o){o.traverse(obj=>{obj.castShadow=false});return o}
 const cap=n=>Math.min(1,Math.max(0,n)),pi=Math.PI;
@@ -24,7 +25,9 @@ function swarf(b,g,n,dx=.15,dz=.15,r=.052){
 function skip(b,x,z,j){
  const g=metals[j],c=g.color;
  b.at(x,z);
- b.box(0,.146,0,2.778,.256,2.331,ink);
+ // Open pockets for the two tines at Z ±0.291 m.
+ b.box(0,.2,0,2.778,.148,2.331,ink);
+ b.box(0,.068,0,2.778,.116,.32,ink);
  b.box(0,.319,0,2.65,.094,2.21,nav);
  for(const side of [-1,1]){
    b.box(0,1.039,side*1.105,2.709,1.473,.106,c);
@@ -35,12 +38,13 @@ function skip(b,x,z,j){
    }
    b.box(side*1.322,1.767,0,.181,.134,2.41,ink);
    b.box(0,1.767,side*1.136,2.808,.135,.142,ink);
-   b.box(side*.798,.117,0,.214,.18,2.426,ink)
+   b.box(side*.798,.19,0,.214,.12,2.426,ink);
+   b.box(0,.068,side*.781,2.778,.116,.76,ink)
  }
  b.sign(g.short,0,1.04,1.229,2.183,.536,'white','#192e46');
  b.sign(g.short,1.462,1.01,0,1.926,.436,'white','#192e46',pi/2);
  b.sign(g.short,-1.462,1.01,0,1.926,.436,'white','#192e46',-pi/2);
- for(const a of [-1,1])b.box(0,.083,a*.386,2.801,.144,.271,0x101a26)
+ for(const a of [-1,1])b.box(0,.027,a*.291,2.801,.04,.246,0x101a26)
 }
 function apron(b,p){
  const e=-p.width*ft/2,d=doorZ(p);
@@ -49,6 +53,8 @@ function apron(b,p){
  b.box(-yardWidth/2,-.35,4.448,yardWidth+.03,.131,25.71,0x506579);
  b.box(-15.886,-.248,-11.711,9.428,.466,6.625,0x8c9da8);
  b.box(-10.293,.006,17.01,20.04,.031,.079,white);
+ // Leave room to square up opposite the end pallet in the sixth stack.
+ b.box(-13.86,-.248,18.97,5.4,.466,3.35,0x8c9da8);
  for(const s of [-1,1]){
   if(s<0)b.box(-5.502,.006,s*8.171,10.723,.033,.095,0xe5eaea);
   b.box(-10.87,.019,s*4,.099,.04,8.282,0xe5eaea);
@@ -92,7 +98,7 @@ function hopper(j){
  }}
 }
 function localBelt(m,scene,z,moving){
- const start=-catalog[m.kind].d/2,g=m.material;
+ const start=-machineSize(m).d/2,g=m.material;
  for(let i=0;i<7;i++){
    const b=new Parts();b.box(0,0,0,.459,.04,.046,light);let phase=i/7;
    const chip=new Parts();swarf(chip,g,7,.167,.058,.03);
@@ -195,11 +201,11 @@ function makeTruck(manual,sideways){
    lift.box(.62,.925,s*.27,.083,.047,.314,nav);
    for(let j=1;j<4;j++)lift.box(.617,.648,s*j*.077,.042,.681,.025,nav);
    lift.box(.622,.575,.292*s,.082,1.148,.077,nav);
-   lift.box(1.306,.048,.291*s,1.187,.055,.12,nav)
+   lift.box((.675+forkLength)/2,.048,.291*s,forkLength-.675,.055,.12,nav)
  }
  lift.box(.624,1.106,0,.085,.074,.924,nav);
- frame.box(.531,2.205,0,.107,.117,.779,ink);lift.box(.652,.158,0,.127,.268,.752,nav);
- lift.box(.649,.336,0,.131,.067,.778,orange);
+ frame.box(.531,2.205,0,.107,.117,.779,ink);lift.box(.635,.158,0,.11,.268,.752,nav);
+ lift.box(.634,.336,0,.112,.067,.778,orange);
  inner.box(.566,2.037,0,.102,.085,.587,ink);
  frame.box(.528,2.235,0,.111,.09,.772,nav);
  frame.tube(.499,.756,0,.154,1.452,nav);
@@ -235,27 +241,21 @@ export function waste(p,scene,add,moving,wall){
  const staged=metals.map((_,j)=>{const bin=hopper(j);add(bin.root);return bin});
  const {root,carriage,mast,wheels,driverModel}=makeTruck(s.truck==='staffed',s.line.haul?.side??s.line.side);
  dynamic(root);
- const extensions=new Parts();
- for(const side of [-1,1])extensions.box(1.727,.058,side*.291,2.164,.045,.147,nav);
- const long=extensions.done();carriage.add(long);
+ // Nested reach forks slide out while square to the load and retract
+ // before turning. Neither the mast nor the cab enters the trailer.
+ const sleeves=[0,1].map(i=>{
+   const b=new Parts();
+   for(const side of [-1,1])b.box(-.49,.048,side*.291,.98,.047-i*.008,.105-i*.012,i?silver:ink);
+   const pair=b.done();carriage.add(pair);return pair
+ });
  const loadPallet=blankPallet();
  loadPallet.position.x=gap;carriage.add(loadPallet);
- const blank=new Parts(),bundle=barBundle(),flats=flatBundle();
+ const bundle=barBundle(),flats=flatBundle();
  bundle.name='Forks round stock';bundle.position.x=gap;bundle.rotation.y=pi/2;
  carriage.add(bundle);scene.forkBars=bundle;
  flats.name='Forks flat stock';flats.position.x=gap;
  carriage.add(flats);scene.forkFlats=flats;
- blank.box(gap,.074,0,.939,.071,.865,0xc1874c);
- for(const side of [-1,1]){
-  blank.box(gap,.219,side*.434,.946,.322,.041,0xba8148);
-  blank.box(gap+.462*side,.219,0,.054,.322,.871,0xc88c54)
- }
- const pieces=[];
- for(let i=0;i<12;i++){
-  const part=new Parts();part.soft(gap+.214*(i%4-1.5),.136,.251*(Math.floor(i/4)-1),.165,.053,.239,light);
-  const o=part.done();pieces.push(o);blank.root.add(o)
- }
- const block=blank.done();carriage.add(block);
+ const block=vendorCrate();block.position.x=gap;carriage.add(block);
  const spills=metals.map((_,j)=>{
    const grp=new T.Group();
    for(let k=0;k<9;k++){const chips=new Parts();swarf(chips,j,8,.096,.14,.05);grp.add(chips.done())}
@@ -277,14 +277,18 @@ export function waste(p,scene,add,moving,wall){
     if(round&&load)bundle.update(m,h.qty);
     if(square&&load)flats.update(m,h.qty);
     if(!bar&&load&&h.source!=='inbound')loadPallet.update(m,h.qty);
-    else if(!bar)pieces.forEach((o,i)=>o.visible=i<h.qty)
+    else if(!bar)block.update(h.qty)
    }else if(!driveOK(s))pose.label='Driver needed';
    else pose.label='Ready for requests';
    for(const wheel of wheels)wheel.rotation.y=-(pose.wheel||0);
    if(driverModel)driverModel.visible=driveOK(s);
    scene.truckPose=driveOK(s)?pose:{...pose,label:'Driver needed'};
    o.position.set(pose.x,0,pose.z);o.rotation.y=-pose.a;carriage.position.y=pose.l;mast.position.y=pose.l*.52;
-   long.visible=!!s.freight.rig&&pose.reach>1.7;
+   for(let j=0;j<sleeves.length;j++){
+     const stroke=(pose.tip??forkLength)-forkLength;
+     sleeves[j].visible=stroke>0;
+     sleeves[j].position.x=forkLength+stroke*(j+1)/2
+   }
    o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length);
    bundle.visible=round&&load;
    flats.visible=bar&&!round&&load;

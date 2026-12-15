@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {millPose,millTools,millFeatures,millScale as mm} from '../src/mill-path.mjs';
-import {finishedMill} from '../src/mill-stock.js';
+import {millPose,millProgram,millTools,millFeatures,millScale as mm} from '../src/mill-path.mjs';
+import {millStock,finishedMill} from '../src/mill-stock.js';
 
 const near=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' vs '+b);
 const area=ring=>Math.abs(ring.reduce((v,[x,y],i)=>{
@@ -57,8 +57,35 @@ function geometry(m,s){
 function motion(m,s){
  const five=m.kind==='five',start=millPose(0,m),visited=new Set();
  let prev=start,changes=0;
- for(let i=0;i<=20000;i++){
-   const pose=millPose(i/20000,m),{axes,table,contact,tip}=pose;
+ const {blocks,duration}=millProgram(m),samples=Math.ceil(duration*125);
+ const parent=new T.Group(),apply=millStock(parent,m,0xa9b0b3);
+ const filters=type=>{
+   const result=[];
+   parent.traverse(o=>{if(o.name===type)result.push(o)});
+   return result
+ };
+ const floor=filters('Rough floor'),uncut=filters('Uncut floor');
+ assert.equal(floor.length,s.paths.length);
+ for(const b of blocks)if(b.rate){
+   near(b.length/b.seconds*60,b.rate);
+   assert(b.rate>10&&b.rate<=575);
+   const p=millPose((b.start+b.end)/2/duration,m);
+   near(p.feedRate,b.rate);assert(p.rpm>1000);
+   if(b.mill){
+     const c=s.paths[b.op];
+     near(p.axes.Z,-c.levels[b.pass]);
+     assert.equal(p.finish,b.pass===c.levels.length-1);
+     assert.equal(p.finish,p.depth===1);
+     apply(p);
+     const skin=uncut[b.op],layer=floor[b.op];
+     near(skin.position.y,-(c.levels[b.pass-1]||0)*mm);
+     assert.equal(layer.visible,!b.finish);
+     if(layer.visible)near(layer.position.y,p.axes.Z*mm);
+     assert(skin.visible&&skin.geometry.drawRange.start>0);
+   }
+ }
+ for(let i=0;i<=samples;i++){
+   const pose=millPose(i/samples,m),{axes,table,contact,tip}=pose;
    near(table[0]/mm,-axes.X);near(table[2]/mm,axes.Y);near(table[1],0);
    near(tip/mm,axes.Z);
    for(const key of Object.keys(axes))assert(Math.abs(axes[key]-prev.axes[key])<1.6);
@@ -102,7 +129,12 @@ function motion(m,s){
 const names=new Set();
 for(const kind of ['mill','five'])for(let job=0;job<3;job++){
  const m={kind,job},spec=millFeatures(m);
+ for(const c of spec.paths){
+   assert(c.levels.length>=2);
+   near(c.levels.at(-1),c.depth);near(c.levels.at(-2),c.depth-.35);
+   assert(c.levels[0]<=.36*c.diameter)
+ }
  names.add(spec.name);geometry(m,spec);motion(m,spec)
 }
 assert.equal(names.size,6);
-console.log('PASS · 6 mill programs, drill profiles, cutter sweeps, solid depths, tool exchanges, indexed contact and trunnion clearance')
+console.log('PASS · 6 mill programs, rough depths, finish allowances, cutting feeds, drill profiles, cutter sweeps, tool exchanges, indexed contact and trunnion clearance')

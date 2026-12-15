@@ -5,10 +5,17 @@ const oxide=0x17222b,ink=0x0b1319,slate=0x35424b,steel=0x82909b,
   bright=0xcdd6da,brass=0xd7a260,copper=0xb86e3d;
 const pitch=.091;
 
-// The post is on the machine's back wall. The whole pair of driven banks
+// The post is on the operator side of the gang. Both driven banks
 // travels vertically on Y2. The subspindle brings the part to the selected
 // column and feeds it along Z2, toward the right-facing cutting edges.
 function ways(b){
+ // A cast foot and tie to the guide-side casting keep the Y2 rails
+ // supported independently of the moving main gang and the door.
+ b.fold(.036,-.297,-.488,.172,.279,.13,slate);
+ b.fold(-.086,-.34,-.432,.338,.109,.181,oxide);
+ b.box(-.087,-.281,-.432,.329,.012,.174,steel);
+ for(const x of [-.199,-.112,.048])for(const z of [-.369,-.495])
+   socket(b,x,-.273,z,.017,'y');
  b.fold(.04,.105,-.568,.151,.617,.044,slate);
  b.box(.04,.106,-.542,.139,.593,.011,ink);
  for(const x of [-.012,.092]){
@@ -122,6 +129,9 @@ export function rearPost(q){
    }
  }
  const slide=b.done(),root=base.done();root.add(slide);
+ // Mirror the mount, ways and coolant manifold as a single unit to the
+ // operator side (+Z), keeping the cutting edges facing the sub-spindle.
+ root.scale.z=-1;
  root.name='Backworking post';slide.name='Y2 tool slide';
  return {root,update(a){slide.position.y=.045*(1-a.backLift)}}
 }

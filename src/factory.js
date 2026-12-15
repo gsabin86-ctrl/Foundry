@@ -7,7 +7,7 @@ import {airX,airZ,drums} from './amenities.js';
 export {walkRoof} from './hall.js';
 import {steps} from './ops.mjs';
 import * as T from 'three';
-import {catalog,tag,ft,raw,out,pitch,mx,center,report} from './shop.mjs';
+import {installed,tag,ft,raw,out,pitch,mx,center,report} from './shop.mjs';
 import {Parts,belt} from './models.js';
 
 const ink=0x20364b,nav=0x334e69,steel=0x778d9e,alu=0xc1d0d7,w=0xf6f9fc,blue=0x226bdd;
@@ -111,14 +111,14 @@ export function slab(p,layers,chosen,hover){
  rect(0,0,W,D,'#dce1e4');
  border(0,0,W-.446,D-.446,'#f7fafa',.071);
  for(let i=0;i<p.bays.length;i++){
-   const m=p.bays[i],s=catalog[m.kind],z=center(p,i),selected=m.id===chosen;
+   const m=p.bays[i],s=installed(m),z=center(p,i),selected=m.id===chosen;
    const c=selected?'#1b64ff':m.id===hover?'#84b7ff':s.color;
    rect(-.64,z,12.52,5.778,selected?'#b0cdff':m.id===hover?'#c6dcfa':'#e9edef');
    border(-.64,z,12.52,5.778,selected||hover===m.id?c:'#bbc8d0',selected?.117:.042);
    rect(-6.763,z,.167,5.717,c);
    const mark=roundStock(m)?-5.398:-3.353;
    rect(mark,z+2.084,2.282,.675,c);text(tag(m),mark,z+2.084,.486,'#fff',0,2.011);
-   text(s.family.toUpperCase(),mark,z+2.661,.246,'#40566a');
+   text(s.label.toUpperCase(),mark,z+2.661,.246,'#40566a');
    for(const dir of [-1,1]){
      const xx=-.64+6.191*dir;
      for(const q of [-1,1]){

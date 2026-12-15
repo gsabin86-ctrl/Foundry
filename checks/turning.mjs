@@ -3,13 +3,13 @@ import {Box3,Raycaster,Vector3} from 'three';
 import {Parts,body} from '../src/models.js';
 import {magazineBed} from '../src/cabinetry.js';
 import {turning} from '../src/turning.js';
-import {turningSpec,turningTools,turnSection,profile,pathAt,spindleAngle} from '../src/turning-path.mjs';
+import {turningSpec,turningTools,turnSection,profile,passRadius,pathAt,spindleAngle} from '../src/turning-path.mjs';
 const close=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' vs '+y);
 const shapes=new Set();
 for(const [kind,job,bar,od,length,bore,sequence] of [
  ['swiss',0,12.7,12,25,6,'drill ream od cutoff'],
  ['swiss',1,6.35,6,24,0,'od cutoff'],
- ['swiss',2,12.7,12,16,6,'drill ream od cutoff chamfer'],
+ ['swiss',2,12.7,12,16,6,'drill bore od cutoff chamfer'],
  ['turn',0,38.1,37,24,20,'pilot drill bore od cutoff'],
  ['turn',1,38.1,37,10,27,'pilot drill bore od cutoff'],
  ['turn',2,38.1,37,28,10,'drill ream od cutoff']
@@ -28,7 +28,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  const start=pathAt(q,0),end=pathAt(q,1);
  const finished=turnSection(q);
  const chamfer=kind==='swiss'&&job===2;
- const cutoff=turnSection(q,pathAt(q,.85/q.period));
+ const cutoff=turnSection(q,pathAt(q,q.part.start/q.duration));
  if(chamfer){
    close(q.edge/q.scale,.4);
    assert.notDeepEqual(cutoff,finished);
@@ -43,14 +43,39 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    close(start.subY,end.subY);close(start.gangY,end.gangY);
    if(q.axials)assert(q.frontPitch>q.radius+q.bore)
  }
- const active=new Set(),steps=4000*q.period;
- const strokes=Array.from({length:q.axials},()=>({through:false,clear:false}));
+ // Check the lathe feeds in seconds along each actual cutting path.
+ for(const b of q.blocks)if(b.rate){
+   close(b.length*60/b.seconds,b.rate);
+   const cut=pathAt(q,(b.start+b.seconds*.63)/q.duration);
+   assert(cut.contact&&cut.rpm>=1000&&cut.feedRate>10&&cut.feedRate<=250);
+   close(cut.feedRate,b.rate)
+ }
+ assert(q.passes.length>=2);
+ for(const [j,s] of q.passes.entries()){
+   const state=pathAt(q,(s.cut.start+s.cut.seconds*.5)/q.duration);
+   close(state.x,passRadius(q,j,state.feed));
+   for(const [u] of q.form)assert(passRadius(q,j,u)<passRadius(q,j-1,u));
+   const prior=pathAt(q,(s.clear.start+s.clear.seconds*.5)/q.duration);
+   close(prior.swept,1);
+   const section=turnSection(q,prior);
+   for(const [u,k] of s.form)assert(section.some(([x,y])=>Math.hypot(x+u*q.length,y-k*q.radius)<1e-8))
+ }
+ const bores=q.strokes.filter(s=>q.ops[s.tool].type==='bore');
+ if(bores.length){
+   const [rough,finish]=bores;
+   close(rough.tool,finish.tool);close(finish.prior,rough.width);
+   assert(rough.width>rough.prior&&finish.width>rough.width);
+   close(finish.width,q.bore);close((finish.width-rough.width)/q.scale,q.swiss?.07:.2);
+   if(q.swiss)close(rough.prior*2/q.scale,5.4)
+ }
+ const active=new Set(),steps=Math.ceil(q.duration*400);
+ const strokes=Array.from({length:q.strokes.length},()=>({through:false,clear:false}));
  let last=start;
  for(let i=1;i<=steps;i++){
    const a=pathAt(q,i/steps);
    const rotation=spindleAngle(q,i/steps)-spindleAngle(q,(i-1)/steps);
-   assert(rotation>=0&&rotation<.05);
-   if(a.open>0)close(rotation,0);
+   assert(rotation>=0&&rotation<=2*Math.PI*q.rpm/60*q.duration/steps+1e-8);
+   if(last.open>0)close(rotation,0);
    assert(a.axes.X>=0&&Number.isFinite(a.axes.Z));
    assert(Math.abs(a.x-last.x)<.010);
    assert(Math.abs(a.z-last.z)<.005);
@@ -70,7 +95,10 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      close(a.axialY,a.gangY+q.frontOffset);
      if(!a.detached)close(a.subY,0);
      if(a.axial){
-       close(a.x,q.safe);close(a.chuck,q.subHome);
+       const boring=q.ops[a.toolIndex].type==='bore';
+       if(!boring)close(a.x,q.safe);
+       else if(a.contact)close(a.x,q.safe+a.width-q.bore);
+       close(a.chuck,q.subHome);
        close(a.axes.Z,-a.head/q.scale);
        if(a.xTip>=a.axialZ)close(a.axialY,-q.frontPitch*a.toolIndex);
        if(Math.abs(a.axialY-last.axialY)>1e-8){
@@ -83,7 +111,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      close(a.xTip,q.front)
    }
    if(a.axial){
-     const stroke=strokes[a.toolIndex];
+     const stroke=strokes[a.stroke];
      const penetration=a.xTip-a.axialZ;
      assert(penetration<=a.depth+1e-8);
      if(penetration-a.point>=q.length)stroke.through=true;
@@ -97,11 +125,11 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    }
    if(chamfer){
      assert(a.backDepth>=last.backDepth&&a.backDepth<=q.edge);
-     assert(Math.abs(a.subAngle-last.subAngle)<.075);
-     if(a.detached&&a.subY!==last.subY){
+     assert(Math.abs(a.subAngle-last.subAngle)<1);
+     if(a.detached&&a.subY!==last.subY&&!a.discharge){
        // Clear the station along Z2 before traversing in X2.
        assert(a.xTip-q.length>q.rearTip);
-       close(a.grip,1)
+       if(a.subY<q.dropZ)close(a.grip,1);else close(last.grip,1)
      }
      if(a.backDepth>0){
        // A 90° included cone cuts the ID at 45° to the rear face.
@@ -118,13 +146,13 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
        assert(chamfer&&a.detached&&!a.axial);
        assert.equal(q.ops[a.toolIndex].type,'chamfer');
        close(a.grip,1);close(a.backLift,1);
-       close(a.subY,-q.oppositeOffset);
+       close(a.subY,q.oppositeOffset);
        close(a.xTip-q.length,q.rearTip-q.bore-a.backDepth);
        close(rotation,0);
        assert(Math.abs(a.subAngle-last.subAngle)>0)
      }else if(a.axial){
        const op=q.ops[a.toolIndex];
-       close(a.width,op.size*q.scale/2);
+       close(a.width,(op.size-(op.type==='bore'&&!a.finish?(q.swiss?.14:.4):0))*q.scale/2);
        close(a.xTip-a.axialZ,a.depth);
        assert(a.width>a.prior&&a.width<=q.bore);
        close(a.feed,0);
@@ -134,12 +162,14 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
          assert(a.head>0&&a.head>=last.head)
        }else{
          close(a.index,-(q.axials-a.toolIndex)*Math.PI/3);
-         close(a.x,0);close(a.z,a.axialZ)
+         close(a.x,op.type==='bore'?a.width-q.bore:0);close(a.z,a.axialZ)
        }
      }else if(a.feed<1){
        assert.equal(q.ops[a.toolIndex].type,'od');
        close(a.xTip-q.length*a.feed,a.z);
-       close(a.x,profile(q,a.feed));
+       close(a.x,passRadius(q,a.pass,a.feed));
+       if(a.finish)close(a.x,profile(q,a.feed));
+       else assert(a.x>profile(q,a.feed));
        if(q.swiss)close(a.z,q.base);
        else close(a.xTip,q.front)
      }else{
@@ -155,7 +185,8 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    if(q.swiss&&a.grip>0)close(a.xTip-a.chuck,q.noseGrip);
    if(q.swiss&&a.fall>0){
      close(a.grip,0);
-     assert(a.xTip<a.chuck)
+     if(!a.discharge)assert(a.xTip<a.chuck);
+     close(a.receiveZ,q.dropZ)
    }
    last=a
  }
@@ -177,7 +208,10 @@ assert.equal(shapes.size,6);
  close(head.getWorldPosition(new Vector3()).y,spindle);
  const eye=1.675,panels=[];
  enclosure.traverse(o=>{if(o.isMesh)panels.push(o)});
- for(const x of [-.55,-.16,.25])for(const z of [1.1,1.8,2.56]){
+ const service=new Raycaster(new Vector3(-.7,eye,1.8),new Vector3(0,0,-1));
+ assert(service.intersectObjects(panels,false).some(h=>h.object.material.opacity===1),
+   'Headstock service door shields the moving spindle');
+ for(const x of [-.21,-.16,.25])for(const z of [1.1,1.8,2.56]){
    const origin=new Vector3(x,eye,z);
    for(const target of [new Vector3(x,eye+.15,0),new Vector3(x,eye,0),new Vector3(-.16,spindle,0)]){
      const direction=target.clone().sub(origin);
@@ -199,8 +233,15 @@ for(const job of [0,1,2]){
  const rear=find('Rear countersink'),slide=find('Y2 tool slide'),sub=find('X2 carriage');
  for(const mount of [front,profiler,blade])assert.equal(mount.parent,gang);
  assert.equal(sub.parent,find('Subspindle'));
+ close(scene.duration,q.duration);
+ const chute=find('Parts chute');
+ assert(chute.position.z>q.oppositeOffset,'The chute stays on the operator side');
+ const eject=pathAt(q,(q.fall.start+.18)/q.duration);
+ close(eject.receiveZ,chute.position.z);close(eject.xTip-q.length/2,chute.position.x);
+ assert(eject.xTip-q.length>q.rearTip,'The released part stays clear of the back tools');
+ if(q.edge)assert(scene.chapters.some(([label])=>label==='Finish ID'));
  assert.equal(rear.parent,slide);assert.equal(slide.parent,find('Backworking post'));
- const tools=[find('Front drill'),find('Front reamer')].filter(Boolean);
+ const tools=[find('Front drill'),find('Front reamer')||find('Front boring bar')].filter(Boolean);
  assert.equal(tools.length,q.axials);
  scene.root.updateMatrixWorld(true);
  for(const tool of tools){
@@ -215,7 +256,7 @@ for(const job of [0,1,2]){
    const phase=i/1000,a=pathAt(q,phase),result=scene.update(phase,phase*scene.duration,true);
    scene.root.updateMatrixWorld(true);
    const [face,y,z]=xyz(work);
-   close(face,a.xTip);close(z,a.detached?a.subY+a.fall*.033+.24*Math.max(0,(a.fall-.63)/.37)**2:0);
+   close(face,a.xTip);close(z,a.receiveZ+a.fall*.018+.146*a.discharge);
    close(xyz(main)[0]+.06,a.head);
    const [base,height,cross]=xyz(gang);
    close(base,q.base);close(height,xyz(main)[1]+a.gangY);close(cross,-a.x);
@@ -227,9 +268,17 @@ for(const job of [0,1,2]){
    close(xyz(sub)[0],a.chuck);close(xyz(sub)[2],a.subY);
    close(result.axes.X1,2*a.x/q.scale);close(result.axes.Y1,a.gangY/q.scale);close(result.axes.Z1,-a.head/q.scale);
    close(result.axes.X2,-a.subY/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
+   close(result.feedRate,a.feedRate);close(result.rpm,a.rpm);
+   close(scene.partition.tube.position.x,a.head);
    if(a.axial&&(a.contact||face>=q.drillZ)){
      const tool=xyz(tools[a.toolIndex]);
-     close(tool[0],q.drillZ);close(tool[1],y);close(tool[2],z);
+     close(tool[0],q.drillZ);close(tool[1],y);
+     if(q.ops[a.toolIndex].type==='bore'){
+       const lip=new Vector3(0,q.bore,0).applyMatrix4(tools[a.toolIndex].matrixWorld);
+       close(lip.x,q.drillZ);close(lip.y,y);
+       if(a.contact)close(lip.z,z-a.width);
+       else assert(lip.z>=z-a.width-1e-7)
+     }else close(tool[2],z);
      if(a.contact)close(face-tool[0],a.depth);
      close(result.axes.X2,0);close(result.axes.Z2,0)
    }
@@ -245,4 +294,4 @@ for(const job of [0,1,2]){
    }
  }
 }
-console.log('PASS · 6 turning paths and 3,003 Swiss model poses, gang indexing, bar feed, transfer and rear chamfer')
+console.log('PASS · 6 turning paths and 3,003 Swiss model poses, ID and OD feeds, rough and finish stock, Y1 indexing, X2 chute and rear chamfer')

@@ -1,7 +1,8 @@
+import {machineSize} from './sizes.mjs';
 import {machineState} from './machine-state.mjs';
 import * as T from 'three';
 import {Parts} from './models.js';
-import {catalog,mx,tag,center} from './shop.mjs';
+import {mx,tag,center} from './shop.mjs';
 import {roundStock} from './drive.mjs';
 import {fixture} from './robot-path.mjs';
 import {buildTender} from './robot.js';
@@ -15,7 +16,7 @@ export const guardName=m=>roundStock(m)?'Bar feeder':'Robot tending';
 export const gateLabel=m=>m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate';
 export function bounds(m){
  const bar=roundStock(m);
- return {bar,left:bar?-6.682:-5.987,right:bar?mx-catalog[m.kind].w/2-.056:mx+catalog[m.kind].w/2+.73,d:bar?1.016:fixture.guardZ,h:bar?1.824:2.14}
+ return {bar,left:bar?-6.682:-5.987,right:bar?mx-machineSize(m).w/2-.056:mx+machineSize(m).w/2+.73,d:bar?1.016:fixture.guardZ,h:bar?1.824:2.14}
 }
 // A repeating wire pattern stays readable close up and mipmaps away at floor scale.
 function meshPanel(b,x,z,w,bottom,top,side=false){
@@ -52,7 +53,7 @@ function post(b,x,z,h){
 }
 export function guarding(p,m,i,scene,add,moving,wall){
  const z=center(p,i),{left:L,right:R,d,h}=bounds(m),w=R-L,mid=(R+L)/2;
- const s=p.shop,width=catalog[m.kind].w;
+ const s=p.shop,width=machineSize(m).w;
  const arm=buildTender(width);
  arm.root.position.set(mx,0,z);
  scene.tenders.set(m.id,arm);add(arm.root);

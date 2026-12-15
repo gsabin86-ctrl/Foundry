@@ -2,6 +2,7 @@ import {palletStroke} from './pack-layout.mjs';
 import {qualityDepartment,holdZ} from './quality.js';
 import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
+import {shippingX,palletBase} from './freight.mjs';
 import {out} from './shop.mjs';
 import {boxCount,lotName,cellName,padZ,sumLots,stagingPads} from './shipping.mjs';
 import {cartonSeat,cartonSize} from './carton-fit.mjs';
@@ -37,7 +38,7 @@ function loadPallet(a,count){
 function pallet(){
  const b=new Parts();
  for(const z of [-.525,0,.525])b.box(0,.077,z,1.28,.153,.106,0xab7440);
- for(let j=0;j<7;j++)b.box(-.552+j*.184,.174,0,.154,.069,1.22,0xe1ac70);
+ for(let j=0;j<7;j++)b.box(-.552+j*.184,.167,0,.154,.083,1.22,0xe1ac70);
  const root=b.done();
  let lot,load,drawn=0;
  return {root,update(a){
@@ -92,12 +93,12 @@ export function makeDock(p,add,wall){
  b.sign('FORKLIFT   /   CROSS AISLE',-e,.029,-10,8.64,.612,'#e8f0f5','#465e74',0,true);
  b.box(6.784,-.256,1,13.568,.477,31.812,0x92a4af);
  b.box(6.784,-.369,1,13.57,.16,31.82,0x445e79);
- b.box(11.4,.001,1,3.79,.027,31.8,0x536a7b);
+ b.box(shippingX,.001,1,3.79,.027,31.8,0x536a7b);
  for(const x of [9.63,13.17]){
   b.box(x,.03,1,.082,.024,31.65,white);
   for(let i=0;i<27;i++)b.box(x+(x<11?.215:-.215),.029,-14.27+i*1.151,.339,.021,.112,orange,0,.346)
  }
- b.sign('CUSTOMER PICKUP',11.4,.035,0,10.36,1.05,'#effaff','#245a70',Math.PI/2,true);
+ b.sign('CUSTOMER PICKUP',shippingX,.035,0,10.36,1.05,'#effaff','#245a70',Math.PI/2,true);
  for(let j=0;j<14;j++)b.box(6.8,.016,-8.42+1.836*j,.083,.024,.929,white);
  for(const x of [5.04,8.57])b.box(x,.009,2,.089,.026,23.97,0xf8ca51);
  const count=stagingPads(p),last=padZ(count-1),length=last+4.053;
@@ -137,13 +138,13 @@ export function makeDock(p,add,wall){
      if(!a){
        if(incoming){
          pad.root.visible=true;pad.root.rotation.y=0;
-         pad.root.position.set(e+2.86,.055,d+padZ(i))
+         pad.root.position.set(e+2.86,palletBase,d+padZ(i))
        }
        return
      }
      const it=path?.items.find(t=>t.type==='order'&&t.index===i);
      const o=pad.root;o.rotation.y=0;
-     if(!it||r.time<it.pick)o.position.set(e+2.86,.055,d+padZ(i));
+     if(!it||r.time<it.pick)o.position.set(e+2.86,palletBase,d+padZ(i));
      else if(r.time>=it.place)o.position.set(it.dst[0]-e,it.dst[2],d+it.dst[1]+pos.truckZ);
      else{
        o.position.set(pos.x-e+pos.reach*Math.cos(pos.a),pos.l-.05,d+pos.z+pos.reach*Math.sin(pos.a));o.rotation.y=-pos.a
