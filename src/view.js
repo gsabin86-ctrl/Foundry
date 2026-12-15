@@ -73,6 +73,21 @@ function lens(m,j,z){
  if(!isQC(m.route[j]))return [stageX(j,m.route.length,m),1.261,z+(finishStaffed(m,j)?.62:.045),2.437,.307,finishStaffed(m,j)?.852:.353];
  return [stageX(j,m.route.length,m),1.358,z,1.49,.36,.235]
 }
+// The magazine and exchange view share the exact live pose. Fit between
+// the readout and scrubber, with a lateral offset on wide screens.
+function changerShot(v,width,height,aspect){
+ const {enclosure:side,handoff,engine}=v,short=height<=590;
+ const beside=short||width>945&&aspect>1.29;
+ const edge=short?Math.min(328,width*.4):beside?462:0;
+ const reserved=short?194:beside?282:476;
+ const viewport=Math.max(short?145:210,height-reserved),fit=previewFit(v,aspect);
+ const [span,rise,minimum,x,y]=side?[1.63,1.48,1.82,-installed(v.m).w/2+.19,.407]:
+    handoff?[1.075,.52,.73,-.492,.089]:[1.48,1.19,1.57,-.54,.363];
+ const frame=Math.max(minimum,span*height/(width-edge)/fit,rise*height/viewport/fit);
+ v.target.set(mx+x,engine.cut.changerY+y,v.z+.024);
+ return {inside:!side,height:frame,offsetX:-.47*edge,offsetY:short?30:beside?61:-46,
+   lamp:side?[-.72,.43,-.34]:handoff?[-.036,-.28,.57]:[-.652,.41,.578]}
+}
 export class View{
  constructor(el,onSelect,onDrop,leave,feedback){
   this.el=el;this.onSelect=onSelect;this.onDrop=onDrop;this.feedback=feedback;
@@ -173,7 +188,9 @@ export class View{
         const k=1/(this.height*v.zoom);
         v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
       }else{
-        v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.gang?-.38:v.robot?-.32:.035,1.21)
+        const magazine=v.service&&v.engine.cut.findChange;
+        v.yaw=clamp(v.yaw-dx*.006,magazine?-2.45:-.95,.95);
+        v.angle=clamp(v.angle+dy*.005,magazine||v.gang?-.38:v.robot?-.32:.035,1.21)
       }
     }else if(this.walk){this.look-=dx*.0053;this.dip=clamp(this.dip-dy*.0053,-1.25,1.24)}
     else if(d.pan){
@@ -701,11 +718,12 @@ export class View{
   const target=new V(x,y,cz);
   const v=this.study={m,j,z,final,machine,enclosure,robot,tender,frame,engine,sample,target,frameHeight,yawHome:yaw,angleHome:angle,phase:robot||machine&&m.kind==='swiss'?0:.035,speed:1,playing:true,
     duration:robot||final||j>=0?sample.duration(j):(engine.cut.duration||14),saved:{...sample},layers:this.layers};
-  const changer=machine&&!!engine.cut.findChange;
+  const changer=(machine||enclosure)&&!!engine.cut.findChange;
   v.home=()=>{
     if(changer&&!v.service)target.set(x,y,cz);
     Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
-    if(changer&&v.service)Object.assign(v,{angle:.14,yaw:.31})
+    if(changer&&v.service)Object.assign(v,enclosure?{angle:-.125,yaw:-1.414}:
+      v.handoff?{angle:-.213,yaw:.102}:{angle:-.106,yaw:-.562});
     if(v.gang)Object.assign(v,{angle:-.21,yaw:.87})
   };
   v.home();
@@ -721,8 +739,25 @@ export class View{
     v.opening=0;
     this.poseDoor(engine,0)
   }
-  const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':changer?'Watch changer':'View headstock';
+  const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':changer?enclosure?'View magazine':'Watch changer':'View headstock';
+  const changeView=()=>{
+    const cutaway=machine&&v.service&&!v.handoff;
+    engine.cover.sideWall.visible=engine.cut.magazineCover.visible=!cutaway;
+    gang.hidden=enclosure||!v.service;
+    gang.textContent=v.handoff?'View carousel':'View handoff';
+    v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true;
+    if(!v.service){
+      this.taskLight.position.copy(target).add(enclosure?new V(.55,.584,d*.24):new V(.424,.596,.54));
+      this.sun.position.copy(target).add(new V(-1.375,2.155,1.234).multiplyScalar(enclosure?2.25:1));
+      this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
+    }
+  };
   gang.onclick=()=>{
+    if(changer){
+      v.handoff=!v.handoff;
+      changeView();
+      return
+    }
     v.gang=!v.gang;v.service=false;
     engine.cut.partition.cover.visible=true;
     gang.textContent=v.gang?'Back to cutting area':'View gang';
@@ -740,7 +775,11 @@ export class View{
     if(changer){
       // A deliberate request can find the change in a long program. If
       // already studying one, retain its exact pose, including on pause.
-      if(v.service)v.phase=engine.cut.findChange(v.phase)
+      if(v.service)v.phase=engine.cut.findChange(v.phase);
+      v.handoff=false;
+      access.textContent=v.service?enclosure?'Front view':'Back to cutting area':alternate;
+      changeView();
+      return
     }else if(!robot)engine.cut.partition.cover.visible=!v.service;
     access.textContent=v.service?robot?'Follow part':'Back to cutting area':alternate;
     v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
@@ -786,6 +825,7 @@ export class View{
   document.getElementById('cycleHead').onclick=null;
   if(v.engine.cover.hatch)this.poseDoor(v.engine,v.engine.opening);
   v.engine.cover.visible=true;
+  if(v.engine.cut.magazineCover)v.engine.cover.sideWall.visible=v.engine.cut.magazineCover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
   Object.assign(v.sample,v.saved);
   this.layers=v.layers;this.syncPipes();this.delta=0;this.taskLight.intensity=0;this.taskLight.color.set(0xe5f6ff);
@@ -836,23 +876,10 @@ export class View{
   const swiss=machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
     machine?engine.cut.camera?.(phase,v.gang):null;
   if(swiss)target.set(mx+swiss.x,swiss.y??1.247,v.z+swiss.z);
-  // Frame the full wheel from its high rim to the arm at full extension.
-  // Frame it beside the readout on a wide screen or below it on a phone.
-  let changer;
-  if(machine&&v.service&&engine.cut.findChange){
-    const short=this.height<=590,beside=short||this.width>945&&c.aspect>1.29;
-    const edge=short?Math.min(328,this.width*.4):beside?462:0;
-    // Allow for the readout, scrubber and view buttons. Phones in
-    // portrait stack the picture between them, landscape fits beside.
-    const reserved=short?194:beside?282:476;
-    const viewport=Math.max(short?145:210,this.height-reserved);
-    const fit=previewFit(v,c.aspect);
-    const height=Math.max(beside?1.49:1.24,1.5*this.height/(this.width-edge)/fit,1.09*this.height/viewport/fit);
-    const scale=height*fit/this.height;
-    const center=.36+scale*(short?-30:beside?-61:46);
-    target.set(mx-.485-.47*edge*scale,engine.cut.changerY+center,v.z+.024);
-    changer={inside:true,height}
-  }
+  const changer=(machine||v.enclosure)&&v.service&&engine.cut.findChange?
+    changerShot(v,this.width,this.height,c.aspect):null;
+  if(changer)c.setViewOffset(this.width,this.height,changer.offsetX,changer.offsetY,this.width,this.height);
+  else if(c.view?.enabled)c.clearViewOffset();
   // A steady aisle view keeps the operator in frame while the spindle cuts.
   const aisle=v.robot&&v.service;
   if(aisle)target.set(mx-.83,1.27,v.z+1.29);
@@ -864,17 +891,17 @@ export class View{
   }
   const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
     v.robot?track(v,phase*v.duration):transfer||changer||swiss,inside=machine||shot?.inside;
-  const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),v.gang?-.38:.032,1.43);
+  const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),changer||v.gang?-.38:.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
     this.taskLight.color.set(shot.reverse?0xffeedc:0xe5f6ff);
     this.taskLight.intensity=inside?1.38:2.05;
-    this.taskLight.position.copy(target).add(shot.reverse?new V(.583,.68,-.826):inside?new V(.424,.596,.54):new V(-.467,1.07,1.233));
+    this.taskLight.position.copy(target).add(changer?new V(...changer.lamp):shot.reverse?new V(.583,.68,-.826):inside?new V(.424,.596,.54):new V(-.467,1.07,1.233));
     this.sun.position.copy(target).add(new V(-2.57,4.03,2.31));
     this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
   }
   const range=height*previewFit(v,c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
-  c.near=Math.max(.018,range-(shot?.reverse?.49:shot?.cross?.898:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
+  c.near=Math.max(.018,range-(changer&&v.enclosure?.53:shot?.reverse?.49:shot?.cross?.898:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();

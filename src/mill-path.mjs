@@ -101,13 +101,15 @@ const changeSeconds=2.8,engage=.61,ungrip=2.19;
 function changer(t){
  const motion=(a,b)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u)};
  const flip=Math.PI*motion(1.15,1.65);
- const stage=t<engage?'Present tool pocket':t<.9?'Grip holders':t<.98?'Release drawbar':
+ const stage=t<.15?'Open magazine shutter':t<engage?'Present tool pocket':t<.9?'Grip holders':t<.98?'Release drawbar':
    t<1.15?'Withdraw tools':t<1.65?'Swap tools':t<1.82?'Seat tools':
-   t<1.9?'Clamp drawbar':t<ungrip?'Clear changer arm':'Stow tool pocket';
+   t<1.9?'Clamp drawbar':t<ungrip?'Clear changer arm':t<2.65?'Stow tool pocket':'Close magazine shutter';
  return {stage,flip,
    arm:flip+Math.PI/2*(1-motion(engage,.9)+motion(1.9,ungrip)),
-   drop:.0505*(motion(.98,1.15)-motion(1.65,1.82)),
-   pocket:-Math.PI/2*(1-motion(.045,.53)+motion(2.27,2.755)),
+   // Both pull studs must clear the seats before the 180° swing.
+   drop:.064*(motion(.98,1.15)-motion(1.65,1.82)),
+   shutter:motion(0,.15)-motion(2.65,2.8),
+   pocket:-Math.PI/2*(1-motion(.15,.55)+motion(2.25,2.65)),
    manifold:Math.PI/2*(motion(.045,.47)-motion(2.33,2.755))}
 }
 // A 30 + 1 random-pocket magazine. The two-tool jobs alternate identical
@@ -132,17 +134,21 @@ function magazineAt({first,last,duration},part,time){
  return {slot,slots,spindle,angle,pocket:pocket+1,indexing:u<1&&time>=begin,
    incoming:(next+1)%4,outgoing:next%4}
 }
+// The enclosure aperture, port and Z motion use one height reference.
+export function millLayout(m){
+ const {h,w,travel}=machineSize(m),stockY=m.kind==='five'?1.191:1.073;
+ const zHome=Math.min(travel[2]-40,Math.floor((h-stockY-.851-.285)/millScale));
+ const exchangeZ=zHome-25,changeY=stockY+exchangeZ*millScale;
+ return {stockY,zHome,exchangeZ,changeY,wallX:-w/2+.133,
+   windowBottom:changeY-.14,windowTop:changeY+.871,windowWidth:.842}
+}
 // Compile the actual block times. The spindle starts during the first
 // positioning move. Every engagement begins at full spindle speed, and
 // the spindle stops at an integral turn before the changer takes over.
 function timeline(m){
  const {paths,holes}=millFeatures(m),speeds=cutData(m,paths[0],holes[0]);
  const blocks=[],motors=[],rapidIPM=rapidLimit(m);
- // From stock zero, reserve travel below the datum and clearance for
- // the full head casting and work lights under the enclosure lid.
- const {h,travel}=machineSize(m),stockY=m.kind==='five'?1.191:1.073;
- const zHome=Math.min(travel[2]-40,Math.floor((h-stockY-.851-.285)/millScale));
- const exchangeZ=zHome-25;
+ const {stockY,zHome,exchangeZ}=millLayout(m);
  let clock=0,done=0,at={X:0,Y:0,Z:park,B:0,C:0},tool=0;
  const move=(seconds,target,stage,params={})=>{
    if(seconds<=0)return;

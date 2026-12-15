@@ -55,6 +55,7 @@ checks/*
 !checks/crew-status.mjs
 !checks/crew-ui.mjs
 !checks/carousel-ui.mjs
+!checks/magazine-window.mjs
 !checks/cross-*.mjs
 !checks/cart-*.mjs
 !checks/carry.mjs

@@ -152,26 +152,71 @@ function toolChanges(m,program){
  const {h,travel}=machineSize(m);
  assert(zHome<=travel[2]-40&&stockY+zHome*mm+.851<h-.2615);
  assert(exchangeZ>300&&exchangeZ===zHome-25);
- const station=new T.Group(),update=tooling(station,m,0);
+ const home=stockY+exchangeZ*mm,deck=home+.107,portX=-.624;
+ const station=new T.Group(),update=tooling(station,m,stockY);
  const holders=[0,1,2,3].map(j=>station.getObjectByName('Holder '+j));
  const arm=station.getObjectByName('Transfer arm'),wheel=station.getObjectByName('30-pocket carousel');
- assert(wheel.position.y+.374+stockY<h-.2615);
+ const axis=station.getObjectByName('Magazine axis'),divider=station.getObjectByName('Magazine divider');
+ const shutter=station.getObjectByName('Magazine shutter');
+ assert(axis&&divider&&shutter&&wheel.parent===axis);
  const pots=[5,15,25].map(i=>station.getObjectByName('Pocket '+i));
- const mount=new T.Vector3();
+ const mount=new T.Vector3(),tip=new T.Vector3(),direction=new T.Vector3(),center=new T.Vector3();
+ const position=o=>center.setFromMatrixPosition(o.matrixWorld);
+ let closedZ;
  const set=(t,part=0)=>{
    const pose=millPose(t/duration,m,part);
    update(pose);station.updateMatrixWorld();
+   const {magazine:mag,change:c}=pose,open=c?c.shutter:0;
+   assert(open>=0&&open<=1);
+   if(mag.indexing||!c)near(open,0);
+   near(axis.rotation.y,-Math.PI/2);
+   near(direction.set(0,0,-1).transformDirection(wheel.matrixWorld).x,1);
+   assert(position(wheel).y+.374<h-.2615);
+   closedZ??=position(shutter).z;
+   near(position(shutter).z,closedZ+.116*open);
+   for(const [i,pot] of pots.entries()){
+     const selected=c&&i===mag.slot,angle=selected?c.pocket:-Math.PI/2;
+     near(pot.rotation.x,angle);
+     // The tool and socket have different parents. Check both the tip
+     // and the axis in world space, even when the wheel is indexing.
+     tip.set(0,-.306,0).applyMatrix4(pot.matrixWorld);
+     const tool=holders[mag.slots[i]];
+     if(!selected||!c.drop){
+       near(tip.distanceTo(position(tool)),0);
+       direction.set(0,-1,0).transformDirection(tool.matrixWorld);
+       near(direction.x,Math.sin(angle));near(direction.y,-Math.cos(angle));near(direction.z,0)
+     }
+     if(!selected||angle<=-Math.PI/2){
+       // Even the largest flange must remain above the compartment floor.
+       assert(tip.y-.0275>deck+.004);
+       near(tip.x,portX-.153)
+     }else{
+       near(open,1);near(tip.z,0);
+       assert(tip.x-.0275>-.806&&tip.x+.0275<-.577);
+       if(angle===0){near(tip.x,portX);near(tip.y,home)}
+     }
+   }
    return pose
  };
+ // Probe the physical floor and shutter separately. The opening spans
+ // the whole pivot arc, including the cutter before it points down.
+ const solid=(object,x,z)=>{
+   const ray=new T.Raycaster(new T.Vector3(x,home+.13,z),new T.Vector3(0,-1,0),0,.05);
+   return ray.intersectObject(object,true).length>0
+ };
+ set(0);
+ for(const x of [portX,-.77]){
+   assert(solid(shutter,x,0));
+   for(const z of [-.035,0,.035])assert(!solid(divider,x,z));
+   for(const z of [-.058,.058])assert(solid(divider,x,z))
+ }
+ set(first.start+.35);
+ assert(!solid(shutter,portX,0)&&!solid(shutter,-.77,0));
  for(let part=0;part<6;part++){
    const end=set(duration,part).magazine;
    assert.deepEqual(set(0,part+1).magazine,end);
    const at=set(first.end+.5,part).magazine;
    assert(at.indexing&&at.spindle===at.outgoing);
-   for(const [i,pot] of pots.entries()){
-     mount.set(0,-.306,0).applyMatrix4(pot.matrixWorld);
-     near(mount.distanceTo(holders[at.slots[i]].position),0)
-   }
    const before=wheel.rotation.z;
    set(first.end+.7,part);assert(wheel.rotation.z<before);
    for(const p of pots)near(p.rotation.x,-Math.PI/2);
@@ -180,6 +225,21 @@ function toolChanges(m,program){
      assert.equal(s.slots[s.slot],s.incoming);
      assert.equal(s.spindle,s.outgoing);
      assert.equal(s.spindle%2,b.tool);
+     // Follow the drive keys, not just the tool axes. Withdrawal and
+     // reseating are straight moves and cannot turn either holder in its
+     // socket. Both keys turn together during the half-turn of the arm.
+     const pair=[holders[s.outgoing],holders[s.incoming]];
+     set(b.start+.35,part);set(b.start+.9,part);
+     const keys=pair.map(tool=>tool.getWorldQuaternion(new T.Quaternion()));
+     for(const dt of [1.06,1.15,1.4,1.65,1.74,1.9]){
+       const {change}=set(b.start+dt,part);
+       const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),change.flip);
+       for(const [i,tool] of pair.entries()){
+         const key=tool.getWorldQuaternion(new T.Quaternion());
+         near(key.angleTo(turn.clone().multiply(keys[i])),0)
+       }
+     }
+     set(b.start+2.45,part);
      const t=set(b.end-.01,part).magazine;
      assert.equal(t.slots[s.slot],s.outgoing);
      assert.equal(t.spindle,s.incoming);
@@ -199,9 +259,17 @@ function toolChanges(m,program){
      const t=(j+.5)/100,p=set(start+t),c=p.change;
      assert(c&&p.axes.Z===exchangeZ&&(t>=2.19||p.rpm===0)&&!p.magazine.indexing&&!p.contact&&!p.rapid);
      near(p.changeSeconds,b.seconds);
+     if(t<.15||t>2.65){
+       assert(c.shutter>0&&c.shutter<1);
+       near(c.pocket,-Math.PI/2)
+     }else near(c.shutter,1);
+     if(t>.15&&t<.55||t>2.25&&t<2.65)assert(c.pocket>-Math.PI/2&&c.pocket<0);
      if(t>=.61&&t<=2.19){
        near(p.rpm,0);near(c.pocket,0);near(c.manifold,Math.PI/2)
      }
+     if(t<.98||t>1.82)near(c.drop,0);
+     else if(t>1.15&&t<1.65)near(c.drop,.064);
+     else assert(c.drop>0&&c.drop<.064);
      if(t>=.9&&t<=1.9){
        // Each lifted holder follows its own physical fork. Neither
        // swaps sides in one frame or detaches while the arm rotates.
@@ -212,12 +280,13 @@ function toolChanges(m,program){
          near(mount.y,holder.position.y+.07075);
          const halfWidth=.09*Math.abs(Math.cos(p.rotate))+.062*Math.abs(Math.sin(p.rotate));
          const height=.079*(Math.cos(p.tilt)-1)+halfWidth*Math.abs(Math.sin(p.tilt));
-         assert(holder.position.y>height+.02);
-         if(t>1.15&&t<1.65)assert(holder.position.y+.129<exchangeZ*mm+.091)
+         near(holder.position.y,home-c.drop);
+         assert(holder.position.y>stockY+height+.02);
+         if(t>1.15&&t<1.65)assert(holder.position.y+.129<home+.091)
        }
      }else{
        const active=t<.9?out:next,idle=t<.9?next:out;
-       near(active.position.x,0);near(active.position.z,0);
+       near(active.position.x,0);near(active.position.z,0);near(active.position.y,home);
        mount.set(0,-.306,0).applyMatrix4(cup.matrixWorld);
        near(mount.distanceTo(idle.position),0)
      }
@@ -247,7 +316,7 @@ for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries
      assert(b.seconds>0&&mid.rpm<=8100);
      assert.equal(mid.rapid,!!b.motion);
      if(b.exchange){
-       near(mid.rpm,0);near(mid.change.drop,.0505);
+       near(mid.rpm,0);near(mid.change.drop,.064);
        assert.equal(mid.stage,'Swap tools');
        assert(motors[b.tool].stop<=b.start+.61+1e-7)
      }

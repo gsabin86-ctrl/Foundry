@@ -17,7 +17,12 @@ async function check(mobile=false){
  page.on('pageerror',e=>errors.push(e.message));
  const el=id=>page.locator(id),hit=id=>mobile?el(id).tap():el(id).click();
  const frame=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
- const stock=el('#cycleStock'),head=el('#cycleHead');
+ const stock=el('#cycleStock'),head=el('#cycleHead'),handoff=el('#cycleGang');
+ async function capture(view){
+   if(process.env.CAPTURE_CAROUSEL!=='1')return;
+   const suffix=mobile&&view!=='landscape'?'-mobile':'';
+   await page.screenshot({path:'checks/ai-'+view+suffix+'.png',animations:'disabled'})
+ }
  async function scrub(seconds,action){
    await el('#cycleTime').evaluate((bar,u)=>{
      bar.valueAsNumber=Math.round(+bar.max*u);
@@ -47,10 +52,22 @@ async function check(mobile=false){
  assert(z>rise.from.Z&&z<rise.to.Z,'Head is rising toward the home position');
  assert.match(await scrub(first.start+.3,'Present tool pocket'),/Loading T02-A/);
  assert.equal(Number(await el('#axisZ').textContent()),exchangeZ);
+ // Stop at the last slider tick before the double arm starts turning.
+ await scrub(first.start+1.149,'Withdraw tools');
+ const instant=await el('#cycleTime').inputValue();
+ assert.equal(await handoff.innerText(),'View handoff');
+ await hit('#cycleGang');
+ await frame();
+ assert.equal(await handoff.innerText(),'View carousel');
+ assert.equal(await el('#cycleTime').inputValue(),instant);
+ assert.equal(await el('#cycleAction').innerText(),'Withdraw tools');
+ await capture('handoff');
+ await hit('#cycleGang');
+ await frame();
+ assert.equal(await handoff.innerText(),'View handoff');
+ assert.equal(await el('#cycleTime').inputValue(),instant);
  assert.match(await scrub(first.start+first.seconds/2,'Swap tools'),/Pocket 05 \/ 30/);
- if(process.env.CAPTURE_CAROUSEL==='1'){
-   await page.screenshot({path:mobile?'checks/ah-carousel-mobile.png':'checks/ah-carousel.png',animations:'disabled'})
- }
+ await capture('carousel');
  assert.match(await scrub(first.end-.3,'Stow tool pocket'),/Returning T01-A/);
  const next=await scrub(first.end+.5);
  assert.match(next,/Pocket 15 \/ 30/);
@@ -60,12 +77,23 @@ async function check(mobile=false){
    await frame();
    assert(await stock.isVisible());
    assert.equal(await stock.innerText(),next);
-   if(process.env.CAPTURE_CAROUSEL==='1')await page.screenshot({path:'checks/ah-landscape.png'})
+   await capture('landscape')
  }
  await hit('#cycleHead');
  await frame();
  assert.equal(await head.innerText(),'Watch changer');
  assert.equal(await stock.innerText(),next,'Returning to the cutaway preserves the selected instant');
+ if(mobile)await page.setViewportSize({width:390,height:844});
+ await hit('#cycleModes button:text-is("Exterior")');
+ assert.equal(await head.innerText(),'View magazine');
+ await hit('#cycleHead');
+ assert.equal(await head.innerText(),'Front view');
+ assert.equal(await scrub(first.retract-.5),index);
+ await capture('side');
+ assert.match(await scrub(first.start+.3,'Present tool pocket'),/Loading T02-A/);
+ assert.equal(await scrub(first.end+.5),next);
+ await hit('#cycleHead');
+ assert.equal(await head.innerText(),'View magazine');
  await hit('#cycleClose');
  await page.close()
 }
@@ -73,5 +101,5 @@ try{
  await check();
  await check(true);
  assert.deepEqual(errors,[]);
- console.log('Desktop and mobile mill preview: preselection, Z retract, exchange and next pocket passed.')
+ console.log('Desktop and mobile mill preview: carousel, tool handoff and exterior magazine passed.')
 }finally{await browser.close()}

@@ -5,7 +5,7 @@ import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {millPose,millProgram,millFeatures,millScale,pocketCount,jobPockets} from './mill-path.mjs';
+import {millPose,millProgram,millFeatures,millScale,pocketCount,jobPockets,millLayout} from './mill-path.mjs';
 import {flutes} from './mill-rates.mjs';
 import {millStock} from './mill-stock.js';
 import {warmSpindle} from './spindle-warmup.mjs';
@@ -110,9 +110,11 @@ function mount(five,color,columnTop){
    for(let i=0;i<12;i++)socket(b,s*.306,.719,-.59+.107*i,.014);
    b.box(.829*s,.647,0,.315,.13,1.435,rail,0,0,.37*s);
    for(let i=0;i<17;i++)b.box(.862*s,.68,-.624+.074*i,.19,.025,.023,graphite,0,0,.37*s);
-   const lightZ=s<0?-.39:-.192,length=s<0?.54:1.056;
-   b.soft(.91*s,2.07,lightZ,.135,.094,length,graphite,0,0,.54*s);
-   b.glow(.89*s,2.02,lightZ,.098,.017,length-.062,0xf0faff)
+   // The left wall is occupied by the magazine and its viewing tunnel.
+   if(s>0){
+     b.soft(.91,2.07,-.192,.135,.094,1.056,graphite,0,0,.54);
+     b.glow(.89,2.02,-.192,.098,.017,.994,0xf0faff)
+   }
  }
  // The Y saddle carries both X ways and the table.
  const saddle=new Parts(),table=new Parts();
@@ -411,7 +413,7 @@ function holder(profile,teeth){
  edges.scale.setScalar(1/hardware);
  return tool
 }
-// The carousel is viewed from the operator side. The selected pot at
+// The carousel faces the left service window. The selected pot at
 // six o'clock tips down about its tangential pin to meet the double arm.
 const rotorRadius=.338,rotorPitch=tau/pocketCount;
 let dial;
@@ -468,7 +470,7 @@ function carousel(){
    drum.box(x,y,.116+len/2,d*.33,d+.001,len*.89,rail,0,0,a)
  }
  // Fixed servo and center bearing, supported from the back casting.
- drive.box(0,0,-.344,.219,.243,.441,graphite);
+ drive.box(0,0,-.17,.219,.243,.095,graphite);
  drive.tube(0,0,-.119,.312,.045,rail,'z');
  drive.tube(0,0,-.078,.193,.069,ink,'z');
  drive.tube(0,0,.016,.246,.028,steel,'z');
@@ -495,6 +497,73 @@ function socketPot(pivot){
  cup.tube(0,.289-pivot,0,.093,.009,orange);
  const pot=cup.done();pot.scale.setScalar(hardware);return pot
 }
+// The dry tool compartment is above a slotted divider. The outer sill
+// slopes down toward the left viewing window, including on wider mills.
+function magazineBay(m,level){
+ const {wallX,windowBottom,changeY}=millLayout(m);
+ const deck=new Parts(),door=new Parts(),casework=new Parts(),skin=new Parts();
+ const left=-.846,right=-.407,wall=wallX+.064,span=right-wall,mid=(right+wall)/2;
+ const lower=windowBottom-changeY;
+ const floor=(x0,x1,z0,z1)=>deck.box((x0+x1)/2,.107,(z0+z1)/2,x1-x0,.008,z1-z0,rail);
+ // This opening follows the *arc* of a pivoting cutter as well as its
+ // final vertical axis. Fixed lands on both sides support the slide.
+ floor(left,right,-.426,-.047);floor(left,right,.047,.426);
+ floor(left,-.806,-.047,.047);floor(-.577,right,-.047,.047);
+ // Folded deck edges stop short of the slide and transfer arm.
+ deck.box((left+right)/2,.099,.426,right-left,.021,.006,graphite);
+ deck.box(left,.099,0,.005,.021,.853,rail);
+ deck.box((left+right)/2,.11,.427,right-left,.003,.007,bright);
+ for(let i=0;i<5;i++)socket(deck,left+.026+i*.096,.099,.43,.008,'z');
+ for(const sign of [-1,1]){
+   deck.box(-.6915,.112,sign*.052,.239,.002,.008,bright);
+   deck.box(-.6915,.102,sign*.052,.24,.002,.008,graphite);
+   const x=sign<0?-.82:-.563;
+   deck.box(x,.098,.058,.014,.011,.244,graphite);
+   deck.box(x,.091,.058,.023,.004,.244,bright);
+   for(const z of [-.041,.157])deck.tube(x,.088,z,.008,.003,ink)
+ }
+ door.box(0,0,0,.241,.008,.106,steel);
+ door.box(0,-.0046,-.048,.232,.001,.007,orange);
+ door.box(0,-.0046,.048,.232,.001,.007,graphite);
+ const shutter=door.done(),divider=deck.done();
+ divider.name='Magazine divider';divider.position.y=level;
+ shutter.name='Magazine shutter';shutter.position.set(-.6915,level+.098,0);
+ // Inner bulkhead, roof, rear return and inboard servo support.
+ skin.box(right,.493,0,.015,.781,.871,0x4e6372);
+ skin.box(mid,.884,0,span,.012,.88,graphite);
+ casework.box((left+right)/2,.492,-.432,right-left,.78,.014,0x334653);
+ skin.box((left+wall)/2,.492,-.432,left-wall,.78,.014,0x334653);
+ casework.box(-.433,.492,-.256,.04,.165,.548,rail);
+ casework.box(-.433,.492,-.399,.045,.764,.048,graphite);
+ for(const s of [-1,1]){
+   casework.box(-.445,.491+s*.134,0,.047,.026,.269,graphite);
+   for(const z of [-.38,.38])skin.tube(-.417,.491+s*.306,z,.022,.008,steel,'x')
+ }
+ // These skins come away only for the internal changer study. Keep
+ // the floor and functioning port in both the overview and close-up.
+ const run=left-wall;
+ skin.box((left+wall)/2,(.107+lower)/2,0,Math.hypot(run,.107-lower),.009,.86,0x667681,0,0,Math.atan2(.107-lower,run));
+ skin.fold(mid,.492,.431,span,.777,.016,ivory);
+ skin.box(mid,.132,.441,span,.043,.006,blue);
+ skin.box(mid,.492,-.416,span,.76,.011,0x546575);
+ for(const s of [-1,1]){
+   skin.box((left+wall)/2,.484,s*.429,run,.8,.009,graphite);
+   skin.box(wall+.016,.369,s*.424,.04,1.03,.011,rail);
+   // Close the triangular sides of the flared sill.
+   const shape=new T.Shape();
+   shape.moveTo(wall,lower);shape.lineTo(left,.107);shape.lineTo(wall,.107);shape.closePath();
+   const side=mesh(skin.root,new T.ShapeGeometry(shape),material(rail,.38,.32));
+   side.material.side=T.DoubleSide;side.position.z=s*.427;
+   skin.box(-.84,.849,s*.37,.022,.031,.067,ink);
+   skin.glow(-.84,.832,s*.37,.018,.004,.057,0xccf5ff);
+   for(const y of [.181,.81])socket(skin,mid+s*(span/2-.028),y,.442,.015,'z')
+ }
+ if(globalThis.document)skin.sign('ATC    /    30 + 1',right-.174,.203,.442,.228,.04,'#f8fafb','#273441');
+ const panel=skin.done(),housing=casework.done();
+ panel.name='Magazine covers';housing.name='Magazine compartment';
+ panel.position.y=housing.position.y=level;
+ return {shutter,divider,panel,housing}
+}
 // Both holders are gripped at the flange, lowered clear of the gauge
 // line, interchanged and reseated. Tool lengths share the same offset.
 export function tooling(station,m,top){
@@ -519,7 +588,7 @@ export function tooling(station,m,top){
  bay.box(-reach,.246,0,.088,.108,.087,steel);
  bay.tube(-reach,.189,0,.079,.015,graphite);
  bay.box(-reach,.396,-.562,.113,.126,1.03,rail);
- arm.tube(0,.085,0,.051,.169,bright);
+ arm.tube(0,.109,0,.051,.217,bright);
  arm.tube(0,0,0,.103,.044,graphite);arm.tube(0,-.022,0,.082,.007,steel);
  for(let j=0;j<8;j++)arm.tube(.032*Math.sin(j*tau/8),-.026,.032*Math.cos(j*tau/8),.011,.005,ink);
  const housing=bay.done(),swing=arm.done();
@@ -531,40 +600,45 @@ export function tooling(station,m,top){
  for(const part of [housing,swing,...tools])part.scale.setScalar(hardware);
  housing.position.y=top+home;
  const radius=reach*hardware,hinge=pivot*hardware;
- const {wheel,drive}=carousel();
- wheel.position.set(-2*radius,top+home+hinge+rotorRadius,0);
- drive.position.copy(wheel.position);
+ const {wheel,drive}=carousel(),axis=new T.Group();
+ axis.name='Magazine axis';
+ axis.rotation.y=-Math.PI/2;
+ axis.position.set(-2*radius,top+home+hinge+rotorRadius,0);
+ axis.add(wheel,drive);
+ const chamber=magazineBay(m,top+home);
  const pots=jobPockets.map(i=>{
    const a=i*rotorPitch,pot=socketPot(pivot);
    pot.name='Pocket '+(i+1);
    pot.position.set(rotorRadius*Math.sin(a),-rotorRadius*Math.cos(a),0);
    wheel.add(pot);return pot
  });
- station.add(wheel,drive,housing,swing,...tools);
+ station.add(axis,housing,swing,...tools,chamber.divider,chamber.shutter,chamber.housing,chamber.panel);
  return pose=>{
    const {change:c,magazine:mag}=pose;
    wheel.rotation.z=mag.angle;
+   chamber.shutter.position.z=.116*(c?.shutter??0);
    swing.position.set(-radius,top+home+.1415*hardware-(c?.drop||0),0);
    swing.rotation.y=(mag.outgoing%2)*Math.PI+(c?c.arm:Math.PI/2);
    const active=tools[mag.spindle];
    active.position.set(0,top+pose.tip,0);
-   active.rotation.set(0,pose.spin+(mag.spindle%2)*Math.PI,0);
+   active.rotation.set(0,pose.spin,0);
    pots.forEach((pot,i)=>{
-     const a=jobPockets[i]*rotorPitch,angle=a+mag.angle;
+     const a=jobPockets[i]*rotorPitch;
      const away=c&&mag.slot===i?c.pocket:-Math.PI/2;
      pot.rotation.set(away,0,a,'ZXY');
      const tool=tools[mag.slots[i]];
-     tool.rotation.set(away,0,angle,'ZXY');
-     // The holder's tip stays a fixed distance from its pocket hinge.
-     tool.position.set(0,-hinge,0).applyQuaternion(tool.quaternion)
-       .add(wheel.position);
-     tool.position.x+=rotorRadius*Math.sin(angle);
-     tool.position.y-=rotorRadius*Math.cos(angle)
+     // Express the hinge and its tool in the station frame. During the
+     // swing the arm takes over at precisely the same seated pose.
+     tool.quaternion.copy(axis.quaternion).multiply(wheel.quaternion);
+     tool.position.copy(pot.position).applyQuaternion(tool.quaternion).add(axis.position);
+     tool.quaternion.multiply(pot.quaternion);
+     tool.rotateY(-Math.PI/2); // Seat the keys opposite the oriented spindle.
+     tool.translateY(-hinge)
    });
    if(c?.drop>0){
      for(const k of [1,-1]){
        const tool=tools[k===1?mag.outgoing:mag.incoming];
-       tool.rotation.set(0,(mag.outgoing%2)*Math.PI+c.flip,0);
+       tool.rotation.set(0,(k===1?0:Math.PI)+c.flip,0);
        tool.position.set(radius*(k*Math.cos(c.flip)-1),top+home-c.drop,-k*radius*Math.sin(c.flip))
      }
    }
@@ -634,7 +708,8 @@ export function milling(m){
  const {blocks,duration,first,last,exchangeZ}=millProgram(m);
  const park=millPose(0,m);
  const findChange=u=>[first,last].some(b=>u*duration>b.retract&&u*duration<=b.end)?u:(first.retract-1.3)/duration;
- return {root,duration,findChange,changerY:base+top+exchangeZ*millScale,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null,part=m.done??0){
+ const magazineCover=station.getObjectByName('Magazine covers');
+ return {root,duration,findChange,magazineCover,changerY:base+top+exchangeZ*millScale,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null,part=m.done??0){
    const pose=millPose(phase,m,part);
    if(warmElapsed!=null||a?.poweredDown){
      // Lift the spindle and stow the changer. Leave the saved sweep,

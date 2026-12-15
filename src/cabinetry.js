@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {millLayout} from './mill-path.mjs';
 import {catalog,tag,installed} from './shop.mjs';
 
 const black=0x10161c,rubber=0x1d252d,carbon=0x273341,iron=0x44505c,steel=0x9eaab4,
@@ -53,7 +54,56 @@ function fitted(parent,shape,material,x,y,z,depth=0){
  const geo=depth?new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,bevelThickness:.003,bevelSize:.004,curveSegments:6}):new T.ShapeGeometry(shape);
  const mesh=new T.Mesh(geo,material);
  mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=!!depth;
- parent.add(mesh)
+ parent.add(mesh);return mesh
+}
+// Front-facing coordinates for the left service panel. The complete
+// assembly turns with the opening so +Z on the glass faces the aisle.
+const plexi=new T.MeshPhysicalMaterial({color:0x85b7c3,metalness:.04,roughness:.12,clearcoat:.84,
+ clearcoatRoughness:.07,transparent:true,opacity:.14,side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+function magazineSide(m,Parts){
+ const {w,h,d,color}=installed(m),{windowBottom,windowTop,windowWidth}=millLayout(m);
+ const side=new Parts(),cx=.024,y=(windowBottom+windowTop)/2,a=windowWidth,b=windowTop-windowBottom;
+ // Stamp the actual aperture through the liner and skin, then add the
+ // recessed clear panel, retainer, gasket and captive screws.
+ const panel=rounded(new T.Shape(),0,(h+.578)/2,d-.012,h-.589,.014);
+ panel.holes.push(rounded(new T.Path(),cx,y,a+.049,b+.049,.081));
+ fitted(side.root,panel,painted,0,0,-.074,.079);
+ for(const [mat,gap,lip,z] of [[enamel,.03,.052,.007],[satin,.021,.012,.019],[gasket,0,.022,.013]]){
+   const rim=rounded(new T.Shape(),cx,y,a+gap+lip,b+gap+lip,.057+(gap+lip)/2);
+   rim.holes.push(rounded(new T.Path(),cx,y,a+gap,b+gap,.057+gap/2));
+   fitted(side.root,rim,mat,0,0,z,.014)
+ }
+ const pane=fitted(side.root,rounded(new T.Shape(),cx,y,a+.012,b+.012,.061),plexi,0,0,.01);
+ pane.name='Magazine window';
+ // Fold the reveal back to the compartment on all four sides so
+ // looking up from the aisle can't expose the surrounding cabinet.
+ for(const s of sides){
+   side.box(cx,y+s*(b/2+.006),-.036,a+.024,.018,.091,iron);
+   side.box(cx+s*(a/2+.006),y,-.036,.018,b,.091,iron)
+ }
+ const cap=h-windowTop;
+ side.box(0,h-cap*.39,.009,d-.009,cap*.72,.014,carbon);
+ side.box(0,h-cap*.82,.01,d-.009,.022,.013,color);
+ for(const s of sides){
+   for(let j=-2;j<=2;j++){
+     fastener(side,cx+s*(a/2+.032),y+j*b*.211,.023,.012);
+     fastener(side,cx+j*a*.21,y+s*(b/2+.032),.023,.012)
+   }
+   const x=s*(d/2-.105);
+   side.box(x,(h+.59)/2,.007,.007,h-.605,.008,iron);
+   for(const v of [-1,0,1])fastener(side,x-s*.032,(h+.578)/2+v*(h-.8)/2,.009,.018);
+   side.tube(cx+s*(a/2+.108),y,.015,.063,.018,iron,'z');
+   side.tube(cx+s*(a/2+.108),y,.027,.049,.01,silver,'z');
+   side.box(cx+s*(a/2+.108),y,.033,.024,.005,.003,black)
+ }
+ const label=windowBottom-.109;
+ side.fold(cx,label,.015,.871,.088,.016,carbon);
+ side.box(cx-.412,label,.024,.018,.052,.005,color);
+ side.sign('TOOL MAGAZINE    /    30 + 1',cx+.012,label,.025,.764,.055,'#f6fbff','#273341');
+ slot(side,-d*.273,.707,.44,8);
+ const wall=side.done();wall.name='Left magazine wall';wall.rotation.y=-Math.PI/2;
+ wall.position.x=-w/2;
+ return wall
 }
 function door(b,x,bottom,z,w,h,dark,hand,paneHeight,paneWidth,pullHeight,swiss){
  // One stamping per leaf, a recessed polycarbonate panel, rubber seal and
@@ -316,6 +366,7 @@ export function cabinet(b,m,Parts){
    for(let k=0;k<8;k++)b.box(x,.696+k*.04,-f-.081,w/5,.011,.013,iron)
  }
  for(const s of sides){
+   if(mill&&s<0)continue;
    const x=s*(right-.038);
    {
      b.box(x,cy,0,.073,high,d,iron);
@@ -422,6 +473,12 @@ export function cabinet(b,m,Parts){
  const signal=tower(front,w,h,d);
  const cover=front.done();
  cover.signal=signal;cover.hatch=hatch;
+ if(mill){
+   cover.sideWall=magazineSide(m,Parts);
+   cover.sideWall.position.x+=b.dx;
+   cover.sideWall.position.z=b.dz;
+   b.root.add(cover.sideWall)
+ }
  cover.open=value=>doors.forEach((o,i)=>o.position.x=(i?1:-1)*.58*value);
  cover.position.set(b.dx,0,b.dz);b.root.add(cover);
  return cover

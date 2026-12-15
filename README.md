@@ -1,4 +1,4 @@
-# Foundry · Revision AH
+# Foundry · Revision AI
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -213,8 +213,9 @@ Select **VM-03 → Watch cycle → Cutaway** on the example line. Use **Rapid**,
 - **Rapid** shows the current speed of the fastest linear axis and its limit in inches per minute. Long moves reach the limit. Short moves brake earlier. B/C indexing has a separate angular speed.
 - **Rough** shows the actual tool, spindle rpm, programmed feed, axial depth per pass, width and estimated removal in cubic inches per minute. Slotting uses the full cutter width. The model accounts for entry and the overlap as a channel closes.
 - **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z.
-- **Tool change** jumps to the arm swing. For the whole sequence, open **Cutaway → Watch changer** while cutting. You can slow the preview to 0.25× or pause and scrub. Select **Back to cutting area** to follow the new tool.
-- The 30-pocket magazine preselects a tool while the mill cuts. The head rapids to Z home, stops and moves down 25 mm to the change height. The pocket tips down. The arm grips both holders, lowers them clear, turns 180°, seats them and clears the spindle. The pocket tips back up before the wheel selects the next tool.
+- In **Walk**, stand to the left of a vertical or five-axis mill and look up through the plexiglass. The numbered face of the 30-pocket carousel faces the aisle. Its drive faces the spindle. **Cycles → Exterior → View magazine** takes you to the same side and cues the first tool selection.
+- Choose **Cutaway → Watch changer** for a view inside the compartment. **View handoff** looks up at the shutter and both holders. Switch back with **View carousel** without losing your place. Slow the preview to 0.25×, pause or scrub to follow the motion.
+- The magazine indexes while the mill cuts. The head rapids to Z home and comes down 25 mm to the change position. A shutter opens in the divider and the selected pocket tips down into the machining area. The arm grips both holders, pulls them down 64 mm, turns 180° and seats both tools. Once the arm clears, the pocket pivots up with the old tool. The shutter closes before the carousel indexes again.
 - The two-tool jobs alternate matching cutter sets A and B. On the first part, pocket 05 delivers drill T02-A and takes back end mill T01-A. Pocket 15 then presents end mill T01-B for the next part. The highlighted pockets and tool IDs follow the actual holders. The other 27 positions represent stored tools.
 - The example mills use a generic 40-taper mechanism inspired by the [Haas 30+1 side-mount changer](https://www.haascnc.com/productivity/tool-changer/smtc-30-40t.html). The 180° swing takes 0.50 s within a 2.80 s exchange. The VF-2 example reaches 468 mm above stock at home and exchanges at 443 mm. Including the rapids, the last milling cut to first drilling cut takes about 5.42 s. Clearances and motion timings are simulation values.
 
