@@ -19,7 +19,7 @@ try{
  });
  await page.goto(process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href,{waitUntil:'domcontentloaded'});
  await hit('#toggle');
- assert.equal(await el('#revision').innerText(),'REV AQ');
+ assert.equal(await el('#revision').innerText(),'REV AR');
  await hit('[data-layer=air]');
  const base=await read(),rows=utilityPlan(base.plan);
  await hit('[data-trace=single]');

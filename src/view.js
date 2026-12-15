@@ -749,7 +749,7 @@ export class View{
     Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
     if(changer&&v.service)Object.assign(v,enclosure?{angle:-.125,yaw:-1.414}:
       v.handoff?{angle:-.213,yaw:.102}:{angle:-.106,yaw:-.562});
-    if(v.gang)Object.assign(v,{angle:-.21,yaw:.87})
+    if(v.gang)Object.assign(v,{angle:-.21,yaw:.43})
   };
   v.home();
   const access=document.getElementById('cycleHead');
@@ -925,8 +925,12 @@ export class View{
     this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
   }
   const range=height*previewFit(v,c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
-  // Leave room for the near mill door when looking along the cart.
-  c.near=Math.max(.018,range-(changer&&v.enclosure?.53:shot?.reverse?.49:shot?.cross?.898:shot?.pickup?2.8:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
+  // In a Swiss cutaway keep the same slice around the tool on wide
+  // and portrait screens. The latter backs the camera into the spindle.
+  const cutaway=machine&&engine.cut.partition&&!v.service;
+  const depth=cutaway?(v.gang?.146:.105):changer&&v.enclosure?.53:shot?.reverse?.49:
+    shot?.cross?.898:shot?.pickup?2.8:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36;
+  c.near=Math.max(.018,range-depth);c.far=range+(inside?2.51:18);
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();

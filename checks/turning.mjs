@@ -401,12 +401,12 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  assert(Math.abs(frame.max.x-post.min.x)<.01);
  const center=xyz(main)[1];
  assert(post.min.z>.2*unit&&post.max.z<.58*unit&&post.max.y<center+.16*unit);
- // Look up from the conveyor at both Z2 rails. Their shared support
- // belongs under the saddle, with no legs coming down onto the slats.
- for(const z of [-.17,.453]){
-   const ray=new Raycaster(new Vector3(toX(.697),center-.4,z*unit),new Vector3(0,1,0),0,.4);
+ // Look up from the conveyor, including both old support locations.
+ // The common bed must leave over 100 mm free above the chip slats.
+ for(const z of [-.11,-.17*unit,.453*unit,.11])for(const x of [toX(.697),.05,.32]){
+   const ray=new Raycaster(new Vector3(x,center-.4,z),new Vector3(0,1,0),0,.4);
    const [support]=ray.intersectObject(scene.root,true);
-   assert(support&&support.point.y>center-.14&&support.point.y<center-.388*unit,
+   assert(support&&support.point.y>center-.3&&support.point.y<center-.21,
      'The subspindle mount must clear the chip conveyor')
  }
  // Probe the former way and screw positions above and below the moving
@@ -434,7 +434,18 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
    assert(bounds.max.x>bounds.min.x&&bounds.max.x<=toX(q.rearTip)+1e-7)
  }
  const tray=new Box3().setFromObject(chute,true);
- const bridge=new Box3().setFromObject(find('Z2 saddle'),true);
+ const saddle=find('Z2 saddle'),body=find('Subspindle housing'),collet=find('Subspindle collet');
+ const bridge=new Box3().setFromObject(saddle,true);
+ const housing=new Box3().setFromObject(body,true);
+ const carrier=new Box3().setFromObject(find('Swiss gang carrier'),true);
+ // The full-size castings share the enclosure's metre scale. Keep
+ // the real workpiece and tool coordinates even in a wide shop view.
+ const envelope=housing.getSize(new Vector3());
+ assert(envelope.x>.4&&envelope.y>.29&&envelope.z>.30);
+ assert(bridge.max.z-bridge.min.z>.5&&carrier.max.y-carrier.min.y>.30);
+ const atPickup=housing.min.x+unit*(-q.subHome+q.front-q.noseGrip);
+ assert(atPickup>Math.max(carrier.max.x,tray.max.x,frontBounds.max.x));
+ assert(housing.max.z+q.dropZ*unit<.52,'Housing clears the door at ejection');
  assert(tray.max.x<bridge.min.x+unit*(-q.subHome+q.front-q.noseGrip),'The Z2 slide clears the pan even at pickup');
  for(const tool of tools){
    assert.equal(tool.parent,front);
@@ -464,6 +475,9 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
      if(face>=tip&&(!a.axial||j!==a.toolIndex))assert(Math.hypot(level-y,offset-z)>(q.radius+q.bore)*unit)
    }
    close(xyz(sub)[0],toX(a.chuck));close(xyz(sub)[2],a.subY*unit);
+   close(xyz(collet)[0],xyz(sub)[0]);close(xyz(collet)[2],xyz(sub)[2]);
+   close(xyz(body)[0],xyz(sub)[0]);close(xyz(body)[2],xyz(sub)[2]);
+   close(xyz(saddle)[0],xyz(sub)[0]);close(xyz(saddle)[2],0);
    close(result.axes.X1,2*a.x/q.scale);close(result.axes.Y1,a.gangY/q.scale);close(result.axes.Z1,-a.head/q.scale);
    close(result.axes.X2,-a.subY/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
    close(result.axes.Y2,a.backY/q.scale);
@@ -531,4 +545,4 @@ for(const kind of ['swiss','turn']){
  assert.deepEqual(scene.update(phase,time,true),live);
  close(work.rotation.x,angle)
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, housing scale, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')
