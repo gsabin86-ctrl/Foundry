@@ -2,6 +2,7 @@ import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
+import {assignCrew,crewBoundary,stepCrew,served,readPersonnel} from './personnel.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
@@ -47,7 +48,7 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {timing:2,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {timing:3,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 // Revision S used fixed sheet times per drawing and alloy. Upgrade those
@@ -63,6 +64,15 @@ const revT={
  vf5:[[79,194,87,267],[74,220,93,304],[70,198,88,268]],
  vf6:[[80,195,88,268],[75,221,93,305],[71,199,89,269]],
  five:[[80,204,94,270],[77,214,95,288],[89,212,97,291]]
+};
+// Revision U used multiple OD roughs per Swiss section. Only migrate
+// the old default for this exact combination of size, drawing and alloy.
+const revUSwiss={
+ sl8:[[14,47,18,114],[10,21,10,51],[17,41,22,105]],
+ sl12:[[14,47,18,114],[11,21,10,51],[17,41,22,105]],
+ sl20:[[14,47,18,114],[11,21,10,51],[18,41,22,105]],
+ sl32:[[15,47,18,114],[12,21,10,51],[19,41,23,105]],
+ sl38:[[15,47,18,114],[12,21,11,51],[21,41,23,105]]
 };
 export function withOps(raw,target,n,flag){
  const legacy=raw.version===1;
@@ -111,10 +121,10 @@ export function withOps(raw,target,n,flag){
    if(!['open','reset','run'].includes(m.guard))bad();
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
-   const oldTime=m.kind==='mill'||m.kind==='five'?
+   const oldTime=v.timing===3?null:v.timing===2?revUSwiss[m.size]:m.kind==='mill'||m.kind==='five'?
      v.timedMill?(revT[m.size]??revT[m.kind]):sheetTimes[m.kind]:revT[m.kind];
-   m.timing=2;
-   retime(m,v.timing!==2&&m.cycle===oldTime[m.job][m.material]);
+   m.timing=3;
+   retime(m,m.cycle===oldTime?.[m.job][m.material]);
    if(m.kind==='swiss'&&v.headDoor!=null){
      if(!['open','reset'].includes(v.headDoor))bad();
      m.headDoor=v.headDoor
@@ -123,6 +133,7 @@ export function withOps(raw,target,n,flag){
  readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
  readQC(src,target,n);readCareer(raw,target);
+ readPersonnel(raw,target);
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
  return target
 }
@@ -204,7 +215,7 @@ export function advance(p,mins){
  const old=check(),end=s.minutes+Math.max(0,mins);
  while(mins>1e-9){
    dispatch(p);
-   let step=Math.min(mins,.25);
+   let step=crewBoundary(p,Math.min(mins,.25));
    const runningTruck=driveOK(s);
    if(runningTruck&&s.run){
     const track=pathFor(p,s.run);
@@ -254,6 +265,7 @@ export function advance(p,mins){
  // Cut and lift boundaries split the interval into fractional minutes.
  // Keep their accumulated rounding error out of the saved shop clock.
  s.minutes=end;
+ if(s.personnel)assignCrew(p);
  settleCareer(p);
  return old!==check()
 }
@@ -300,6 +312,7 @@ function advanceCells(p,mins,loaders){
    // A sampled defect is held once even if the lane also has final QC.
    if(!inspect&&sample?.fail){held++;m.force=false}
    m.done+=count;m.held+=held;
+   if(!m.auto)served(s,m.id,end);
    addChips(s,m,count*getJob(m)[4]);
    s.processed+=count;s.hold+=held;
    accept(s,m,count-held);
@@ -310,8 +323,9 @@ function advanceCells(p,mins,loaders){
  for(const m of loaders){
    const a=m.stock;
    a.transfer=Math.min(1,a.transfer+mins*60/barLoadSeconds);
-   if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
+   if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m);served(s,m.id,end)}
  }
+ if(s.personnel)stepCrew(p,staffed*60);
  if(Math.floor(start/1440)!==Math.floor(end/1440))s.fluids.waterToday=0;
  s.qc.elapsed+=staffed;
  s.minutes=end;

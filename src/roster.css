@@ -1,0 +1,65 @@
+#modal:has(#roster){width:min(836px,96vw);padding:22px}
+#roster{font-size:13px;--rail:color-mix(in srgb,var(--bg) 78%,transparent);--warm:#cb681e}
+[data-theme=dark] #roster{--warm:#ffb67f}
+.rosterIntro,#roster small,#workerNote,#crewStations span{color:var(--muted);font-weight:400;line-height:1.48}
+.rosterIntro{margin:6px 0 14px;max-width:700px}
+#crewTotal{display:grid;grid-template-columns:repeat(4,1fr);padding:11px 0;background:var(--rail);border-radius:11px;border:1px solid var(--bd)}
+#crewTotal>div{display:grid;gap:1px;padding-inline:15px;border-right:1px solid var(--bd)}
+#crewTotal>div:last-child{border:0}
+#crewTotal b{font-size:18px;font-variant-numeric:tabular-nums}
+#crewTotal .needsCrew,#roster .openPost span,#crewNotice{color:var(--warm)}
+#roster small,#roster p{font-size:12px}
+.rosterGrid{display:grid;grid-template-columns:32% minmax(0,1fr);margin:17px 0;gap:19px}
+.rosterRail{border-right:1px solid var(--bd);padding-right:15px;min-width:0}
+#roster #newWorker{margin:0;padding:5px 10px;width:auto;gap:5px;font-size:13px}
+#roster button svg{width:15px;height:15px}
+#workers{display:grid;gap:4px;margin-top:11px;max-height:345px;overflow-y:auto;scrollbar-width:thin}
+#workers button{align-items:center;text-align:left;justify-content:start;font-size:13px;min-width:0;padding:9px;border:1px solid transparent;gap:10px}
+#workers button[aria-pressed=true]{color:var(--blue);background:var(--pale);border-color:color-mix(in srgb,var(--blue) 26%,transparent)}
+#workers i{display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--blue) 13%,var(--panel,#fff));font:650 12px/1 "Segoe UI",sans-serif;color:var(--blue);width:34px;height:34px;flex:none}
+#workers span,#crewStations button{display:grid;min-width:0}
+#workers b,#workers small,#crewStations span,#cellStaff span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#crewEdit{min-width:0}
+.crewFields{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px}
+.crewFields label{margin-top:0}
+#workerName,#workerRate,#workerHome{width:100%;min-width:0}
+#workerName{border:1px solid var(--bd);padding:9px;border-radius:8px}
+.crewHead{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:8px 0 3px}
+#roster .crewHead button,#simpleCrew{font-size:12px;padding:4px 6px;min-height:25px;color:var(--blue)}
+#roster #removeWorker{color:var(--warm)}
+.skillPicks,.crewChoices{display:flex;gap:6px;flex-wrap:wrap}
+#roster :is(.skillPicks,.crewChoices) label{font-size:12px;display:flex;gap:5px;margin:0;padding:6px 9px;align-items:center;border:1px solid var(--bd);border-radius:7px;cursor:pointer;line-height:1.3}
+#roster input:is([type=checkbox],[type=radio]){width:14px;min-height:14px;height:14px;margin:0;accent-color:var(--blue)}
+#roster :is(.skillPicks,.crewChoices) label:has(:checked){color:var(--blue);background:var(--pale);border-color:color-mix(in srgb,var(--blue) 38%,transparent)}
+.crewChoices{margin-top:16px}
+#roster .crewChoices label{flex:1;justify-content:center;font-weight:650;padding:9px}
+#roster .check{margin:8px 0 5px;font-size:13px}
+#workerNote{margin-top:5px}
+#crewNotice{margin:9px 0;background:var(--bg);border-radius:8px;padding:9px}
+.crewEmpty{text-align:center;padding:20px;background:var(--bg);border-radius:10px}
+.crewEmpty svg{display:block;margin:6px auto 13px;width:32px;height:32px;color:var(--blue)}
+.stationHeading{border-top:1px solid var(--bd);font-weight:650;padding-top:14px}
+#crewAssignment{padding:10px;margin-top:8px;background:var(--bg);border-radius:8px}
+#crewAssignment>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}
+#crewAssignment :is(select,span){min-width:145px;flex:1;font-size:13px}
+#crewAssignment button{font-size:12px;color:var(--blue);background:var(--pale)}
+#crewStations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,141px),1fr));gap:7px;margin-top:10px;max-height:180px;overflow:auto}
+#crewStations button{text-align:left;justify-content:stretch;gap:1px;padding:7px 10px;border-radius:8px;border:1px solid var(--bd);font-size:12px}
+#crewStations .openPost{border-style:dashed}
+#cellStaff{display:flex;justify-content:start;text-align:left;gap:7px;margin-top:9px}
+#cellStaff svg{flex-shrink:0}
+#cellStaff svg:last-child{margin-left:auto}
+@media(max-width:660px){
+ #modal:has(#roster){padding:15px}
+ #modal:has(#roster) .actions{bottom:-15px}
+ #crewTotal>div{padding-inline:6px}
+ #crewTotal b{font-size:15px}
+ #crewTotal small{font-size:10px;line-height:1.25}
+ .rosterGrid{grid-template-columns:minmax(0,1fr);gap:13px;margin-top:12px}
+ .rosterRail{padding-right:0;border:none}
+ #workers{display:flex;overflow-x:auto;max-height:none;margin-top:6px}
+ #workers button{min-width:148px;max-width:188px;flex:none;padding:7px}
+ #workers i{width:26px;height:26px;font-size:10px}
+ #workers small{font-size:11px}
+ .crewFields{grid-template-columns:minmax(0,1fr) 90px}
+}

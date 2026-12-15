@@ -28,15 +28,15 @@ function casters(b,x,z){
 }
 
 // An issued spare occupies its drawing's numbered pocket. Preserve the
-// ordering when a tool is returned and when the job has fewer than five.
+// ordering when a tool is returned. Allow six positions for a Swiss job.
 function spares(b,m){
  const tools=drawing(m).tools;
  b.fold(.181,.967,-.048,.366,.018,.318,blue);
  b.box(.181,.977,-.048,.354,.004,.305,slate);
  tools.forEach((name,i)=>{
-   const issued=spareAt(m,i),x=.041+i*.07;
-   b.fold(x,.98,-.066,.061,.005,.242,black);
-   b.sign(toolKey(i),x,.98,.079,.062,.022,issued?'white':'#c0cbd3',issued?'#008878':'#263747',0,true);
+   const issued=spareAt(m,i),pitch=.35/Math.max(5,tools.length),x=.006+(i+.5)*pitch;
+   b.fold(x,.98,-.066,pitch-.009,.005,.242,black);
+   b.sign(toolKey(i),x,.98,.079,pitch-.008,.022,issued?'white':'#c0cbd3',issued?'#008878':'#263747',0,true);
    if(!issued)return;
    const dia=Number(name.match(/Ø([\d.]+)/)?.[1]||12)/1000,y=.983+dia/2;
    if(name.includes('insert')){

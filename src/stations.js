@@ -15,7 +15,9 @@ import {work} from './ops.mjs';
 import {Parts} from './models.js';
 import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX,sawLayout,sawOrders,flatPickupY} from './drive.mjs';
-import {staffed,driveOK,hasOperator,sourceOf} from './materials.mjs';
+import {staffed,driveOK,hasOperator,sourceOf,onShift,cartCrew} from './materials.mjs';
+import {operatorAt,crewNeeded} from './personnel.mjs';
+import {crewPose} from './crew-path.mjs';
 import {ft,mx,center,tag} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
@@ -224,6 +226,7 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  moving(sawOperator.root,(o,t)=>{
    o.visible=staffed(s,'attendant');
    if(!o.visible)return;
+   sawOperator.dress(operatorAt(s,'saw'));
    const a=job()?motion():null,u=a?.outfeed||0;
    const v=u?target():null;
    const contact=ease(u,.045,.18),carry=ease(u,.22,.67);
@@ -248,7 +251,7 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
      stepX:back>0?-.69:.69,stepZ:back>0?.72:-.72})
  });
  wall(x,S.z-.209,1.521,1.21,2.186,'saw');
- flag(x+.46,2.75,z,'Saw operator','stock',()=>!staffed(s,'attendant')&&p.bays.some(m=>sawing(p,m)&&m.done<m.target))
+ flag(x+.46,2.75,z,'Saw operator',s.personnel?'personnel':'stock',()=>!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw'):p.bays.some(m=>sawing(p,m)&&m.done<m.target)))
 }
 export function stations(p,scene,add,moving,wall,flag){
  const b=new Parts(),s=p.shop,j=sawBay(p),rear=sawOrders(p).slice(0,2);
@@ -266,10 +269,24 @@ export function stations(p,scene,add,moving,wall,flag){
      placeMillStock(p,m,i,scene,add)
    }
    const h=machineSize(m).h;
-   flag(mx,h+.674,z,tag(m)+' operator','crew',()=>!hasOperator(s,m)&&m.done<m.target);
+   flag(mx,h+.674,z,tag(m)+' operator',s.personnel?'personnel':'crew',()=>!hasOperator(s,m)&&m.done<m.target&&(!s.personnel||crewNeeded(p,m.id)));
    flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
  });
  if(scene.barStages.size)barAttendant(p,scene);
+ for(const worker of s.personnel?.workers||[]){
+   const rig=person(worker.id);
+   rig.root.name='Machinist · '+worker.name;
+   moving(rig.root,(o,t)=>{
+     const m=typeof worker.at==='number'&&p.bays.find(m=>m.id===worker.at);
+     // While working, the station animates this same employee's hands.
+     o.visible=onShift(s)&&!!(worker.to!=null||worker.at==null||
+       worker.at==='saw'&&j<0||m?.auto&&!m.stock.transfer&&cartCrew(s,m)!=='operator');
+     if(!o.visible)return;
+     const a=crewPose(p,worker);
+     o.position.set(a.x,0,a.z);o.rotation.y=a.yaw;
+     rig.pose({time:t,walk:a.walk,stride:a.stride,look:.11})
+   })
+ }
  flag(home,2.578,doorZ(p),'Driver','crew',()=>!driveOK(s)&&p.bays.length);
  packingStations(p,scene,moving,wall,flag);
  add(b.done())

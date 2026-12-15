@@ -115,6 +115,8 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
 for(const kind of ['swiss','turn']){
  const p=emptyFloor(initial());insert(p,unit(kind,1));
  const m=p.bays[0];
+ // Keep the 46-second observation window clear of the next real part.
+ m.cycle=Math.max(60,m.cycle);
  m.outside=true;m.route=[];m.stock.local=m.stock.received=3;
  assert.ok(active(p.shop,m));
  const s={samples:{},sim:[],armPhases:new Map(),layers:{flow:true},delta:1},objects=[];

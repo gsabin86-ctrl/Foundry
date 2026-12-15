@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
 import {packingSpot} from '../src/pack-layout.mjs';
 import {clock} from '../src/ops.mjs';
+import {initial} from '../src/shop.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
@@ -49,9 +50,29 @@ async function open(plan,state){
    return data.shop
  }
  await step(0);
- return {step,close:()=>page.close()}
+ const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).shops[0],shelfKey);
+ return {step,saved,close:()=>page.close()}
 }
 try{
+ const shop=initial();
+ shop.bays[1].target=2;
+ const pins=await open(shop,{running:true,speed:4});
+ await pins.step(5000);
+ const {plan,state}=await pins.saved();
+ const items=s=>s.phases.find(([id])=>id===shop.bays[1].id)[1].items;
+ assert.deepEqual(items(state).map(a=>a.n),[1,2]);
+ near(items(state)[0].t,10,'First pin at second release');
+ await pins.close();
+ const resume=await open(plan,state);
+ await resume.step(250);
+ const resumed=items((await resume.saved()).state);
+ assert.equal(resumed.length,2);
+ near(resumed[0].t,11,'Lead pin after reopening');
+ near(resumed[1].t,1,'Following pin after reopening');
+ await resume.step(1000);
+ assert.deepEqual(items((await resume.saved()).state).map(a=>a.n),[2]);
+ await resume.close();
+ console.log('PASS two cutoffs at 4×, reload with both pallets, first handoff to packing');
  const p=sawLoadingFloor();
  const {step,close}=await open(p,{running:true,fixture:{type:'infeed',id:p.bays[0].id}});
  for(const ms of [16,81,29,374,500])await step(ms);

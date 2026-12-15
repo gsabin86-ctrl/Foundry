@@ -25,6 +25,7 @@ checks/*
 !checks/robot.mjs
 !checks/finishing.mjs
 !checks/transfer.mjs
+!checks/conveyor.mjs
 !checks/examples.mjs
 !checks/fleet.mjs
 !checks/career.mjs
@@ -35,6 +36,9 @@ checks/*
 !checks/clearance.mjs
 !checks/sizes.mjs
 !checks/equipment.mjs
+!checks/cinema.mjs
+!checks/personnel.mjs
+!checks/workspace.mjs
 !checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs

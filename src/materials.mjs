@@ -1,5 +1,6 @@
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
 import {fitsMachine} from './sizes.mjs';
+import {assignCrew,crewNeeded,served} from './personnel.mjs';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} from './saw.mjs';
 import {newShipping,stagingPads,manualCount,manualStaging,sorterStaffed,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
@@ -120,7 +121,7 @@ export function canTransfer(s,m){
  return !roundStock(m)&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
    !gateHold(m)&&hasOperator(s,m)&&!(h?.id===m.id&&h.source!=='inbound')
 }
-const ownLoader=m=>!m.auto&&m.stock.operator;
+const ownLoader=(s,m)=>m.stock.operator&&(!m.auto||!!s.personnel);
 const barSlots=m=>magazine(m)-Math.ceil(m.stock.local/perBar(m));
 const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(m)));
 // A cart keeps the same attendant until its return trip is complete.
@@ -129,14 +130,14 @@ const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(
 function assignCart(p,m){
  const s=p.shop;
  if(!onShift(s))return 'powered';
- if(ownLoader(m))return 'operator';
- const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(v)&&v.stock.transfer>0).length;
+ if(ownLoader(s,m))return 'operator';
+ const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(s,v)&&v.stock.transfer>0).length;
  return busy<s.support?'support':'powered'
 }
 export function cartCrew(s,m){
  const h=s.line.haul;
  if(h?.source!=='round'||!h.picked||h.id!==m.id)return null;
- if(onShift(s)&&((h.crew==='operator'&&ownLoader(m))||(h.crew==='support'&&s.support)))return h.crew;
+ if(onShift(s)&&((h.crew==='operator'&&ownLoader(s,m))||(h.crew==='support'&&s.support)))return h.crew;
  return 'powered'
 }
 const availableLoaders=s=>Math.max(0,s.support-Number(s.line.haul?.crew==='support'));
@@ -145,7 +146,7 @@ const availableLoaders=s=>Math.max(0,s.support-Number(s.line.haul?.crew==='suppo
 export function canLoadBar(s,m){
  const a=m.stock,h=s.line.haul;
  return roundStock(m)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
-   onShift(s)&&(ownLoader(m)||availableLoaders(s)>0)&&barSlots(m)>0&&!gateHold(m)&&
+   onShift(s)&&(ownLoader(s,m)||availableLoaders(s)>0&&!s.personnel?.workers.some(w=>w.to===m.id))&&barSlots(m)>0&&!gateHold(m)&&
    !(h?.id===m.id&&h.source==='round')
 }
 // Keep a support worker with the bar already in hand. As each worker
@@ -154,7 +155,7 @@ export function barLoaders(p){
  const s=p.shop,assigned=[],shared=[];
  if(!onShift(s))return assigned;
  for(const m of p.bays)if(canLoadBar(s,m)){
-   if(ownLoader(m))assigned.push(m);
+   if(ownLoader(s,m))assigned.push(m);
    else shared.push(m)
  }
  const n=availableLoaders(s);
@@ -273,6 +274,7 @@ export const needsBatch=(m)=>m.done<m.target&&m.stock.local<Math.min(m.target-m.
 export function dispatch(p){
  const s=p.shop,l=s.line;
  if(!l)return;
+ if(s.personnel)assignCrew(p);
  for(const m of p.bays){
    const a=m.stock;
    if(roundStock(m)&&(a.want||a.transfer)){
@@ -393,6 +395,7 @@ export function serve(p,seconds,offSeconds=0){
    while(l.cutTime+1e-8>=sawCycle(l,m)){
      l.cutTime=Math.max(0,l.cutTime-sawCycle(l,m));delete l.sawLoad;
      m.stock.remnant--;m.stock.cut++;l.cutCount++;
+     served(p.shop,'saw',p.shop.minutes+seconds/60);
      if(m.stock.cut>=sawCapacity||!m.stock.remnant||!sawDemand(p,m).blanks){
        if(m.stock.remnant)l.parkedSaw=m.id;
        l.sawId=0;l.cutTime=0;break
@@ -405,14 +408,16 @@ export function serve(p,seconds,offSeconds=0){
 // on otherwise automated lines. The crew works the shop's normal shifts.
 function positions(p,pay,s){
  let total=sorterStaffed(s.shipping)?(pay?s.shipping.sorter.wage:1):0;
+ if(s.personnel)total+=pay?s.personnel.workers.reduce((sum,w)=>sum+w.wage,0):s.personnel.workers.length;
+ else if(s.line.saw&&s.line.attendant)total+=pay?s.line.sawWage:1;
  for(const m of p.bays){
-   if(!m.auto&&m.stock.operator)total+=pay?m.wage:1;
+   if(!s.personnel&&!m.auto&&m.stock.operator)total+=pay?m.wage:1;
    for(const f of m.finishing||[])if(f?.staffed&&f.assigned)total+=pay?f.wage:1
  }
  return total
 }
-export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false,s);
-export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true,s);
+export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false,s);
+export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true,s);
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[];
  const left=p.bays.filter(m=>m.done<m.target);
@@ -428,7 +433,8 @@ export function shortages(p){
    if(s.shipping.outsource.queue||left.some(m=>m.outside))
      ret.push(['pack',onShift(s)?'Outside processing needs a packer':'Outside packing resumes next shift'])
  }
- if(!staffed(s,'attendant')&&left.some(m=>sawing(p,m)))ret.push(['stock','Saw needs an operator']);
+ if(!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw')&&!s.personnel.workers.some(w=>w.to==='saw'):left.some(m=>sawing(p,m))))
+   ret.push([s.personnel?'personnel':'stock','Saw needs an operator']);
  const c=s.shipping;
  if(manualStaging(c)&&(!c.sorter.assigned||!onShift(s))&&(l.queue||left.some(m=>!m.outside)||c.sorter.trip))
    ret.push(['shipping',onShift(s)?'Lot staging needs a sorter':'Lot staging resumes next shift']);
@@ -447,10 +453,11 @@ export function shortages(p){
  if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
  for(const m of left){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
-  if(!hasOperator(s,m))ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
+  const coming=s.personnel?.workers.some(w=>w.to===m.id);
+  if(!hasOperator(s,m)&&(!s.personnel||!coming&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
-    if(!ownLoader(m)&&!s.support)ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    if(!ownLoader(s,m)&&!s.support&&!coming&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
     else if(!m.stock.local&&!onShift(s))ret.push(['crew','Bar loading resumes next shift'])
   }
   if(!roundStock(m)&&stored(p).some(r=>availableReturn(p,m,r))){
@@ -466,5 +473,6 @@ export function shortages(p){
 }
 export function stateKey(p){
  const s=p.shop,l=s.line;
- return [onShift(s),s.warehouse?.length,l.haul?.source,s.shipping.visits,!!sumLots(s.shipping,'hold'),s.shipping.slots.filter(Boolean).length,l.sawId,l.haul?.id,!!l.cartons,!!l.queue&&(!staffed(s,'packer')||!l.cartons),!!s.shipping.outsource.queue,...p.bays.map(m=>[!!m.stock.local,!!m.stock.staged,!!m.stock.want,!!m.stock.ordered,m.done===m.target,!!m.stock[sourceOf(p,m)]].join('/'))].join(',')
+ const posts=s.personnel?.workers.map(w=>w.id+'/'+w.at+'/'+w.to).join('|');
+ return [onShift(s),posts,s.warehouse?.length,l.haul?.source,s.shipping.visits,!!sumLots(s.shipping,'hold'),s.shipping.slots.filter(Boolean).length,l.sawId,l.haul?.id,!!l.cartons,!!l.queue&&(!staffed(s,'packer')||!l.cartons),!!s.shipping.outsource.queue,...p.bays.map(m=>[!!m.stock.local,!!m.stock.staged,!!m.stock.want,!!m.stock.ordered,m.done===m.target,!!m.stock[sourceOf(p,m)]].join('/'))].join(',')
 }

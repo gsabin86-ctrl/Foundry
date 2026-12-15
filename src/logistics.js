@@ -195,7 +195,8 @@ export function logistics(ctx,type,widgets,chosen){
  function sawPanel(){
    const running=p.bays.find(m=>m.id===l.sawId),requested=$('formChoice')?.value;
    pop('Shared CNC bandsaw',`${check('hasSaw','Install a shared CNC bandsaw',l.saw)}
-    ${check('attendant','Assign one saw operator per shift',l.attendant)}
+    <div ${s.personnel?'hidden':''}>${check('attendant','Assign one saw operator per shift',l.attendant)}</div>
+    ${s.personnel&&l.saw?'<button type="button" class="lightBtn" id="sawStaff">'+icon('User')+' Assign saw operator '+icon('ChevronRight')+'</button>':''}
     <div class="summary">${title('Saw',!l.saw?'Off floor':!staffed(s,'attendant')?'Operator needed':running?tag(running)+' · '+metals[running.material].short:'Ready')+title('Blanks produced',fmt(l.cutCount))+title('Yield per 12 ft length',(running?lengthYield(running):sawYield)+' blanks')+(!running?'':title('Current length',lengthYield(running)-running.stock.remnant+' cut · '+running.stock.remnant+' left')+title('Current blank',Math.ceil(sawCycle(l,running)-l.cutTime)+' s left'))}</div>
     ${sawBay(p)>=0?btn('viewSaw','View CNC bandsaw')+`<h3>Staging by work order</h3>
     ${p.bays.filter(v=>sawing(p,v)).map(v=>{
@@ -223,6 +224,8 @@ export function logistics(ctx,type,widgets,chosen){
       }
       if(!change(n,ctx.id))return false;intake(m?.id);return false
    });
+   if($('sawStaff'))click('sawStaff',()=>ctx.panel('personnel','saw'));
+   if(s.personnel)$('sawWage').parentElement.hidden=true;
    const update=()=>$('sawTimes').innerHTML=metals.map(({short},material)=>{
      const seconds=sawCycle({cutSec:val('cutSec')},{kind:'mill',job:0,material});
      return title(short,seconds+' s / blank · '+fmt(Math.floor(3600/seconds))+' / h')

@@ -120,6 +120,19 @@ function localBelt(m,scene,z,moving){
    o.rotation.z=t*4.39
  })
 }
+const pileHeight=fill=>.62+cap(fill)*.507;
+// Height is in metres. Release at the bottom of each stroke, fall under
+// gravity to the current fill level, then settle into the pile's centre.
+export function briquette(age,fill){
+ const start=1.612,gravity=9.81;
+ const rest=fill>0?pileHeight(fill)+.07:.538+.107/2;
+ const impact=rest+(fill>0?.107:0);
+ const flight=Math.sqrt(2*(start-impact)/gravity);
+ if(age>=flight+.12)return null;
+ const t=Math.min(age,flight),u=t/flight;
+ const settle=cap((age-flight)/.12);
+ return {x:.086*(1-u),y:start-gravity*t*t/2-(impact-rest)*settle,spin:pi*(u-1)}
+}
 function press(b,m,z,moving,scene){
  const x=bagX,c=metals[m.material].color;
  b.at(pickup,z);b.shadow(-.913,0,3.491,1.692);
@@ -170,11 +183,27 @@ function press(b,m,z,moving,scene){
  }
  moving(b.done(),o=>{o.position.set(x,0,z);o.visible=!pendingBag(scene.plan.shop,m)});b=stand;
  const compact=new Parts();for(let j=0;j<35;j++)compact.tube(.363*Math.sin(j*6.056),.07*Math.cos(j*4),.373*Math.sin(j*1.733),.132,.107,metals[m.material].metal);
- moving(compact.done(),o=>{o.position.set(x,.62+cap(m.sack/sackSize(scene.plan.shop))*.507,z);o.visible=m.sack>0&&!pendingBag(scene.plan.shop,m)});
- const puck=new Parts();puck.tube(0,0,0,.19,.139,metals[m.material].metal);
- moving(puck.done(),(o,t)=>{const u=(t*.682)%1;o.visible=scene.layers.chips&&active(scene.plan.shop,m);o.position.set(x+.093,1.612-.998*u*u,z);o.rotation.z=u*2.151});
+ const fill=()=>m.sack/sackSize(scene.plan.shop);
+ moving(compact.done(),o=>{o.position.set(x,pileHeight(fill()),z);o.visible=m.sack>0&&!pendingBag(scene.plan.shop,m)});
+ const period=2*pi/4.3;
+ let stroke=period/4,age=Infinity;
  const piston=new Parts();piston.tube(0,0,0,.212,.457,silver);
- moving(piston.done(),(o,t)=>o.position.set(pickup+.562,1.018+(active(scene.plan.shop,m)?.106*Math.sin(t*4.3):0),z))
+ moving(piston.done(),o=>{
+   // A released puck keeps falling even if production goes idle.
+   age+=scene.delta;
+   if(active(scene.plan.shop,m)){
+     stroke+=scene.delta;
+     if(stroke>=period){stroke%=period;age=stroke}
+   }
+   if(pendingBag(scene.plan.shop,m))age=Infinity;
+   o.position.set(pickup+.562,1.018-.106*Math.cos(stroke*4.3),z)
+ });
+ const puck=new Parts();puck.tube(0,0,0,.132,.107,metals[m.material].metal);
+ moving(puck.done(),o=>{
+   const drop=scene.layers.chips&&briquette(age,fill());
+   o.visible=!!drop;
+   if(drop){o.position.set(x+drop.x,drop.y,z);o.rotation.z=drop.spin}
+ })
 }
 function makeTruck(manual,sideways){
  const root=forklift(manual,sideways),wheels=[];

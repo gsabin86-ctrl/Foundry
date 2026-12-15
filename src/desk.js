@@ -6,6 +6,8 @@ import {cribLoad} from './tooling.mjs';
 import {printView} from './drawing.js';
 import {machineState} from './machine-state.mjs';
 import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
+import {roundStock} from './drive.mjs';
+import {roster,stationLabel} from './roster.js';
 import {drawing,lengthYield,minimumCycle,retime} from './workpieces.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
 import {lab} from './climate.mjs';
@@ -66,6 +68,7 @@ export function controls(ctx){
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
   showTime();
+  if($('cellWorker')&&m)$('cellWorker').textContent=stationLabel(p,m.id);
   $('partCount').textContent=fmt(s.processed-s.hold)+' good';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
@@ -140,7 +143,7 @@ export function controls(ctx){
  function cards(){
    const p=ctx.plan,s=p.shop,r=capacity(p);
    const crib=cribLoad(p);
-   const rows=[['stock','Warehouse','Receiving',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
+   const rows=[['stock','Warehouse','Receiving',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['personnel','CircleUserRound','Personnel',s.personnel?s.personnel.workers.length+' machinists':'Set up team'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
    $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id||id==='stock'&&q[0]==='intake')?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
    all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
  }
@@ -154,6 +157,7 @@ export function controls(ctx){
    el.hidden=!m;if(!m){lastCell=null;el.innerHTML='';return}
    if(m.id!==lastCell){tab='job';el.scrollTop=0;lastCell=m.id}
    const j=getJob(m),c=installed(m),i=p.bays.indexOf(m),s=p.shop;
+   const team=(!m.auto||roundStock(m))?'<button type="button" class="lightBtn" id="cellStaff">'+icon('User')+'<span id="cellWorker"></span>'+icon('ChevronRight')+'</button>':'';
    let content='';
    if(tab==='job'){
      content=`<div class="order">
@@ -169,6 +173,7 @@ export function controls(ctx){
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
        <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+m.phase+'φ · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit')}</div>
+       ${s.personnel?team:''}
        <button class="lightBtn" id="toolStorage">${icon('Wrench')} Tool storage ${icon('ChevronRight')}</button>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
        `
@@ -212,6 +217,7 @@ export function controls(ctx){
       ${opt('tending','Machine tending',[[1,'Automated'],[0,'Operator attended']],+m.auto)}
       <p class="mini" id="guardsNote">Robot tending includes a fenced cell. Opening its service gate pauses production.</p>
       <div id="lightsRow" ${m.auto?'':'hidden'}>${check('lights','Allow lights-out production',m.lights)}</div>
+      ${team}
       <div id="wageRow" ${m.auto?'hidden':''}>${check('machineOperator','Operator on each shift',m.stock.operator)}${range('wage','Operator rate',m.wage)}</div>
       <p class="mini" id="kit">${m.auto?c.kit:c.manual} · Rear chip conveyor</p>
       ${pair(num('flow','Machine SCFM',m.flow)+num('extra','Automation SCFM',m.extra)+num('finish','Each finish SCFM',m.finish)+numField('amps','Machine amps',m.amps,5000))}
@@ -229,6 +235,10 @@ export function controls(ctx){
     <div class="actions"><button id="focusCell" title="Focus on bay">${icon('Focus')}</button><button id="remove" class="danger" title="Remove machine">${icon('Trash2')}</button><button id="copy" title="Duplicate machine">${icon('Copy')}</button><button id="visit" class="primary">${icon('Footprints')} Walk here</button></div>`;
    costsUI(p,el);
    all('[data-tab]').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;inspect()});
+   if($('cellStaff')){
+     $('cellWorker').textContent=stationLabel(p,m.id);
+     click('cellStaff',()=>roster(ctx,m.id))
+   }
    click('closeInspect',()=>ctx.select(null));click('visit',()=>ctx.walk());
    click('focusCell',()=>ctx.view.focusCell(i));
    click('copy',()=>ctx.duplicate(m,i+1));
@@ -320,9 +330,9 @@ export function controls(ctx){
       $('sizeWarning').hidden=fit;
       $('sizeWarning').textContent=fit?'':'The current lot needs '+drawing(m).stock+'. Choose a compatible order or a larger capacity.';
       $('cellSave').disabled=!fit;
-      $('guardsNote').hidden=!robotCell(q);$('lightsRow').hidden=!q.auto;$('wageRow').hidden=q.auto;$('wageOut').textContent=money(q.wage)+'/hr';
+      $('guardsNote').hidden=!robotCell(q);$('lightsRow').hidden=!q.auto;$('wageRow').hidden=q.auto||!!s.personnel;$('wageOut').textContent=money(q.wage)+'/hr';
       $('kit').textContent=(q.auto?c.kit:c.manual)+' · Rear chip conveyor';
-      $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0))+title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0)))+title('Line schedule',runHours(s,q)+' h/day')+(isCareer(p)&&m.auto!==q.auto?title(q.auto?'Automation cost':'Automation resale',money(q.auto?28000:16800)):'')
+      $('cellPreview').innerHTML=title('Cell air',fmt(air(q))+' SCFM')+title('Daily coolant',fmt(runHours(s,q)*rates(q,j[4]).net)+' gal')+(s.personnel?title('Operator pay','In team payroll'):title('Daily machine labor',money(!q.auto&&q.stock.operator?q.wage*hours(s):0)))+title('Daily finishing labor',money(q.finishing.reduce((sum,f)=>sum+(f?.staffed&&f.assigned?f.wage*hours(s):0),0)))+title('Line schedule',runHours(s,q)+' h/day')+(isCareer(p)&&m.auto!==q.auto?title(q.auto?'Automation cost':'Automation resale',money(q.auto?28000:16800)):'')
     }
     $('machineSize').onchange=()=>{
       const size=machineSize(read()),original=size.id===c.id;
@@ -389,6 +399,7 @@ export function controls(ctx){
    $('form').oninput=refresh;refresh()
  }
  function panel(type,chosen,unit){
+  if(type==='personnel')return roster(ctx,chosen);
   if(type==='warehouse')return warehousePanel(ctx,chosen??ctx.id);
   if(type==='crib')return inventory(ctx,chosen,unit);
   if(type==='career')return finance(ctx);
@@ -424,11 +435,12 @@ export function controls(ctx){
     };
     const assign=q=>({...p,shop:q,bays:p.bays.map(m=>({
       ...m,
-      stock:m.auto?m.stock:{...m.stock,operator:$('staff'+m.id).checked},
+      stock:m.auto||s.personnel?m.stock:{...m.stock,operator:$('staff'+m.id).checked},
       finishing:m.finishing.map((f,j)=>f?.staffed?{...f,assigned:$('staffFinish'+m.id+'_'+j).checked}:f)
     }))});
     stagePanel('Shifts, staffing & costs',staffing,
-     `<p>Empty positions show a red marker on the floor. Each checked station adds one person per shift.</p>
+     `<button type="button" id="manageTeam" class="lightBtn">${icon('CircleUserRound')} ${s.personnel?'Manage personnel':'Set up named machinists'} ${icon('ChevronRight')}</button>
+     <p>${s.personnel?'Personnel manages saw and machine coverage. ':''}Each checked station adds one person per shift.</p>
      ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
      ${opt('fourWay','Steering',[[0,'Conventional · forward and reverse'],[1,'Four-way · side travel for mill loads']],+s.line.side)}
      <div id="sideFields">${numField('sideCost','Four-way option ($)',s.line.sideCost,1e8)}</div>
@@ -438,9 +450,9 @@ export function controls(ctx){
      <p>One person stays in final QC. Additional inspectors walk the production lanes.</p>
      ${check('packHere','Staff each manual packing station',s.line.packer)}
      ${s.shipping.sorter.manual?check('sortHere','Lot staging · '+money(s.shipping.sorter.wage)+'/hr',s.shipping.sorter.assigned):''}
-     <div ${s.line.saw?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
+     <div ${s.line.saw&&!s.personnel?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
      <div id="staffFork">${check('driverHere','Forklift driver',s.line.driver)}</div>
-     ${p.bays.map(m=>(m.auto?'':check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator))+
+     ${p.bays.map(m=>(m.auto||s.personnel?'':check('staff'+m.id,tag(m)+' · '+catalog[m.kind].title,m.stock.operator))+
        m.finishing.map((f,j)=>f?.staffed?check('staffFinish'+m.id+'_'+j,tag(m)+' · '+(j+1)+' '+steps[m.route[j]].name+' · '+money(f.wage)+'/hr',f.assigned):'').join('')).join('')}
      <p>Set machine tending in Setup. Choose Automated or Staffed and the hourly rate for each finishing step in Route.</p>
      </section>
@@ -449,7 +461,7 @@ export function controls(ctx){
      <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
      ${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div>
      ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
-     <details><summary>Cost assumptions</summary><p>Set a cell’s operator rate in Setup. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
+     <details><summary>Cost assumptions</summary><p>Set hourly pay in Personnel for named machinists, or in Setup when using simple staffing. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
      q=>{
       const c=capacity(assign(q));
       $('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;
@@ -459,6 +471,7 @@ export function controls(ctx){
       (c.wc<c.wcNeed?'<div class="problem">Crew complaint · Restroom queue. Add capacity or expand the floor.</div>':'')+
       title('Labor per shift',money(c.shiftCost))+title('Daily labor',money(c.labor))+title('Labor so far',money(q.laborSpent))+title('Equipment',money(c.equipment))+title('Electrical upgrades',money(q.upgrade))+title('Project cost',money(c.investment))
      },q=>change(assign(q),ctx.id))
+     click('manageTeam',()=>roster(ctx))
   }else if(type==='reclaim'){
     const f=s.freight,taken=countSacks(f),total=maxSacks(f),yard=fleet(p),sacks=sackYard(p);
     const reserved=Math.max(1,...f.stacks.map((a,i)=>a.length?i+1:0),f.move?f.move.pad+1:0,f.rig?f.pads:0);

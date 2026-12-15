@@ -4,7 +4,7 @@ import {emptyFloor} from '../src/shops.mjs';
 import {capacity} from '../src/ops.mjs';
 import {padZ,packingCount,outsourceActive,packSizes} from '../src/shipping.mjs';
 import {cartonSize} from '../src/carton-fit.mjs';
-import {packZ,packingSpot,packingBelts,cartonPath,amenityShift,vendor,outsourcePath} from '../src/pack-layout.mjs';
+import {packZ,packingSpot,loosePath,packingBelts,cartonPath,amenityShift,vendor,outsourcePath} from '../src/pack-layout.mjs';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-8);
 // Use the largest rotating carton even through a right-angle bend.
@@ -35,6 +35,15 @@ function check(p,n,outsourcing){
    const {x,z,yaw,overflow}=packingSpot(p,i);
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
    const outside=i<0,belt=Z+(outside?vendor:0);
+   // Both sides of the header and the return spur receive the loose
+   // work in the blue tote, opposite the sealed carton's departure.
+   const lane=outside?{outside:true}:p.bays.filter(m=>!m.outside)[i];
+   if(lane){
+     const incoming=loosePath(p,lane);
+     close(incoming[0][0],out);close(incoming[0][1],outside?belt:Z+2.19);
+     close(incoming.at(-1)[0],x-.71*cos);close(incoming.at(-1)[1],z+.71*sin);
+     if(overflow)assert(incoming[2][0]-out>=.63)
+   }
    if(outside){assert.equal(yaw,Math.PI);assert(!overflow)}
    if(!i)assert.equal(yaw,0);
    const dx=x+.275*sin,dz=z+.275*cos,hx=overflow?.725:.91,hz=overflow?.91:.725;

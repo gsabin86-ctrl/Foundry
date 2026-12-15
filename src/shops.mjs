@@ -1,8 +1,10 @@
+import {readPhases} from './conveyor.mjs';
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
 import {newShipping,release,perCarton} from './shipping.mjs';
 import {advance,freshJob} from './ops.mjs';
+import {hire} from './personnel.mjs';
 import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
 
@@ -24,11 +26,12 @@ export function cameraState(state={}){
      trace:['air','three','single'].includes(layers.trace)?layers.trace:null},
    barTrip:Number.isSafeInteger(state.barTrip)?state.barTrip:null,
    running:running!==false,speed:[1,2,4].includes(speed)?speed:1,
-   phases:Array.isArray(state.phases)?state.phases.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[1]>=0&&v[1]<=1).slice(0,20):[]
+   phases:readPhases(state.phases)
  }
 }
 export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
+ delete p.shop.personnel;
  Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],warehouse:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
  return p
@@ -75,6 +78,23 @@ export function packingFloor(){
  advance(p,80);
  s.line.packer=true;release(s.shipping,lathe.id,lathe.batch);
  advance(p,6/60);
+ return p
+}
+// Two real vendor deliveries. The Swiss specialist stays by the bar
+// machine. The floater finishes a blank before walking to the mill.
+export function sharedCrewFloor(){
+ const p=emptyFloor(initial()),s=p.shop,l=s.line;
+ p.name='Shared crew';l.saw=true;l.attendant=false;s.support=0;
+ insert(p,unit('mill',p.next));insert(p,{...unit('swiss',p.next),auto:false});
+ const [mill,swiss]=p.bays;
+ mill.target=9;mill.stock.operator=false;swiss.target=50;
+ mill.stock.autoStage=swiss.stock.autoStage=true;
+ hire(p,{name:'Taylor Reed',wage:31,skills:['mill','saw'],home:mill.id});
+ orderMaterial(p,swiss,1);advance(p,4);
+ orderMaterial(p,mill,1);advance(p,4);
+ // The first pallet has reached the mill. The driver has backed out
+ // of the cross aisle and both the saw and mill now need Taylor.
+ while(s.minutes<10&&(!mill.stock.staged||l.haul))advance(p,.25/60);
  return p
 }
 export function sawLoadingFloor(){
@@ -152,7 +172,7 @@ export class Shops{
    return {format:'foundry-shops-v1',active:this.active,shops:this.rows.map(({state,plan})=>({plan,state}))}
  }
  importData(raw){
-   if(raw?.format!=='foundry-shops-v1')return this.create(raw);
+   if(raw?.format!=='foundry-shops-v1')return this.create(raw,{phases:raw?.phases});
    if(!Array.isArray(raw.shops)||!raw.shops.length||!Number.isInteger(raw.active)||!raw.shops[raw.active])throw Error('Invalid collection');
    // Validate the entire backup before adding any layouts.
    const items=raw.shops.map(q=>entry(readPlan(q.plan),cameraState(q.state)));

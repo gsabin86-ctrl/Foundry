@@ -2,7 +2,7 @@ import {person} from './people.js';
 import {mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {tendAt,ease,interpolate,loadTime,millTime,walkProgress} from './transfer.mjs';
-
+import {operatorAt} from './personnel.mjs';
 // The stock on the skid is actual size. Match the larger tooling
 // illustration only as the lifted stock approaches the enclosure.
 function loadPose(m,t){
@@ -42,7 +42,7 @@ function carryDrop(t){
  return .255*(ease(t,2.24,3.23)-ease(t,6.6,7.7)+ease(t,27.75,28.86)-ease(t,30.12,31.27))
 }
 function operator(m,z){
- const {root,pose}=person(m.id);
+ const {root,pose,dress}=person(m.id);
  root.traverse(o=>{if(o.isMesh)o.castShadow=false});
  // Integrate the travel distance once so a paused or scrubbed walk has
  // the same footfalls as live playback.
@@ -81,7 +81,7 @@ function operator(m,z){
      stepX:(c*dx-s*dz)/(len||1),stepZ:(s*dx+c*dz)/(len||1)});
    return yaw
  }
- return {root,update}
+ return {root,update,dress}
 }
 
 export function attendants(m,z,engine,view,add){
@@ -94,6 +94,7 @@ export function attendants(m,z,engine,view,add){
    const a=loadPose(m,t);
    const count=preview?12:m.stock.local;
    attendant.root.visible=!!arm||staff;
+   if(!arm&&view.plan?.shop?.personnel)attendant.dress(operatorAt(view.plan.shop,m.id));
    const v=attendant.update(arm?a:t,seconds);
    if(!arm){
      a.yaw=a.held?v:0;

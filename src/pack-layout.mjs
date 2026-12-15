@@ -1,6 +1,6 @@
 import {cartonSeat} from './carton-fit.mjs';
 import {ft,out,pitch} from './shop.mjs';
-import {packingCount,padZ,boxCount,sendAt,outsourceActive} from './shipping.mjs';
+import {packingCount,packLanes,padZ,boxCount,sendAt,outsourceActive} from './shipping.mjs';
 import {sortX,stopZ,palletX,palletBase} from './sort-motion.mjs';
 
 // Local +Z is the operator side of the desk. Keep the first row on the
@@ -11,9 +11,17 @@ const returnX=9.43,returnWidth=.70,turnZ=4.41,rowStart=5.89,rowPitch=2.20;
 function header(p){
  const n=packingCount(p)+Number(outsourceActive(p)),span=p.width*ft/2-wallInset-firstX;
  const cols=Math.min(Math.max(1,n),1+Math.floor(span/minPitch));
+ // Overflow desks need a southbound transfer beside the northbound QC
+ // queue. Keep the existing column count and leave the door guards clear.
+ if(n>2*cols){
+   const halfDesk=.91,end=p.width*ft/2-.811-halfDesk;
+   const start=Math.min(8.89,end-(2*halfDesk+.001)*(cols-1));
+   const bypass=Math.min(out+.76,start-halfDesk-.309);
+   return {cols,start,step:Math.min(2.55,(end-start)/(cols-1)),extra:n-2*cols,bypass}
+ }
  const margin=Math.min(.64,.3*(span-(cols-1)*minPitch));
  const step=cols>1?Math.min(2.55,(span-margin)/(cols-1)):0;
- return {cols,start:firstX+margin,step,extra:Math.max(0,n-2*cols)}
+ return {cols,start:firstX+margin,step,extra:0}
 }
 
 // Reserve the first near-side column for a shared, staffed bench facing
@@ -35,6 +43,23 @@ export function outsourcePath(p){
  return [[x-.21,z],[x-.21,belt],[p.width*ft/2+.33,belt]]
 }
 
+// A loose piece enters the blue cart at local X = -.71. The carton
+// leaves the opposite side of the desk on its own transfer (cartonPath).
+export function loosePath(p,m,gateZ=2.19,holdZ=.76){
+ const Z=packZ(p),belt=Z+(m.outside?vendor:0);
+ const path=m.outside?[[out,belt]]:[[out,Z+gateZ]];
+ if(!m.outside&&m.assembly)return [...path,[out,Z+holdZ],[out-2.61,Z+holdZ]];
+ const lane=m.outside?-1:Math.max(0,packLanes(p).findIndex(v=>v?.id===m.id));
+ const {x,z,yaw,overflow}=packingSpot(p,lane);
+ if(!m.outside)path.push([out,Z]);
+ if(overflow){
+   const {bypass}=header(p);
+   return [...path,[bypass,Z],[bypass,Z+turnZ],[returnX,Z+turnZ],[returnX,z+.71],[x,z+.71]]
+ }
+ const cart=x-.71*Math.cos(yaw);
+ return [...path,[cart,belt],[cart,z]]
+}
+
 // The east wall bank moves as a unit. Leave room to walk around the end
 // of the return conveyor and behind the seats, even at the minimum width.
 export function amenityShift(p){
@@ -45,14 +70,16 @@ export function amenityShift(p){
 // The transfer fits between the outsourcing belt and the pedestrian strip.
 // Return already sealed cartons to the northbound rollers past the QC spur.
 export function packingBelts(p){
- const {extra}=header(p);
+ const {extra,bypass}=header(p);
  if(!extra)return [];
  const Z=packZ(p),z=Z+turnZ,edge=z+returnWidth/2;
  const left=out+.447,right=returnX+returnWidth/2;
  const end=Z+rowStart+(extra-1)*rowPitch+.89;
  return [
    {x:(left+right)/2,z,w:right-left,d:returnWidth},
-   {x:returnX,z:(edge+end)/2,w:returnWidth,d:end-edge}
+   {x:returnX,z:(edge+end)/2,w:returnWidth,d:end-edge},
+   // A right-angle transfer crosses the existing purple belt at vendor.
+   {x:(left+bypass+.307)/2,z:Z+vendor/2,w:bypass+.307-left,d:vendor-.894}
  ]
 }
 

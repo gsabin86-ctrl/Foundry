@@ -2,14 +2,14 @@ import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {barStand,stockPath} from './drive.mjs';
-import {barRackCapacity,magazine,perBar} from './materials.mjs';
+import {barRackCapacity,magazine,perBar,cartCrew} from './materials.mjs';
 import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
 import {magazineBed} from './cabinetry.js';
 import {person} from './people.js';
 import {drawing} from './workpieces.mjs';
 import {metals,work} from './ops.mjs';
 import {ease,interpolate as mix,walkProgress} from './transfer.mjs';
-
+import {operatorAt} from './personnel.mjs';
 const pi=Math.PI,sides=[-1,1];
 const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
  amber=0xf1a42c,rubber=0x1c242c;
@@ -170,6 +170,7 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
      previous=a.local;wasSeated=seated
    }
    operator.root.visible=a.staged>0&&a.transfer>0;
+   operator.dress(cartCrew(p.shop,m)==='support'?null:operatorAt(p.shop,m.id));
    if(operator.root.visible)loadBar(m,operator,hand,t,z,loaded)
  })
 }

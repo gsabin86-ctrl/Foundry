@@ -14,6 +14,7 @@ function footprint(p){
  return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p),manualStaging(p.shop.shipping)].join('|')
 }
 import {attendants} from './attend.js';
+import {operatorAt} from './personnel.mjs';
 import {track} from './tracking.js';
 import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
@@ -88,6 +89,7 @@ export class View{
   document.addEventListener('visibilitychange',()=>{this.clock=null});
   const pinch=new Map();let gap=0;
   this.canvas.addEventListener('pointerdown',e=>{
+   if(this.cinema)return;
    if(e.pointerType==='touch'&&!this.walk){
     pinch.set(e.pointerId,[e.clientX,e.clientY]);gap=0
    }
@@ -98,6 +100,7 @@ export class View{
    this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
   });
   this.canvas.addEventListener('pointermove',e=>{
+    if(this.cinema)return;
     if(this.study){
       const v=this.study;
       if(pinch.has(e.pointerId)&&pinch.size===2){
@@ -111,7 +114,7 @@ export class View{
           const k=1/(this.height*v.zoom);
           v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
         }else{
-          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.robot?-.32:.035,1.21)
+          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.gang?-.38:v.robot?-.32:.035,1.21)
         }
         v.drag=[e.clientX,e.clientY,pan]
       }
@@ -138,6 +141,7 @@ export class View{
     }
   });
   this.canvas.addEventListener('pointerup',e=>{
+   if(this.cinema)return;
    if(this.study){this.study.drag=null;return}
    const d=this.drag;this.drag=null;if(!d||pinch.size>1||d.dist>5||d.pan)return;
    if(this.walk){
@@ -154,7 +158,7 @@ export class View{
   this.canvas.addEventListener('lostpointercapture',e=>{pinch.delete(e.pointerId);this.drag=null;if(this.study)this.study.drag=null});
   this.canvas.addEventListener('pointerleave',()=>this.highlight(null));
   this.canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
+  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.cinema)return;if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
   addEventListener('keydown',e=>{
     if(noKey(e)||document.querySelector('dialog[open]'))return;
     if(e.code==='Escape'&&this.walk){e.stopImmediatePropagation();leave();return}
@@ -289,16 +293,18 @@ export class View{
  highlight(id){
    if(!this.hoverBox)return;
    this.hoverBox.visible=false;
+   if(this.cleanUI||this.cinema)return;
    const i=this.plan.bays.findIndex(m=>m.id===id);
    if(i!==-1&&id!==this.selection&&!this.walk){
      this.hoverBox.position.set(-.64,.033,center(this.plan,i));this.hoverBox.visible=true
    }
  }
  syncPipes(){
-   this.pipes.visible=!this.study&&(this.walk||this.layers.air);
+   const inside=this.walk||!!this.cinema?.pose?.interior;
+   this.pipes.visible=!this.study&&(inside||this.layers.air);
    for(const [key,group] of Object.entries(this.pipes.networks)){
      group.visible=!this.layers.air||!this.layers.trace||this.layers.trace===key;
-     if(group.hangers)group.hangers.visible=this.walk
+     if(group.hangers)group.hangers.visible=inside
    }
  }
  serviceView(exterior=false){
@@ -317,7 +323,7 @@ export class View{
  }
  surface(){
   if(this.floor)release(this.floor);
-  this.floor=slab(this.plan,this.layers,this.selection);this.world.add(this.floor)
+  this.floor=slab(this.plan,this.layers,this.cinema?null:this.selection);this.world.add(this.floor)
  }
  select(id){
   if(id!=null){closeTools(this);closeBlanks(this)}
@@ -325,13 +331,13 @@ export class View{
   this.selection=id;this.highlight(null);this.surface()
  }
  // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
- reset(p,selected,fit=false){
+ reset(p,selected,fit=false,delta=0){
    const blanks=!fit&&selected==null&&this.blankShot;
    closeBlanks(this);
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
-   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=0;
-   this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
+   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=delta;
+   this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
    const W=p.width*ft,D=p.depth*ft,back=-D/2+pitch/2,over=report(p).left<0;
@@ -399,7 +405,7 @@ export class View{
       if(this.study)return;
       const run=active(p.shop,m);
       // Interior motion is most useful on approach, in Walk and in the cutaway.
-      const close=this.walk||this.scale>1.65||this.selection===m.id;
+      const close=this.walk||this.scale>1.65||this.selection===m.id||this.cinema?.subject===m.id;
       if(!engine.drawn||run!==engine.live||close&&run){
         engine.turnPose=cut.update(m.seconds/m.cycle,m.seconds,run);
         engine.drawn=true;engine.live=run
@@ -421,6 +427,7 @@ export class View{
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
+        operator.dress(operatorAt(p.shop,m.id));
         o.visible=hasOperator(p.shop,m)&&!m.stock.transfer&&cartCrew(p.shop,m)!=='operator';
         o.position.set(X,0,Z);
         if(o.visible)operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
@@ -509,8 +516,7 @@ export class View{
  storageView(){this.frameArea(-this.W/2-9.41,1.31,-this.D/2+15.34+(this.plan.shop.freight.pads-1)*.74,Math.max(13,10.71*this.width/this.height),.544,1.094)}
  chipView(m){this.frameArea(mx+(m.press?-.227:1.09),.828,center(this.plan,this.plan.bays.indexOf(m))-2.268,6.172,.759,Math.PI+.38)}
  watch(m,j){
-   const i=this.plan.bays.indexOf(m),sample=this.samples[m.id];
-   sample.seek(j);sample.demo=true;
+   const i=this.plan.bays.indexOf(m);
    this.frameArea(stageX(j,m.route.length,m),1.477,center(this.plan,i),4.176,.237,.054)
  }
  boardView(){this.frameArea(0,5.08,-this.D/2+.433,Math.max(8.781,4.913*this.width/this.height),.181,.169)}
@@ -594,9 +600,13 @@ export class View{
     if(changer&&!v.service)target.set(x,y,cz);
     Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
     if(changer&&v.service)Object.assign(v,{angle:.12,yaw:.096})
+    if(v.gang)Object.assign(v,{angle:-.21,yaw:.87})
   };
   v.home();
   const access=document.getElementById('cycleHead');
+  const gang=document.getElementById('cycleGang');
+  gang.hidden=!machine||m.kind!=='swiss';
+  gang.textContent='View gang';
   // A preview can inspect a running slide. Its cover position never
   // changes the live service hold or the floor's hinge position.
   const showDoor=enclosure&&engine.cover.hatch;
@@ -606,8 +616,16 @@ export class View{
     this.poseDoor(engine,0)
   }
   const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':changer?'Watch changer':'View headstock';
+  gang.onclick=()=>{
+    v.gang=!v.gang;v.service=false;
+    engine.cut.partition.cover.visible=true;
+    gang.textContent=v.gang?'Back to cutting area':'View gang';
+    access.textContent=alternate;
+    v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
+  };
   access.textContent=alternate;
   access.onclick=()=>{
+    v.gang=false;gang.textContent='View gang';
     v.service=!v.service;
     if(showDoor){
       access.textContent=v.service?'Close headstock door':alternate;
@@ -624,7 +642,7 @@ export class View{
   if(machine)engine.cover.visible=false;
   this.roof.visible=enclosure||robot||final||j>=0;this.syncPipes();
   if(final){
-    v.hidden=Object.values(this.samples).filter(s=>s!==sample).map(s=>s.inspection(-4)[0]).filter(o=>o?.visible);
+    v.hidden=Object.values(this.samples).flatMap(s=>s.pallets).filter(o=>o?.visible);
     for(const o of v.hidden)o.visible=false
   }
   this.roof.endWall.visible=false;
@@ -703,9 +721,10 @@ export class View{
   this.gateQC?.room?.step(dt);
   v.frame(v,result);
   c.aspect=this.width/this.height;
-  const swiss=machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
+  const swiss=v.gang?{inside:true,x:-.105,z:-.034,height:.485}:
+    machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
     machine?engine.cut.camera?.(phase):null;
-  if(swiss)target.set(mx+swiss.x,1.247,v.z+swiss.z);
+  if(swiss)target.set(mx+swiss.x,v.gang?1.262:1.247,v.z+swiss.z);
   // The tool pocket sits in the upper left of the regular cutting view.
   // Frame it beside the readout on a wide screen or below it on a phone.
   let changer;
@@ -720,7 +739,7 @@ export class View{
   if(aisle)target.set(mx-.83,1.27,v.z+1.29);
   const shot=aisle?{height:Math.max(3.75,8.2/Math.max(c.aspect,1.365)),tilt:.305,yaw:.155}:
     v.robot?track(v,phase*v.duration):changer||swiss,inside=machine||shot?.inside;
-  const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),.032,1.43);
+  const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),v.gang?-.38:.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
     this.taskLight.color.set(shot.reverse?0xffeedc:0xe5f6ff);
@@ -749,15 +768,19 @@ export class View{
   this.packSample?.(dt);
   toolMotion(this,dt);
   if(this.walk){this.taskLight.intensity=0;this.move(dt)}
-  this.gateQC?.room?.step(dt);
+  if(!this.cinema)this.gateQC?.room?.step(dt);
   this.delta=elapsed*this.speed;
   if(this.delta){
     this.time+=this.delta;
     const changed=advance(this.plan,this.delta/60);
     const resized=footprint(this.plan)!==this.modules;
-    if(resized)this.reset(this.plan,this.selection);
+    if(resized)this.reset(this.plan,this.selection,false,this.delta);
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}
     this.update?.(t,changed||resized)
+  }
+  if(this.cinema){
+    this.cinema.render(elapsed);
+    requestAnimationFrame(time=>this.render(time));return
   }
   updateBlanks(this);
   const cargo=this.plan.shop.freight,rig=cargo.rig;

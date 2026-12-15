@@ -169,17 +169,23 @@ function swissGang(q,seat,post){
  seat.fold(.044,.109,-.198,.102,.466,.061,steel);
  seat.box(.095,.105,-.196,.009,.437,.05,slate);
  for(let j=0;j<7;j++)socket(seat,.1,-.086+j*.064,-.196,.012);
- // The turning insert and parting blade share the front tools' Y1 datum.
- for(const blade of [false,true]){
-   const holder=tool(new Parts(),blade,q.kerf,true);
-   holder.name=blade?'Gang cutoff':'Gang profiling tool';
+ // Five radial stations machined into one vertical slide. Leave the
+ // rough pocket capped for a job turned to size with just the profiler.
+ const stations=[q.cutoff,q.cutoff-1,q.rougher?q.axials:null,null,null];
+ for(const [j,station] of stations.entries()){
+   const blade=j===0;
+   const holder=station==null?blankPocket():tool(new Parts(),blade,q.kerf,true,false,j===2);
+   holder.name=station==null?'Gang spare '+(j+1):blade?'Gang cutoff':j===2?'Gang rougher':'Gang profiling tool';
+   holder.userData.pocket=j+1;
+   holder.userData.tool=station;
    holder.rotation.x=-Math.PI/2;
-   holder.position.set(blade?-q.kerf*.5:0,blade?-q.gangPitch:0,0);
+   holder.position.set(blade?-q.kerf*.5:0,(j-1)*q.gangPitch,0);
    seat.root.add(holder)
  }
  // Carry the sockets over the work. The underside clears the full bar
  // even with the upper station on center. The rear post has its own ways.
- const top=q.frontOffset+q.frontPitch+.076;
+ const top=q.frontOffset+q.frontPitch+.091;
+ seat.box(.292,top-.036,z,.082,.023,.106,steel);
  seat.fold(.044,top,(z-.202)/2,.098,.055,z+.305,iron);
  seat.box(.044,top+.027,(z-.19)/2,.071,.006,z+.278,steel);
  seat.fold(.183,top,z,.319,.055,.107,iron);
@@ -191,6 +197,18 @@ function swissGang(q,seat,post){
  for(const offset of [-.177,-.077,.023])socket(seat,.093,top,offset,.015);
  seat.root.add(frontBlock(q));
  const cross=saddle.done();cross.name='X1 saddle';return cross
+}
+function blankPocket(){
+ const b=new Parts();
+ b.fold(.021,.191,0,.057,.088,.069,iron);
+ b.box(.052,.191,0,.012,.088,.073,steel);
+ b.box(.023,.143,0,.043,.009,.044,carbon);
+ b.fold(.023,.138,0,.034,.006,.035,slate);
+ for(const y of [.169,.216]){
+   socket(b,.023,y,.036,.014,'z');
+   socket(b,.058,y,0,.014)
+ }
+ return b.done()
 }
 function receiver(q){
  const b=new Parts(),spin=new Parts(),nose=profile(q,.09);
@@ -229,7 +247,7 @@ function receiver(q){
 }
 // A carbide nose at the tool origin. The same point drives the profile
 // boundary, the oil stream target, the curl and the X readout.
-function tool(b,blade,kerf,swiss,roller=false){
+function tool(b,blade,kerf,swiss,roller=false,rough=false){
  const reach=swiss?.194:.179;
  if(blade){
    b.box(0,.066,0,kerf*.8,.122,.039,steel);
@@ -245,21 +263,27 @@ function tool(b,blade,kerf,swiss,roller=false){
    b.tube(0,.009,.001,.014,.002,0xffcf68,'z');
    socket(b,0,.009,.001,.005,'z')
  }else{
-   b.soft(.021,.092,-.012,.033,.131,.033,iron);
-   b.box(.022,.119,.006,.029,.074,.003,steel);
-   b.beam([.016,.023,-.016],[.022,.053,-.013],.027,.028,slate);
+   b.soft(.021,.092,-.012,rough?.042:.033,.131,rough?.039:.033,rough?slate:iron);
+   b.box(.022,.119,rough?.009:.006,rough?.036:.029,.074,.003,steel);
+   b.beam([.016,.026,-.016],[.022,.053,-.013],rough?.032:.027,.028,slate);
    // Keep the carbide point on the spindle centre plane, with a narrow
    // ground land, gold coating, chipbreaker and clamping screw.
-   const diamond=[[0,0],[.029,.0165],[.032,.049],[.003,.0325]];
+   // D-style roughing edge, V-style finishing edge. Both tips share
+   // the same programmed Z1 so the finish starts at the same shoulder.
+   const slim=swiss&&!rough;
+   const diamond=slim?[[0,0],[.022,.026],[.025,.06],[.003,.034]]:
+     rough?[[0,0],[.034,.0195],[.0375,.0585],[.0035,.039]]:
+     [[0,0],[.029,.0165],[.032,.049],[.003,.0325]];
+   const cx=diamond[2][0]/2,cy=diamond[2][1]/2;
    function insert(scale,depth,z,c){
-     const shape=new T.Shape(diamond.map(([x,y])=>new T.Vector2(.016+(x-.016)*scale,.0245+(y-.0245)*scale)));
+     const shape=new T.Shape(diamond.map(([x,y])=>new T.Vector2(cx+(x-cx)*scale,cy+(y-cy)*scale)));
      const piece=mesh(new T.ExtrudeGeometry(shape,{depth,bevelSize:.00045,bevelThickness:.00038,bevelSegments:1}),c,.64,.255);
      piece.position.z=z;b.root.add(piece)
    }
-   insert(1,.008,-.008,0xefae39);
-   insert(.78,.0008,.0001,0xb4761c);
-   insert(.57,.001,.0007,0xffc454);
-   socket(b,.016,.024,.002,.009,'z')
+   insert(1,.008,-.008,rough?0xc5cee1:0xefae39);
+   insert(.78,.0008,.0001,rough?0x435268:0xb4761c);
+   insert(.57,.001,.0007,rough?0x98a9bf:0xffc454);
+   socket(b,cx,cy,.002,rough?.011:.009,'z')
  }
  b.box(.021,reach,0,.057,.093,.069,iron);
  b.box(.052,reach,0,.012,.092,.073,steel);

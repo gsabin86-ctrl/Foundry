@@ -3,6 +3,7 @@ import {drawing,minimumCycle} from './workpieces.mjs';
 import {commission} from './fluids.mjs';
 import {sackSize,parts,splitCartons,perCarton} from './shipping.mjs';
 import {startup,stockFor,perBar} from './materials.mjs';
+import {assignCrew} from './personnel.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
 export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
@@ -109,7 +110,9 @@ export function insert(p,m,i){
  const fresh={...m,spares:[],route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
   guard:'run',id:p.next++,stock,hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
  delete fresh.headDoor;
- commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);return true
+ commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);
+ if(p.shop.personnel)assignCrew(p);
+ return true
 }
 export function center(p,i){return -p.depth*ft/2+(i+1.5)*pitch}
 export function readPlan(data){

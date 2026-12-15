@@ -1,22 +1,54 @@
-# Foundry · Revision U
+# Foundry · Revision V
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Brass pin cut to size, a stainless sleeve turned in sections, a bearing collar and a mill tool change](Workshop%20preview.png)
+![Foundry Cinema tour, a Swiss gang indexing at the guide bushing and a machinist walking to the mill](Workshop%20preview.png)
+
+## Follow overlapping parts
+
+Turn **Flow** on and watch **SL-02** on the starting floor. The brass pin takes 10 seconds to turn and about 14½ seconds to reach outside packing. When the second pin comes out, the first is already on the common belt. Each fixture stays with its part through inline finishing and inspection. At packing, only the part moves into the assigned cart.
+
+Pallets queue at merges and at final QC. If the shift ends or the room loses climate control, the line backs up. Further releases wait at the machine when the rollers fill. Restoring the room and staffing lets the queue drain. Hiding Flow leaves it running. Cycle previews pause live traffic and use a separate sample. Saving a shop preserves each carrier's progress.
+
+The order ledger counts completed parts at the machine. Packing and final QC use their existing service times, so the displayed handoff and a count update can occur at different moments.
+
+## Present and film a shop
+
+Use the panel icon beside Foundry or **Ctrl+B** (**⌘B** on Mac) to fold the library away. Your browser remembers the setting. In Build, Walk, Cinema or a cycle preview, **H** or the eye button hides the controls. Tap the scene, press **H** again or press **Esc** to bring them back.
+
+Choose **Cinema** beside Build and Walk. The automatic tour visits receiving, the production lines, inspection, packing and dispatch. The available shots follow the installed equipment. Select a machine before entering Cinema to start on its line.
+
+- Choose **Follow line** and a machine to trace its lane. Pick an overhead shot, an aisle pass, a close-up, the forklift or a named machinist from the shot menu. Choosing a shot loops it. **Auto tour** resumes the sequence.
+- Use the arrows to change shots and **Space** to pause camera motion. Drag the timeline to frame a shot. The **0.5× / 1× / 2×** control changes camera speed only. **Shop paused** resumes production at the existing multiplier. You can tour a frozen floor or leave the shop running with the camera still.
+- On supported browsers, **Record** captures the rendered shop and camera transitions without controls or audio. **Stop** or leave Cinema to download the clip locally as MP4 or WebM. The frame size is set when recording starts, up to 1920 × 1080 in landscape. Keep the tab visible and allow memory for the clip until download. Smoothness depends on the device.
+
+## Share a machinist between stations
+
+Try **New shop → Creative → Shared crew**, enter **200 A**, and create the shop. Choose **Cinema → Machinist → Taylor Reed**, then click **Shop paused**. About seven seconds later Taylor finishes a blank and walks to VM-01. Maya Chen stays at SL-02. Watch the saw queue while Taylor tends the mill.
+
+In **Shop utilities → Personnel**, start from the existing operators or hire someone. Set a name, hourly pay and skills for Swiss, turning center, vertical mill, five-axis mill and bandsaw work. The team repeats on each scheduled shift. Each hire adds one position and one wage per shift, including time spent walking or waiting.
+
+| Assignment | How it works |
+| --- | --- |
+| Dedicated | Reserves one qualified station, including idle time. |
+| Floater with a preferred station | Covers the preferred station first and helps elsewhere between cycles. |
+| Floater with no preference | Responds to qualified calls. Limit the list to particular stations or leave it open to all matching skills. |
+
+A call reserves the worker during the walk. An attended station waits for arrival. Automatic bar machines can use named magazine loaders or the existing support crew. Automatic mills use their robot. **Staff & costs** still handles shift hours, support, drivers, inspection, packing, staging and staffed finishing positions. Existing shops retain simple staffing until you save a named team. **Use simple staffing** switches back to individual station checkboxes.
 
 ## Watch a Swiss lathe turn in sections
 
-On the starting floor, open **Cycles** and pick **SL-01 · Swiss lathe · Sensor sleeve**. Choose **Rough OD** and follow Z1. The machine roughs and finishes the first short length while the guide still grips full-diameter bar. It then advances to the next section. Use **Section 2** or **Section 3** to jump ahead. The readout tracks how much full-size stock remains in the guide as the bar returns and feeds forward again.
+On the starting floor, open **Cycles** and pick **SL-01 · Swiss lathe · Sensor sleeve**. Choose **View gang** and switch between **Rough OD** and **Finish OD**. T03 carries a broad 55° roughing insert. Y1 indexes to T04, a 35° finish profiler. Each of the sleeve’s three sections gets a single rough pass leaving 0.12 mm radially and a finish pass while the guide still grips full-diameter bar. It then advances to the next section. Use **Section 2** or **Section 3** to jump ahead. The readout tracks how much full-size stock remains in the guide as the bar returns and feeds forward again.
 
 For comparison, select **SL-02 · Instrument pin → Finish OD**. The brass pin goes straight to size in one continuous profile. The amount to remove and the material determine whether the insert can finish the profile in a single pass. A conventional turning center uses the chuck for support and roughs the full profile before finishing.
 
 | Example in Foundry | OD strategy | Complete cycle at 1× |
 | --- | --- | ---: |
-| 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 47 s |
+| 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 40 s |
 | 32 mm Swiss · AS-118 · C360 brass | One pass over 24 mm | 10 s |
-| 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 105 s |
+| 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 76 s |
 | 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 76 s |
 
 The simulation assumes a 19 mm guide land and limits each repeated cut to 10 mm of axial travel. This leaves at least 9 mm supported even without counting the gap to the insert. The strategy follows [Cutting Tool Engineering’s discussion of Swiss turning](https://ctemag.com/articles/swiss-army-knife/). The return limit and the material-specific thresholds for a single pass are gameplay assumptions.
@@ -158,6 +190,10 @@ In any shop with saw-fed mills, open **Receiving → CNC bandsaw → Pallets**. 
 
 The game allows 12 blanks per layer and 10 layers at the saw per job. The saw stops at 120 blanks for that job and can cut for another order. A delivery takes at most one layer, subject to the forklift weight limit. Requesting 31 blanks queues loads of 12, 12 and seven when weight permits. Larger balances from older saves and purchased stock keep their full counts on the labels, with up to 120 individual blanks drawn per pallet.
 
+## Watch a briquette drop
+
+Select a cell with a briquetting press and open **Chips**. Each press stroke releases a compact into the sack. A free fall at 9.81 m/s² lasts roughly 0.46 seconds in an empty sack and 0.25 seconds near the top, followed by a short settling motion. The animation represents the press cadence. The scrap ledger tracks actual chip weight from production.
+
 ## Tool storage and setup
 
 Open **Receiving → View bay** to see the incoming lane, the tool check-in counter and the crib along the north wall. The counter shows sample parcels, inserts and a packing list. It does not create inventory or place vendor orders.
@@ -173,7 +209,7 @@ Each tool on a machine’s current work order reserves one spare position. Two m
 | Manual cabinet | 30 | Included | None |
 | Automated vending | 36 | $16,000 | 4 A and one drop |
 
-New shops and saves that predate tool storage start with manual cabinets. Existing crib settings and checked-out tools carry over. Cell furniture is included. The bank expands in Receiving as the work orders change. A four-cabinet bank uses compact fronts to leave room for the forklift and both coolant pallets. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 37 assignments spread across two units.
+New shops and saves that predate tool storage start with manual cabinets. Existing crib settings and checked-out tools carry over. Cell furniture is included. The bank expands in Receiving as the work orders change. A four-cabinet bank holds up to 120 spares and uses compact fronts to leave room for the forklift and both coolant pallets. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 39 assignments spread across two units.
 
 ## Pack by work order
 
@@ -225,13 +261,13 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 | --- | --- |
 | Drill | Y1 lowers the main gang until the carbide drill faces the bar on center. Z1 feeds the rotating stock onto the stationary drill. |
 | Rough ID / Finish ID | After the Ø5.4 mm drill, the gang presents a micro boring bar. X1 sets the radial offset. Z1 feeds the stock for the Ø5.86 mm rough bore and Ø6.00 mm finish bore. |
-| Rough OD / Finish OD | Y1 returns to the profiling insert. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
+| Rough OD / Finish OD | Y1 selects the rougher, then the finishing insert for each supported section. X1 follows the outside profile as Z1 feeds the bar through the guide bushing. |
 | Section 2 | Finish the second length while the first stays clear of the guide. The readout follows the remaining guide support. |
 | Part off | Y1 brings the parting blade to center height, lifting both front tools clear. The subspindle grips the part at matching speed before cutoff. |
 | Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
 | Eject | X2 moves toward the operator and the subspindle drops the part into the receptacle feeding the conveyor. |
 
-The two front holders face the material from the X1/Y1 gang. They share the slide with the OD insert and parting blade. The left-fed Swiss keeps the independent back-working bank low against the operator side of the casting. Its four upper stations sit parallel to the guide on the same horizontal centerline. On the bushing, Y2 raises the lower row 12.5 mm as X2 moves the subspindle across. The bank returns after Z2 clears. The [Star ECAS-20](https://starcnc.com/product/ecas-20/) provides a reference for independent backworking. Foundry uses a generic eight-position bank.
+The two front holders face the material from the X1/Y1 gang. They share a slide with a five-position radial gang. On the sleeve and bushing it carries the parting blade, finishing insert and separate roughing insert, with two spare pockets. The pin leaves the roughing pocket empty. The left-fed Swiss keeps the independent back-working bank low against the operator side of the casting. Its four upper stations sit parallel to the guide on the same horizontal centerline. On the bushing, Y2 raises the lower row 12.5 mm as X2 moves the subspindle across. The bank returns after Z2 clears. The [Star ECAS-20](https://starcnc.com/product/ecas-20/) provides a reference for independent backworking. Foundry uses a generic eight-position bank.
 
 This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 
@@ -358,7 +394,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

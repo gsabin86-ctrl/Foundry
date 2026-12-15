@@ -28,6 +28,23 @@ const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
  // A player can still request the old time on a new order.
  m.cycle=225;assert.equal(copy(current).bays[2].cycle,225)
 }
+{
+ const p=initial(),m=p.bays[0];
+ Object.assign(m,{timing:2,cycle:47,seconds:11.75});
+ const q=copy(p),v=q.bays[0];
+ assert.equal(v.cycle,40);assert.equal(v.seconds,10);
+ assert.equal(v.timing,3);
+ m.cycle=53;assert.equal(copy(p).bays[0].cycle,53);
+ v.cycle=47;assert.equal(copy(q).bays[0].cycle,47);
+ // Even a smaller Swiss with different spindle limits uses its own
+ // old default. A custom non-Swiss order remains unchanged.
+ const r=emptyFloor(initial());insert(r,unit('swiss',1,1,'sl8'));
+ Object.assign(r.bays[0],{timing:2,material:3,cycle:51,seconds:25.5});
+ const s=copy(r).bays[0];
+ assert.equal(s.cycle,31);assert.equal(s.seconds,15.5);
+ Object.assign(p.bays[2],{timing:2,cycle:225,seconds:100});
+ assert.equal(copy(p).bays[2].cycle,225)
+}
 for(const [kind,profiles] of Object.entries(sizes)){
  assert.equal(unit(kind,1).size,defaults[kind]);
  let area=0,price=0;

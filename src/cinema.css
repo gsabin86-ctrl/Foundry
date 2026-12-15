@@ -1,0 +1,73 @@
+body.cinematic #library,body.cinematic #stage>:not(#scene,#cinemaUI,#error){display:none!important}
+body.cinematic #scene canvas{cursor:default;filter:none}
+#scene #cinemaDissolve{pointer-events:none}
+#cinemaUI{
+ position:absolute;left:50%;bottom:clamp(10px,2.5vh,24px);transform:translateX(-50%);
+ width:min(744px,calc(100% - 26px));padding:12px 14px 9px;
+ border:1px solid #a0cee23b;box-shadow:0 8px 28px #03090f57;border-radius:15px;
+ background:#0d1823ed;backdrop-filter:blur(16px);color:#eaf6fc;
+ --film:#69e2d5;color-scheme:dark
+}
+.filmControls,.filmTransport,.filmOptions,.filmTime{display:flex;align-items:center;gap:10px}
+.filmTransport,.filmOptions{gap:4px}
+#cinemaUI button{color:#c2d6e5;font-size:12px;gap:6px;padding:7px;white-space:nowrap}
+#cinemaUI button:hover{background:#2b424f;color:#fff}
+#cinemaUI button svg{width:16px;height:16px}
+#cinemaUI #cinemaPlay{background:var(--film);color:#08282a;width:36px;height:36px}
+#cinemaUI #cinemaPlay:hover{background:#98f9e6}
+#cinemaUI #cinemaTour{padding-inline:10px}
+#cinemaUI #cinemaTour[aria-pressed=true]{color:var(--film);background:#173b3f}
+#cinemaUI #cinemaRate{width:43px;background:#223443;color:#f0fafc}
+#cinemaUI .filmSelect{display:block;position:relative;flex:1;min-width:0;padding:0;margin:0}
+#cinemaUI .filmSelect:has(#cinemaLine){flex:1.22}
+#cinemaUI .filmSelect span{
+ position:absolute;top:5px;left:11px;font:600 10px/1.3 "Segoe UI",sans-serif;color:#a2b8c9;
+ text-transform:uppercase;letter-spacing:1px;pointer-events:none;white-space:nowrap
+}
+#cinemaUI .filmSelect .icon{position:absolute;right:9px;top:13px;width:16px;color:#beccd7;pointer-events:none}
+#cinemaUI select{
+ appearance:none;width:100%;margin:0;padding:17px 26px 4px 10px;font-size:13px;font-weight:600;
+ border:1px solid #384b5c;background:#1b2a38;color:#f1f8ff;border-radius:8px;
+ overflow:hidden;text-overflow:ellipsis;height:43px
+}
+#cinemaUI select:hover{border-color:#7296b3}
+.filmTime{margin-top:8px;gap:12px}
+#cinemaUI #cinemaShop{font-size:11px;color:#f9ce88;padding:4px 3px;min-height:22px}
+#cinemaUI #cinemaShop.running{color:#c6d8e1}
+#cinemaShop i{width:6px;height:6px;border-radius:50%;background:#ffbb5b}
+#cinemaShop.running i{background:var(--film);box-shadow:0 0 8px #60d1b980}
+#cinemaUI #cinemaTime{appearance:none;height:22px;min-height:0;padding:0;cursor:pointer;min-width:0;flex:1;margin:0;background:none;border:none;accent-color:var(--film)}
+#cinemaTime::-webkit-slider-runnable-track{height:4px;background:linear-gradient(to right,var(--film) var(--progress),#3a4e5d var(--progress));border-radius:4px}
+#cinemaTime::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#a5fff0}
+#cinemaStamp{font:12px Consolas,monospace;color:#c6d8e1}
+#cinemaUI #cinemaRecord{font-size:11px;min-height:24px;font-variant-numeric:tabular-nums;padding:3px 7px;background:#223442}
+#cinemaRecord i{width:9px;height:9px;border-radius:50%;background:#ff7972}
+#cinemaUI #cinemaRecord[aria-pressed=true]{color:#ffbebb;background:#502d33}
+#cinemaRecord[aria-pressed=true] i{border-radius:2px}
+#cinemaStatus{display:block;color:#ffbebb;margin-top:5px}
+@media(max-width:705px){
+ #cinemaUI{width:min(490px,calc(100% - 18px));padding:9px 10px 6px}
+ .filmControls{flex-wrap:wrap;gap:6px}
+ .filmTransport,.filmOptions{order:2}
+ .filmOptions{margin-left:auto}
+ #cinemaUI .filmSelect{flex:1 0 40%!important}
+ #cinemaUI .filmSelect:has(+label[hidden]){flex-basis:100%!important}
+ #cinemaUI #cinemaShop,#cinemaStamp{font-size:10px}
+ .filmTime{margin-top:3px;gap:6px}
+}
+@media(max-width:360px){
+ #cinemaUI #cinemaTour svg{display:none}
+ #cinemaUI #cinemaTour{padding-inline:4px}
+ #cinemaUI select{font-size:12px}
+ .filmOptions,.filmTransport{gap:1px}
+}
+@media(max-height:490px){
+ #cinemaUI{bottom:6px;padding:6px 8px;width:min(694px,calc(100% - 12px))}
+ .filmControls{flex-wrap:nowrap;gap:5px}
+ .filmTransport,.filmOptions{order:initial}
+ #cinemaUI .filmSelect,#cinemaUI .filmSelect:has(+label[hidden]){flex:1!important}
+ #cinemaUI .filmSelect span,#cinemaUI #cinemaTour svg,#cinemaHide{display:none}
+ #cinemaUI .filmSelect .icon{top:9px}
+ #cinemaUI select{padding-top:5px;height:34px}
+ .filmTime{margin-top:3px}
+}

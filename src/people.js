@@ -385,8 +385,9 @@ function shadow(){
 // Targets are points on the workpiece in operator-local metres, with -Z
 // forward. Walk advances one cycle per 1.23 m and stride blends into idle.
 export function person(variant=0){
- const id=Math.abs(Math.trunc(Number(variant)||0))%wardrobe.length;
- const g=design(id),root=new T.Group();
+ let id=Math.abs(Math.trunc(Number(variant)||0))%wardrobe.length;
+ let g=design(id);
+ const root=new T.Group();
  const pelvis=node(g.waist),body=node(g.body),face=node(g.face);
  const lens=node(g.visor,lenses);face.add(lens);
  root.name='Machinist';root.add(pelvis,body,face);
@@ -462,8 +463,21 @@ export function person(variant=0){
    });
    return root
  }
+ // Maintain the same operator's appearance when handing off between a
+ // walking rig and a station rig. The next pose selects the hand grip.
+ function dress(worker){
+   const next=(worker?.id??variant)%wardrobe.length;
+   if(next===id)return;
+   id=next;g=design(id);
+   pelvis.geometry=g.waist;body.geometry=g.body;
+   face.geometry=g.face;lens.geometry=g.visor;
+   limbs.forEach(({upper,lower,thigh,shin,foot},i)=>{
+     upper.geometry=g.sides[i].sleeve;lower.geometry=g.forearm;
+     thigh.geometry=g.sides[i].leg;shin.geometry=g.shin;foot.geometry=g.boot
+   })
+ }
  pose();
- return {root,pose}
+ return {root,pose,dress}
 }
 export function seated(variant=0){
  const {root,pose}=person(variant);

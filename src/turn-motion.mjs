@@ -80,11 +80,14 @@ export function turnRanges(q,grade){
 export function profileCuts(q,grade,sample){
  const {form,mm,lengthMM:L,swiss}=q;
  const ranges=turnRanges(q,grade),result=[];
- const allowance=swiss?.12:.22,doc=swiss?radialLimitMM[grade]:2.05;
+ const allowance=swiss?.12:.22;
  for(const [section,[lo,hi]] of ranges.entries()){
    const shape=[[lo,sample(lo)],...form.filter(([u])=>lo<u&&u<hi),[hi,sample(hi)]];
    const deepest=(1-Math.min(...shape.map(p=>p[1])))*mm/2;
-   const rough=swiss&&deepest<=doc?0:Math.max(1,Math.ceil((deepest-allowance)/doc));
+   // The Swiss insert either reaches size directly, or leaves a single
+   // finish allowance in this supported section. Only the fixed-head
+   // lathe divides the full profile into successive 2.05 mm roughs.
+   const rough=swiss?Number(deepest>radialLimitMM[grade]):Math.max(1,Math.ceil((deepest-allowance)/2.05));
    for(let p=1;p<=rough+1;p++){
      const finish=p>rough;
      const path=shape.map(([u,k])=>[u,finish?k:1-(1-Math.min(1,k+allowance*2/mm))*p/rough]);

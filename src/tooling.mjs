@@ -16,10 +16,14 @@ export function readTooling(raw,plan){
  if(typeof mode!=='string'||!Object.hasOwn(storageTypes,mode))throw Error('Invalid tool crib');
  plan.shop.toolCrib=mode;
  plan.bays.forEach((m,i)=>{
-   const out=raw.bays[i].spares??[],tools=drawing(m).tools;
-   if(!Array.isArray(out)||out.length>tools.length||new Set(out).size!==out.length||
-      out.some(j=>!Number.isInteger(j)||j<0||j>=tools.length))throw Error('Invalid tool assignment');
-   m.spares=out.slice()
+   const old=raw.bays[i],out=old.spares??[],{tools,geometry}=drawing(m);
+   // A dedicated Swiss rougher moved the profiler, parting blade and
+   // rear tool one slot along. Keep issued spares with the same cutter.
+   const shifted=old.timing!==3&&geometry.rougher;
+   const count=tools.length-(shifted?1:0);
+   if(!Array.isArray(out)||out.length>count||new Set(out).size!==out.length||
+      out.some(j=>!Number.isInteger(j)||j<0||j>=count))throw Error('Invalid tool assignment');
+   m.spares=out.map(j=>shifted&&j>=geometry.axials?j+1:j)
  })
 }
 export function moveSpare(m,i){

@@ -6,6 +6,25 @@ import {dispatch,shortages} from '../src/materials.mjs';
 import {yardBalance,yardZ,doorZ,changeover,sackPath} from '../src/handling.mjs';
 import {dueScrap,fleet,schedule,onDeck,rigSeconds,sackYard} from '../src/freight.mjs';
 import {payload,pounds} from '../src/shipping.mjs';
+import {briquette} from '../src/yard.js';
+
+// Confirm constant downward acceleration and earlier contact as the
+// sack fills. The ram's full stroke lasts much longer than free fall.
+{
+ let previous=Infinity;
+ for(const fill of [0,.25,.5,.999]){
+   const [a,b,c]=[0,.05,.1].map(t=>briquette(t,fill));
+   assert(Math.abs((a.y-2*b.y+c.y)/.05**2+9.81)<1e-8);
+   const pile=fill?.62+fill*.507+.07:.538+.107/2;
+   const flight=Math.sqrt(2*(a.y-pile-(fill?.107:0))/9.81);
+   assert(flight>.24&&flight<.46&&flight<previous);
+   previous=flight;
+   assert(Math.abs(briquette(flight,fill).x)<1e-8);
+   assert(Math.abs(briquette(flight,fill).y-pile-(fill?.107:0))<1e-8);
+   assert(briquette(flight+.119,fill).y>=pile-1e-8);
+   assert.equal(briquette(flight+.121,fill),null)
+ }
+}
 
 const blank=()=>emptyFloor(initial());
 const reload=p=>readPlan(JSON.parse(JSON.stringify(p)));

@@ -45,8 +45,29 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
    continue
  }
  if(job===1&&material===2)assert(q.passes.length===1&&q.passes[0].direct);
- if(job===0&&material===1)assert.equal(q.passes.at(-1).sections,3);
+ if(job===0&&material===1||job===2&&material===3){
+   const count=job===0?3:2;
+   assert.equal(q.passes.at(-1).sections,count);
+   assert.equal(q.passes.length,2*count);
+   for(let j=0;j<count;j++){
+     const [rough,finish]=q.passes.slice(2*j,2*j+2);
+     assert(!rough.finish&&finish.finish&&rough.section===j&&finish.section===j);
+     for(const [u] of rough.form)close((passRadius(q,2*j,u)-passRadius(q,2*j+1,u))/q.scale,.12)
+   }
+ }
  for(const [i,s] of q.passes.entries()){
+   assert(s.rough<=1);
+   if(!s.finish)assert(q.passes[i+1].finish&&q.passes[i+1].section===s.section);
+   if(s.index.seconds){
+     const atIndex=at(s.index.start+s.index.seconds/2);
+     assert(atIndex.rapid&&!atIndex.contact);
+     close(atIndex.x,q.safe);close(atIndex.head,s.lo*q.length);
+     close(atIndex.gangY,(s.from+s.to)/2)
+   }
+   const tool=at(s.cut.start+s.cut.seconds/2);
+   close(tool.gangY,s.finish?0:-q.gangPitch);
+   assert.match(tool.tool,s.finish?/35° OD profiling/:/55° OD roughing/);
+   if(s.direct&&s.sections===1)assert(!q.rougher);
    if(!s.finish)assert((s.hi-s.lo)*q.lengthMM<=returnLimitMM+1e-8);
    const next=q.passes[i+1];
    if(next)close(next.lo,s.finish?s.hi:s.lo);
@@ -75,9 +96,9 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
 assert.equal(programs,80);
 const shapes=new Set();
 for(const [kind,job,bar,od,length,bore,sequence] of [
- ['swiss',0,12.7,12,25,6,'drill ream od cutoff'],
- ['swiss',1,6.35,6,24,0,'od cutoff'],
- ['swiss',2,12.7,12,16,6,'drill bore od cutoff chamfer'],
+ ['swiss',0,12.7,12,25,6,'drill ream od od cutoff'],
+ ['swiss',1,6.35,6,24,0,'od od cutoff'],
+ ['swiss',2,12.7,12,16,6,'drill bore od od cutoff chamfer'],
  ['turn',0,38.1,37,24,20,'pilot drill bore od cutoff'],
  ['turn',1,38.1,37,10,27,'pilot drill bore od cutoff'],
  ['turn',2,38.1,37,28,10,'drill ream od cutoff']
@@ -186,6 +207,9 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
          assert(!a.contact&&a.xTip<a.axialZ);
          close(Math.min(a.head,last.head),0)
        }
+     }else if(a.section){
+       if(a.rapidAxis==='Y1')close(a.x,q.safe);
+       else close(a.gangY,a.finish?0:-q.gangPitch)
      }else close(a.gangY,q.gangPitch*a.shift)
    }else{
      close(a.head,0);
@@ -309,14 +333,20 @@ assert.equal(shapes.size,6);
 }
 // Check the assembled scene graph too. A correct relative depth alone
 // would also pass if the drill slid into a stationary bar.
-for(const job of [0,1,2]){
- const m={kind:'swiss',job,material:1},q=turningSpec(m),scene=turning(m);
+for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
+ const m={kind:'swiss',job,material},q=turningSpec(m),scene=turning(m);
  const find=name=>scene.root.getObjectByName(name);
  const xyz=o=>o.matrixWorld.elements.slice(12,15);
  const gang=find('Main gang'),front=find('Front tool block'),work=find('Workpiece'),main=find('Headstock');
- const profiler=find('Gang profiling tool'),blade=find('Gang cutoff');
+ const profiler=find('Gang profiling tool'),blade=find('Gang cutoff'),rougher=find('Gang rougher');
  const rear=find('Rear countersink'),slide=find('Y2 tool slide'),sub=find('X2 carriage');
- for(const mount of [front,profiler,blade])assert.equal(mount.parent,gang);
+ assert.equal(!!rougher,q.rougher);
+ const pockets=[blade,profiler,rougher||find('Gang spare 3'),find('Gang spare 4'),find('Gang spare 5')];
+ for(const mount of [front,...pockets])assert.equal(mount.parent,gang);
+ for(const [j,o] of pockets.entries()){
+   assert.equal(o.userData.pocket,j+1);
+   close(o.position.y,(j-1)*q.gangPitch)
+ }
  assert.equal(sub.parent,find('Subspindle'));
  close(scene.duration,q.duration);
  const chute=find('Parts chute');
@@ -329,6 +359,16 @@ for(const job of [0,1,2]){
  const tools=[find('Front drill'),find('Front reamer')||find('Front boring bar')].filter(Boolean);
  assert.equal(tools.length,q.axials);
  scene.root.updateMatrixWorld(true);
+ // The entire gang translates rigidly, so compare each holder with
+ // adjacent holders and end tools once. Test stock clearance throughout.
+ const frontBounds=new Box3().setFromObject(front,true);
+ const local=new Vector3(...xyz(gang)).negate();
+ const pocketsAtHome=pockets.map(o=>new Box3().setFromObject(o,true));
+ for(const [i,b] of pocketsAtHome.entries()){
+   assert(!frontBounds.intersectsBox(b),'Axial tooling clears radial pockets');
+   for(let j=0;j<i;j++)assert(!pocketsAtHome[j].intersectsBox(b),'Gang tool pitch')
+ }
+ pocketsAtHome.forEach(b=>b.translate(local));
  // The post touches the casting. All four stations in the upper row are
  // level with the guide at home, with the lower four one Y2 pitch below.
  const bank=q.backStations.map((station,i)=>station===q.rearTool?rear:find('Rear tool '+(i+1)));
@@ -365,6 +405,12 @@ for(const job of [0,1,2]){
    close(xyz(main)[0]+.06,a.head);
    const [base,height,cross]=xyz(gang);
    close(base,q.base);close(height,xyz(main)[1]+a.gangY);close(cross,-a.x);
+   for(const [j,b] of pocketsAtHome.entries()){
+     if(pockets[j].userData.tool===a.toolIndex||base+b.min.x>a.end)continue;
+     const dy=Math.max(0,b.min.y+a.gangY,-b.max.y-a.gangY);
+     const dz=Math.max(0,b.min.z+cross,-b.max.z-cross);
+     assert(Math.hypot(dy,dz)>q.radius,'Stock clears inactive gang pocket '+(j+1))
+   }
    for(const [j,tool] of tools.entries()){
      const [tip,level,offset]=xyz(tool);
      close(tip,q.drillZ);close(level-height,q.frontOffset+j*q.frontPitch);close(offset-cross,q.safe);
@@ -392,7 +438,9 @@ for(const job of [0,1,2]){
      close(result.axes.X2,0);close(result.axes.Z2,0)
    }
    if(a.contact&&!a.axial&&!a.back){
-     const tool=xyz(a.feed<1?profiler:blade);
+     const holder=a.feed<1?a.finish?profiler:rougher:blade;
+     assert.equal(holder.userData.tool,a.toolIndex);
+     const tool=xyz(holder);
      close(tool[0],a.z);close(tool[1],y);close(tool[2],-a.x)
    }
    if(a.back){
@@ -404,4 +452,4 @@ for(const job of [0,1,2]){
    }
  }
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 3,003 Swiss poses, ID and OD stock, Y1, X2 and Y2')
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, gang indexing and idle pocket clearance, X2 and Y2')

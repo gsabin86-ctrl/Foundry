@@ -37,7 +37,7 @@ export function profile(q,f){
  }
  return q.radius*path.at(-1)[1]
 }
-function operations(d,swiss,roller){
+function operations(d,swiss,roller,rougher){
  const ops=[];
  if(d.bore){
    if(swiss&&d.edge){
@@ -48,6 +48,7 @@ function operations(d,swiss,roller){
      ops.push(['pilot',8,'Pilot drill'],['drill',d.bore-2,'Core drill'],['bore',d.bore,'ID boring bar'])
    }
  }
+ if(rougher)ops.push(['od',0,'55° OD roughing insert']);
  ops.push(['od',0,roller?'Round profiling insert':swiss?'35° OD profiling insert':'55° OD turning insert']);
  ops.push(['cutoff',swiss?1.5:3,'Parting blade']);
  if(d.edge)ops.push(['chamfer',0,'Rear chamfer mill · 90°']);
@@ -59,32 +60,35 @@ export function turningTools(m){return turningSpec(m).tools}
 export function turningSpec(m){
  const swiss=m.kind==='swiss',job=m.job??0,d= forms[m.kind]?.[job];
  if(!d)throw Error('Invalid turning job');
- const roller=!swiss&&job===2,ops=operations(d,swiss,roller);
+ const roller=!swiss&&job===2;
  const mm=d.stock,lengthMM=d.contour.at(-1)[0],diameterMM=Math.max(...d.contour.map(a=>a[1]));
  // Use one Swiss scale so the same stock and tool spacing stay the same
  // across jobs. The conventional turning center has its own magnification.
  const scale=swiss?.0064:.188/mm,radius=mm*scale/2;
  const form=d.contour.map(([x,od])=>[x/lengthMM,od/mm]);
- const length=lengthMM*scale,kerf=ops.find(op=>op.type==='cutoff').size*scale,cut=swiss?-.16:-.317;
+ const shape={swiss,mm,radius,form,lengthMM};
+ const passes=profileCuts(shape,m.material??1,u=>profile(shape,u)/radius);
+ const rougher=swiss&&passes.some(p=>!p.finish);
+ const ops=operations(d,swiss,roller,rougher),cutoff=ops.findIndex(op=>op.type==='cutoff');
+ const length=lengthMM*scale,kerf=ops[cutoff].size*scale,cut=swiss?-.16:-.317;
  const base=cut+kerf/2,front=base+length;
- const q={swiss,mm,radius,length,form,boreMM:d.bore,bore:d.bore*scale/2,lengthMM,diameterMM,scale,
+ const q={...shape,length,boreMM:d.bore,bore:d.bore*scale/2,diameterMM,scale,
     cut,base,front,tilt:swiss?0:-.44,roller,kerf,safe:swiss?.128:.179,
-    // The main gang carries the profile tool at Y1 zero, the parting blade
-    // below it, and the two main-facing sockets above it. Z1 feeds the bar.
+    // Five radial pockets. Finish is at Y1 zero, rough is one pitch up
+    // and cutoff one pitch down. End-working sockets share the Y1 slide.
     frontOffset:.154,frontPitch:.09,gangPitch:.088,drillZ:base+.024,
     // X2 crosses to the independent backworking post only after pickup.
     backStations,rearTool,subHome:.26,rearTip:.021,dropZ:.385,dropX:.389,
     edge:(d.edge||0)*scale,
-    ops,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)};
+    ops,passes,cutoff,rougher,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)};
  return Object.assign(q,program(q,m))
 }
 // Feed segments move by a fixed distance per workpiece revolution.
 // The spindle changes speed during clear travel. Only its remaining
 // acceleration holds the next cut. A longer order waits at home.
 function program(q,m){
- const {swiss,ops,axials,scale,lengthMM:L,safe,front,base,cut,bore}=q;
+ const {swiss,ops,axials,passes,cutoff,scale,lengthMM:L,safe,front,base,cut,bore}=q;
  const limits=turnLimits(m),accel=swiss?10500:4200,blocks=[],strokes=[],main=[],sub=[];
- const passes=profileCuts(q,m.material??1,u=>profile(q,u)/q.radius);
  const X=swiss?'X1':'X',Z=swiss?'Z1':'Z',park=front+.05;
  const slot=i=>swiss?i<0?0:-(q.frontOffset+i*q.frontPitch):-(axials-i)*Math.PI/3;
  let clock=0,firstRapid=true;
@@ -131,13 +135,21 @@ function program(q,m){
    }
  }
  const last=strokes.at(-1);
- const select=swiss?rapid({Y1:last?.to||0}):indexTool(last.to);
+ const selectedY=swiss&&last&&!passes[0].finish?-q.gangPitch:0;
+ const select=swiss?rapid({Y1:selectedY-(last?.to||0)}):indexTool(last.to);
+ let gangY=selectedY;
  for(const p of passes){
    const {finish,previous,lo,hi}=p;
    const before=previous<0?q.radius:q.radius*passes[previous].form[0][1];
    const target=q.radius*p.form[0][1],end=q.radius*p.form.at(-1)[1];
    const diameter=previous<0?q.mm:q.mm*Math.max(...passes[previous].form.map(v=>v[1]));
-   const data=turnRate(m,ops[axials],diameter,finish),ready=set(data);
+   const tool=finish?cutoff-1:axials;
+   const data=turnRate(m,ops[tool],diameter,finish),ready=set(data);
+   // Retract X1 and complete the short Z1 return before changing Y1.
+   // Never sweep an idle insert through the bar during a tool change.
+   const from=gangY,to=swiss&&!finish?-q.gangPitch:0;
+   const index=rapid({Y1:to-from});
+   gangY=to;
    const approachX=swiss?before+.2*scale:target;
    const start=rapid({[X]:safe-approachX,[Z]:swiss?0:park-front-.25*scale});
    hold(ready-clock);
@@ -148,9 +160,9 @@ function program(q,m){
    const cut=feed(p.distance.at(-1),data,chapter);
    const retract=rapid({[X]:safe-end});
    const clear=rapid({[Z]:swiss?(finish?0:(hi-lo)*q.length):park-front+hi*q.length});
-   Object.assign(p,{start,entry,cut,retract,clear,approachX,docMM:(before-target)/scale})
+   Object.assign(p,{tool,from,to,index,start,entry,cut,retract,clear,approachX,docMM:(before-target)/scale})
  }
- const partData=turnRate(m,ops[axials+1],q.mm);
+ const partData=turnRate(m,ops[cutoff],q.mm);
  const synced=set(partData);
  const subReady=swiss?shiftSpeed(sub,clock,partData.rpm,accel):0;
  const gripAt=front-q.noseGrip;
@@ -163,7 +175,7 @@ function program(q,m){
  const part=feed((q.mm-q.boreMM)/2,partData,'Part off');
  const subOffset=swiss?spindle(main,clock).angle-spindle(sub,clock).angle:0;
  const stop=shiftSpeed(main,clock,0,accel);
- const backData=q.edge?turnRate(m,ops[axials+2],q.boreMM+2*q.edge/scale,true):null;
+ const backData=q.edge?turnRate(m,ops[cutoff+1],q.boreMM+2*q.edge/scale,true):null;
  const backReady=swiss?shiftSpeed(sub,clock,backData?.rpm||0,accel):0;
  const withdraw=rapid({[X]:safe-bore});
  const returnZ=swiss?rapid({Y1:q.gangPitch,Z2:q.dropX-gripAt}):rapid({Z:park-cut});
@@ -193,7 +205,7 @@ function program(q,m){
  const duration=Math.max(Math.ceil(clock),m.cycle||0);
  const dwell=hold(duration-clock);
  if(dwell.seconds>=1)dwell.chapter='Dwell';
- return {blocks,strokes,passes,select,collect,clamp,locate,blade,enterPart,part,withdraw,returnZ,turret,returnAngle,jaws,
+ return {blocks,strokes,select,selectedY,collect,clamp,locate,blade,enterPart,part,withdraw,returnZ,turret,returnAngle,jaws,
    pull,cross,rear,open,eject,fall,send,reset,dwell,duration,limits,main,sub,subOffset,stop}
 }
 export const turnSeconds=m=>turningSpec(m).duration;
@@ -233,7 +245,7 @@ export function pathAt(q,phase){
    const s=q.strokes[stroke];
    axial=true;toolIndex=s.tool;prior=s.prior;width=s.width;point=s.point;finish=s.finish;
    const op=q.ops[toolIndex],release=run(t,s.retract);
-   const station=mix(s.from,s.to,run(t,s.index))*(1-run(t,q.select));
+   const station=mix(mix(s.from,s.to,run(t,s.index)),q.selectedY,run(t,q.select));
    depth=progress(t,s.cut)*s.cut.length*scale;
    const approach=((s.approachMM-.25)*run(t,s.approach)+.25*progress(t,s.entry))*scale;
    const engaged=run(t,s.align)-run(t,s.clear);
@@ -255,6 +267,7 @@ export function pathAt(q,phase){
  }else if(t<q.collect.start){
    pass=q.passes.findIndex(s=>t<s.clear.end);
    const s=q.passes[pass];
+   toolIndex=s.tool;gangY=mix(s.from,s.to,run(t,s.index));
    finish=s.finish;section=s.section+1;sections=s.sections;direct=s.direct;
    swept=along(s,progress(t,s.cut));
    feed=swiss&&!finish?mix(swept,s.lo,run(t,s.clear)):swept;
@@ -267,10 +280,11 @@ export function pathAt(q,phase){
    docMM=Math.max(0,(before-shape)/scale);
    entry=block===s.entry;
    contact=block===s.cut||entry&&swiss&&x<before;
-   stage=t<s.cut.start?(entry?'Enter OD':'OD approach'):t>=s.cut.end?(block===s.clear?'Return for next pass':'Clear OD tool'):
-     direct?'Turn to size':finish?'Finish OD':('Rough OD · '+s.number+'/'+s.rough)
+   stage=block===s.index?(finish?'Y1 · index finisher':'Y1 · index rougher'):
+     t<s.cut.start?(entry?'Enter OD':'OD approach'):t>=s.cut.end?(block===s.clear?'Return for next pass':'Clear OD tool'):
+     direct?'Turn to size':finish?'Finish OD':swiss?'Rough OD':('Rough OD · '+s.number+'/'+s.rough)
  }else{
-   pass=q.passes.length-1;feed=swept=1;toolIndex=axials+1;
+   pass=q.passes.length-1;feed=swept=1;toolIndex=q.cutoff;
    const blade=run(t,q.collect),clear=run(t,q.returnZ);
    shift=blade-clear;
    if(swiss){
@@ -299,7 +313,7 @@ export function pathAt(q,phase){
    if(swiss&&t>=q.cross.start){
      const rear=q.rear;
      if(rear&&t<rear.align.start){
-       toolIndex=axials+2;
+       toolIndex=q.cutoff+1;
        stage=t<q.cross.end?'X2 / Y2 · index back tools':t<rear.chamfer.start?'Z2 · approach':
          back?'Chamfer rear bore':'Z2 · withdraw'
      }else stage=t<q.open.start?'X2 · move to parts chute':t<q.send.start?'Eject into chute':

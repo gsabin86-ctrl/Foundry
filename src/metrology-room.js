@@ -239,12 +239,12 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  }
  function step(dt){
    display.draw();
-   const walk=scene.walk&&!scene.study;
-   const angle=scene.angle,yaw=scene.yaw;
+   const walk=(scene.walk||scene.cinema?.pose?.interior)&&!scene.study;
+   const {angle,yaw}=scene.cinema?.pose||scene;
    const low=!scene.study&&angle<.205;
    const player=scene.player.position;
    const distance=Math.max(Math.abs(player.x-entry),Math.abs(player.z-z-front));
-   const near=walk&&distance<1.223;
+   const near=scene.walk&&walk&&distance<1.223;
    open=near?Math.max(1-ease(distance,.55,1.14),Math.min(1,open+dt*6.2)):Math.max(0,open-dt*2.04);
    door.position.x=entry+1.134*open;
    const study=!!scene.study;
