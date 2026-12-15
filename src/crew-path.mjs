@@ -114,7 +114,18 @@ function post(p,id,w){
  const exit=z+barStand.z+.807;
  return {path:[[x,z+d],[x,exit],[aisle,exit]]}
 }
-const station=(p,id,w)=>({...post(p,id,w),id});
+function station(p,id,w){
+ const stop=w&&(id===w.at?w.stop:id===w.to?w.pick:null);
+ if(stop){
+   const i=p.bays.findIndex(m=>m.id===stop.id);
+   if(i>=0){
+     const z=bayZ(p,i),{x}=stop,spec=machineSize(p.bays[i]);
+     const edge=mx+spec.w/2+.36,front=z+spec.d/2+.902;
+     return {id,stop,path:[[x,z+.794],[x,z+1.16],[edge,z+1.16],[edge,front],[aisle,front]]}
+   }
+ }
+ return {...post(p,id,w),id}
+}
 
 // Walk around the rollers through the shipping and outsourcing doors.
 // The warehouse aisle connects to the far side of packing behind the
@@ -205,6 +216,19 @@ function trim(route){
  return result
 }
 function routeFor(p,a,b){
+ // A handoff ends at the receiving fixture. Follow the clear side
+ // of the line directly to the next pick, panel, or pallet shuttle.
+ if(a.stop||b.stop){
+   const [u,v]=a.stop?[a,b]:[b,a];
+   const key=u.stop.id,[x,z]=v.path[0];
+   let local;
+   if(v.stop?.id===key||String(v.id).startsWith('finish:'+key+':')){
+     local=[...u.path.slice(0,2),[x,u.path[1][1]],[x,z]]
+   }else if(v.id===key){
+     local=[...u.path.slice(0,-1),[x,u.path[3][1]],[x,z]]
+   }
+   if(local)return trim(a.stop?local:local.reverse())
+ }
  const carts=p.shop.transport==='cart';
  // Keep the west aisle available for short trips between neighbours.
  // Bring the walker to the actual handle even after the cart has moved.

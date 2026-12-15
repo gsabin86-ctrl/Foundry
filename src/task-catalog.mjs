@@ -127,6 +127,8 @@ export function reconcile(p,jobs=tasksFor(p)){
    const key=w.to??w.at;
    if(key!=null&&reserved.has(key))Object.assign(w,rest());
    else if(key!=null)reserved.add(key)
+   if(w.stop&&((w.to==null&&w.at!==w.stop.id)||!valid.has(w.stop.id)))delete w.stop;
+   if(w.pick&&w.to!==w.pick.id)delete w.pick
  }
  for(const obj of [r.wait,r.delay,r.service])for(const k of Object.keys(obj))if(!valid.has(taskKey(k)))delete obj[k];
  s.support=0;
@@ -168,6 +170,11 @@ export function readTaskRoster(a,p){
    if(to===null?walk||travel:at===to||walk>=travel||travel>1000)invalid();
    const t=v.time||timer(),time={work:seconds(t.work),walk:seconds(t.walk),idle:seconds(t.idle),by:readTimes(t.by)};
    const w={id,name:v.name.trim(),wage,all:v.all,tasks:v.tasks.slice(),at,to,walk,travel,time};
+   for(const key of ['stop','pick'])if(v[key]!=null){
+     const {id,x}=v[key];
+     if(!Number.isSafeInteger(id)||!Number.isFinite(x)||Math.abs(x)>30)invalid();
+     if(p.bays.some(m=>m.id===id&&!m.auto&&!roundStock(m)))w[key]={id,x}
+   }
    if(Number.isInteger(v.variant)&&v.variant>=0&&v.variant<1e4)w.variant=v.variant;
    if(v.arrived===true)w.arrived=true;
    r.workers.push(w)

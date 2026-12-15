@@ -68,9 +68,12 @@ export function plateFloor(auto=false){
  newWorker(p).tasks=['driver','round:1'];
  m.every=0;m.target=cartCapacity(m);
  const pass=laneFor(p,m,0).delivery;
+ // Stop just before the final pickup. A person already beside the
+ // optical station can skip the entire approach from the mill.
+ const pause=(auto?pass.arrive:pass.start)-.35;
  while(p.shop.minutes<100){
    const last=m.conveyor?.items.find(a=>a.n===m.target);
-   const left=last?pass.arrive-.35-last.t:Math.min(12,m.cycle-m.seconds);
+   const left=last?Math.min(.25,pause-last.t):Math.min(12,m.cycle-m.seconds);
    if(left<=1e-6)break;
    advance(p,left/60)
  }

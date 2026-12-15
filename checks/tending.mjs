@@ -41,7 +41,11 @@ for(const kind of ['mill','five']){
  assert.equal(m.done,1);
  assert.equal(handCall(m).a.n,1);
  const first=laneFor(p,m,0).times[0];
- advance(p,(first.begin-m.conveyor.items[0].t+.1)/60);
+ advance(p,(first.pass.clear-m.conveyor.items[0].t)/60);
+ const w=p.shop.personnel.workers[0];
+ assert.equal(w.to,m.id);
+ close(m.conveyor.items[0].t,first.begin);
+ advance(p,(w.travel+.1)/60);
  close(m.seconds,.1);
  assert(!handCall(m));
  close(m.conveyor.items[0].t,first.begin);
@@ -74,7 +78,8 @@ for(const kind of ['mill','five']){
 // One qualified person has to actually move every piece, run the
 // staffed station, take the full cart to QC and pack the entire lot.
 for(const kind of ['mill','five','swiss','turn']){
- const skip=floor(kind);
+ // Two gauges keep the shorter vertical mill busy through its unload request.
+ const skip=kind==='mill'?floor(kind,['deburr','cmm','optical']):floor(kind);
  let p=save(skip),during=false,placed=false,held=false;
  for(let i=0;i<2000;i++){
    const m=p.bays[0],w=p.shop.personnel.workers[0],call=handCall(m);

@@ -297,7 +297,7 @@ export function stations(p,scene,add,moving,wall,flag){
      // While working, the station animates this same employee's hands.
      const post=String(worker.at);
      const idleLoader=post.startsWith('bar:')&&!scene.barStages.get(+post.slice(4))?.operator.visible;
-     o.visible=onShift(s)&&!!s.personnel?.workers.includes(worker)&&!!(worker.to!=null||worker.at==null||
+     o.visible=onShift(s)&&!!s.personnel?.workers.includes(worker)&&!!(worker.stop||worker.to!=null||worker.at==null||
        idleLoader||post.startsWith('coolant:')||worker.at==='saw'&&j<0||m?.auto&&!handLoading(m)&&cartCrew(s,m)!=='operator');
      if(!o.visible)return;
      rig.dress(worker);

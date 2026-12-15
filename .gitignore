@@ -38,6 +38,8 @@ checks/*
 !checks/wip-balance.mjs
 !checks/wip-scene.mjs
 !checks/tending.mjs
+!checks/backlog.mjs
+!checks/cell-walk.mjs
 !checks/swiss-trays.mjs
 !checks/examples.mjs
 !checks/fleet.mjs

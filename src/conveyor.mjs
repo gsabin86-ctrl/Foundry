@@ -11,7 +11,8 @@ import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs
 import {routePlan} from './process-route.mjs';
 import {gateHold,handLoading,handPost} from './handling.mjs';
 import {hasOperator,cartCrew} from './materials.mjs';
-import {finishReady,finishStaffed} from './shift.mjs';
+import {finishReady,finishStaffed,warming} from './shift.mjs';
+import {millDockBusy,roundStock} from './drive.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {coversPost} from './presence.mjs';
 import {floorPlan} from './quality-rounds.mjs';
@@ -135,6 +136,12 @@ function obstructed(fleet,self,[x,z]){
  }
  return false
 }
+// The carrier clock includes a legacy empty return. On a staffed mill,
+// end the handoff once the hands clear the station. The employee's own
+// walk clock takes them from that location to the next actual job.
+function handoffEnd(lane,pass){
+ return pass===lane.delivery||pass===lane.reject?pass.back:pass.clear
+}
 function move(fleet,unit,dt,ready){
  const {lane,item}=unit,{gate,dwell,rail,state}=lane;
  if(lane.blocked&&item.t<lane.exchange-eps)return false;
@@ -144,11 +151,16 @@ function move(fleet,unit,dt,ready){
  if(cartOwns(lane,item))return false;
  let time=item.t+dt;
  const call=lane.tender&&handCall(lane.m);
+ let landed;
  if(call?.a===item&&dt>0){
    const pass=call.pass,skip=walkSaving(lane.m,pass);
-   if(skip){
-     if(item.t<=pass.start+eps)time+=skip;
-     if(time>=pass.end-skip-eps)time=pass.end
+   if(item.t<=pass.start+eps)time+=skip;
+   const clear=handoffEnd(lane,pass);
+   if(lane.machinist&&item.t<clear-eps&&time>=clear-eps&&item.n<=lane.m.done){
+     landed={id:lane.m.id,x:clear===pass.clear?pass.toX:pass.fromX};
+     time=pass.end
+   }else if(skip&&time>=pass.end-skip-eps){
+     time=pass.end
    }
  }
  if(lane.collectAt!=null&&!(item.h&&lane.first>=0))time=Math.min(time,lane.collectAt);
@@ -196,6 +208,7 @@ function move(fleet,unit,dt,ready){
  }
  const old=item.t;
  if(checks)item.checked=(item.checked||0)+checks;
+ if(landed&&time>=call.pass.end-eps)lane.machinist.stop=landed;
  unit.pos=pos;item.t=time;
  railReleased(lane,item,old);
  return time>=end-eps
@@ -213,6 +226,7 @@ function step(p,lanes,delta,ready){
    const {m,state}=lane;
    lane.hold=lane.rail&&gateHold(m);
    lane.tender=handPost(m)?!!workerFor(p,m.id):!tenderAway(p.shop,m);
+   lane.machinist=lane.mill&&!m.auto&&p.shop.personnel?.flex&&workerFor(p,m.id);
    lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
    if(lane.collectAt!=null)advanceCart(p,lane,delta);
    if(!m.tray)arrivals(p,lane,delta);
@@ -344,6 +358,11 @@ export function cutoffBoundary(p,m,i){
  const stage=lane.times.find(v=>a.t<v.stop-eps);
  return stage&&finishReady(p.shop,m,lane.times.indexOf(stage))?stage.stop-a.t:Infinity
 }
+export function readyToLoad(s,m){
+ if(m.auto||roundStock(m)||m.seconds>eps||m.done>=m.target)return false;
+ const stocked=m.stock.local||m.stock.staged&&!millDockBusy(s.line.haul,m);
+ return !!stocked&&!dry(m)&&!warming(s,m)&&!gateHold(m)&&stockFits(m)&&!cartFull(s,m)&&!rackFull(m)
+}
 // Take an available part to the next open station, including while a
 // closed machine cuts. Never preempt a carry when the spindle stops.
 export function prepareHands(p){
@@ -355,11 +374,9 @@ export function prepareHands(p){
    const lane=laneFor(p,m,i);
    if(lane.rail||lane.mill&&!m.auto&&m.stock.transfer>eps)continue;
    const canStart=m.auto||m.seconds<=eps||p.shop.personnel&&freeCut(m);
-   // Give the newly unloaded piece its first move. Once the landing
-   // is clear, reload before taking more trips down the same line.
-   const restart=lane.mill&&!m.auto&&m.seconds<=eps&&m.stock.local&&m.done<m.target&&
-     !dry(m)&&stockFits(m)&&!cartFull(p.shop,m)&&!rackFull(m)&&
-     !list.some(a=>a.n<=m.done&&a.t<=eps);
+   // Finish a carry already in hand, then load from the tray or index
+   // the adjacent pallet before starting another trip into the line.
+   const restart=readyToLoad(p.shop,m);
    let next;
    for(const a of list){
      if(a.waiting||a.n>m.done&&a.t<=eps||a.routed||cartOwns(lane,a))continue;
@@ -427,7 +444,12 @@ export function nextInspection(p){
      const held=a.h&&lane.first>=0;
      const pass=transferAt(lane,a);
      if(pass){
-       if(pass.robot||handCall(m)?.a===a&&workerFor(p,m.id))next=Math.min(next,handRemaining(m,pass,a.t));
+       if(pass.robot||handCall(m)?.a===a&&workerFor(p,m.id)){
+         const clear=handoffEnd(lane,pass);
+         const remaining=handRemaining(m,pass,a.t);
+         const early=lane.mill&&!m.auto&&p.shop.personnel?.flex&&a.t<clear-eps;
+         next=Math.min(next,early?clear-a.t-(a.t<=pass.start+eps?walkSaving(m,pass):0):remaining)
+       }
        continue
      }
      for(const [j,v] of lane.times.entries()){

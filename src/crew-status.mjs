@@ -36,8 +36,13 @@ function inspectionCells(p){
  return ids
 }
 
-// Use the same pickup and release points as the hand animation. The walk
-// back still belongs to the transfer, but the part is already on its nest.
+function stopName(p,m,stop){
+ const lane=laneFor(p,m,p.bays.indexOf(m));
+ const key=m.route[lane.times.findIndex(v=>v.x===stop.x)];
+ return key==='cmm'?'CMM':key?steps[key].name.toLowerCase():'outfeed'
+}
+
+// Use the same pickup and release points as the hand animation.
 function handActivity(p,m,{pass,a},waiting=false){
  const lane=laneFor(p,m,p.bays.indexOf(m));
  // A paused shop can switch from a saved route to a freshly drawn one.
@@ -76,7 +81,7 @@ function activity(p,t,m){
    const call=handCall(m);
    if(call)return label(handActivity(p,m,call));
    if(binInHand(m))return label(m.tray.settle?'Placing part in tray':'Moving parts tray');
-   if(!m.stock.local&&m.stock.staged)return label('Loading blanks');
+   if(!m.stock.local&&m.stock.staged)return label(m.stock.transfer?'Indexing blank pallet':'Loading blanks');
    if(!m.auto&&!roundStock(m)){
      const pose=tendAt(m,millTime(m));
      if(pose.held)return label(pose.finished?'Carrying part to outfeed':'Carrying blank to mill');
@@ -175,10 +180,18 @@ export function crewStatus(p){
    const walking=old?duty.eta>0:w.to!=null;
    const state=!open?'off':walking?'walking':t&&duty.tasks.includes(key)&&calls.has(key)?'working':'idle';
    const m=byId.get(cell);
-   const watch=typeof key==='number'&&!calls.has(key)&&freeCut(m)&&active(s,m);
+   const watch=typeof key==='number'&&!calls.has(key)&&freeCut(m)&&active(s,m)&&!w.stop;
    const watching=state==='idle'&&watch;
-   const text=state==='off'?'Off shift':state==='walking'?(watch?'Walking to watch '+tag(m):'Walking to '+taskTitle(p,t,m)):
-     state==='working'?activity(p,t,m):watching?'Watching '+tag(m):t?'Available at '+t.title:'Available';
+   const local=w.stop?.id===key&&m;
+   let text;
+   if(state==='off')text='Off shift';
+   else if(state==='walking'){
+     if(w.pick&&m)text=tag(m)+' · Walking to '+stopName(p,m,w.pick);
+     else if(local)text=tag(m)+(m.seconds?' · Returning to mill':' · Returning to blanks');
+     else text=watch?'Walking to watch '+tag(m):'Walking to '+taskTitle(p,t,m)
+   }else if(local)text=tag(m)+' · Available at '+stopName(p,m,w.stop);
+   else if(state==='working')text=activity(p,t,m);
+   else text=watching?'Watching '+tag(m):t?'Available at '+t.title:'Available';
    const person={id:w.id,name:w.name,state,activity:text,watching,key,cell,eta:state==='walking'?Math.max(0,Math.ceil(duty.eta)):0};
    for(const k of duty.tasks){
      if(!qualified.has(k))qualified.set(k,[]);

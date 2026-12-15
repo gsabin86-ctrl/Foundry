@@ -32,7 +32,8 @@ const finish='finish:1:0',round='round:1',qc='qc:0';
  assert(!inspectionDemand(p,round));assert(!inspectionDemand(p,qc));
  assert.equal(p.shop.line.queue,0);assert.equal(p.shop.line.packed,0);
  p=readPlan(p);w=p.shop.personnel.workers[0];w.tasks.push(finish);
- advance(p,1/60);
+ // The worker is still beside the fixture. Only a step to the controls remains.
+ advance(p,.1/60);
  assert.equal(w.to,finish);assert(!workerFor(p,finish));
  close(inspectionBoundary(p,finish),8.2);
  advance(p,1);

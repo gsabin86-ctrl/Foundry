@@ -7,6 +7,6 @@ export function workerFor(p,key){
  const s=p?.shop;
  if(!s||!onShift(s))return;
  if(s.personnel&&(s.personnel.flex||key==='saw'||typeof key==='number'))
-   return s.personnel.workers.find(w=>w.at===key&&w.to==null&&(!s.personnel.flex||w.tasks.includes(key)));
+   return s.personnel.workers.find(w=>w.at===key&&w.to==null&&!w.stop&&(!s.personnel.flex||w.tasks.includes(key)));
  return s.postStaff?.[key]
 }

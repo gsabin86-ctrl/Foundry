@@ -1,6 +1,6 @@
-import {prepareHands} from './conveyor.mjs';
+import {prepareHands,readyToLoad,laneFor} from './conveyor.mjs';
 import {handCall} from './cell-pass.mjs';
-import {freeCut} from './tending.mjs';
+import {freeCut,tendingBoundary} from './tending.mjs';
 import {prepareCarts,cartDemand,cartBoundary,cartFull} from './carts.mjs';
 import {tasksFor,reconcile,rest} from './task-catalog.mjs';
 import {walkTime} from './crew-path.mjs';
@@ -58,9 +58,12 @@ function engaged(p,key){
    const m=p.bays.find(m=>m.id===key);
    const call=handCall(m);
    if(binInHand(m)||call&&call.a.t>call.pass.start+1e-8)return true;
+   // Do the pickup that's already within this cell before crossing
+   // the shop. Otherwise a recurring saw call can take every cut.
+   if(call&&!m.auto&&!roundStock(m))return true;
    // A mill operator who has just returned to the blank tray gets
    // the next load started before taking a new call.
-   if(!roundStock(m)&&(m.stock.transfer||!m.auto&&m.stock.local&&m.seconds<=1e-7))return true;
+   if(!roundStock(m)&&m.stock.transfer||readyToLoad(s,m))return true;
    return !m.auto&&m.seconds>1e-7&&!freeCut(m)
  }
  if(key.startsWith('bar:')){
@@ -72,9 +75,41 @@ function engaged(p,key){
  return inspectionBusy(p,key)
 }
 function coverage(p){
- const s=p.shop,here=new Set(s.personnel.workers.filter(w=>w.to==null).map(w=>w.at));
+ const s=p.shop,here=new Set(s.personnel.workers.filter(w=>w.to==null&&!w.stop).map(w=>w.at));
  s.line.attendant=here.has('saw');
  for(const m of p.bays)m.stock.operator=here.has(m.id)
+}
+
+// Don't walk back to the glass just to turn around for a short
+// automatic operation. A real request can still interrupt this wait.
+function stayNearby(p,m,w){
+ if(!freeCut(m))return true;
+ const lane=laneFor(p,m,p.bays.indexOf(m));
+ const stage=lane.times.find(v=>v.x===w.stop.x);
+ const part=stage&&m.conveyor?.items.find(a=>a.t>=stage.begin-1e-8&&a.t<stage.stop-1e-8);
+ if(!part)return false;
+ const left=stage.stop-part.t;
+ const trip=walkTime(p,{at:null,to:m.id,stop:w.stop});
+ return left<=2*trip&&left+trip<tendingBoundary(m)
+}
+
+function send(p,w,key){
+ const m=typeof key==='number'&&p.bays.find(m=>m.id===key);
+ const call=m&&!m.auto&&!roundStock(m)&&handCall(m);
+ if(call&&call.a.t<=call.pass.start+1e-8&&(w.stop||String(w.at).startsWith('finish:'+key+':'))){
+   w.pick={id:key,x:call.pass.fromX};
+   if(w.stop?.id===key&&w.stop.x===w.pick.x){
+     // Already facing the correct part. Start with the actual pickup.
+     call.a.t=call.pass.arrive;
+     delete w.stop;delete w.pick;
+     return
+   }
+ }
+ if(w.at===key){
+   if(!w.stop)return;
+   w.at=null
+ }
+ w.to=key;w.walk=0;w.travel=walkTime(p,w)
 }
 
 // The same dispatch decisions drive both the work clock and the people.
@@ -116,7 +151,7 @@ export function assignTasks(p){
    for(const req of requests)place(req,new Set());
    for(const [w,{key}] of selected){
      held.add(w);occupied.add(key);
-     if(w.at!==key){w.to=key;w.walk=0;w.travel=walkTime(p,w)}
+     if(w.at!==key)send(p,w,key)
    }
    // When no job needs them, return to a running cell they cover.
    // Watching is optional and never creates a staffing delay.
@@ -132,6 +167,11 @@ export function assignTasks(p){
      w.to=m.id;w.walk=0;w.travel=walkTime(p,w)
    }
    for(const w of open)if(!held.has(w)&&occupied.has(w.at))Object.assign(w,rest())
+   for(const w of team)if(w.stop&&w.to==null){
+     const m=p.bays.find(m=>m.id===w.at);
+     if(!m){delete w.stop;continue}
+     if(calls.has(m.id)||!stayNearby(p,m,w))send(p,w,m.id)
+   }
  }
  coverage(p);
  clock.set(r,calls)
@@ -157,8 +197,14 @@ export function stepTasks(p,seconds){
    const t=w.time,k=w.at;
    delete w.arrived;
    if(w.to!=null){
+     // A local return is already being serviced by its operator.
+     if(w.stop?.id===w.to)working.add(w.to);
      t.walk+=seconds;w.walk+=seconds;
-     if(w.walk>=w.travel-1e-7)Object.assign(w,{...rest(),at:w.to,arrived:true});
+     if(w.walk>=w.travel-1e-7){
+       if(w.pick)w.stop=w.pick;else delete w.stop;
+       delete w.pick;
+       Object.assign(w,{...rest(),at:w.to,arrived:true})
+     }
    }else if(k!=null&&calls.has(k)){
      working.add(k);t.work+=seconds;t.by[k]=(t.by[k]||0)+seconds;
      if(cooling(k)){
