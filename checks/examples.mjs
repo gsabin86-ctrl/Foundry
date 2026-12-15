@@ -34,7 +34,7 @@ example(workpieceFloor(),'Workpiece library');
 {
  // A real delivery supplies the 100th sleeve. Open the station to see the
  // last piece trigger sealing, then watch the second box start to fill.
- const p=emptyFloor(initial());insert(p,unit('swiss',1));
+ const p=emptyFloor(initial());p.shop.support=1;insert(p,unit('swiss',1));
  const m=p.bays[0],c=p.shop.shipping;m.every=0;m.stock.autoStage=true;p.shop.qc.people=2;
  orderMaterial(p,m,2,'buy');
  while(m.done<99&&p.shop.minutes<360)advance(p,.25);

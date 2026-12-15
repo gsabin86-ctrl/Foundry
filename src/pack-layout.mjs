@@ -38,6 +38,49 @@ export function packingSpot(p,index){
  return {x:start+(index%cols)*step,z:Z+(near?.95:-.95),yaw:near?0:Math.PI,overflow:false}
 }
 
+// Each manual position has its own chair. Step out sideways to the
+// service aisle, then follow it behind the guarding of the robot stations.
+export function packerRoute(p,from,to){
+ const Z=packZ(p),cross=p.width*ft/2-.42;
+ function exit(i){
+   const {x,z,yaw,overflow}=packingSpot(p,i);
+   const seat=[x-.24*Math.cos(yaw)+.497*Math.sin(yaw),z+.24*Math.sin(yaw)+.497*Math.cos(yaw)];
+   if(i<0)return {yaw,seat,row:1,path:[[x+.62,z-.5],[x+1.14,z-.5],[x+1.14,Z+2.47]]};
+   if(overflow)return {yaw,seat,row:2,path:[[x+.5,z+.62],[x+1.39,z+.62]]};
+   const row=yaw?-1:1;
+   return {yaw,seat,row,path:[[x-.62*row,z+.5*row],[x-.62*row,Z+row*2.47]]}
+ }
+ const start=exit(from),finish=exit(to),path=start.path;
+ if(start.row!==finish.row){
+   path.push([cross,path.at(-1)[1]],[cross,finish.path.at(-1)[1]])
+ }
+ path.push(...finish.path.reverse());
+ let length=0;
+ const legs=[];
+ for(let j=1;j<path.length;j++){
+   const [x,z]=path[j-1],[a,b]=path[j],span=Math.hypot(a-x,b-z);
+   if(span<1e-6)continue;
+   legs.push({x,z,a,b,span,begin:length,yaw:Math.atan2(x-a,z-b)});
+   length+=span
+ }
+ const pace=1.35,rise=.55,seconds=length/pace+2*rise;
+ const turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+ return {seconds,pose(progress){
+   const time=progress*seconds,d=Math.min(length,Math.max(0,(time-rise)*pace));
+   const leg=legs.find(v=>v.begin+v.span>=d)||legs.at(-1),i=legs.indexOf(leg);
+   const {x,z,a,b,begin,span}=leg,u=(d-begin)/span;
+   const endStop=time<rise?start:finish;
+   const seated=Math.max(0,1-Math.min(time,seconds-time)/rise);
+   let yaw=leg.yaw;
+   if(i&&d-begin<.2)yaw=turn(yaw,legs[i-1].yaw,.5-(d-begin)/.4);
+   if(legs[i+1]&&begin+span-d<.2)yaw=turn(yaw,legs[i+1].yaw,.5-(begin+span-d)/.4);
+   yaw=turn(yaw,endStop.yaw,seated);
+   const [sx,sz]=endStop.seat;
+   return {x:(x+(a-x)*u)*(1-seated)+sx*seated,z:(z+(b-z)*u)*(1-seated)+sz*seated,
+     yaw,squat:.25*seated,walk:d/1.23,stride:Math.min(1,d/.17,(length-d)/.17)}
+ }}
+}
+
 export function outsourcePath(p){
  const {x,z}=packingSpot(p,-1),belt=packZ(p)+vendor;
  return [[x-.21,z],[x-.21,belt],[p.width*ft/2+.33,belt]]

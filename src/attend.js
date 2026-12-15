@@ -3,7 +3,7 @@ import {person} from './people.js';
 import {mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {tendAt,ease,interpolate,loadTime,millTime,walkProgress} from './transfer.mjs';
-import {operatorAt} from './personnel.mjs';
+import {workerFor} from './shift-roster.mjs';
 // The stock on the skid is actual size. Match the larger tooling
 // illustration only as the lifted stock approaches the enclosure.
 function loadPose(m,t){
@@ -97,7 +97,10 @@ export function attendants(m,z,engine,view,add){
    const t=Math.min(loadTime,Math.max(0,millTime(m,seconds)));
    const transfer=loadPose(m,t);
    const down=!preview&&engine.poweredDown,warm=preview?null:engine.warmElapsed;
-   const parked=down||warm!=null;
+   // A cycle preview may turn on motion, but it cannot borrow a
+   // machinist who's off shift, walking, or working at another post.
+   const worker=!arm&&staff&&view.plan&&workerFor(view.plan,m.id);
+   const parked=down||warm!=null||!arm&&!worker;
    // The operator waits at the window on restart. While no one is
    // carrying it, a raw blank stays on the skid and a finished part
    // stays in the vise. Never change the live transfer clock or stock.
@@ -108,8 +111,8 @@ export function attendants(m,z,engine,view,add){
      a.clamped=Number(a.loaded)
    }
    const count=preview?12:m.stock.local;
-   attendant.root.visible=!!arm||staff&&!down;
-   if(!arm&&view.plan?.shop?.personnel)attendant.dress(operatorAt(view.plan.shop,m.id));
+   attendant.root.visible=!!arm||!!worker&&!down;
+   if(worker)attendant.dress(worker);
    const v=attendant.update(arm?a:a.t,parked?18+(warm||0):seconds);
    if(!arm){
      a.yaw=a.held?v:0;

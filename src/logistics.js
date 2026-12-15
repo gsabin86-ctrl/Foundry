@@ -1,3 +1,5 @@
+import {canCover} from './personnel.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {barRobot} from './handling.mjs';
 import {handBar,seatedBar} from './bar-stage.js';
 import {inCycle} from './transfer.mjs';
@@ -25,7 +27,7 @@ export function logistics(ctx,type,widgets,chosen){
    const sizes=[['shop','Shop size'],['compact','Compact'],['large','Large']];
    const outsourceCard=outside?`<section class="binCard packCard vendorPack">
      <div class="between"><strong>Outside processing</strong>${btn('viewOutside','Watch live')}</div>
-     <div class="smallText">Shared bench · 1 seated packer per shift</div>
+     <div class="smallText">Vendor cartons · manual bench</div>
      <div id="outsideFill" aria-live="polite"></div>
      <details><summary>Cartons by work order</summary>${vendorLines.map(m=>`<div class="order">${opt('vendorSize'+m.id,tag(m)+' · '+drawing(m).name,sizes,m.packSize)}<div class="smallText" id="vendorLot${m.id}"></div></div>`).join('')}<div id="vendorLots"></div></details>
    </section>`:'';
@@ -51,7 +53,9 @@ export function logistics(ctx,type,widgets,chosen){
        if(dirty)watch.innerHTML=icon('Focus')+' Apply &amp; watch';
        const demo=$('tryPack'+i);
        if(demo){
-         demo.disabled=!perCarton(preview,next);
+         const vacant=!robot&&(!$('packer').checked||!workerFor(p,l.sharedPacker?'pack':'pack:'+m.id));
+         demo.disabled=vacant||!perCarton(preview,next);
+         demo.title=vacant?'Assign a packer and start a staffed shift to preview this bench':'';
          demo.textContent=sample===i?'Hide preview':'Preview';
          if(sample===i){
            dispose?.();
@@ -86,7 +90,9 @@ export function logistics(ctx,type,widgets,chosen){
        $('vendorLots').innerHTML=o.lots.filter(v=>!vendorLines.some(m=>m.id===v.id&&m.batch===v.batch)).map(v=>title(lotName(v),v.ready+' pending')).join('')
      }
      if(dirty&&outside)$('viewOutside').innerHTML=icon('Focus')+' Apply &amp; watch';
-     $('staffPlan').textContent=robots+' robotic · '+(lanes.length-robots+Number(outside))+' manual';
+     const manual=lanes.length-robots+Number(outside);
+     const count=$('packer').checked?Math.min(manual,$('sharedPacker').checked?1:manual):0;
+     $('staffPlan').textContent=robots+' robotic · '+manual+' manual · '+count+(count===1?' packer':' packers');
    };
    const cards=lanes.map((m,i)=>`<section class="binCard packCard">
      <div class="between"><strong>${m?tag(m)+' · '+drawing(m).name:'Previous orders'}</strong><div class="row">${m?`<button id="tryPack${i}" class="subtle" type="button">Preview</button>`:''}${btn(i?'viewBench'+i:'viewBench','Watch live')}</div></div>
@@ -96,7 +102,7 @@ export function logistics(ctx,type,widgets,chosen){
    </section>`).join('');
    const apply=()=>{
      const n=structuredClone(p);
-     Object.assign(n.shop.line,{packer:$('packer').checked,packSec:val('packSec'),packWage:val('packWage'),cartons:l.cartons+val('orderCartons')});
+     Object.assign(n.shop.line,{packer:$('packer').checked,sharedPacker:$('sharedPacker').checked,packSec:val('packSec'),packWage:val('packWage'),cartons:l.cartons+val('orderCartons')});
      n.shop.shipping.carton=settings();
      for(const m of n.bays)if(m.outside)m.packSize=$('vendorSize'+m.id).value;
      lanes.forEach((m,i)=>{
@@ -121,7 +127,9 @@ export function logistics(ctx,type,widgets,chosen){
    </details>
    <h3>Staff & supplies</h3>
    ${pair(ints('orderCartons','Receive cartons',0,1e6)+ints('packSec','Single-piece box · s',l.packSec,3600,1))}
-   ${check('packer','Staff all seated positions each shift',l.packer)}
+   ${check('packer','Staff manual packing stations',l.packer)}
+   ${check('sharedPacker','Share one packer across manual benches',!!l.sharedPacker)}
+   <p>A shared packer walks between customer and outside orders. Other manual benches wait until the packer arrives.</p>
    ${range('packWage','Hourly rate per packer',l.packWage)}
    <p>Match follows machine automation. Each robot adds ${money(packRobotPrice)} and ${packRobotAmps} A of three-phase load. Robots can finish released work off shift. Each extra piece takes up to 2.8 seconds by robot or 4 seconds by hand.</p>`,'Apply packing',apply);
    if(outside)click('viewOutside',()=>{if(!$('form').reportValidity()||dirty&&apply()===false)return;zoom(()=>ctx.watchPacking(-1))});
@@ -151,12 +159,13 @@ export function logistics(ctx,type,widgets,chosen){
  }
  const names={buy:'Pre-cut blanks',saw:'124 × 40 mm flat bar · CNC saw',machined:'Pre-machined blanks'};
  const spec=m=>roundStock(m)?drawing(m).stock+' × 12 ft':drawing(m).size+' · '+names[m.stock.method];
+ const sawWait=canCover(s,'saw')?'Waiting for shared operator':'Operator needed';
  const label=m=>tag(m)+'  ·  '+work(s,m)+'  ·  '+metals[m.material].short;
  const link=(id,text)=>`<button class="lightBtn" type="button" id="${id}">${text} ${icon('ChevronRight')}</button>`;
  const stage=m=>logistics(ctx,'stock',widgets,m.id);
  const intake=id=>logistics(ctx,'intake',widgets,id);
  const row=m=>`<div class="order"><div class="kicker">${label(m)}</div><h3>${getJob(m)[0]}</h3><div class="smallText">${spec(m)} · ${fmt(m.target)} pieces ordered</div></div>`;
- const gate=m=>!stockFits(m)?'Incompatible stock · start a new lot in Work order':l.haul?.id===m.id&&!l.haul.placed?l.haul.source==='inbound'?'Unloading flatbed':l.haul.source==='feed'?'Taking length to saw':'Delivering to machine':m.stock.ordered?sawing(p,m)&&m.stock.square?'Next bundle waiting for rack space':'Vendor dispatched':l.sawId===m.id?(staffed(s,'attendant')?'Saw · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s left':'Saw paused'):m.stock.want?'Staging queued':freeStock(p,m)?'Ready to stage':sawing(p,m)&&(m.stock.square||m.stock.remnant)?(staffed(s,'attendant')?'In saw queue':onShift(s)?'Saw needs staff':'Saw off shift'):'Awaiting material';
+ const gate=m=>!stockFits(m)?'Incompatible stock · start a new lot in Work order':l.haul?.id===m.id&&!l.haul.placed?l.haul.source==='inbound'?'Unloading flatbed':l.haul.source==='feed'?'Taking length to saw':'Delivering to machine':m.stock.ordered?sawing(p,m)&&m.stock.square?'Next bundle waiting for rack space':'Vendor dispatched':l.sawId===m.id?(staffed(s,'attendant')?'Saw · '+Math.ceil(sawCycle(l,m)-l.cutTime)+' s left':'Saw paused'):m.stock.want?'Staging queued':freeStock(p,m)?'Ready to stage':sawing(p,m)&&(m.stock.square||m.stock.remnant)?(staffed(s,'attendant')?'In saw queue':onShift(s)?'Saw · '+sawWait:'Saw off shift'):'Awaiting material';
  const m=p.bays.find(q=>q.id===chosen)||p.bays[0];
  if(chosen!=null&&type==='stock'&&m){
    const a=m.stock,bar=roundStock(m),units=bar?'bars':'blanks',free=freeStock(p,m),max=limit(p,m,false),dest=bar?'Waist rack':'Receiving dock';
@@ -166,7 +175,7 @@ export function logistics(ctx,type,widgets,chosen){
    const qty=Math.min(free,room),maxLoad=bar?max:Math.min(batch,max);
    const picked=bar?0:inCycle(m);
    pop('Stage material · '+tag(m),row(m)+`
-    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m,s)||seatedBar(m))))+' '+units+(bar&&handBar(m,s)?barRobot(m)?' · 1 gripped':' · 1 in hand':''))}
+    <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m,p)||seatedBar(m))))+' '+units+(bar&&handBar(m,p)?barRobot(m)?' · 1 gripped':' · 1 in hand':''))}
     ${bar?title('Magazine',(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title('Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
     <div class="chipNote">${gate(m)} · ${bar?(barRobot(m)?'The gantry loads one bar from the waist rack at a time. ':'A worker hand-loads the magazine from the waist rack. ')+'Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
     ${a.method==='saw'?sawReport(m):''}
@@ -198,7 +207,7 @@ export function logistics(ctx,type,widgets,chosen){
    pop('Shared CNC bandsaw',`${check('hasSaw','Install a shared CNC bandsaw',l.saw)}
     <div ${s.personnel?'hidden':''}>${check('attendant','Assign one saw operator per shift',l.attendant)}</div>
     ${s.personnel&&l.saw?'<button type="button" class="lightBtn" id="sawStaff">'+icon('User')+' Assign saw operator '+icon('ChevronRight')+'</button>':''}
-    <div class="summary">${title('Saw',!l.saw?'Off floor':!onShift(s)?'Off shift':!staffed(s,'attendant')?'Operator needed':running?tag(running)+' · '+metals[running.material].short:'Ready')+title('Blanks produced',fmt(l.cutCount))+title('Yield per 12 ft length',(running?lengthYield(running):sawYield)+' blanks')+(!running?'':title('Current length',lengthYield(running)-running.stock.remnant+' cut · '+running.stock.remnant+' left')+title('Current blank',Math.ceil(sawCycle(l,running)-l.cutTime)+' s left'))}</div>
+    <div class="summary">${title('Saw',!l.saw?'Off floor':!onShift(s)?'Off shift':!staffed(s,'attendant')?sawWait:running?tag(running)+' · '+metals[running.material].short:'Ready')+title('Blanks produced',fmt(l.cutCount))+title('Yield per 12 ft length',(running?lengthYield(running):sawYield)+' blanks')+(!running?'':title('Current length',lengthYield(running)-running.stock.remnant+' cut · '+running.stock.remnant+' left')+title('Current blank',Math.ceil(sawCycle(l,running)-l.cutTime)+' s left'))}</div>
     ${sawBay(p)>=0?btn('viewSaw','View CNC bandsaw')+`<h3>Staging by work order</h3>
     ${p.bays.filter(v=>sawing(p,v)).map(v=>{
       const f=blankFlow(p,v);
@@ -250,7 +259,7 @@ export function logistics(ctx,type,widgets,chosen){
    click('receivingCrib',()=>ctx.panel('crib',m?.id));
    click('seeReceiving',()=>zoom(ctx.receiving))
  }
- const sawLink=link('sawSetup','CNC bandsaw · '+(!l.saw?'Install':!onShift(s)?'Off shift':!staffed(s,'attendant')?'Operator needed':l.sawId?'Cutting':'Ready'));
+ const sawLink=link('sawSetup','CNC bandsaw · '+(!l.saw?'Install':!onShift(s)?'Off shift':!staffed(s,'attendant')?sawWait:l.sawId?'Cutting':'Ready'));
  if(!m){
    pop('Receiving',`${bay}<p>Add a machine and select a work order before ordering material.</p>${sawLink}${archive}`,'Done');
    receivingLinks();click('sawSetup',sawPanel);return

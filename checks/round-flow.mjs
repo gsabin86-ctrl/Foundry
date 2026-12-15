@@ -7,12 +7,14 @@ import {barLoaders,barLoadSeconds,barRackCapacity,canLoadBar,magazine,perBar,lim
 import {tightBarRoute,barStand,stockPath} from '../src/drive.mjs';
 import {barDiameter,barLength,barModel,barBundle,barSlot} from '../src/round-bar.js';
 import {placeBarStage,feederSeat} from '../src/bar-stage.js';
+import {syncShift} from '../src/shift-roster.mjs';
 import {barShelves} from '../src/bar-rack.js';
 import {sizes} from '../src/sizes.mjs';
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 const clone=p=>readPlan(JSON.parse(JSON.stringify(p)));
 function model(p,i){
+ syncShift(p);
  const scene={barStages:new Map()},m=p.bays[i];
  let tick;
  placeBarStage(p,m,i,scene,()=>{},(o,fn)=>{tick=()=>fn(o,1)},()=>{});
@@ -61,8 +63,9 @@ for(const [kind,job] of [['swiss',1],['turn',0],['swiss',0],['swiss',2]]){
    assert.equal(seats.size,n)
  }
  hand.update(m,[[0,0,0]]);check(hand,m,1);
- const {stage,tick}=model(p,0);
  a.staged=12;a.local=(magazine(m)-1)*perBar(m)-3;
+ m.target=a.local+12*perBar(m);p.shop.support=1;
+ const {stage,tick}=model(p,0);
  const loaded=magazine(m)-1;
  assert(feederSeat(m,0)[3]<barLength);
  near(feederSeat(m,1)[3],barLength);

@@ -6,7 +6,8 @@ import {sackSize} from './shipping.mjs';
 import {deck,vendorCrate} from './transport.js';
 import {sackPath,pendingBag,bagX,conveyorPaused} from './handling.mjs';
 import {stockPath} from './drive.mjs';
-import {driveOK,onShift} from './materials.mjs';
+import {onShift} from './materials.mjs';
+import {workerFor} from './shift-roster.mjs';
 import * as T from 'three';
 import {Parts,forklift} from './models.js';
 import {driver} from './amenities.js';
@@ -271,6 +272,7 @@ function makeTruck(manual,sideways){
    const wheel=hub.done();wheel.position.set(x,.233,side*.506);wheels.push(wheel);root.add(wheel)
  }
  const driverModel=manual?driver(root):null;
+ if(driverModel)driverModel.visible=false;
  const frame=new Parts(),lift=new Parts(),inner=new Parts();
  for(const s of [-1,1]){
    frame.box(.53,1.134,s*.335,.109,2.257,.115,ink);
@@ -365,8 +367,12 @@ export function waste(p,scene,add,moving,wall){
     else if(!bar)block.update(h.qty)
    }else pose.label='Ready for requests';
    for(const wheel of wheels)wheel.rotation.y=-(pose.wheel||0);
-   if(driverModel)driverModel.visible=driveOK(s);
-   scene.truckPose=driveOK(s)?pose:{...pose,label:onShift(s)?'Driver needed':'Driver off shift'};
+   const worker=driverModel&&workerFor(p,'driver');
+   if(driverModel){
+     driverModel.visible=!!worker;
+     if(worker)driverModel.userData.dress(worker)
+   }
+   scene.truckPose=!driverModel||worker?pose:{...pose,label:onShift(s)?'Driver needed':'Driver off shift'};
    o.position.set(pose.x,0,pose.z);o.rotation.y=-pose.a;carriage.position.y=pose.l;mast.position.y=pose.l*.52;
    for(let j=0;j<sleeves.length;j++){
      const stroke=(pose.tip??forkLength)-forkLength;

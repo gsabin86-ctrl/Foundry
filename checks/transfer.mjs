@@ -4,11 +4,12 @@ import {minimumCycle} from '../src/workpieces.mjs';
 import {millPose,millCutSeconds,millScale} from '../src/mill-path.mjs';
 import {tableDatum} from '../src/transfer.mjs';
 import {seat,top} from '../src/probing.mjs';
-import {catalog,initial,mx,unit,insert} from '../src/shop.mjs';
+import {catalog,initial,productionLayout,mx,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {active,advance} from '../src/ops.mjs';
 import {sizes} from '../src/sizes.mjs';
 import {attendants} from '../src/attend.js';
+import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {milling} from '../src/milling.js';
 import {routeLine} from '../src/routes.js';
 
@@ -45,8 +46,9 @@ for(const kind of ['mill','five']){
 // custom cycle nor a larger enclosure should stretch a walk into the cut.
 const noop=()=>{};
 for(const kind of ['mill','five'])for(const size of sizes[kind]){
- const p=initial(),m=p.bays.find(m=>m.kind===kind);
+ const p=productionLayout(),m=p.bays.find(m=>m.kind===kind);
  Object.assign(m,{auto:false,size:size.id,route:[],outside:true});
+ m.stock.operator=true;syncShift(p);
  m.cycle=minimumCycle(m);
  const duration=millCutSeconds(m);
  close(duration+handlingSeconds,m.cycle);
@@ -66,7 +68,7 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
  const engine={cover:{open:noop},cut:{duration,update:(u,seconds)=>{
    close(seconds,u*engine.cut.duration);return {contact:false}
  }}};
- const scene={sim:[],tenders:new Map(),engines:new Map([[m.id,engine]]),samples:{},
+ const scene={plan:p,sim:[],tenders:new Map(),engines:new Map([[m.id,engine]]),samples:{},
    layers:{flow:true},armPhases:new Map(),trays:new Map([[m.id,{update:noop}]]),delta:0};
  attendants(m,0,engine,scene,noop);
  const person=engine.attendant.root;
@@ -114,8 +116,8 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
 // Test the actual mill, fixture and attendant through shutdown and
 // warm-up. The vise labels only need a dummy canvas in Node.
 for(const kind of ['mill','five']){
- const m=initial().bays.find(m=>m.kind===kind);
- m.auto=false;
+ const p=productionLayout(),m=p.bays.find(m=>m.kind===kind);
+ m.auto=false;m.stock.operator=true;syncShift(p);
  globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
  const cut=milling(m);
  delete globalThis.document;
@@ -123,7 +125,7 @@ for(const kind of ['mill','five']){
  const engine={cover:{open:t=>door=t},cut:{duration:cut.duration,update(...args){
    transfer=args[3];return cut.update(...args)
  }}};
- attendants(m,0,engine,{tenders:new Map(),trays:new Map([[m.id,{update:t=>tray=t}]])},noop);
+ attendants(m,0,engine,{plan:p,tenders:new Map(),trays:new Map([[m.id,{update:t=>tray=t}]])},noop);
  const person=engine.attendant.root;
  const seconds=m.cycle/2,live=engine.run(seconds,true,true);
  assert(live.contact);
@@ -147,7 +149,16 @@ for(const kind of ['mill','five']){
  close((angle-tool.rotation.y)*60/(.01*2*Math.PI),warm.rpm);
  assert.deepEqual(engine.run(seconds,true,true,true),live);
  engine.warmElapsed=null;
- assert.deepEqual(engine.run(seconds,true,true),live)
+ assert.deepEqual(engine.run(seconds,true,true),live);
+ assert.equal(person.userData.workerId,workerFor(p,m.id).id);
+ m.stock.operator=false;syncShift(p);
+ for(const preview of [false,true]){
+   engine.run(cycleSecond(m,4),true,true,preview);
+   assert(!person.visible&&!transfer.held,'No operator or carried part at an unassigned mill')
+ }
+ m.stock.operator=true;syncShift(p);Object.assign(p.shop,{minutes:510,shifts:1,shiftHours:8});
+ engine.run(cycleSecond(m,4),true,true,true);
+ assert(!person.visible&&!transfer.held,'Preview must respect shift coverage')
 }
 // A long turning program must never release phantom parts onto a
 // conveyor while the bar is still in the spindle.

@@ -35,14 +35,14 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  times.forEach((v,j)=>{
    const {x,program}=v,k=m.route[j];
    if(program)v.update=inspectionMachine(x,z,k,(j+1)+'  '+steps[k].abbr,add);
-   else v.finish=finishStage(p.shop,m,j,x,z,b,add,wall,flag,plan.rail&&x<plan.rail.end);
+   else v.finish=finishStage(p,m,j,x,z,b,add,wall,flag,plan.rail&&x<plan.rail.end);
    wall(x,z,program?1.15:1.083,program?1.34:1.147,program?2.39:2.27,m.id);
    if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
  });
  const state=laneState(scene,m,offset,period),tray=m.tray;
  const millRobot=mill&&!!plan.rail;
  const work=millRobot?millHandling(plan,state,add,wall):tray&&(tray.size>1||tray.loads.some(a=>a.size>1))?
-   swissOutfeed(plan,p.shop,b,add,wall,scene.engines?.get(m.id)):null;
+   swissOutfeed(plan,p,b,add,wall,scene.engines?.get(m.id)):null;
  const holdPiece=workpiece(m);
  holdPiece.visible=false;add(holdPiece);
  const checkEnd=first>=0?times[first].stop:atGate+dwell;
@@ -141,7 +141,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        if(a)sample.probe=action||probe;
        v.update(v.program.kind,probe)
      }else{
-       const r=v.finish.update(a?process/v.duration:null,preview,a?.o,motion?.open);
+       const r=v.finish.update(a?process/v.duration:null,a?.o,motion?.open);
        if(a)sample.probe=action||r
      }
    }

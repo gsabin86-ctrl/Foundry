@@ -2,13 +2,16 @@ import * as T from 'three';
 import {Parts,release} from './models.js';
 import {staffed,onShift} from './materials.mjs';
 import {tag} from './shop.mjs';
-import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath} from './pack-layout.mjs';
+import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath,packerRoute} from './pack-layout.mjs';
 import {ease,interpolate as mix} from './transfer.mjs';
 import {origin,center,pickX,releaseAt,packingMotion} from './pack-motion.mjs';
 import {packingActor} from './packing-actors.js';
+import {person} from './people.js';
+import {workerFor} from './shift-roster.mjs';
 import {swissTray} from './swiss-tray.js';
 import {packingBox} from './packing-tray.js';
-import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot,manualStaging} from './shipping.mjs';
+import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot,manualStaging,
+ packPost,seatedPacker,packerWalk} from './shipping.mjs';
 import {sortPose,sortRoute,sortX,sortZ} from './sort-motion.mjs';
 import {doorZ} from './handling.mjs';
 
@@ -171,7 +174,7 @@ function dispatchPath(p,i,v){
      // outfeed is clear. A moving carton and the clerk share one pose.
      if(trip?.pad===pad&&trip.time<sortRoute(trip).place){
        // A carton stays at the pickup stop while its sorter is away.
-       const held=onShift(p.shop)&&sortPose(trip).carton;
+       const held=c.sorter.assigned&&workerFor(p,'sort')&&sortPose(trip).carton;
        if(held){
          o.position.set(p.width*.1524+held.x,held.y,doorZ(p)+held.z);
          o.rotation.y=held.yaw;return
@@ -198,11 +201,13 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  const current=()=>outside?outsourceLot(c):stationLot(c,lanes,i);
  const positions=lanes.length+Number(outsourceActive(p)),index=outside?lanes.length:i;
  root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
- const active=()=>robot||staffed(s,'packer');
+ const post=packPost(m,i);
+ const operator=()=>!robot&&staffed(s,'packer')&&workerFor(p,l.sharedPacker?'pack':post);
  const outfeed=new T.Group();scene.world.add(outfeed);
  let box,key,path,row,cart,cartJob;
  moving(root,(o,time)=>{
-   const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=active();
+   const employee=operator(),present=employee&&(!l.sharedPacker||post===seatedPacker(p));
+   const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=robot||!!present;
    // Until release the part belongs to the tote when no one is holding it.
    const progress=run||v?.pick>=releaseAt?v?.pick:0;
    const n=(v?.filled||0)+Number(v?.pick>=releaseAt);
@@ -242,7 +247,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      if(box){row.root.visible=false;box.root.visible=false;box.piece.visible=false}
    }
    const pick=run&&packingMotion(v,box);
-   actor.update({...pick,time,active:run});
+   actor.update({...pick,time,active:run,employee});
    if(pick?.piece&&scene.layers.flow){
      box.piece.position.set(...pick.piece);
      if(inTray&&v.pick<.14){
@@ -254,16 +259,29 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      box.piece.visible=true
    }
    const waiting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;
-   show(v,n,cap,!run?onShift(s)?'NO OPERATOR':'OFF SHIFT':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
+   show(v,n,cap,!run?employee?'SHARED PACKER':onShift(s)?'NO OPERATOR':'OFF SHIFT':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
  wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');
- if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer','pack',()=>onShift(s)&&!active()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
+ if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer','pack',()=>onShift(s)&&!operator()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
 }
 export function packingStations(p,scene,moving,wall,flag){
  const lanes=packLanes(p);
  const s=p.shop,c=s.shipping;
+ if(s.line.sharedPacker&&s.line.packer){
+   const walker=person();
+   walker.root.visible=false;
+   moving(walker.root,(o,time)=>{
+     const employee=workerFor(p,'pack'),trip=employee&&packerWalk(p);
+     o.visible=!!trip;
+     if(!trip)return;
+     walker.dress(employee);
+     const pose=packerRoute(p,trip.from,trip.to).pose(trip.progress);
+     o.position.set(pose.x,0,pose.z);o.rotation.y=pose.yaw;
+     walker.pose({...pose,time})
+   })
+ }
  if(manualStaging(c))flag(p.width*.1524+sortX,2.18,doorZ(p)+sortZ,'Lot sorter','shipping',
    ()=>onShift(s)&&!c.sorter.assigned&&(!!s.line.queue||!!c.sorter.trip||lanes.some(m=>m&&m.done<m.target)));
  if(outsourceActive(p))station(p,scene,moving,wall,flag,lanes,-1);

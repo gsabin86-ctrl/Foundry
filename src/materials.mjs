@@ -2,11 +2,12 @@ import {binInHand} from './outfeed.mjs';
 import {clearTrays} from './trays.mjs';
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
 import {fitsMachine} from './sizes.mjs';
-import {assignCrew,crewNeeded,served} from './personnel.mjs';
+import {shiftTotals} from './shift-roster.mjs';
+import {assignCrew,crewNeeded,served,canCover} from './personnel.mjs';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} from './saw.mjs';
-import {newShipping,stagingPads,manualCount,manualStaging,sorterStaffed,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
-import {sortTravel} from './pack-layout.mjs';
+import {newShipping,stagingPads,manualCount,manualStaging,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
+import {sortTravel,packerRoute} from './pack-layout.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight,readLiftTime,releaseTruck,gateHold,barRobot,handLoading} from './handling.mjs';
 import {onShift,lightsOut} from './shift.mjs';
@@ -198,6 +199,7 @@ export function readMaterials(raw,p,n,flag){
     n(a,['cutSec','packSec'].includes(k)?1:0,1e12,!time&&!precise);l[k]=a
   }
 
+  if(source.sharedPacker!==undefined)l.sharedPacker=flag(source.sharedPacker);
   if(source.sawLoad)l.sawLoad=flag(source.sawLoad);
   if(source.haul){
    const v=source.haul;
@@ -409,22 +411,11 @@ export function serve(p,seconds,offSeconds=0){
      }
    }
  }
- serveDock(p.shop,seconds,packingCount(p),p.bays,offSeconds,i=>sortTravel(p,i));
+ serveDock(p.shop,seconds,packingCount(p),p.bays,offSeconds,i=>sortTravel(p,i),(a,b)=>packerRoute(p,a,b).seconds);
 }
-// Wage and headcount use assigned positions, including staffed operations
-// on otherwise automated lines. The crew works the shop's normal shifts.
-function positions(p,pay,s){
- let total=sorterStaffed(s.shipping)?(pay?s.shipping.sorter.wage:1):0;
- if(s.personnel)total+=pay?s.personnel.workers.reduce((sum,w)=>sum+w.wage,0):s.personnel.workers.length;
- else if(s.line.saw&&s.line.attendant)total+=pay?s.line.sawWage:1;
- for(const m of p.bays){
-   if(!s.personnel&&!m.auto&&m.stock.operator)total+=pay?m.wage:1;
-   for(const f of m.finishing||[])if(f?.staffed&&f.assigned)total+=pay?f.wage:1
- }
- return total
-}
-export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false,s);
-export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true,s);
+// Existing callers count support staff separately from station operators.
+export const operatorCount=(p,s=p.shop)=>shiftTotals(s===p.shop?p:{...p,shop:s}).count-s.support;
+export const wages=(p,s=p.shop)=>shiftTotals(s===p.shop?p:{...p,shop:s}).pay;
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[],open=onShift(s);
  const left=p.bays.filter(m=>m.done<m.target);
@@ -440,7 +431,7 @@ export function shortages(p){
    if(s.shipping.outsource.queue||left.some(m=>m.outside))
      ret.push(['pack','Outside processing needs a packer'])
  }
- if(open&&!l.attendant&&(s.personnel?crewNeeded(p,'saw')&&!s.personnel.workers.some(w=>w.to==='saw'):left.some(m=>sawing(p,m))))
+ if(open&&!l.attendant&&(s.personnel?crewNeeded(p,'saw')&&!canCover(s,'saw'):left.some(m=>sawing(p,m))))
    ret.push([s.personnel?'personnel':'stock','Saw needs an operator']);
  const c=s.shipping;
  if(open&&manualStaging(c)&&!c.sorter.assigned&&(l.queue||left.some(m=>!m.outside)||c.sorter.trip))
@@ -457,15 +448,15 @@ export function shortages(p){
  }
  if(open&&!driveOK(s)&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push(['crew','Forklift needs a driver']);
  if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
- for(const m of p.bays)if(open&&m.done===m.target&&binInHand(m)&&!hasOperator(s,m))
+ for(const m of p.bays)if(open&&m.done===m.target&&binInHand(m)&&!hasOperator(s,m)&&!canCover(s,m))
    ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator for the last bin']);
  for(const m of left){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
-  const coming=s.personnel?.workers.some(w=>w.to===m.id);
-  if(open&&!hasOperator(s,m)&&(!s.personnel||!coming&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
+  const covered=canCover(s,m);
+  if(open&&!hasOperator(s,m)&&(!s.personnel||!covered&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(open&&roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
-    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&!coming&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&!covered&&(!s.personnel||m.auto))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
   }
   if(!roundStock(m)&&stored(p).some(r=>availableReturn(p,m,r))){
     ret.push(['warehouse','Bay '+(p.bays.indexOf(m)+1)+' has matching blanks in reserve',m.id]);continue

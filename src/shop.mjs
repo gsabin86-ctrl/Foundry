@@ -6,6 +6,7 @@ import {drawing,cycleTimes,retime} from './workpieces.mjs';
 import {commission} from './fluids.mjs';
 import {sackSize,parts,splitCartons,perCarton} from './shipping.mjs';
 import {startup,stockFor,perBar} from './materials.mjs';
+import {syncShift} from './shift-roster.mjs';
 import {assignCrew} from './personnel.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
@@ -43,7 +44,8 @@ export function unit(kind,id,index=0,size){
  return {...job,kind,id,size:spec.id,flow:spec.flow,amps:spec.amps,price:spec.price,
    auto:catalog[kind].auto,extra:1,post:false,finish:2}
 }
-export function initial(){
+// Base for scenarios with separately staffed finishing, saw and QC.
+export function productionLayout(){
  const bays=['swiss','swiss','mill','five'].map((k,i)=>unit(k,i+1,i===1?1:0));
  bays[0].post=true;
  bays[0].route=['optical','blast','grind','cmm'];
@@ -76,6 +78,25 @@ export function initial(){
  }
  return p
 }
+// The live demo runs a five-person shift. Keep each machinist's calls
+// within their department and let the mill specialist also cover the saw.
+export function demoCrew(p){
+ const s=p.shop;
+ s.support=0;s.qc.people=1;s.line.sharedPacker=true;
+ for(const m of p.bays)for(const step of m.finishing)if(step)step.staffed=false;
+ const worker=(id,name,skills,at,stations)=>({
+   id,name,skills,wage:28,at,stations,home:null,dedicated:false,to:null,walk:0,travel:0
+ });
+ s.personnel={next:3,served:{},workers:[
+   worker(1,'Maya Chen',['mill','five','saw'],s.line.cutTime?'saw':3,[3,'saw']),
+   worker(2,'Luis Ruiz',['swiss'],2,[1,2])
+ ]};
+ assignCrew(p);
+ syncShift(p,{});
+ return p
+}
+export const initial=()=>demoCrew(productionLayout());
+
 export function report(p){
  const cells=rnd(p.bays.reduce((v,m)=>v+air(m),0)),load=rnd(p.other+cells);
  return {cells,load,left:rnd(p.supply-load),ratio:load/(p.supply||.0001),fit:packages.find(a=>a[1]>=load),area:p.width*p.depth,slots:Math.floor(p.depth/20)-1-(p.retired||0)}

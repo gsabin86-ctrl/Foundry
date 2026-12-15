@@ -7,16 +7,17 @@ import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
+import {syncShift,shiftTotals} from './shift-roster.mjs';
 import {assignCrew,crewBoundary,stepCrew,served,readPersonnel} from './personnel.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
-import {readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
+import {packingCount,outsourceActive,sorterStaffed,readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
-import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator} from './materials.mjs';
+import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,wages,shortages,stateKey,hasOperator} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
 import {barRobot,extraKit,robotCell,defaultBin,truckState,binFields,readHandling,gateHold,chipBoundary,drainChips,handleTick,addChips,callDue,roomFor,mass,stagedKg,pathFor,sackPath} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
@@ -118,6 +119,7 @@ export function withOps(raw,target,n,flag){
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
  readQC(src,target,n);readCareer(raw,target);
  readPersonnel(raw,target);
+ syncShift(target,src.postStaff);
  if(target.bays.some(m=>m.sack>=sackSize(shop)))bad();
  return target
 }
@@ -135,7 +137,8 @@ export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(
 export function freshJob(m){if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
  const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
- let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,crew=s.support+operatorCount(p),pay=wages(p),equipment=driver?s.manualPrice:s.autoPrice;
+ const {count:crew,pay}=shiftTotals(p);
+ let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,equipment=driver?s.manualPrice:s.autoPrice;
  const crib=cribLoad(p);
  equipment+=crib.cost;a1+=crib.amps;ports+=crib.drops;
  if(s.line.saw){equipment+=s.line.sawCost;a3+=s.line.sawAmps}
@@ -196,6 +199,8 @@ export function advance(p,mins){
  const s=p.shop;
  const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+warmWindow(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
  const old=check(),end=s.minutes+Math.max(0,mins);
+ // Retired lanes and staging handoffs can close during a time skip.
+ const packing=packingCount(p),outside=outsourceActive(p),sorting=sorterStaffed(s.shipping);
  while(mins>1e-9){
    dispatch(p);
    let step=crewBoundary(p,Math.min(mins,.25));
@@ -266,6 +271,7 @@ export function advance(p,mins){
  // Keep their accumulated rounding error out of the saved shop clock.
  s.minutes=end;
  if(s.personnel)assignCrew(p);
+ if(packing!==packingCount(p)||outside!==outsourceActive(p)||sorting!==sorterStaffed(s.shipping))syncShift(p);
  settleCareer(p);
  return old!==check()
 }

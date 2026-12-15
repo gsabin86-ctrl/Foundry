@@ -5,7 +5,7 @@ import {sizes} from '../src/sizes.mjs';
 import {machineState} from '../src/machine-state.mjs';
 import {active,advance} from '../src/ops.mjs';
 import {barDeliveryFloor,workpieceFloor} from '../src/shops.mjs';
-import {initial,readPlan} from '../src/shop.mjs';
+import {initial,productionLayout,readPlan} from '../src/shop.mjs';
 import {fill} from '../src/fluids.mjs';
 
 function check(s,m,state,reason){
@@ -26,7 +26,7 @@ function check(s,m,state,reason){
  }
 }
 {
- const p=initial(),s=p.shop,[swiss,,mill,five]=p.bays;
+ const p=productionLayout(),s=p.shop,[swiss,,mill,five]=p.bays;
  const now=swiss.seconds;
  swiss.headDoor='open';check(s,swiss,'alarm',/Headstock/);
  advance(p,1/60);assert.equal(swiss.seconds,now);assert(mill.seconds>0);

@@ -20,6 +20,11 @@
 #workers span,#crewStations button{display:grid;min-width:0}
 #workers b,#workers small,#crewStations span,#cellStaff span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #crewEdit{min-width:0}
+.departmentAssignment{margin:18px 0;padding:16px;border:1px solid var(--bd);border-radius:10px;background:var(--rail)}
+.departmentAssignment strong{font-size:15px}
+#roster .departmentAssignment p{color:var(--text);margin:6px 0 12px}
+#roster .departmentAssignment small{color:var(--blue);font-weight:600}
+#roster #managePosts{font-size:12px;margin-top:10px}
 .crewFields{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px}
 .crewFields label{margin-top:0}
 #workerName,#workerRate,#workerHome{width:100%;min-width:0}
@@ -57,9 +62,11 @@
  #crewTotal small{font-size:10px;line-height:1.25}
  .rosterGrid{grid-template-columns:minmax(0,1fr);gap:13px;margin-top:12px}
  .rosterRail{padding-right:0;border:none}
- #workers{display:flex;overflow-x:auto;max-height:none;margin-top:6px}
- #workers button{min-width:148px;max-width:188px;flex:none;padding:7px}
- #workers i{width:26px;height:26px;font-size:10px}
+ #workers{max-height:201px;gap:2px;margin-top:6px}
+ #workers button{padding:5px 7px;gap:7px}
+ #workers span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1}
+ #workers b{flex-shrink:0;max-width:49%}
+ #workers i{width:24px;height:24px;font-size:10px}
  #workers small{font-size:11px}
  .crewFields{grid-template-columns:minmax(0,1fr) 90px}
 }

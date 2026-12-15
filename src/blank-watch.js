@@ -97,7 +97,7 @@ export function updateBlanks(view){
  }
  if(shot.bar){
    const a=m.stock,h=l.haul,{vendor,reserve,pickup,transit}=barShelves(p,m);
-   const robot=barRobot(m),inHand=Number(handBar(m,s)),seated=Number(seatedBar(m));
+   const robot=barRobot(m),inHand=Number(handBar(m,p)),seated=Number(seatedBar(m));
    const ready=a.staged-inHand-seated,loaded=Math.ceil(a.local/perBar(m))+seated;
    const path=h?.id===m.id?stockPath(p,h).at(h.time):null;
    const handling=path?.label+(path?.cartMove!=null&&cartCrew(s,m)==='powered'?' · power assist':'');

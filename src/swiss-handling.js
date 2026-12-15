@@ -5,8 +5,8 @@ import {handLoading} from './handling.mjs';
 import {carriageX} from './rail.mjs';
 import {swissArm} from './swiss-arm.js';
 import {person} from './people.js';
-import {operatorAt} from './personnel.mjs';
-import {hasOperator,cartCrew} from './materials.mjs';
+import {workerFor} from './shift-roster.mjs';
+import {cartCrew} from './materials.mjs';
 import {machineSize} from './sizes.mjs';
 import {seat} from './probing.mjs';
 import {ease,interpolate,walkProgress} from './transfer.mjs';
@@ -73,7 +73,7 @@ function sideBench(b,x,z,wall,id){
  wall(x,z+shelfOffset,.56,.37,1.05,id)
 }
 
-export function swissOutfeed(plan,shop,b,add,wall,engine){
+export function swissOutfeed(plan,p,b,add,wall,engine){
  const {start:x,z,m}=plan;
  if(m.auto){
    const {rail}=plan,arm=swissArm(x,z,add,rail.end);
@@ -101,9 +101,10 @@ export function swissOutfeed(plan,shop,b,add,wall,engine){
  add(root);if(engine)engine.worker=root;
  wall(X,Z,.471,.413,1.622,m.id);
  return {root,pose(o,t,exchange,clock){
-   operator.dress(operatorAt(shop,m.id));
-   root.visible=hasOperator(shop,m)&&!handLoading(m)&&cartCrew(shop,m)!=='operator';
+   const worker=workerFor(p,m.id);
+   root.visible=!!worker&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
    if(!root.visible)return;
+   operator.dress(worker);
    const carry=exchange!=null,active=carry||t!=null;
    const phase=carry?exchange:t??0;
    const arrive=carry?1:walkProgress(phase,0,.91);

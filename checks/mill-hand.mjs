@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {Box3,Vector3} from 'three';
 import {initial} from '../src/shop.mjs';
+import {syncShift} from '../src/shift-roster.mjs';
 import {routeLine} from '../src/routes.js';
 import {finishDefaults} from '../src/ops.mjs';
 import {Parts} from '../src/models.js';
@@ -14,6 +15,7 @@ function build(kind,auto,postRobot,route,staffed=-1){
  const p=initial(),i=p.bays.findIndex(m=>m.kind===kind),m=p.bays[i];
  Object.assign(m,{auto,postRobot,route,finishing:route.map(finishDefaults)});
  if(staffed>=0)m.finishing[staffed].staffed=true;
+ syncShift(p);
  const scene={engines:new Map([[m.id,{run:noop}]]),layers:{flow:true},
    samples:{},sim:[],armPhases:new Map(),delta:0};
  const objects=[];

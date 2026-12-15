@@ -9,6 +9,7 @@ import {cartCrew,canLoadBar,perBar,magazine,loadSeconds} from '../src/materials.
 import {barStand,stockPath} from '../src/drive.mjs';
 import {barLength,barDiameter,barSlot} from '../src/round-bar.js';
 import {placeBarStage,feederSeat,handBar} from '../src/bar-stage.js';
+import {syncShift} from '../src/shift-roster.mjs';
 import {gripAt,seatAt} from '../src/bar-gantry.js';
 import {startCareer,bookChange,machinePrice} from '../src/career.mjs';
 import {seatingSeconds} from '../src/outfeed.mjs';
@@ -78,14 +79,18 @@ for(const kind of ['swiss','turn'])for(let j=0;j<3;j++){
 // inventory summaries use the same in-hand count as the 3D view.
 {
  const p=floor(),s=p.shop,m=p.bays[0];
- m.barRobot=false;m.stock.transfer=.45;
- const {hand,stock,draw}=model(p);
+ m.barRobot=false;m.stock.transfer=.45;s.support=1;syncShift(p);
+ const {hand,stock,draw,operator}=model(p);
  for(const minutes of [460,510,1440]){
    s.minutes=minutes;draw();
-   assert.equal(handBar(m,s),minutes!==510);
-   assert.equal(hand.visible,handBar(m,s));
+   assert.equal(handBar(m,p),minutes!==510);
+   assert.equal(hand.visible,handBar(m,p));
+   assert.equal(operator.visible,hand.visible);
    bar(stock,m,3-Number(hand.visible))
  }
+ s.support=0;syncShift(p);draw();
+ assert(!handBar(m,p)&&!operator.visible&&!hand.visible);
+ bar(stock,m,3)
 }
 
 // A powered cart parks under the gantry only after the lift lets go.

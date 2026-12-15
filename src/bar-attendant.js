@@ -1,8 +1,30 @@
 import {center,mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {stockPath,barStand} from './drive.mjs';
-import {cartCrew} from './materials.mjs';
+import {barLoaders,cartCrew} from './materials.mjs';
+import {handLoading} from './handling.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {ease,interpolate,walkProgress} from './transfer.mjs';
+
+// Dispatch decides which jobs are staffed. Keep each support worker
+// with their current job when a cart starts or the loader order changes.
+const supportJobs=new WeakMap();
+export function supportWorker(p,task){
+ const s=p.shop;
+ if(!s.support)return;
+ const jobs=barLoaders(p).filter(m=>handLoading(m)&&!workerFor(p,m.id)).map(m=>m.id);
+ if(s.line.haul?.crew==='support')jobs.unshift('cart');
+ const last=supportJobs.get(p)||[];
+ const slots=Array.from({length:s.support},(_,i)=>jobs.includes(last[i])?last[i]:null);
+ for(const key of jobs)if(!slots.includes(key)){
+   const free=slots.indexOf(null);
+   if(free<0)break;
+   slots[free]=key
+ }
+ supportJobs.set(p,slots);
+ const index=slots.indexOf(task);
+ if(index>=0)return workerFor(p,'support:'+index)
+}
 
 // Only one material truck, hence at most one cart being moved. A
 // support worker on this transfer is unavailable for magazine loading.
@@ -12,8 +34,11 @@ export function barAttendant(p,scene){
    if(h?.source!=='round'||!h.picked)return;
    const i=p.bays.findIndex(m=>m.id===h.id),m=p.bays[i],crew=cartCrew(s,m);
    if(!crew||crew==='powered')return;
+   const attendant=crew==='support'?supportWorker(p,'cart'):workerFor(p,m.id);
+   if(!attendant)return;
    const path=stockPath(p,h),pose=path.at(h.time),stage=scene.barStages.get(m.id);
    const worker=stage.loader,o=worker.root;
+   worker.dress(attendant);
    o.visible=true;
    const z=center(p,i),x=stage.x,{w,d}=machineSize(m);
    const homeX=mx+w/2-.46,homeZ=d/2+.902;

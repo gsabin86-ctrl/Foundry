@@ -1,7 +1,7 @@
 import {readPhases} from './conveyor.mjs';
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
-import {readPlan,initial,unit,insert} from './shop.mjs';
+import {readPlan,initial,productionLayout,demoCrew,unit,insert} from './shop.mjs';
 import {newShipping,release,perCarton} from './shipping.mjs';
 import {advance,finishDefaults,freshJob} from './ops.mjs';
 import {hire} from './personnel.mjs';
@@ -31,7 +31,7 @@ export function cameraState(state={}){
 }
 export function emptyFloor(p){
  p.retired=0;p.bays=[];p.next=1;
- delete p.shop.personnel;
+ delete p.shop.personnel;delete p.shop.postStaff;
  Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],warehouse:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
  return p
@@ -39,7 +39,7 @@ export function emptyFloor(p){
 // Brass pin order on the flatbed. The second Swiss is already running
 // half-inch stainless, with its own high reserve in the next bay.
 export function barDeliveryFloor(){
- const p=emptyFloor(initial());p.name='Swiss bar delivery';
+ const p=emptyFloor(productionLayout());p.name='Swiss bar delivery';
  for(const job of [1,0])insert(p,unit('swiss',p.next,job));
  const [pin,sleeve]=p.bays;
  orderMaterial(p,sleeve,8);advance(p,30);
@@ -51,7 +51,7 @@ export function barDeliveryFloor(){
 // Two finished lots of different plates, four pieces per carton. Run
 // the line up to shift handover with the first box at the conveyor stop.
 export function sortingFloor(){
- const p=emptyFloor(initial()),s=p.shop,c=s.shipping;
+ const p=emptyFloor(productionLayout()),s=p.shop,c=s.shipping;
  c.sorter.manual=true;c.sorter.assigned=false;
  for(const [kind,job] of [['mill',0],['five',1]]){
    insert(p,unit(kind,p.next,job));
@@ -66,7 +66,7 @@ export function sortingFloor(){
 // Collect both lots through the normal shop clock. The operator takes
 // over at shift handoff as assembly releases the sleeves to the robot.
 export function packingFloor(){
- const p=emptyFloor(initial()),s=p.shop;
+ const p=emptyFloor(productionLayout()),s=p.shop;
  p.name='Outside packing';
  insert(p,unit('swiss',1));insert(p,unit('mill',2,1));
  const [lathe,mill]=p.bays;
@@ -83,7 +83,7 @@ export function packingFloor(){
 // One pin left to complete the first cassette. The second cassette
 // leaves short at the end of the same order and shares its carton.
 export function swissTrayFloor(auto=true,job=1){
- const p=emptyFloor(initial());
+ const p=emptyFloor(productionLayout());
  p.name=!auto?'Swiss bins':job?'Swiss trays':'Swiss sleeves';
  insert(p,unit('swiss',1,job));
  const m=p.bays[0];
@@ -115,7 +115,7 @@ export function automationFloor(){
 // A short, paused demonstration. Leave the two Swiss cells enabled,
 // one waiting for its next bar, and run the five-axis route unattended.
 export function nightShiftFloor(){
- const p=initial(),s=p.shop,[swiss,waiting,mill,five]=p.bays;
+ const p=productionLayout(),s=p.shop,[swiss,waiting,mill,five]=p.bays;
  p.name='Lights out';
  Object.assign(s,{shifts:1,shiftHours:8,minutes:479.7,phase3:400});
  swiss.sack=23;mill.target=five.target=240;
@@ -128,7 +128,7 @@ export function nightShiftFloor(){
 // Two real vendor deliveries. The Swiss specialist stays by the bar
 // machine. The floater finishes a blank before walking to the mill.
 export function sharedCrewFloor(){
- const p=emptyFloor(initial()),s=p.shop,l=s.line;
+ const p=emptyFloor(productionLayout()),s=p.shop,l=s.line;
  p.name='Shared crew';l.saw=true;l.attendant=false;s.support=0;
  insert(p,unit('mill',p.next));insert(p,{...unit('swiss',p.next),auto:false});
  const [mill,swiss]=p.bays;
@@ -143,7 +143,7 @@ export function sharedCrewFloor(){
  return p
 }
 export function sawLoadingFloor(){
- const p=emptyFloor(initial());p.shop.line.saw=true;p.name='Saw loading';
+ const p=emptyFloor(productionLayout());p.shop.line.saw=true;p.name='Saw loading';
  insert(p,unit('mill',p.next));
  const [mill]=p.bays;mill.target=57;
  orderMaterial(p,mill,3,'saw');
@@ -153,7 +153,7 @@ export function sawLoadingFloor(){
 }
 export function sawPickupFloor(){
  // Use real put-away, cut and shuttle events to set up the two lots.
- const p=emptyFloor(initial());p.shop.line.saw=true;p.name='Saw pickup';
+ const p=emptyFloor(productionLayout());p.shop.line.saw=true;p.name='Saw pickup';
  for(const kind of ['mill','five'])insert(p,unit(kind,p.next));
  const [a,b]=p.bays;a.target=19;b.target=12;
  for(const m of p.bays)orderMaterial(p,m,1,'saw');
@@ -168,7 +168,7 @@ export function sawPickupFloor(){
 // One completed purchased lot, one shortened saw lot. The previous mill
 // job left fourteen blanks that fit the repeat order without a purchase.
 export function warehouseFloor(){
- const p=emptyFloor(initial());p.name='Blank reserve';p.shop.line.saw=true;
+ const p=emptyFloor(productionLayout());p.name='Blank reserve';p.shop.line.saw=true;
  for(const kind of ['mill','five'])insert(p,unit(kind,p.next));
  const [mill,five]=p.bays;
  mill.target=8;mill.stock.autoStage=true;five.target=19;
@@ -181,7 +181,7 @@ export function warehouseFloor(){
 }
 // Creative preset for reviewing every program without changing an existing shop.
 export function workpieceFloor(){
- const p=emptyFloor(initial()),s=p.shop;
+ const p=emptyFloor(productionLayout()),s=p.shop;
  Object.assign(p,{name:'Workpiece library',depth:260,minDepth:260,hp:20,supply:75});
  Object.assign(s,{phase3:600,airAmps:46,waterGal:600});s.qc.people=3;
  for(const kind of ['swiss','turn','mill','five'])for(let i=0;i<3;i++){
@@ -193,6 +193,33 @@ export function workpieceFloor(){
  }
  return p
 }
+// Update only the uncustomized staffing template of the old starter
+// workshop in local storage. Keep production, camera and custom saves.
+function restoreLocal(raw){
+ const p=readPlan(raw),s=p.shop;
+ if(raw.shop?.postStaff||p.name!=='Main workshop'||p.next!==5||
+   s.career?.mode&&s.career.mode!=='creative'||s.support!==2||s.qc.people!==2||
+   s.truck!=='staffed'||!s.line.driver||!s.line.packer||!s.line.saw||!s.line.attendant||
+   s.shipping.sorter.manual||p.bays.length!==4)return p;
+ const base=productionLayout(),prior=base.shop;
+ if(s.line.sawWage!==prior.line.sawWage||s.line.packWage!==prior.line.packWage||
+   s.qc.wage!==prior.qc.wage||s.driver!==prior.driver||s.supervisor!==prior.supervisor)return p;
+ // Opening Personnel and saving the previous two default operators
+ // didn't necessarily mean the player customized their team.
+ if(s.personnel){
+   const [mill,saw]=s.personnel.workers;
+   if(s.personnel.next!==3||s.personnel.workers.length!==2||
+      mill.name!=='Maya Chen'||mill.home!==3||!mill.dedicated||mill.skills.join()!=='mill'||mill.wage!==28||
+      saw.name!=='Luis Ruiz'||saw.home!=='saw'||!saw.dedicated||saw.skills.join()!=='saw'||saw.wage!==26)return p
+ }
+ const same=p.bays.every((m,i)=>{
+   const b=base.bays[i];
+   return m.id===b.id&&m.kind===b.kind&&m.auto===b.auto&&(m.auto||m.stock.operator)&&m.wage===b.wage&&
+    m.outside===b.outside&&m.packMode===b.packMode&&!m.barRobot&&
+    m.route.join()===b.route.join()&&JSON.stringify(m.finishing)===JSON.stringify(b.finishing)
+ });
+ return same?demoCrew(p):p
+}
 // Use one local write per save to keep the active index and its shop in sync.
 // The undo/redo stacks are session-only and never shared between projects.
 export class Shops{
@@ -201,7 +228,7 @@ export class Shops{
    try{
      const book=JSON.parse(storage.getItem(shelfKey));
      if(book?.shops?.length&&Array.isArray(book.shops)){
-       this.rows=book.shops.map(q=>entry(readPlan(q.plan),cameraState(q.state)));
+       this.rows=book.shops.map(q=>entry(restoreLocal(q.plan),cameraState(q.state)));
        this.active=Number.isInteger(book.active)&&this.rows[book.active]?book.active:0
      }
    }catch{this.recovery=true}

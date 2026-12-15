@@ -1,3 +1,4 @@
+import {nextName,shiftRoster,syncShift} from './shift-roster.mjs';
 import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
@@ -23,23 +24,20 @@ export function stations(p){
 }
 export const eligible=(w,t)=>!!t&&w.skills.includes(t.skill)&&
  (w.dedicated?w.home===t.id:!w.stations.length||t.id===w.home||w.stations.includes(t.id));
-export const operatorAt=(s,key)=>s.personnel?.workers.find(w=>w.at===key&&w.to==null);
-const given=['Maya','Luis','Jordan','Kai','Renee','Victor','Nia','Devin','Alex','Emma'];
-const family=['Chen','Ruiz','Reed','Patel','Brooks','Hayes','Walker','Kim','Lee','Rivera'];
-const sameName=(a,b)=>a.toLowerCase()===b.toLowerCase();
-export function suggestName(p){
- const workers=p.shop.personnel?.workers||[];
- for(let i=0;i<=workers.length;i++){
-   const name=given[i%10]+' '+family[(i+Math.floor(i/10))%10];
-   if(!workers.some(w=>sameName(w.name,name)))return name
- }
+// An occupied floater leaves a queued call, not a vacant position.
+export function canCover(s,post){
+ const t=post==='saw'?{id:'saw',skill:'saw'}:{id:post.id,skill:post.kind};
+ return s.personnel?.workers.some(w=>eligible(w,t))
 }
+export const operatorAt=(s,key)=>s.personnel?.workers.find(w=>w.at===key&&w.to==null);
+const sameName=(a,b)=>a.toLowerCase()===b.toLowerCase();
+export const suggestName=p=>nextName(shiftRoster(p));
 function profile(p,data,id){
  const s=p.shop,r=s.personnel,slots=stations(p);
  const name=typeof data.name==='string'?data.name.trim():'',wage=data.wage;
  const min=s.career&&s.career.mode!=='creative'?15:1;
  if(!name||name.length>36||/[\x00-\x1f<>]/.test(name))throw Error('Enter a name of 1 to 36 characters.');
- if(r.workers.some(w=>w.id!==id&&sameName(w.name,name)))throw Error('That name is already on this shift.');
+ if(shiftRoster(p).some(w=>w.id!==id&&sameName(w.name,name)))throw Error('That name is already on this shift.');
  if(!Number.isInteger(wage)||wage<min||wage>150)throw Error('Use a whole hourly rate from $'+min+' to $150.');
  const trades=data.skills,home=data.home??null,dedicated=data.dedicated??false,areas=data.stations??[];
  if(!Array.isArray(trades)||!trades.length||trades.length>skills.length||trades.some(t=>!skills.includes(t))||
@@ -63,10 +61,11 @@ export function enablePersonnel(p){
    if(t.auto||!(m?m.stock.operator:s.line.attendant))continue;
    const wage=m?m.wage:s.line.sawWage;
    const min=s.career&&s.career.mode!=='creative'?15:1;
-   r.workers.push({id:r.next++,name:suggestName(p),wage:Math.min(150,Math.max(min,Math.round(wage))),skills:[t.skill],home:t.id,
+   r.workers.push({id:r.next++,name:s.postStaff?.[t.id]?.name??suggestName(p),wage:Math.min(150,Math.max(min,Math.round(wage))),skills:[t.skill],home:t.id,
      dedicated:true,stations:[],...parked(),at:t.id})
  }
  assignCrew(p);
+ syncShift(p);
  return r
 }
 export function disablePersonnel(p){
@@ -83,7 +82,8 @@ export function disablePersonnel(p){
      if(w&&!m.auto)m.wage=w.wage
    }
  }
- delete s.personnel
+ delete s.personnel;
+ syncShift(p)
 }
 export function hire(p,spec){
  const r=enablePersonnel(p);

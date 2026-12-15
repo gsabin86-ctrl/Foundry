@@ -4,20 +4,26 @@ import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {barStand,stockPath} from './drive.mjs';
-import {barRackCapacity,magazine,perBar,cartCrew,onShift} from './materials.mjs';
+import {barRackCapacity,magazine,perBar} from './materials.mjs';
+import {supportWorker} from './bar-attendant.js';
 import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
 import {magazineBed} from './cabinetry.js';
 import {person} from './people.js';
 import {drawing} from './workpieces.mjs';
 import {metals,work} from './ops.mjs';
 import {ease,interpolate as mix,walkProgress} from './transfer.mjs';
-import {operatorAt} from './personnel.mjs';
+import {workerFor} from './shift-roster.mjs';
 const pi=Math.PI,sides=[-1,1];
 const iron=0x364556,blue=0x245b95,steel=0x91a2af,silver=0xd1dade,
  amber=0xf1a42c,rubber=0x1c242c;
-// Until the loader clears the feeder, the inventory balance still
-// includes this bar in staged stock. Render it in exactly one place.
-export const handBar=(m,s)=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat&&(barRobot(m)||onShift(s));
+function magazineWorker(p,m){
+ if(barRobot(m)||!m.stock.staged||!m.stock.transfer)return;
+ return workerFor(p,m.id)||supportWorker(p,m.id)
+}
+// If a loader leaves halfway through a transfer, the unseated bar
+// rests on the rack until someone can pick it up again.
+const heldBar=(m,worker)=>m.stock.staged>0&&m.stock.transfer>=pick&&m.stock.transfer<seat&&(barRobot(m)||!!worker);
+export const handBar=(m,p)=>heldBar(m,magazineWorker(p,m));
 export const seatedBar=m=>m.stock.staged>0&&m.stock.transfer>=seat;
 
 function cart(m,wheels){
@@ -161,8 +167,8 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
      for(const wheel of wheels)wheel.rotation.z=(barStand.x-x)/.087
    }
    const loaded=Math.ceil(a.local/perBar(m)),seated=seatedBar(m);
-   const staffed=onShift(p.shop);
-   hand.visible=handBar(m,p.shop);
+   const worker=magazineWorker(p,m);
+   hand.visible=heldBar(m,worker);
    hand.update(m,hand.visible?[[0,0,0]]:[]);
    stock.update(m,Math.max(0,a.staged-Number(hand.visible||seated)));
    if(previous!==a.local||wasSeated!==seated){
@@ -175,8 +181,9 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
      gantry.update(feederSeat(m,loaded),hand);
      return
    }
-   operator.root.visible=staffed&&a.staged>0&&a.transfer>0;
-   operator.dress(cartCrew(p.shop,m)==='support'?null:operatorAt(p.shop,m.id));
-   if(operator.root.visible)loadBar(m,operator,hand,t,z,loaded)
+   operator.root.visible=!!worker;
+   if(!worker)return;
+   operator.dress(worker);
+   loadBar(m,operator,hand,t,z,loaded)
  })
 }

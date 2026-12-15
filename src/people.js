@@ -14,7 +14,8 @@ const wardrobe=[
  [0xc3845c,0x33271f,0x284660,0x183144,0x36424c,0xf2af14],
  [0x875039,0x201e1f,0x334c59,0x162c39,0x26384a,0xf59716],
  [0xe0a07a,0x593e2c,0x2a485a,0x1e3140,0x424b50,0xf8b223],
- [0xac6c4a,0x292322,0x255665,0x1b313c,0x344350,0xe98915]
+ [0xac6c4a,0x292322,0x255665,0x1b313c,0x344350,0xe98915],
+ [0xd9a27b,0x402d28,0x425476,0x263856,0x313e50,0xf5ae18]
 ];
 const pow=(x,k)=>Math.sign(x)*Math.pow(Math.abs(x),k);
 const colors=new Map();
@@ -390,6 +391,7 @@ export function person(variant=0){
  const root=new T.Group();
  const pelvis=node(g.waist),body=node(g.body),face=node(g.face);
  const lens=node(g.visor,lenses);face.add(lens);
+ root.userData.person=true;
  root.name='Machinist';root.add(pelvis,body,face);
  const limbs=g.sides.map(({hand,sleeve,leg})=>{
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
@@ -466,7 +468,9 @@ export function person(variant=0){
  // Maintain the same operator's appearance when handing off between a
  // walking rig and a station rig. The next pose selects the hand grip.
  function dress(worker){
-   const next=(worker?.id??variant)%wardrobe.length;
+   root.userData.workerId=worker?.id;
+   root.userData.workerName=worker?.name;
+   const next=(worker?.variant??worker?.id??variant)%wardrobe.length;
    if(next===id)return;
    id=next;g=design(id);
    pelvis.geometry=g.waist;body.geometry=g.body;
@@ -480,7 +484,8 @@ export function person(variant=0){
  return {root,pose,dress}
 }
 export function seated(variant=0){
- const {root,pose}=person(variant);
+ const {root,pose,dress}=person(variant);
+ root.userData.dress=dress;
  pose({left:[-.132,.339,-.459],right:[.132,.339,-.459],sitting:true,look:.062});
  return root
 }

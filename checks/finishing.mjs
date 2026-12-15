@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {initial,readPlan,insert} from '../src/shop.mjs';
+import {productionLayout,readPlan,insert} from '../src/shop.mjs';
 import {Shops} from '../src/shops.mjs';
 import {active,advance,capacity,finishBlocked,finishDefaults,finishReady,finishStaffed,runHours} from '../src/ops.mjs';
 
 {
- const p=initial();
+ const p=productionLayout();
  assert(finishStaffed(p.bays[2],1));
  assert(finishStaffed(p.bays[3],0));
  for(const m of p.bays)delete m.finishing;
@@ -18,7 +18,7 @@ import {active,advance,capacity,finishBlocked,finishDefaults,finishReady,finishS
  assert.throws(()=>readPlan(broken))
 }
 {
- const p=initial(),s=p.shop,m=p.bays[3];
+ const p=productionLayout(),s=p.shop,m=p.bays[3];
  s.shifts=1;s.shiftHours=8;
  m.route=['grind','optical','grind'];
  m.finishing=m.route.map(finishDefaults);

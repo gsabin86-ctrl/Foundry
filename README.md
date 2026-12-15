@@ -1,10 +1,28 @@
-# Foundry · Revision AA
+# Foundry · Revision AB
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Meet the demo shift
+
+Open **Shop utilities → Personnel** to see everyone assigned to the current shift. Select a name to see the work they cover or change their pay. The starter workshop repeats these five positions on its two 12-hour shifts.
+
+| Person | Responsibility |
+| --- | --- |
+| Maya Chen | Vertical mill VM-03 and the CNC bandsaw between cycles |
+| Luis Ruiz | Stock and magazine loading at both Swiss lathes |
+| Jordan Reed | Final QC in the inspection room |
+| Kai Patel | One forklift for receiving, deliveries, scrap and shipping |
+| Renee Brooks | Manual customer and outside-processing packing |
+
+The five-axis mill, automated packing benches and demo finishing steps use automation. A shared worker can only work in one place at a time. Follow Maya or Luis in **Cinema → Machinist**. Open **Packing** to switch between one shared packer and separate packers. Shared workers spend time walking between benches.
+
+The roster, headcount and labor cost use the same assignments. Staffed department positions in **Staff & costs** appear by name in **Personnel**, including additional inspectors, support, finishing and lot staging. Unstaffed positions and off-shift workers have no human model on the floor.
+
+Older local starter workshops with the original staffing settings pick up the five-person shift. Customized teams and imported shops keep their staffing levels. To try the new demo separately, choose **My shops → New shop → Creative → Example production line**.
 
 ## Move around the shop on a touchscreen
 
@@ -201,7 +219,7 @@ The floor uses the same equipment loads as the capacity panels. Machine air incl
 Choose **My shops → New shop → Creative → Outside packing · 25 lb cartons**, enter 200 A and press **Play**. Eight mill parts weigh 8.115 lb each. Three weigh 24.345 lb, so the packer sends cartons of three, three and two along the purple lane. A separate robot packs 16 Swiss sleeves for a customer.
 
 - Set a machine’s **Route → Outbound door** to **Outside processing**. In **Packing**, the shared bench lists the current order, lot, fill, net weight and sent quantities. Open **Cartons by work order** to select a box size. A box already in use keeps its original limits.
-- The bench needs one seated packer per shift. The staffing switch and wage are shared with the other manual packing positions. Each lot keeps its own carton. A short final box leaves when the lot ends. Vendor cartons use shop stock and go directly through the outside door. Previously dispatched parts in older saves stay dispatched.
+- The bench needs a packer. They can cover this bench alone or share it with other manual packing positions. Each lot keeps its own carton. A short final box leaves when the lot ends. Vendor cartons use shop stock and go directly through the outside door. Previously dispatched parts in older saves stay dispatched.
 - At the default settings, a hand pick takes four seconds and a robot pick takes 2.8 seconds. The hands, part and carton count follow the same pick at every zoom level.
 
 ## Load a 12-foot length into the bandsaw
@@ -291,7 +309,7 @@ New shops and saves that predate tool storage start with manual cabinets. Existi
 
 Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The outside processing door has a separate staffed bench.
 
-**Match** follows machine automation. Choose **Packing robot** or **Seated packer** to control packing independently. A staffed position adds one person per shift at the packing wage. A robot can finish released pieces off shift. Its example price is $24,000 and its three-phase load is 5 A. Older Career saves start with manual packing so they can choose when to invest.
+**Match** follows machine automation. Choose **Packing robot** or **Seated packer** to control packing independently. With **Share one packer across manual benches** enabled, one employee serves all manual positions. Otherwise each staffed bench adds one person per shift at the packing wage. A robot can finish released pieces off shift. Its example price is $24,000 and its three-phase load is 5 A. Older Career saves start with manual packing so they can choose when to invest.
 
 Under **Carton size & limits**, adjust usable space, net weight and piece count. Defaults are 360 × 260 × 180 mm, 25 lb net and 100 pieces. Foundry tries six orientations of the finished part envelope, allowing 6 mm separation per piece. Round parts use maximum OD and finished length. The tightest limit wins. Oversize parts wait for a carton that fits. On any line you can switch from the shop size to a compact 180 × 130 × 90 mm carton or a large 540 × 370 × 430 mm carton. All three use one shared supply of empty cartons.
 
@@ -470,7 +488,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

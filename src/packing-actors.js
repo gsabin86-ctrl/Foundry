@@ -51,12 +51,13 @@ function operator(index){
  root.name='Seated packing station';
  worker.root.position.y=.599;slider.add(worker.root);
  slider.traverse(o=>{o.castShadow=false});
- return {root,update({point,width,height,grip=0,time=0,active=true}){
-   worker.root.visible=active;
+ return {root,update({point,width,height,grip=0,time=0,active=false,employee}){
+   worker.root.visible=active&&!!employee;
+   if(worker.root.visible)worker.dress(employee);
    const [x,y,z]=active&&point?point:waiting;
    const small=width<.04;
    slider.position.x=clamp(.71*x-(small?.119:0),-.268,.246);
-   if(!active)return;
+   if(!worker.root.visible)return;
    const dx=x-slider.position.x,dz=root.position.z-z,top=y+height/2;
    const bend=clamp(.14+(dz-.41)*1.06+.19*(1.1-y),.06,.49);
    const gap=.5*width+(1-grip)*(small?.012:.025);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {initial,unit,insert,readPlan} from '../src/shop.mjs';
+import {initial,productionLayout,unit,insert,readPlan} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance,active,freshJob,getJob} from '../src/ops.mjs';
 import {barLoadSeconds,orderMaterial,requestStock,freeStock,dispatch,switchLot,magazine,limit} from '../src/materials.mjs';
@@ -9,7 +9,8 @@ import {sawCycle,sawDemand,sawMotion,setupSeconds} from '../src/saw.mjs';
 import {shortages} from '../src/materials.mjs';
 const eq=(a,b)=>assert(Math.abs(a-b)<1e-6, a+' != '+b);
 const setup=(...kinds)=>{
- const p=emptyFloor(initial());
+ // Independent receiving tests include support for hand-loaded magazines.
+ const p=emptyFloor(productionLayout());
  for(const k of kinds)assert(insert(p,unit(k,p.next),p.bays.length));
  return readPlan(p)
 };

@@ -18,7 +18,7 @@ function footprint(p){
  return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p),manualStaging(p.shop.shipping),p.bays.filter(swissRobot).map(m=>m.id).join(',')].join('|')
 }
 import {attendants} from './attend.js';
-import {operatorAt} from './personnel.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {track,processShot} from './tracking.js';
 import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
@@ -34,7 +34,6 @@ import {stations} from './stations.js';
 import {packingSpot,packZ} from './pack-layout.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
-import {hasOperator} from './materials.mjs';
 import {routePlan} from './process-route.mjs';
 import {robotCell,handLoading,millTender,swissRobot} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
@@ -493,10 +492,12 @@ export class View{
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
-        operator.dress(operatorAt(p.shop,m.id));
-        o.visible=hasOperator(p.shop,m)&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
+        const worker=workerFor(p,m.id);
+        o.visible=!!worker&&!handLoading(m)&&cartCrew(p.shop,m)!=='operator';
+        if(!o.visible)return;
+        operator.dress(worker);
         o.position.set(X,0,Z);
-        if(o.visible)operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
+        operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
       });
       wall(X,Z,.471,.413,1.622,m.id)
     }
@@ -779,7 +780,6 @@ export class View{
   if(v.engine.cover.hatch)this.poseDoor(v.engine,v.engine.opening);
   v.engine.cover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
-  if(v.engine.attendant)v.engine.attendant.root.visible=true;
   Object.assign(v.sample,v.saved);
   this.layers=v.layers;this.syncPipes();this.delta=0;this.taskLight.intensity=0;this.taskLight.color.set(0xe5f6ff);
   const sun=this.sun,cam=sun.shadow.camera,{pos,dir,bounds:[l,t,n,f],bias,normal}=v.lighting;

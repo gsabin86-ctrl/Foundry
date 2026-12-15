@@ -6,7 +6,7 @@ import {shippingX,palletBase} from './freight.mjs';
 import {out} from './shop.mjs';
 import {boxCount,lotName,cellName,padZ,sumLots,stagingPads,manualStaging} from './shipping.mjs';
 import {sortX,stopZ,palletX,sortPose} from './sort-motion.mjs';
-import {onShift} from './materials.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {person} from './people.js';
 import {cartonSeat,cartonSize} from './carton-fit.mjs';
 
@@ -124,7 +124,7 @@ export function makeDock(p,add,wall){
  for(let j=0;j<=legs;j++)b.box(sortX,.363,-3.86+j*(belt-.48)/legs,.623,.72,.108,steel);
  wall(e+sortX,d+center,.902,belt,1.2,'shipping');
  if(manual){
-   clerk.root.name='Lot sorter';add(clerk.root);
+   clerk.root.name='Lot sorter';clerk.root.visible=false;add(clerk.root);
    b.box(sortX,.944,stopZ+.302,.901,.091,.022,orange);
    b.sign('HAND SORT',sortX,.767,stopZ+.308,.82,.144,'white','#007f74');
    b.box(.507,.666,stopZ,.076,1.302,.062,slate);
@@ -154,9 +154,11 @@ export function makeDock(p,add,wall){
  add(b.done());
  return (r,path,pos)=>{
    if(clerk){
-     const q=c.sorter,move=sortPose(q.trip);
-     clerk.root.visible=onShift(p.shop)&&(q.assigned||!!move.carton);
-     if(clerk.root.visible){
+     const worker=workerFor(p,'sort');
+     clerk.root.visible=!!worker;
+     if(worker){
+       const move=sortPose(c.sorter.trip);
+       clerk.dress(worker);
        clerk.root.position.set(e+move.x,.018,d+move.z);
        clerk.root.rotation.y=move.yaw;
        clerk.pose({...move.pose,time:p.shop.minutes*60})

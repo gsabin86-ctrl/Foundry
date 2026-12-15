@@ -7,6 +7,7 @@ import {measuringTable,comparator,handGage} from './quality-tools.js';
 import {roundBay,floorWalker} from './quality-rounds.mjs';
 import {qcActive,assigned,currentSample} from './qc.mjs';
 import {onShift} from './materials.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {isQC} from './ops.mjs';
 import {ft,center,out,tag,pitch} from './shop.mjs';
 import {gateZ,positions,quarantine} from './process-route.mjs';
@@ -75,7 +76,9 @@ export function qualityDepartment(p,scene,add,moving,wall){
    const motion=manual?0:Math.min(1,1.83*Math.sin(Math.PI*path)),hands=1-ease(u,0,.15);
    inspector.root.position.set(hand+walk,0,z+.704+.249*path+.144*motion);
    inspector.root.rotation.y=manual?0:state.heading;
-   inspector.root.visible=scene.study?.j===-4||onShift(s);
+   const worker=workerFor(p,'qc:0');
+   inspector.root.visible=!!worker;
+   if(worker)inspector.dress(worker);
    const key=kind==='cmm'?ease(state?.u||0,.02,.057)-ease(state?.u||0,.092,.134):0;
    const left=[-.135,1.082,-.343*hands],right=[.198-.118*key,1.093+.108*key,-.343*hands-.301*key];
    gage.pose(inspector,state?.width||.26,manual&&state&&inspector.root.visible?state.u:0,scene.time,
@@ -97,7 +100,6 @@ export function qualityDepartment(p,scene,add,moving,wall){
    wall(x,z,.925,.933,1.277,'qc')
  }
  scene.sim.push(()=>{
-   inspector.root.visible=onShift(s);
    if(!scene.gateQC.owner)update()
  });
  if(s.qc.people>1&&p.bays.length)patrols(p,scene,add,moving,wall,b);
@@ -131,13 +133,17 @@ function patrols(p,scene,add,moving,wall,b){
  const walkers=Math.min(p.bays.length,s.qc.people-1);
  for(let j=0;j<walkers;j++){
    const who=person(j+1),gage=handGage();
+   who.root.visible=false;
    who.root.add(gage.tool);scene.gateQC.walkers.push(who.root);
    const initial=p.bays.indexOf(assigned(p,j));
    const first=roundBay(p,j,0),last=Math.floor(p.bays.length*(j+1)/walkers)-1;
    let pos=center(p,initial)-1.01,az=Math.PI,walk=0,elapsed=0;
    let dest=center(p,initial),patrol=false,bay=initial,seen=null;
    moving(who.root,o=>{
-     o.visible=onShift(s);if(!o.visible){checking[j]=null;return}
+     const worker=workerFor(p,'qc:'+(j+1));
+     o.visible=!!worker;
+     if(!worker){checking[j]=null;return}
+     who.dress(worker);
      // Finish walking to the nest and gauging one piece before turning
      // towards another. Inspect each sample only once.
      const latest=currentSample(p,j);

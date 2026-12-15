@@ -68,12 +68,14 @@ try{
  assert.notEqual(await el('#axisY1').innerText(),y);
  await hit('#cycleClose');
  console.log('PASS · fold, reload, Walk, full frame, shot controls, independent clock and Swiss insert indexing');
- await openPeople();assert.equal(await el('#workers button').count(),2);
- await hit('#floater');await hit('input[name=trade][value=saw]');
- await hit('#limitCrew');await hit('input[name=post][value=saw]');
+ const opening=(await read()).shop.personnel.workers;
+ await openPeople();assert.equal(await el('#workers button').count(),5);
+ await hit('input[name=trade][value=five]');
+ assert(await el('#floater').isChecked());assert(await el('#limitCrew').isChecked());
+ assert(await el('input[name=post][value=saw]').isChecked());
  await el('#workerName').fill('Morgan Singh');await el('#workerRate').fill('41');
  await hit('#newWorker');
- assert.equal(await el('#workers button').count(),3);
+ assert.equal(await el('#workers button').count(),6);
  await el('#workerName').fill('Pat Lee');
  for(const name of ['turn','mill','five','saw'])await hit('input[name=trade][value='+name+']');
  await submit();
@@ -84,7 +86,7 @@ try{
  assert.deepEqual(team[0].skills,['mill','saw']);
  assert.deepEqual(team[0].stations,[3,'saw']);
  assert.deepEqual(team[2].skills,['swiss']);
- await hit('#undo');assert.equal(await staff(),undefined);
+ await hit('#undo');assert.deepEqual(await staff(),opening);
  await hit('#redo');assert.deepEqual(await staff(),team);
  await page.reload();await frame();assert.deepEqual(await staff(),team);
  await openPeople();await hit('#removeWorker');

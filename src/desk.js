@@ -186,7 +186,7 @@ export function controls(ctx){
     const a=m.stock,k=sourceOf(p,m);
     const bar=k==='round',qty=freeStock(p,m);
     const picked=bar?0:inCycle(m);
-    $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Waist rack':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged-Number(bar&&(handBar(m,s)||seatedBar(m))))+(bar?' bars'+(handBar(m,s)?barRobot(m)?' · 1 gripped':' · 1 in hand':''):' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
+    $('stockSummary').innerHTML=title(bar?'Bar magazine':'Working tray',bar?(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars':(a.local-picked)+' / 12'+(picked?' · 1 in cycle':''))+itm(bar?'Waist rack':a.transfer?'Indexing pallet':'Receiving dock',fmt(a.staged-Number(bar&&(handBar(m,p)||seatedBar(m))))+(bar?' bars'+(handBar(m,p)?barRobot(m)?' · 1 gripped':' · 1 in hand':''):' blanks'))+itm(k==='cut'?'Free at saw':'Available on shelf',fmt(qty)+(bar?' bars':' blanks'))+(a.ordered?itm('Vendor balance',fmt(a.ordered)):'')+(L.haul?.id===m.id&&!L.haul.placed?itm('Forklift',L.haul.source==='inbound'?'Receiving':L.haul.picked?'In transit':'Dispatched'):'');
     if(!bar&&fromLot(p,m))$('stockSummary').innerHTML+=itm('In blank reserve',fmt(fromLot(p,m))+' blanks');
     if(k==='cut'){
       const {order}=sawDemand(p,m);
@@ -251,7 +251,7 @@ export function controls(ctx){
  function cards(){
    const p=ctx.plan,s=p.shop,r=capacity(p);
    const crib=cribLoad(p);
-   const rows=[['stock','Warehouse','Receiving',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['personnel','CircleUserRound','Personnel',s.personnel?s.personnel.workers.length+' machinists':'Set up team'],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
+   const rows=[['stock','Warehouse','Receiving',''],['crib','Wrench','Tool crib',crib.used+' / '+crib.capacity+' bins'],['qc','Ruler','Final QC',''],['pack','Package','Packing',''],['shipping','Route','Shipping',''],['loads','Truck','Truck loads',''],['power','Zap','Power',fmt(r.power[0][1])+' / '+fmt(s.phase3)+' A'],['fluid','Fan','Coolant',fmt(s.fluids.oil)+' gal oil'],['personnel','CircleUserRound','Personnel',r.crew+(r.crew===1?' person':' people')],['crew','User','Staff & costs',r.crew+' per shift'],['reclaim','Boxes','Chip yard',''],['areas','LayoutGrid','Departments',p.bays.length+(p.bays.length===1?' lane':' lanes')]];
    $('systems').innerHTML=rows.map(([id,ic,label,v])=>`<button data-system="${id}" class="${r.alerts.some(q=>q[0]===id||id==='stock'&&q[0]==='intake')?'problem':''}"><span>${icon(ic)}${label}</span><small ${id==='qc'?'id="qcNum"':id==='shipping'?'id="shipNum"':id==='loads'?'id="loadsNum"':id==='reclaim'?'id="wasteNum"':id==='stock'?'id="stockNum"':id==='pack'?'id="packNum"':id==='fluid'?'id="fluidNum"':''}>${v}</small></button>`).join('');
    all('[data-system]').forEach(el=>el.onclick=()=>panel(el.dataset.system));live()
  }
@@ -593,7 +593,7 @@ export function controls(ctx){
     const staffing=()=>{
      const next=from(['support','supervisor','driver','autoPrice','manualPrice','wc','staffLimit'],{autoWC:$('autoWC').checked,truck:$('truck').value,shifts:+$('shift').value.split('x')[0],shiftHours:+$('shift').value.split('x')[1]});
      next.qc={...s.qc,people:field('rosterQC'),wage:field('rosterRate')};
-     next.line={...s.line,side:!!field('fourWay'),sideCost:field('sideCost'),driver:$('driverHere').checked,packer:$('packHere').checked,attendant:$('sawHere').checked};
+     next.line={...s.line,side:!!field('fourWay'),sideCost:field('sideCost'),driver:$('driverHere').checked,packer:$('packHere').checked,sharedPacker:$('packShared').checked,attendant:$('sawHere').checked};
      if($('sortHere'))next.shipping={...s.shipping,sorter:{...s.shipping.sorter,assigned:$('sortHere').checked}};
      return next
     };
@@ -603,8 +603,8 @@ export function controls(ctx){
       finishing:m.finishing.map((f,j)=>f?.staffed?{...f,assigned:$('staffFinish'+m.id+'_'+j).checked}:f)
     }))});
     stagePanel('Shifts, staffing & costs',staffing,
-     `<button type="button" id="manageTeam" class="lightBtn">${icon('CircleUserRound')} ${s.personnel?'Manage personnel':'Set up named machinists'} ${icon('ChevronRight')}</button>
-     <p>${s.personnel?'Personnel manages saw and machine coverage. ':''}Each checked station adds one person per shift.</p>
+     `<button type="button" id="manageTeam" class="lightBtn">${icon('CircleUserRound')} Manage personnel ${icon('ChevronRight')}</button>
+     <p>Staffed roles appear in Personnel. Switch off a role here to remove its assignment and pay.</p>
      <p>After the last shift the lights go out and staffed cells power down. They spend the first 15 minutes of the next day warming up. A 24-hour schedule keeps the floor running through shift changes.</p>
      ${pair('<div>'+opt('shift','Schedule',[[ '1x8','1 × 8 hours'],['1x12','1 × 12 hours'],['2x8','2 × 8 hours'],['2x12','2 × 12 hours'],['3x8','3 × 8 hours']],s.shifts+'x'+s.shiftHours)+'</div><div>'+opt('truck','Forklift',[['auto','Autonomous'],['staffed','With driver']],s.truck)+'</div>')}
      ${opt('fourWay','Steering',[[0,'Conventional · forward and reverse'],[1,'Four-way · side travel for mill loads']],+s.line.side)}
@@ -613,7 +613,8 @@ export function controls(ctx){
      <h3>Assign operators</h3>
      ${pair(ints('rosterQC','QC staff / shift',s.qc.people,p.bays.length+1,1)+ints('rosterRate','QC rate ($/hr)',s.qc.wage,150,1))}
      <p>One person stays in final QC. Additional inspectors walk the production lanes.</p>
-     ${check('packHere','Staff each manual packing station',s.line.packer)}
+     ${check('packHere','Staff manual packing stations',s.line.packer)}
+     <div id="packStaffing">${check('packShared','Share one packer across manual benches',!!s.line.sharedPacker)}</div>
      ${s.shipping.sorter.manual?check('sortHere','Lot staging · '+money(s.shipping.sorter.wage)+'/hr',s.shipping.sorter.assigned):''}
      <div ${s.line.saw&&!s.personnel?'':'hidden'}>${check('sawHere','CNC bandsaw',s.line.attendant)}</div>
      <div id="staffFork">${check('driverHere','Forklift driver',s.line.driver)}</div>
@@ -629,7 +630,7 @@ export function controls(ctx){
      <details><summary>Cost assumptions</summary><p>Set hourly pay in Personnel for named machinists, or in Setup when using simple staffing. Each assigned finishing step adds one operator at the rate shown in Route. Machine prices, chip handling, $28,000 per automatic tending package, inline stations tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
      q=>{
       const c=capacity(assign(q));
-      $('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;
+      $('packStaffing').hidden=!q.line.packer;$('staffFork').hidden=q.truck==='auto';$('sideFields').hidden=!q.line.side;
       $('manualRoom').hidden=q.autoWC;$('driverRate').hidden=q.truck==='auto';
       for(const id of ['driver','supervisor'])$(id+'Out').textContent=money(q[id])+'/hr';
       return title('On shift / daily positions',c.crew+' / '+c.roster)+title('Staffed coverage',hours(q)+' h/day')+title('Restrooms built / needed',c.wc+' / '+c.wcNeed)+

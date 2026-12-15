@@ -1,6 +1,7 @@
 import {steps} from './ops.mjs';
 import {finishSeconds} from './process-route.mjs';
-import {finishReady,finishStaffed,onShift} from './shift.mjs';
+import {finishStaffed,onShift} from './shift.mjs';
+import {workerFor} from './shift-roster.mjs';
 import {person} from './people.js';
 import {Parts} from './models.js';
 import {finishingStation} from './finishing.js';
@@ -8,8 +9,8 @@ import {ease,interpolate} from './transfer.mjs';
 
 // Manual handling is by the pallet handles. The same locating fixture
 // remains with the part through inspection and all secondary operations.
-export function finishStage(shop,m,j,x,z,b,add,wall,flag,opposite=false){
- const k=m.route[j],staff=finishStaffed(m,j);
+export function finishStage(p,m,j,x,z,b,add,wall,flag,opposite=false){
+ const k=m.route[j],staff=finishStaffed(m,j),post='finish:'+m.id+':'+j;
  const side=opposite&&staff?-1:1;
  // A rail crossing a staffed station leaves its loading face on the far side.
  const frame=side<0?new Parts():b;
@@ -23,6 +24,7 @@ export function finishStage(shop,m,j,x,z,b,add,wall,flag,opposite=false){
  const staffer=staff?person(m.id+j+1):null;
  const item=new Parts();
  if(staff){
+   staffer.root.visible=false;
    add(staffer.root);
    for(const d of [-1,1]){
      item.box(.211*d,.112,.306,.036,.044,.101,0x293341);
@@ -30,13 +32,16 @@ export function finishStage(shop,m,j,x,z,b,add,wall,flag,opposite=false){
      item.tube(.211*d,.168,.35,.034,.079,0x262e32)
    }
    wall(x,z+side*1.197,.625,.554,1.79,m.id);
-   flag(x,2.59,z+side*.74,steps[k].abbr+' operator','crew',()=>onShift(shop)&&!finishReady(shop,m,j))
+   flag(x,2.59,z+side*.74,steps[k].abbr+' operator','crew',()=>onShift(p.shop)&&!workerFor(p,post))
  }
  const handles=item.done();add(handles);
  if(side<0){handles.rotation.y=Math.PI;staffer.root.rotation.y=Math.PI}
  const length=finishSeconds(staff);
  return {length,objects:[tool.leaf,tool.head,...(staff?[staffer.root,handles]:[])],
-   update(u,preview,pallet,access=0){
+   update(u,pallet,access=0){
+     // A preview uses the same assigned worker as the live route.
+     const worker=staff&&workerFor(p,post);
+     if(staff&&!worker)u=null;
      const active=u!=null,t=active?u:0,e=(a,b)=>ease(t,a,b);
      const open=staff?e(0,.082)-e(.282,.354)+e(.643,.73)-e(.932,1):0;
      const press=staff?e(.368,.446)-e(.563,.628):e(.093,.274)-e(.713,.92);
@@ -50,7 +55,9 @@ export function finishStage(shop,m,j,x,z,b,add,wall,flag,opposite=false){
        if(k==='grind'||k==='deburr')pallet.position.x=x+.061*press*Math.sin((t-.5)*Math.PI*(staff?10:4))
      }
      if(staff){
-       const operator=staffer.root;operator.visible=preview||finishReady(shop,m,j);
+       const operator=staffer.root;operator.visible=!!worker;
+       if(!worker)return {stage:onShift(p.shop)?'Operator needed':'Off shift',caption:'Staffed',contact:false,axes:{}};
+       staffer.dress(worker);
        const grasp=e(.045,.087)-e(.28,.31)+e(.698,.735)-e(.93,.964);
        const start=e(.327,.375)-e(.405,.456);
        const reach=.679-distance*.26;

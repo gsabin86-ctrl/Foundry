@@ -10,6 +10,7 @@ import {bounds} from '../src/cells.js';
 import {attendants} from '../src/attend.js';
 import {loadTime} from '../src/transfer.mjs';
 import {finishStage} from '../src/finish-line.js';
+import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {Parts} from '../src/models.js';
 
 // Sweep both mill loading cycles, including the walk to the output belt.
@@ -27,16 +28,28 @@ for(const kind of ['mill','five']){
 
 // All staffed finishing stations share the same carrier stroke. Test the
 // actual operator and Walk barrier without drawing canvas labels or shadows.
-const m=unit('mill',2),frame=new Parts(),pallet=new Group(),worker=new Box3();
+const staffed=initial(),m=staffed.bays.find(m=>m.kind==='mill');
+const frame=new Parts(),pallet=new Group(),worker=new Box3();
 frame.shadow=frame.sign=noop;
 m.route=Array(5).fill('blast');
-m.finishing=m.route.map(()=>({staffed:true}));
+m.finishing=m.route.map(()=>({staffed:true,assigned:true,wage:26}));
+syncShift(staffed);
 let barrier;
-const stage=finishStage({},m,0,0,0,frame,noop,(_x,z,_w,d)=>{barrier=z+d/2},noop);
+const stage=finishStage(staffed,m,0,0,0,frame,noop,(_x,z,_w,d)=>{barrier=z+d/2},noop);
+const finisher=workerFor(staffed,'finish:'+m.id+':0');
+assert(finisher);
 for(let i=0;i<=300;i++){
- stage.update(i/300,true,pallet);
- worker.expandByObject(stage.objects.find(o=>o.name==='Machinist'))
+ stage.update(i/300,pallet);
+ const rig=stage.objects.find(o=>o.userData.workerId===finisher.id);
+ assert(rig?.visible);
+ worker.expandByObject(rig)
 }
+staffed.shop.shifts=1;staffed.shop.minutes=18*60;
+assert.equal(stage.update(.5,pallet).stage,'Off shift');
+assert(!stage.objects.some(o=>o.visible&&o.userData.workerId!=null));
+staffed.shop.minutes=0;m.finishing[0].assigned=false;syncShift(staffed);
+assert.equal(stage.update(.5,pallet).stage,'Operator needed');
+assert(!stage.objects.some(o=>o.visible&&o.userData.workerId!=null));
 
 // Check the end wall plus partial spare bays (shop dimensions are in feet).
 for(const kind in catalog)for(const auto of [true,false])for(let extra=0;extra<=20;extra++){

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {initial,insert,readPlan,unit} from '../src/shop.mjs';
+import {productionLayout,initial,insert,readPlan,unit} from '../src/shop.mjs';
 import {emptyFloor,sharedCrewFloor} from '../src/shops.mjs';
 import {advance,active,capacity} from '../src/ops.mjs';
 import {barLoaders,hasOperator,stockFor,wages,onShift} from '../src/materials.mjs';
@@ -47,7 +47,7 @@ function who(p,id){return p.shop.personnel.workers.find(w=>w.id===id)}
 // A legacy layout keeps its staffing until the player opts into the
 // roster. Conversion preserves pay, coverage and paid hours off station.
 {
- const p=save(initial()),s=p.shop,old=capacity(p);
+ const p=save(productionLayout()),s=p.shop,old=capacity(p);
  assert.equal(s.personnel,undefined);
  const r=enablePersonnel(p);
  assert.equal(enablePersonnel(p),r);
