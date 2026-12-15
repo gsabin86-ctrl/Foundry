@@ -1,4 +1,6 @@
-import {onePerson,newWorker,taskRoster} from './task-catalog.mjs';
+import {onePerson,newWorker,taskRoster,tasksFor} from './task-catalog.mjs';
+import {sawDemand,sawCapacity,blankBatch} from './saw.mjs';
+import {lengthYield} from './workpieces.mjs';
 import {readPhases,laneFor} from './conveyor.mjs';
 import {switchTransport,cartCapacity} from './carts.mjs';
 import {qcDefaults} from './qc.mjs';
@@ -265,9 +267,32 @@ function restoreLocal(raw){
 }
 // A new browser and an explicit reset get the same floor and timed shift.
 export function defaultDemo(){
- const plan=initial();
- taskRoster(plan);
- return plan
+ const p=initial(),s=p.shop,[,,mill,five]=p.bays;
+ const {workers}=taskRoster(p);
+ const [,luis]=workers;
+ // Maya and Victor can relieve each other without leaving the mill
+ // unattended for an entire saw stroke. The two benches work in parallel.
+ const station=(at,tasks,wage)=>Object.assign(newWorker(p,undefined,wage),{at,tasks});
+ station('saw',['saw',mill.id,'coolant:'+five.id],s.line.sawWage);
+ station('pack:'+mill.id,['pack:'+mill.id,'pack:outside'],s.line.packWage);
+ // Keep the relief worker trained on this floor, not future additions.
+ const rounds=p.bays.map(m=>'round:'+m.id);
+ luis.tasks.push(...rounds.slice(0,2));
+ station(rounds[0],tasksFor(p).map(t=>t.key).filter(k=>k!=='driver'),s.qc.wage);
+ // A prior shift cut whole lengths from the existing rack, filling a
+ // dock pallet per mill. Count each blank once, including saw inventory.
+ for(const m of [mill,five]){
+   const a=m.stock,yieldPerLength=lengthYield(m);
+   const lengths=Math.min(a.square,Math.floor((sawCapacity+blankBatch-a.cut)/yieldPerLength));
+   const blanks=lengths*yieldPerLength;
+   a.square-=lengths;a.cut+=blanks-blankBatch;a.staged=blankBatch;
+   s.line.cutCount+=blanks;
+   const {order}=sawDemand(p,m);
+   if(order)orderMaterial(p,m,order)
+ }
+ s.line.cartons=840;
+ dispatch(p);
+ return p
 }
 // Use one local write per save to keep the active index and its shop in sync.
 // The undo/redo stacks are session-only and never shared between projects.

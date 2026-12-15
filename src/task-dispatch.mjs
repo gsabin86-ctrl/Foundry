@@ -5,7 +5,7 @@ import {tasksFor,reconcile,rest} from './task-catalog.mjs';
 import {walkTime} from './crew-path.mjs';
 import {onShift,warming} from './shift.mjs';
 import {binInHand} from './outfeed.mjs';
-import {roundStock,sawOrders} from './drive.mjs';
+import {roundStock,sawOrders,millDockBusy} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
 import {gateHold} from './handling.mjs';
 import {low,dry,need,fill} from './fluids.mjs';
@@ -31,7 +31,7 @@ export function taskDemand(p,key){
    if(m.auto)return !!handCall(m);
    if(binInHand(m)||handCall(m))return true;
    return !cartFull(s,m)&&!warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
-     !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!(h?.id===m.id&&h.source!=='inbound'))
+     !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!millDockBusy(h,m))
  }
  if(key.startsWith('bar:')){
    const m=cell(p,key),a=m?.stock;

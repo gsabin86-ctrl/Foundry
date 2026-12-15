@@ -953,7 +953,7 @@ export class View{
   if(yardInfo.textContent!==message)yardInfo.textContent=message;
   for(const {x,y,z,el,missing,truck} of this.flags){
     const v=(truck&&this.truckPose?new V(this.truckPose.x,this.truckPose.l+2.56,this.truckPose.z):new V(x,y,z)).project(cam),left=(v.x+1)*this.width/2,top=(1-v.y)*this.height/2;
-    el.hidden=!missing()||v.z>1||v.z< -1||left<0||left>this.width||top<49||top>this.height-38;
+    el.hidden=!missing(el)||v.z>1||v.z< -1||left<0||left>this.width||top<49||top>this.height-38;
     if(!el.hidden)el.style.transform='translate('+clamp(left,71,this.width-71)+'px,'+top+'px) translate(-50%,-105%)'
   }
   for(const [id,x,y,z] of this.pins){

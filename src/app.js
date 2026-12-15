@@ -224,6 +224,7 @@ function select(id){
    }
    else if(id.startsWith('tools:'))desk.panel('crib',+id.slice(6));
    else if(id.startsWith('crib:'))desk.panel('crib',view.toolShot?.id??selected,+id.slice(5));
+   else if(id.startsWith('material:'))desk.panel('material',+id.slice(9));
    else if(id.startsWith('rack:'))desk.panel('intake',+id.slice(5));
    else desk.panel(id);
    return

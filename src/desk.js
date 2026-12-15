@@ -1,3 +1,5 @@
+import {showSupply,openSupply} from './material-ui.js';
+import {canCover,crewNeeded} from './personnel.mjs';
 import {warehousePanel} from './warehouse-panel.js';
 import {fromLot} from './warehouse.mjs';
 import {handBar,seatedBar} from './bar-stage.js';
@@ -17,7 +19,6 @@ import {exchangeSeconds,pieceRoute} from './outfeed.mjs';
 import {sawCycle,sawDemand} from './saw.mjs';
 import {lab} from './climate.mjs';
 import {transportPanel,transportSummary,cellTransfer} from './transport-panel.js';
-import {coversPost} from './presence.mjs';
 import {finance,balance,qualityPanel,departments,isCareer,costsUI} from './management.js';
 import {machinePrice,salePrice,stationPrices} from './career.mjs';
 import {coolant} from './coolant.js';
@@ -188,8 +189,10 @@ export function controls(ctx){
   const incoming=p.bays.filter(v=>v.stock.ordered).length;
   if($('stockNum')){
     const job=p.bays.find(v=>v.id===L.sawId);
-    const away=s.personnel?.flex&&coversPost(s,'saw')?job?'Saw waiting':'Saw on call':'No operator';
-    $('stockNum').textContent=incoming?incoming+' inbound':!L.saw?'Orders':!onShift(s)?'Off shift':!staffed(s,'attendant')?away:job?'Saw '+(lengthYield(job)-job.stock.remnant+1)+'/'+lengthYield(job)+' · '+Math.ceil(sawCycle(L,job)-L.cutTime)+'s':'Saw ready'
+    const missing=L.saw&&onShift(s)&&!L.attendant&&crewNeeded(p,'saw')&&!canCover(s,'saw');
+    const pending=incoming?incoming+' on order':'Orders';
+    $('stockNum').textContent=missing?'Saw needs staff':L.haul?.source==='inbound'?'Unloading':!L.saw?pending:!onShift(s)?'Off shift':
+      !L.attendant?job?'Saw waiting':incoming?pending:'Saw on call':job?'Saw '+(lengthYield(job)-job.stock.remnant+1)+'/'+lengthYield(job)+' · '+Math.ceil(sawCycle(L,job)-L.cutTime)+'s':incoming?pending:'Saw ready'
   }
   if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
   if($('packNum')){
@@ -236,7 +239,9 @@ export function controls(ctx){
   }
   if(m&&$('liveJob')){
     if(m.tray&&$('watchTray'))showTray(p,m);
-    const signal=machineState(s,m),status=signal.reason;
+    const supply=showSupply($('jobSupply'),ctx,m);
+    const signal=machineState(s,m),status=signal.state==='idle'&&!m.stock.local&&m.done<m.target&&
+      (/stock|tray|bar loading/i.test(signal.reason)||signal.reason==='Operator needed'&&canCover(s,m))?supply.title:signal.reason;
     const turning=!machineSize(m).travel;
     const v=turning?ctx.view.engines.get(m.id)?.turnPose:ctx.view.samples[m.id]?.tending;
     const rate=active(s,m)&&v?.rapidIPM?v:null;
@@ -245,7 +250,7 @@ export function controls(ctx){
     const paused=conveyorPaused(s,m),note=$('chipNoteLive');
     note.hidden=!paused&&!m.chipBuffer;
     if(!note.hidden)note.textContent='Chip conveyor '+chipState(s,m).toLowerCase()+' · '+chipWeight(m.chipBuffer)+' inside';
-    const stage=signal.state==='production'?v?.stage||'Machining':signal.reason;
+    const stage=signal.state==='production'?v?.stage||'Machining':status;
     $('cycleStage').textContent=stage;
     $('cycleElapsed').textContent=m.seconds.toFixed(1)+' / '+m.cycle.toFixed(1)+' s';
     $('cycleProgress').style.width=(100*m.seconds/m.cycle)+'%';
@@ -287,6 +292,7 @@ export function controls(ctx){
      content=`<div class="order">
        <div class="kicker">${work(s,m)} &nbsp; / &nbsp; ${j[1]}</div><h3>${j[0]}</h3>
        <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${seconds(cycleTimes(m).cutting)} cutting</div></div>
+       <div id="jobSupply" class="supplyCue"></div>
        ${printView(m)}
        <div class="cycleReadback">
         <div class="between"><b id="cycleStage"></b><span id="cycleElapsed"></span></div>
@@ -584,6 +590,11 @@ export function controls(ctx){
    $('form').oninput=refresh;refresh()
  }
  function panel(type,chosen,unit){
+  if(type==='material'){
+    const m=ctx.plan.bays.find(q=>q.id===chosen);
+    if(m)return openSupply(panel,ctx.plan,m);
+    return panel('intake')
+  }
   if(type==='personnel')return roster(ctx,chosen);
   if(type==='transport')return transportPanel(ctx,chosen);
   if(type==='warehouse')return warehousePanel(ctx,chosen??ctx.id);

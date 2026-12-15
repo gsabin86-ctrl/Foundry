@@ -12,7 +12,7 @@ import {sortTravel,packerRoute} from './pack-layout.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight,readLiftTime,releaseTruck,gateHold,barRobot,handLoading} from './handling.mjs';
 import {onShift,lightsOut} from './shift.mjs';
-import {tightBarRoute,roundStock,sawing,sawOrders,stockPath} from './drive.mjs';
+import {tightBarRoute,roundStock,sawing,sawOrders,stockPath,millDockBusy} from './drive.mjs';
 
 export const batch=blankBatch;
 export const shuttleSeconds=9;
@@ -126,7 +126,7 @@ export function requestStock(p,m,qty){
 export function canTransfer(s,m){
  const a=m.stock,h=s.line.haul;
  return !roundStock(m)&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
-   !gateHold(m)&&hasOperator(s,m)&&!(h?.id===m.id&&h.source!=='inbound')
+   !gateHold(m)&&hasOperator(s,m)&&!millDockBusy(h,m)
 }
 const ownLoader=(s,m)=>s.personnel?.flex?!!workerFor({shop:s},'bar:'+m.id):m.stock.operator&&(!m.auto||!!s.personnel);
 const barSlots=m=>magazine(m)-Math.ceil(m.stock.local/perBar(m));
@@ -306,7 +306,7 @@ export function dispatch(p){
      }
      // Reverse the pallet shuttle at lot completion. A previous load
      // must clear the dock before the working tray can come out.
-     if(m.done>=m.target&&!a.staged&&a.local&&h?.id!==m.id){
+     if(m.done>=m.target&&!a.staged&&a.local&&!millDockBusy(h,m)){
        a.staged=a.local;a.local=0;a.transfer=1
      }
    }
@@ -315,7 +315,7 @@ export function dispatch(p){
  if(l.saw&&!l.sawId&&staffed(s,'attendant')){
    // Keep the feed mechanism parked until the lift has cleared the bay.
    const jobs=sawOrders(p);
-   const loading=l.haul?.source==='feed'||l.haul?.source==='inbound'&&jobs.some(b=>b.id===l.haul.id);
+   const loading=l.haul?.source==='feed'||l.haul?.source==='inbound'&&jobs.slice(0,2).some(b=>b.id===l.haul.id);
    const m=jobs.filter((m,index)=>m.stock.cut<sawCapacity&&(m.stock.remnant||m.stock.square&&!loading&&(index<2||l.sawReady===m.id))&&sawDemand(p,m).blanks)
     .sort((a,b)=>Number(b.stock.request)-Number(a.stock.request)||
       (a.stock.local+a.stock.staged+a.stock.cut)*a.cycle-(b.stock.local+b.stock.staged+b.stock.cut)*b.cycle)[0];
@@ -351,27 +351,35 @@ export const wantsStock=(p,m)=>stockFits(m)&&!m.stock.staged&&!gateHold(m)&&m.st
  (m.stock.want>0||m.stock.autoStage&&m.stock.local<=Math.ceil((roundStock(m)?perBar(m):batch)/4)&&needsBatch(m));
 function stockJob(p){
  const s=p.shop,l=s.line;
- if(l.saw&&(staffed(s,'attendant')||coversPost(s,'saw'))&&!l.sawId&&!l.sawReady){
-   const next=sawOrders(p).slice(2).find(m=>m.stock.square&&!m.stock.remnant&&m.stock.cut<sawCapacity&&sawDemand(p,m).blanks&&limit(p,m,true));
-   if(next){
-     l.haul={id:next.id,source:'feed',qty:1,picked:false,placed:false,time:0,side:l.side};
-     return
+ const send=job=>{l.haul={...job,picked:false,placed:false,time:0,side:l.side}};
+ const issue=issueJob(p,limit,gateHold);
+ if(issue)return send(issue);
+ // A lot can have usable stock and an outstanding vendor order at the
+ // same time. Reserve the ready pieces first, even for a short pallet.
+ const stage=p.bays.filter(m=>wantsStock(p,m)&&limit(p,m,false)>0)
+   .sort((a,b)=>Number(!!b.stock.want)-Number(!!a.stock.want)||a.stock.local*a.cycle-b.stock.local*b.cycle)[0];
+ if(stage){
+   const m=stage,a=m.stock,source=sourceOf(p,m),bar=roundStock(m);
+   const automatic=bar?Math.min(neededBars(m),barSlots(m)):m.target-m.done-a.local;
+   const qty=Math.min(a.want||automatic,a[source],limit(p,m,false),bar?Infinity:batch);
+   if(qty>0){
+     a.want=Math.max(0,a.want-qty);a.request=a.want>0;
+     return send({id:m.id,source,qty})
    }
  }
- const job=issueJob(p,limit,gateHold)||returnJob(p,limit);
- if(job){l.haul={...job,picked:false,placed:false,time:0,side:l.side};return}
- const staging=p.bays.filter(m=>wantsStock(p,m)&&limit(p,m,false)>0).sort((a,b)=>Number(!!b.stock.want)-Number(!!a.stock.want)||a.stock.local*a.cycle-b.stock.local*b.cycle)[0];
+ if(l.saw&&(staffed(s,'attendant')||coversPost(s,'saw'))&&!l.sawId&&!l.sawReady){
+   // The third and later lots use remote racks. The flatbed is gone,
+   // so only the lift's rating applies to this full-length transfer.
+   const {forks,pallet}=s.shipping.limits;
+   const next=sawOrders(p).slice(2).find(m=>m.stock.square&&!m.stock.remnant&&m.stock.cut<sawCapacity&&
+     sawDemand(p,m).blanks&&drawing(m).lengthLb<=forks-pallet);
+   if(next)return send({id:next.id,source:'feed',qty:1})
+ }
+ const putaway=returnJob(p,limit);
+ if(putaway)return send(putaway);
  const vendor=p.bays.filter(m=>m.stock.ordered&&m.stock.due<=s.minutes&&limit(p,m,true)>0&&
    (!sawing(p,m)||!m.stock.square&&(!l.sawLoad||l.cutTime>=setupSeconds))).sort((a,b)=>a.stock.due-b.stock.due)[0];
- const m=staging?.stock.want?staging:vendor||staging;
- if(!m)return;
- const a=m.stock,source=m===vendor?'inbound':sourceOf(p,m);
- const bar=roundStock(m);
- const automatic=bar?Math.min(neededBars(m),barSlots(m)):Math.min(batch,m.target-m.done-a.local);
- const qty=m===vendor?Math.min(a.ordered,limit(p,m,true)):
-   Math.min(a.want||automatic,a[source],limit(p,m,false),bar?Infinity:batch);
- if(m!==vendor){a.want=Math.max(0,a.want-qty);a.request=a.want>0}
- l.haul={id:m.id,source,qty,picked:false,placed:false,time:0,side:l.side}
+ if(vendor)send({id:vendor.id,source:'inbound',qty:Math.min(vendor.stock.ordered,limit(p,vendor,true))})
 }
 export function runHaul(p,dt){
  const s=p.shop,l=s.line,h=l.haul;
@@ -444,7 +452,7 @@ export function shortages(p){
      ret.push(['pack','Outside processing needs a packer'])
  }
  if(open&&!l.attendant&&(s.personnel?crewNeeded(p,'saw')&&!canCover(s,'saw'):left.some(m=>sawing(p,m))))
-   ret.push([s.personnel?'personnel':'stock','Saw needs an operator']);
+   ret.push([s.personnel?'personnel':'saw','Saw needs an operator','saw']);
  const c=s.shipping;
  if(open&&manualStaging(c)&&!c.sorter.assigned&&(l.queue||left.some(m=>!m.outside)||c.sorter.trip))
    ret.push([s.personnel?.flex?'personnel':'shipping','Lot staging needs a sorter']);
@@ -458,26 +466,28 @@ export function shortages(p){
    }
    if(s.freight.jobs.some(a=>pounds(a.kg)+c.limits.bag>c.limits.forks))ret.push(['loads','Sealed sack exceeds lift rating'])
  }
- if(open&&!driveOK(s)&&!coversPost(s,'driver')&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push([s.personnel?.flex?'personnel':'crew','Forklift needs a driver']);
+ if(open&&!driveOK(s)&&!coversPost(s,'driver')&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push([s.personnel?.flex?'personnel':'crew','Forklift needs a driver','driver']);
  if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
  for(const m of p.bays)if(open&&m.done===m.target&&binInHand(m)&&!hasOperator(s,m)&&!canCover(s,m))
    ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator for the last bin']);
  for(const m of left){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
   const covered=canCover(s,m);
-  if(open&&!hasOperator(s,m)&&(!s.personnel||!covered&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
+  if(open&&!hasOperator(s,m)&&(!s.personnel||!covered&&crewNeeded(p,m.id)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator',m.id]);
   if((m.stock.ordered&&!limit(p,m,true))||(m.stock.want&&!limit(p,m,false)))ret.push(['loads','Material exceeds load limit']);
   if(open&&roundStock(m)&&m.stock.staged&&m.done+m.stock.local<m.target){
-    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&(s.personnel?.flex?!coversPost(s,'bar:'+m.id):!covered&&(!s.personnel||m.auto)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars']);
+    if(!barRobot(m)&&!ownLoader(s,m)&&!s.support&&(s.personnel?.flex?!coversPost(s,'bar:'+m.id):!covered&&(!s.personnel||m.auto)))ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs staff to load bars','bar:'+m.id]);
   }
   if(!roundStock(m)&&stored(p).some(r=>availableReturn(p,m,r))){
     ret.push(['warehouse','Bay '+(p.bays.indexOf(m)+1)+' has matching blanks in reserve',m.id]);continue
   }
-  if(!m.stock.local&&!m.stock.staged&&!m.stock.want&&l.haul?.id!==m.id&&m.stock[sourceOf(p,m)])ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' ready to stage']);
+  if(!m.stock.autoStage&&!m.stock.local&&!m.stock.staged&&!m.stock.want&&!m.stock.pull&&freeStock(p,m)>0&&
+     !(l.haul?.id===m.id&&l.haul.source===sourceOf(p,m)&&!l.haul.placed))
+    ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' · Stage '+(roundStock(m)?'bars':sawing(p,m)?'cut blanks':'blanks'),m.id]);
   if(sawing(p,m)){
     const {order}=sawDemand(p,m);
     if(order)ret.push(['intake','Bay '+(p.bays.indexOf(m)+1)+' needs '+order+' more flat bar length'+(order===1?'':'s'),m.id])
-  }else if(!m.stock.local&&!m.stock.staged&&!m.stock.ordered&&l.haul?.id!==m.id&&!m.stock[sourceOf(p,m)])ret.push(['stock','Bay '+(p.bays.indexOf(m)+1)+' needs '+(roundStock(m)?'round bar':'purchased blanks')])
+  }else if(!m.stock.local&&!m.stock.staged&&!m.stock.ordered&&l.haul?.id!==m.id&&!m.stock[sourceOf(p,m)])ret.push(['intake','Bay '+(p.bays.indexOf(m)+1)+' needs '+(roundStock(m)?'round bar':'purchased blanks'),m.id])
  }
  return ret
 }

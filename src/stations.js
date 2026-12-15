@@ -1,3 +1,5 @@
+import {materialStatus} from './material-status.mjs';
+import {coversPost} from './presence.mjs';
 import {machineSize} from './sizes.mjs';
 import {placeBarRack} from './bar-rack.js';
 import {placeBarStage} from './bar-stage.js';
@@ -15,7 +17,7 @@ import {work} from './ops.mjs';
 import {Parts} from './models.js';
 import {person} from './people.js';
 import {rackX,rackZ,roundStock,sawBay,sawHead,sawing,sawX,sawLayout,sawOrders,flatPickupY} from './drive.mjs';
-import {staffed,driveOK,hasOperator,sourceOf,onShift,cartCrew} from './materials.mjs';
+import {staffed,driveOK,hasOperator,onShift,cartCrew} from './materials.mjs';
 import {crewNeeded,canCover} from './personnel.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {handLoading} from './handling.mjs';
@@ -272,8 +274,17 @@ export function stations(p,scene,add,moving,wall,flag){
      placeMillStock(p,m,i,scene,add)
    }
    const h=machineSize(m).h;
-   flag(mx,h+.674,z,tag(m)+' operator',s.personnel?'personnel':'crew',()=>onShift(s)&&!hasOperator(s,m)&&m.done<m.target&&(!s.personnel||crewNeeded(p,m.id)&&!canCover(s,m)));
-   flag(mx,h+.674,z,tag(m)+' stock','rack:'+m.id,()=>hasOperator(s,m)&&!m.stock.ordered&&!m.stock.staged&&!m.stock.local&&m.done<m.target&&s.line.haul?.id!==m.id&&!m.stock[sourceOf(p,m)]&&(!sawing(p,m)||!m.stock.square&&!m.stock.remnant))
+   const operatorMissing=()=>onShift(s)&&!hasOperator(s,m)&&m.done<m.target&&(!s.personnel||crewNeeded(p,m.id)&&!canCover(s,m));
+   flag(mx,h+.674,z,tag(m)+' operator',s.personnel?'personnel':'crew',operatorMissing);
+   flag(mx,h+.674,z,'Material','material:'+m.id,el=>{
+     if(m.stock.local||m.done>=m.target||!onShift(s)||operatorMissing())return false;
+     const info=materialStatus(p,m);
+     if(info.tone==='ok'||info.action==='none'&&info.tone==='blocked')return false;
+     const text=tag(m)+' · '+info.title;
+     if(el&&el.textContent!==text){el.textContent=text;el.dataset.supply=info.tone}
+     if(el&&el.title!==info.detail)el.title=info.detail;
+     return true
+   })
  });
  if(scene.barStages.size)barAttendant(p,scene);
  scene.crewWalkers=[];
@@ -304,7 +315,7 @@ export function stations(p,scene,add,moving,wall,flag){
        bend:.24*reach+.17*cab,right:reach?[.19,.964+.058*Math.sin(service*1.6),-.476*reach]:undefined})
    })
  }
- flag(home,2.578,doorZ(p),'Driver','crew',()=>onShift(s)&&!driveOK(s)&&p.bays.length);
+ flag(home,2.578,doorZ(p),'Driver',s.personnel?.flex?'personnel':'crew',()=>onShift(s)&&!driveOK(s)&&!coversPost(s,'driver')&&p.bays.length);
  packingStations(p,scene,moving,wall,flag);
  add(b.done())
 }

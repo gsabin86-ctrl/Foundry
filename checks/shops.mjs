@@ -56,7 +56,7 @@ assert.equal(b.rows[1],custom);assert.equal(b.rows.length,2);
 assert.deepEqual(b.current.history,[old.plan]);assert.deepEqual(b.current.future,[]);
 assert.equal(b.current.plan.shop.processed,initial().shop.processed);
 assert.equal(b.current.plan.shop.minutes,0);
-assert.equal(b.current.plan.shop.personnel.workers.length,5);
+assert.equal(b.current.plan.shop.personnel.workers.length,8);
 assert.equal(b.current.state.running,false);assert.equal(b.current.state.speed,1);
 assert.equal(b.current.state.tour,null);assert.equal(b.current.state.target,null);
 assert.equal(b.current.state.layers.flow,true);

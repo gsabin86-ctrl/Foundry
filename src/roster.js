@@ -191,7 +191,14 @@ export function roster(ctx,focus){
    }
    $('crewArea').value=area;
    $('crewArea').onchange=()=>{area=$('crewArea').value;filter()};
-   filter()
+   filter();
+   if(first&&focus!=null){
+     const duty=$('duties').querySelector('input[value="'+first.key+'"]')?.closest('label');
+     if(duty){
+       duty.classList.add('focusDuty');
+       $('duties').scrollTop=Math.max(0,duty.offsetTop-50)
+     }
+   }
  }
  $('newWorker').onclick=()=>{
    if(!saveWorker())return;

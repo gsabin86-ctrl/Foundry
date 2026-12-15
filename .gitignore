@@ -60,6 +60,10 @@ checks/*
 !checks/staffing-ui.mjs
 !checks/workspace.mjs
 !checks/demo-reset.mjs
+!checks/demo-ready.mjs
+!checks/material-pull.mjs
+!checks/material-status.mjs
+!checks/material-ui.mjs
 !checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs

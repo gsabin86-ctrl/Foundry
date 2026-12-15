@@ -30,8 +30,8 @@ try{
    assert.equal(await el('#workers button').count(),count);
    assert.equal(+(await el('#crewTotal b').first().textContent()),count)
  }
- await expectCrew(5);
- assert.deepEqual(await el('#workers b').allTextContents(),['Maya Chen','Luis Ruiz','Jordan Reed','Kai Patel','Renee Brooks']);
+ await expectCrew(8);
+ assert.deepEqual(await el('#workers b').allTextContents(),['Maya Chen','Luis Ruiz','Jordan Reed','Kai Patel','Renee Brooks','Victor Hayes','Nia Walker','Devin Kim']);
  const photo=async name=>{if(process.env.FOUNDRY_SHOT)await page.screenshot({path:'checks/'+name+'.png'})};
  const task=k=>'#duties input[value="'+k+'"]';
  const person=n=>'#workers button[data-person="'+n+'"]';
@@ -61,15 +61,15 @@ try{
  const hour=(await read()).shop;
  assert(Math.abs(hour.laborSpent-s.laborSpent-hour.personnel.workers.reduce((v,w)=>v+w.wage,0))<.001);
  for(const {time:t} of hour.personnel.workers)assert(t.walk+t.idle+t.work>=3599.99);
- await expectCrew(5);
+ await expectCrew(8);
  assert.match(await el('#workers').innerText(),/Lee Hart/);
  await hit(person(3));await photo('teamAC');
  await hit('#teamTools summary');await hit('#resetCrewTime');
  assert.deepEqual(await el('.timeLine b').allTextContents(),['0s','0s','0s']);
  await hit(person(4));assert(await el(task('driver')).isChecked());
- await hit('#removeWorker');await submit();await expectCrew(4);
+ await hit('#removeWorker');await submit();await expectCrew(7);
  assert(!await show(person(4)));assert.equal((await read()).shop.line.driver,false);
- await hit('#cancel');await hit('#undo');await expectCrew(5);
+ await hit('#cancel');await hit('#undo');await expectCrew(8);
  await hit(person(3));await hit('#teamTools summary');await hit('#soloCrew');
  assert.equal(await el('#workers button').count(),1);
  assert(await el('#allTasks').isChecked());assert.equal(await el('#duties input:not(:checked)').count(),0);
@@ -77,7 +77,7 @@ try{
  assert.equal((await read()).shop.personnel.workers[0].wage,31);
  await hit('#cancel');await hit('#undo');
  await page.setViewportSize({width:390,height:844});await frame();await hit('#drawer');
- await expectCrew(5);await hit(person(3));
+ await expectCrew(8);await hit(person(3));
  assert(await el('#modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  await photo('phoneAC');
  await hit(task('round:1'));assert(await el(task('round:1')).isChecked());

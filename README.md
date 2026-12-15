@@ -1,10 +1,10 @@
-# Foundry · Revision AF
+# Foundry · Revision AG
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with five people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
+To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 
@@ -40,17 +40,24 @@ In **Shop utilities → Personnel**, select a name and check the responsibilitie
 
 ## Meet the demo shift
 
-Open **Shop utilities → Personnel** to see everyone assigned to the current shift. Select a name to see the work they cover or change their pay. The starter workshop repeats these five positions on its two 12-hour shifts.
+Open **Shop utilities → Personnel** to see everyone assigned to the current shift. Select a name to see the work they cover or change their pay. The starter workshop repeats this crew on its two 12-hour shifts.
 
 | Person | Responsibility |
 | --- | --- |
-| Maya Chen | Vertical mill VM-03 and the CNC bandsaw between cycles |
-| Luis Ruiz | Stock and magazine loading at both Swiss lathes |
+| Maya Chen | Vertical mill VM-03, with backup saw coverage |
+| Luis Ruiz | Both Swiss magazines, oil top-ups and Swiss inspection rounds |
 | Jordan Reed | Final QC in the inspection room |
 | Kai Patel | One forklift for receiving, deliveries, scrap and shipping |
-| Renee Brooks | Manual customer and outside-processing packing |
+| Renee Brooks | Outside-processing packing and customer packing backup |
+| Victor Hayes | CNC bandsaw, with backup mill coverage |
+| Nia Walker | Customer packing and outside-processing backup |
+| Devin Kim | In-process inspection and relief across the floor except forklift driving |
 
-The five-axis mill, automated packing benches and demo finishing steps use automation. Follow a named worker in **Cinema → Machinist**. The demo has five people on the floor during staffed hours. Off-shift employees leave the floor.
+The five-axis mill, automated packing benches and demo finishing steps use automation. Follow a named worker in **Cinema → Machinist**. Off-shift employees leave the floor.
+
+Both mills start with a working tray, a pallet on the dock and cut blanks at the saw. Receiving has orders for the rest of the flat bar. Auto-staging calls the forklift when a machine runs low. The forklift can pull a partial load of matching stock while a vendor order is still open.
+
+Select a machine to see its material status at the top of the work order. When the machine runs out, click the label over its bay for the next step. **Stage material** requests stock already on hand. **Receiving** opens the matching vendor order. **Personnel** highlights the duty that needs coverage. A worker walking over or a forklift completing a trip can take time even in a fully staffed shop.
 
 The starter workshop starts timing automatically. Existing customized teams, imported shops and other scenario presets keep their original staffing until you select **Save team** in Personnel. This converts the existing paid positions and starts the timers. To try a separate demo, choose **My shops → New shop → Creative → Example production line**.
 

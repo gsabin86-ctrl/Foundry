@@ -55,6 +55,11 @@ export function sawStation(p,m){
 }
 // Leave the 1.26 m wide lift a straight chip lane behind the shuttle.
 export const millDock={x:-5.06,z:-1.21,y:.95};
+// Only a pallet trip to or from this dock locks its shuttle. The same
+// lot can have surplus stock moving between shelves elsewhere.
+export const millDockBusy=(h,m)=>h?.id===m.id&&(
+ h.source==='bought'||h.source==='cut'||h.source==='reclaim'||h.source==='putaway'&&h.origin==='staged'
+);
 // Measured from the chip door. Leave the ends of a 12 ft bundle
 // clear of the warehouse front while backing in from the flatbed.
 export const receivingInset=3.526;
