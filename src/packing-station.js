@@ -2,10 +2,11 @@ import * as T from 'three';
 import {Parts,release} from './models.js';
 import {staffed} from './materials.mjs';
 import {tag} from './shop.mjs';
-import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke} from './pack-layout.mjs';
+import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath} from './pack-layout.mjs';
+import {packingMotion} from './pack-motion.mjs';
 import {packingActor} from './packing-actors.js';
 import {packingBox} from './packing-tray.js';
-import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName} from './shipping.mjs';
+import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot} from './shipping.mjs';
 
 const navy=0x192b3e,rail=0x4a6375,steel=0xa6b6c0,bright=0xd9e3e7,teal=0x009984,
   yellow=0xfba925,rubber=0x1f2b34,blue=0x1773cf,pi=Math.PI;
@@ -18,7 +19,7 @@ const origin=.904,center=.21,pickX=-.31;
 
 // Freestanding cart docks flush with the pick nest. The other side of
 // the worktop has a short powered spur that feeds the shipping rollers.
-function furniture(robot,id){
+function furniture(robot,id,outside){
  const b=new Parts();
  b.shadow(.02,.14,2.14,1.69);
  for(const x of [-.53,.655])for(const z of [-.33,.237]){
@@ -62,6 +63,13 @@ function furniture(robot,id){
  b.tube(-.705,1.034,-.335,.026,.299,navy,'x');
  // Cross-pusher for the cart, printer and flat carton stock at the end.
  for(let j=0;j<6;j++)b.tube(-.54+j*.039,.936,0,.029,.297,steel,'z');
+ if(outside){
+   // The cart and the carton have separate transfers to the purple lane.
+   for(const x of [-.858,-.552])b.box(x,.88,-.431,.021,.103,.262,0x805bbf);
+   for(let j=0;j<6;j++)b.tube(-.705,.906,-.31-j*.043,.041,.29,steel,'x');
+   b.box(-.706,.741,.184,.317,.092,.021,0x805bbf);
+   b.sign('OUTSOURCE',-.706,.741,.197,.288,.065,'white','#69439f')
+ }
  b.fold(.772,.393,-.038,.246,.753,.559,rail);
  b.fold(.772,.47,-.048,.225,.52,.565,navy);
  b.fold(.761,.849,-.044,.269,.093,.604,steel);
@@ -98,7 +106,7 @@ function furniture(robot,id){
  }
  return {root,stock}
 }
-function counter(root,label,robot){
+function counter(root,label,robot,outside){
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=358;
  const g=canvas.getContext('2d'),tex=new T.CanvasTexture(canvas);
  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
@@ -111,25 +119,25 @@ function counter(root,label,robot){
  display.rotation.set(-.256,pi+.34,0);
  let previous;
  return (v,n,cap,state)=>{
-   const key=[v?.batch,n,cap,state].join('/');
+   const key=[v?.id,v?.batch,n,cap,state].join('/');
    if(key===previous)return;
    previous=key;
-   const accent=robot?'#ffbf46':'#63e4ce';
+   const accent=outside?'#c7a1ff':robot?'#ffbf46':'#63e4ce';
    g.fillStyle='#091929';g.fillRect(0,0,640,358);
    g.fillStyle=accent;g.fillRect(0,0,640,73);g.fillStyle='#0a1c2c';
-   g.font='bold 42px Segoe UI';g.fillText(label,28,52);
+   g.font='bold 42px Segoe UI';g.fillText(outside&&v?'OUTSOURCE   /   WO-'+(6000+v.id):label,28,52,584);
    g.fillStyle='#f6faff';g.font='bold 90px Segoe UI';
    g.fillText(cap?n+' / '+cap:'—',28,183,585);
    g.fillStyle='#2f4654';g.fillRect(29,216,579,19);
    g.fillStyle=accent;g.fillRect(29,216,cap?579*n/cap:0,19);
-   g.font='bold 45px Segoe UI';g.fillText(state,27,312,568);tex.needsUpdate=true
+   g.font='bold 45px Segoe UI';g.fillText(outside&&v?state+'   ·   '+(n*v.unitLb).toFixed(2)+' lb':state,27,312,568);tex.needsUpdate=true
  }
 }
 // Pick from the cart nest, clear the rim, release in the next free pocket,
 // then retract vertically before swinging back over the box.
-function transfer(actor,box,v,time,active){
- const u=v.pick,[width,height]=box.pieceSize,rim=origin+box.clearance;
- const [dx,dy,dz]=box.target(v.filled);
+function transfer(actor,box,stroke,time,active){
+ const u=stroke.u,[width,height]=stroke.pieceSize,rim=origin+stroke.clearance;
+ const [dx,dy,dz]=stroke.target;
  const y=.953+height/2,top=Math.max(1.13,rim+.057+height/2);
  const across=ease(u,.35,.595)-ease(u,.88,1),down=ease(u,.59,.72)-ease(u,.788,.89);
  const rise=ease(u,.235,.363)-ease(u,.9,1);
@@ -138,10 +146,10 @@ function transfer(actor,box,v,time,active){
  const py=mix(mix(lift,origin+dy,down),1.105,ease(u,.91,1));
  const point=[x,py,z],grip=ease(u,.19,.24)-ease(u,.718,.774);
  actor.update({point,width,height,grip,time,active,rim});
+ if(!box)return;
  if(u<.235)box.piece.position.set(mix(-.71,pickX,ease(u,0,.14)),y,0);
  else box.piece.position.set(...point);
  box.piece.visible=u<.76;
- return Number(u>=.76)
 }
 // Show the front row of the cart. Index the next part into the transfer
 // position only once the previous piece has cleared the cart.
@@ -161,6 +169,13 @@ function cartRow(box){
  }}
 }
 function dispatchPath(p,i,v){
+ if(i<0){
+   const [[x,z],[,bend],[end]]=outsourcePath(p);
+   return (o,u)=>{
+     const d=u*(bend-z+end-x);
+     o.position.set(x+Math.max(0,d-(bend-z)),mix(origin,.906,ease(d,0,.33)),Math.min(bend,z+d))
+   }
+ }
  const pad=v.pad;
  const points=cartonPath(p,i,pad),a=p.shop.shipping.slots[pad];
  const yaw=packingSpot(p,i).yaw;
@@ -184,21 +199,23 @@ function dispatchPath(p,i,v){
 export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  const m=lanes[i],s=p.shop,c=s.shipping,l=s.line,robot=robotPacking(m);
  const {x,z,yaw,overflow}=packingSpot(p,i);
- const who=m?tag(m):'HOLD',name='P'+String(number+1).padStart(2,'0')+'  /  '+who+'  /  '+(robot?'AUTO':'HAND');
- const {root,stock}=furniture(robot,who),actor=packingActor(robot,i+2),show=counter(root,name,robot);
+ const outside=i<0,who=outside?'VENDOR':m?tag(m):'HOLD',name=outside?'OUTSOURCE   /   HAND':'P'+String(number+1).padStart(2,'0')+'  /  '+who+'  /  '+(robot?'AUTO':'HAND');
+ const {root,stock}=furniture(robot,who,outside),actor=packingActor(robot,i+2),show=counter(root,name,robot,outside);
+ const current=()=>outside?outsourceLot(c):stationLot(c,lanes,i),stroke=packingMotion(robot);
+ const positions=lanes.length+Number(outsourceActive(p)),index=outside?lanes.length:i;
  root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
  const active=()=>robot||staffed(s,'packer');
  const outfeed=new T.Group();scene.world.add(outfeed);
  let box,key,path,row;
  moving(root,(o,time)=>{
-   const v=stationLot(c,lanes,i),cap=v?lotCapacity(c,v,m):0,run=active();
-   let n=v?.filled||0;
-   for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*lanes.length+i;
+   const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=active();
+   const n=(v?.filled||0)+Number(v?.pick>=.76);
+   for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*positions+index;
    if(v?.open&&cap){
      if(key!==v.open){
        if(box){release(row.root);release(box.root);release(box.piece)}
        key=v.open;path=null;
-       box=packingBox(v.open,v.dims||[42,24,24],cap,v.part||undefined);
+       box=packingBox(v.open,v.dims||[42,24,24],cap,v.part||undefined,outside);
        row=cartRow(box);root.add(box.root,box.piece,row.root);box.root.position.set(center,origin,0)
      }
      if(path&&v.close<sendAt){
@@ -207,27 +224,27 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      row.update(v);row.root.visible=scene.layers.flow;
      box.root.visible=scene.layers.flow;
      box.piece.visible=false;
-     if(v.pick)n+=transfer(actor,box,v,time,run);
-     else actor.update({time,active:run});
-     box.piece.visible&&=scene.layers.flow;
      box.show(n,v.close/sendAt);
-     if(v.close>=sendAt&&v.pad>=0){
+     if(v.close>=sendAt&&(outside||v.pad>=0)){
        if(!path){path=dispatchPath(p,i,v);outfeed.add(box.root)}
        path(box.root,(v.close-sendAt)/(1-sendAt))
      }
    }else{
      if(box){row.root.visible=false;box.root.visible=false;box.piece.visible=false}
-     actor.update({time,active:run})
    }
-   show(v,n,cap,!run?'NO OPERATOR':v?.close?v.pad<0?'HOLD FOR LIFT':v.close>=sendAt?'TO STAGE '+cellName(v.pad):'SEALING':
+   const pick=stroke(time,run,v,box);
+   if(pick)transfer(actor,pick.open===v?.open&&scene.layers.flow&&!v.close?box:null,pick,time,run);
+   else actor.update({time,active:run});
+   show(v,n,cap,!run?'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
  wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');
- if(!robot)flag(x,2.1,z,who+' packer','pack',()=>!active()&&(!m||m.done<m.target||!!stationLot(c,lanes,i)?.ready))
+ if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer','pack',()=>!active()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
 }
 export function packingStations(p,scene,moving,wall,flag){
  const lanes=packLanes(p);
+ if(outsourceActive(p))station(p,scene,moving,wall,flag,lanes,-1);
  for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack');
  for(let i=0;i<lanes.length;i++)station(p,scene,moving,wall,flag,lanes,i)
 }

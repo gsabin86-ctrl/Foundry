@@ -1,52 +1,105 @@
 import assert from 'node:assert/strict';
-import {ft,out} from '../src/shop.mjs';
-import {padZ} from '../src/shipping.mjs';
-import {packZ,packingSpot,packingBelts,cartonPath,amenityShift} from '../src/pack-layout.mjs';
+import {ft,out,initial,insert,unit} from '../src/shop.mjs';
+import {emptyFloor} from '../src/shops.mjs';
+import {capacity} from '../src/ops.mjs';
+import {padZ,packingCount,outsourceActive,packSizes} from '../src/shipping.mjs';
+import {cartonSize} from '../src/carton-fit.mjs';
+import {packZ,packingSpot,packingBelts,cartonPath,amenityShift,vendor,outsourcePath} from '../src/pack-layout.mjs';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-8);
-// Minimum depth for each machine count is the tightest layout. Check each
-// possible header width, including the jumps when another column fits.
-for(let width=80;width<=200;width++)for(let n=1;n<=20;n++){
- const p={width,depth:20*(n+1),bays:Array.from({length:n},()=>({outside:false}))};
+// Use the largest rotating carton even through a right-angle bend.
+const [length,,breadth]=cartonSize(packSizes.large),radius=Math.hypot(length,breadth)/2;
+const clear=(a,b)=>Math.abs(a.dx-b.dx)>a.hx+b.hx||Math.abs(a.dz-b.dz)>a.hz+b.hz;
+function check(p,n,outsourcing){
+ const {width}=p;
+ assert.equal(packingCount(p),n);assert.equal(outsourceActive(p),outsourcing);
  const E=width*ft/2,D=p.depth*ft,Z=packZ(p),desks=[];
  const belts=packingBelts(p),shift=amenityShift(p);
  const bank=-D/2+9.131+shift;
+ // The janitor room + every room offered to this shop must fit, even
+ // with an extra bench while the prior vendor work finishes.
+ const {wc,maxRooms}=capacity(p);
+ assert.equal(wc,maxRooms);assert(maxRooms>=1&&maxRooms<=12);
+ assert(bank+1.945*wc+1.001<=D/2);
+ if(wc<12)assert(bank+1.945*(wc+1)+1.001>D/2);
  if(shift){
-   // Largest possible bank, including the janitor room.
-   assert(bank+1.945*12+1.001<D/2);
    const [turn,run]=belts;
-   assert(turn.z-turn.d/2>Z+3.55+.465); // outsourcing
+   assert(turn.z-turn.d/2>Z+vendor+.465);
    assert(turn.z+turn.d/2<Z+4.857); // start of the pedestrian strip
    close(turn.z+turn.d/2,run.z-run.d/2);
    assert(run.x-run.w/2>out+1.676+.49);
    assert(run.z+run.d/2<bank-1.8)
  }else assert.equal(belts.length,0);
- for(let i=0;i<n;i++){
+ const paths=[],vendorPath=[];
+ for(let i=outsourcing?-1:0;i<n;i++){
    const {x,z,yaw,overflow}=packingSpot(p,i);
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
+   const outside=i<0,belt=Z+(outside?vendor:0);
+   if(outside){assert.equal(yaw,Math.PI);assert(!overflow)}
    if(!i)assert.equal(yaw,0);
    const dx=x+.275*sin,dz=z+.275*cos,hx=overflow?.725:.91,hz=overflow?.91:.725;
-   for(const desk of desks){
-     assert(Math.abs(dx-desk.dx)>hx+desk.hx||Math.abs(dz-desk.dz)>hz+desk.hz)
-   }
-   desks.push({dx,dz,hx,hz});
+   const desk={i,dx,dz,hx,hz};
+   for(const other of desks)assert(clear(desk,other));
+   desks.push(desk);
    if(overflow){
      const [,run]=belts;
      assert(dx-hx>run.x+run.w/2&&dx+hx<E-.8);
      assert(dz-hz>run.z-run.d/2&&dz+hz<bank-1.8)
    }else{
      assert(dx-hx>out+.466&&dx+hx<E-.81); // highway and door guards
-     assert(Math.abs(dz-Z)-hz>.466&&Math.abs(dz-Z)+hz<2)
+     assert(Math.abs(dz-belt)-hz>.466&&Math.abs(dz-belt)+hz<2)
    }
-   const pad=i%6,path=cartonPath(p,i,pad);
+   const pad=i%6,path=outside?outsourcePath(p):cartonPath(p,i,pad);
    close(path[0][0],x+.21*cos);close(path[0][1],z-.21*sin);
    const [vx,vz]=path[1].map((v,j)=>v-path[0][j]);
    assert(vx*sin+vz*cos<0);
    for(let j=1;j<path.length;j++){
      const [a,b]=path[j-1],[c,d]=path[j];
-     assert((a===c)!==(b===d))
+     assert((a===c)!==(b===d));
+     const swept={i,j,dx:(a+c)/2,dz:(b+d)/2,hx:Math.abs(c-a)/2+radius,hz:Math.abs(d-b)/2+radius};
+     paths.push(swept);
+     if(outside)vendorPath.push(swept)
    }
-   close(path.at(-1)[0],E+2.838);close(path.at(-1)[1],Z+3.686+padZ(pad))
+   if(outside){
+     assert.equal(path.length,3);close(path[1][0],path[0][0]);
+     close(path[1][1],belt);close(path[2][1],belt);
+     close(path[2][0],E+.33);assert(path[2][0]-length/2>E)
+   }else{
+     close(path.at(-3)[1],Z);
+     close(path.at(-1)[0],E+2.838);close(path.at(-1)[1],Z+3.686+padZ(pad))
+   }
+ }
+ for(const segment of paths){
+   // The first spur passes through its own desk. Customer paths may
+   // merge with one another but sealed vendor cartons stay separate.
+   for(const desk of desks)if(segment.i!==desk.i||segment.j>1)assert(clear(segment,desk));
+   if(segment.i>=0)for(const leg of vendorPath)assert(clear(segment,leg))
  }
 }
-console.log('Packing desks, return conveyors and shipping paths fit all shop widths and 1–20 lanes.');
+// Minimum depth at every lane count, including a vacated floor. A live
+// outside route reserves one shared desk. A residual lot needs that same
+// desk even if every machine has already returned to customer production.
+const p=emptyFloor(initial());
+p.depth=p.minDepth=40;p.shop.autoWC=false;p.shop.wc=12;
+for(let n=0;n<=20;n++){
+ if(n)assert(insert(p,unit('swiss',p.next)));
+ for(let width=80;width<=200;width++){
+   p.width=width;
+   check(p,n,false);
+   p.shop.shipping.outsource.queue=1;check(p,n,true);
+   p.shop.shipping.outsource.queue=0;
+   if(n){
+     p.bays[0].outside=true;check(p,n-1,true);
+     if(n>1){
+       p.bays[n-1].outside=true;check(p,n-2,true);
+       p.bays[n-1].outside=false
+     }else{
+       // The last customer station remains until its queue empties.
+       p.shop.line.queue=1;check(p,1,true);
+       p.shop.line.queue=0
+     }
+     p.bays[0].outside=false
+   }
+ }
+}
+console.log('PASS · separate vendor and customer cartons, packing desks, return conveyors and amenities at all widths and 0–20 lanes.');

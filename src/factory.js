@@ -1,6 +1,6 @@
 import {cribBay,cribSpots,receivingCounter} from './tool-layout.mjs';
-import {packingCount} from './shipping.mjs';
-import {packZ,packingSpot,packingBelts} from './pack-layout.mjs';
+import {packingCount,outsourceActive} from './shipping.mjs';
+import {packZ,packingSpot,packingBelts,vendor} from './pack-layout.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX,sawOrders,sawStation,sawLayout} from './drive.mjs';
 import {shell,doorway} from './hall.js';
 import {airX,airZ,drums} from './amenities.js';
@@ -235,10 +235,16 @@ export function slab(p,layers,chosen,hover){
    if(layers.access)text('KEEP CLEAR',mid-.183,z+.372,.183,'#546879',0,1.35)
  }
  text('UTILITIES',airX,Z+.72,.485,'#546879');text('COOLANT',drums.x,Z+1.713,.452,'#546879');
- text('POWER',4.678,Z+1.187,.476,'#546879');
- rect((out+W/2)/2,Z+3.55,W/2-out,1.683,'#c7bbda');
- for(const t of [-1,1])line(out+.583,Z+3.55+t*.8,W/2,Z+3.55+t*.8,'#7244bd',.115);
- text('OUTSOURCE',out+2.213,Z+(benches?2.51:2.265),benches?.289:.481,'#7042b6');
+ text('POWER',4.697,north+1.74,.402,'#546879');
+ if(layers.access)border(4.697,north+1.34,1.83,1.204,'#336ac2',.038,[.126,.054]);
+ rect((out+W/2)/2,Z+vendor,W/2-out,1.683,'#c7bbda');
+ for(const t of [-1,1])line(out+.583,Z+vendor+t*.8,W/2,Z+vendor+t*.8,'#7244bd',.115);
+ if(outsourceActive(p)){
+   const {x,z}=packingSpot(p,-1);
+   rect(x,z-.387,1.818,1.732,'#c7bbda');
+   border(x,z-.387,1.818,1.732,'#7244bd',.045);
+   text('OUTSOURCE',x,z-1.111,.217,'#7042b6',0,1.59)
+ }else text('OUTSOURCE',out+2.213,Z+(benches?2.51:2.265),benches?.289:.481,'#7042b6');
  if(layers.flow){
    for(const {x,z,w,d} of packingBelts(p))rect(x,z,w+.1,d+.1,'#cae6dd');
    for(let i=0;i<benches;i++){
@@ -350,26 +356,14 @@ export function factory(p,over){
  b.box(0,-.41,0,W+.193,.163,D+.193,nav);
  shell(b,W,D);
  for(const side of [-1,1])doorway(b,side*W/2,Z+(side<0?.16:0),side<0);
- airPlant(b,p,over);doorway(b,W/2,Z+3.55,false,true);
+ airPlant(b,p,over);doorway(b,W/2,Z+vendor,false,true);
  const end=p.bays.length?center(p,p.bays.length-1)+.466:Z+3.993;
  b.at(0,0);
  const beltParts=new Parts();belt(beltParts,0,end-Z,0);const vertical=beltParts.done();
  vertical.position.set(out,0,Z);vertical.rotation.y=-Math.PI/2;b.root.add(vertical);
- belt(b,out-.44,W/2,Z);belt(b,out+.43,W/2,Z+3.55);
+ belt(b,out-.44,W/2,Z);belt(b,out+.43,W/2,Z+vendor);
  packingReturn(b,p);
  b.box((out+W/2)/2,.712,Z+3.99,W/2-out,.163,.048,0x774ac4);
  return b.done()
 }
-export function lines(p,over){
- const b=new Parts(),c=over?0xef5524:0x1e80ff,z=-p.depth*ft/2+airZ;
- const stop=p.bays.length?center(p,p.bays.length-1)-.332:z+.788;
- const run=(a,b1)=>b.beam(a,b1,.124,.124,c);
- const tankX=airX+1.565;
- run([tankX,2.32,z],[tankX,4.356,z]);run([tankX,4.356,z],[-3.41,4.356,z]);run([-3.41,4.356,z],[-3.41,4.356,stop]);
- for(let i=0;i<p.bays.length;i++){
-   const z=center(p,i)-.332;
-   run([-3.41,4.356,z],[mx-.54,4.356,z]);run([mx-.54,4.356,z],[mx-.54,catalog[p.bays[i].kind].h,z]);
-   b.tube(-3.41,4.356,z,.242,.192,0xc5e6ff);
- }
- return b.done()
-}
+export {lines} from './utilities.js';

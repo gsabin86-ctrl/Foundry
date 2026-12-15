@@ -7,8 +7,13 @@ import {staged} from './shipping.mjs';
 
 // A shared canvas for the wall display, redrawn only when displayed data changes.
 export function productionBoard(p,add,moving){
- const s=p.shop,z=-p.depth*.1524+.464,y=3.727,w=6.318,h=1.876;
+ const s=p.shop,z=-p.depth*.1524+.464,y=5.08,w=6.318,h=1.876;
  const b=new Parts().at(0,z);
+ // Keep the brackets attached above the cutaway wall in Build. The
+ // top of the sign sits below the roof trusses in Walk.
+ b.box(0,5.148,-.349,6.778,2.106,.082,0x334b5c);
+ for(const x of [-3.335,3.335])b.box(x,5.14,-.26,.098,2.148,.225,0x637989);
+ b.box(0,6.212,-.219,6.842,.064,.369,0x9baeb8);
  for(const x of [-2.58,2.58]){
    b.box(x,y+.12,-.235,.133,.167,.466,0x273e50);
    b.box(x,y-.554,-.235,.133,.167,.466,0x273e50);

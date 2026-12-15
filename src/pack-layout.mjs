@@ -1,6 +1,6 @@
 import {cartonSeat} from './carton-fit.mjs';
 import {ft,out,pitch} from './shop.mjs';
-import {packingCount,padZ,boxCount,sendAt} from './shipping.mjs';
+import {packingCount,padZ,boxCount,sendAt,outsourceActive} from './shipping.mjs';
 
 // Local +Z is the operator side of the desk. Keep the first row on the
 // near side of the shipping belt, then use the opposite edge of that belt.
@@ -8,20 +8,30 @@ export const packZ=p=>-p.depth*ft/2+pitch/2;
 const firstX=8.48,minPitch=1.90,wallInset=1.80;
 const returnX=9.43,returnWidth=.70,turnZ=4.41,rowStart=5.89,rowPitch=2.20;
 function header(p){
- const n=packingCount(p),span=p.width*ft/2-wallInset-firstX;
+ const n=packingCount(p)+Number(outsourceActive(p)),span=p.width*ft/2-wallInset-firstX;
  const cols=Math.min(Math.max(1,n),1+Math.floor(span/minPitch));
  const margin=Math.min(.64,.3*(span-(cols-1)*minPitch));
  const step=cols>1?Math.min(2.55,(span-margin)/(cols-1)):0;
  return {cols,start:firstX+margin,step,extra:Math.max(0,n-2*cols)}
 }
 
+// Reserve the first near-side column for a shared, staffed bench facing
+// the purple conveyor. The two routes have separate, opposite outlets.
+export const vendor=3.55;
 export function packingSpot(p,index){
  const {cols,start,step}=header(p),Z=packZ(p);
+ if(index===-1)return {x:start,z:Z+vendor-.95,yaw:Math.PI,overflow:false};
+ if(outsourceActive(p))index++;
  if(index>=2*cols){
    return {x:returnX+.86,z:Z+rowStart+(index-2*cols)*rowPitch,yaw:Math.PI/2,overflow:true}
  }
  const near=index<cols;
  return {x:start+(index%cols)*step,z:Z+(near?.95:-.95),yaw:near?0:Math.PI,overflow:false}
+}
+
+export function outsourcePath(p){
+ const {x,z}=packingSpot(p,-1),belt=packZ(p)+vendor;
+ return [[x-.21,z],[x-.21,belt],[p.width*ft/2+.33,belt]]
 }
 
 // The east wall bank moves as a unit. Leave room to walk around the end

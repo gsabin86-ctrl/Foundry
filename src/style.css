@@ -460,8 +460,34 @@ body.walking #scene canvas{filter:none}
 @media(max-width:815px){#shopName{display:none}#project svg:first-child{display:block}#project{gap:2px}}
 @media(max-width:530px){#project svg:last-child{display:none}#project{border:none;padding:3px}.brand{display:none}header .tools{gap:0}header .tools button:not(.primary){padding:5px}}
 @media(max-width:365px){#mode svg{display:none}header .tools button:not(.primary){padding:2px}}
-#inbound{pointer-events:auto;cursor:pointer}
-#inbound:hover{outline:2px solid #4586e7}
+#inbound,#vendor{pointer-events:auto;cursor:pointer}
+#inbound:hover,#vendor:hover{outline:2px solid #4586e7}
+#legend:has(.utilityFilter){pointer-events:auto;padding:4px 6px;gap:10px;flex-wrap:wrap;justify-content:center}
+.utilityFilter{display:flex;gap:2px;align-items:center}
+.utilityFilter button{padding:5px 8px;min-height:30px;gap:4px;white-space:nowrap}
+.utilityFilter button[aria-pressed=true]{background:var(--pale);color:var(--blue)}
+.utilityFilter #panelView{border-left:1px solid var(--bd);border-radius:0 6px 6px 0}
+.utilityFilter .icon{width:14px;height:14px}
+.dropList summary b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.dropList button{width:100%;font-size:13px;gap:6px;color:var(--fg);font-weight:500;text-align:left}
+.dropList button span{display:flex;align-items:center;gap:8px}
+.dropList button strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dropList button svg{color:var(--blue);width:16px;height:16px;flex-shrink:0}
+#cartonPreview .vendorPack{border-left:3px solid #aa7cdd}
+.vendorPack .meter div{background:#aa7cdd}
+@media(max-width:1390px){
+ #legend:has(.utilityFilter){bottom:72px}
+ #stage:has(.utilityFilter) #liftHUD{bottom:121px}
+}
+@media(max-width:740px){
+ #legend:has(.utilityFilter){bottom:60px;gap:3px}
+ .utilityFilter button{padding:4px 6px;gap:2px}
+ #stage:has(.utilityFilter) #liftHUD{bottom:124px}
+}
+@media(max-width:395px){
+ .utilityFilter button{padding:4px 3px}
+ .utilityFilter button svg,.utilityFilter #entryView{display:none}
+}
 #modal .supplyActions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 #modal .supplyActions .lightBtn{width:auto;flex:1;padding:8px 10px;font-size:12px;margin:0;white-space:nowrap}
 #modal .stockLine{display:flex;align-items:center;gap:10px;margin-top:7px}

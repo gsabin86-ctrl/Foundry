@@ -7,6 +7,7 @@ import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
+import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight} from './freight.mjs';
 import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
@@ -147,7 +148,11 @@ export function capacity(p){
  equipment+=costs.qc;
  a3+=lab.amps;
  if(qcActive(p)){a1+=steps.optical.amps+steps.cmm.amps;ports+=2}
- const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit)),maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.56)/1.96)),wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
+ // The janitor room starts the east bank, after any overflow packing
+ // desks. A retired outside lane keeps its desk until its last box exits.
+ const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit));
+ const maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.131-amenityShift(p)-1.001)/1.945));
+ const wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
  const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
  const alerts=shortages(p);
@@ -267,10 +272,9 @@ function advanceCells(p,mins,loaders){
    if(!inspect&&sample?.fail){held++;m.force=false}
    m.done+=count;m.held+=held;
    addChips(s,m,count*getJob(m)[4]);
-   s.processed+=count;s.hold+=held;if(m.outside)s.vendor+=count-held;else{
-     accept(s,m,count-held);
-     if(s.career&&s.career.mode!=='creative')noteSale(s,m,count-held)
-   }
+   s.processed+=count;s.hold+=held;
+   accept(s,m,count-held);
+   if(!m.outside&&s.career&&s.career.mode!=='creative')noteSale(s,m,count-held)
  }
  // Continue cutting any bar already in the spindle during a top-off.
  // A newly seated bar can feed production only on the next interval.

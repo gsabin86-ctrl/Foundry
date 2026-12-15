@@ -1,10 +1,28 @@
-# Foundry · Revision P
+# Foundry · Revision Q
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![The forklift depositing flat stock behind the saw, followed by the transfer, roller feed and clamped cut](Workshop%20preview.png)
+![Power and air above the shop, the Swiss window, the main panel and a seated packer handling a mill part](Workshop%20preview.png)
+
+## Walk up to a Swiss machine
+
+Select a Swiss lathe and choose **Walk here** to start at the window. The enclosure is 2.28 m tall, with a larger opening, two interior lights and higher controls. The cutting axis stays aligned with the bar magazine. The production screen now sits higher on the north wall. Select the good-part count in Build for a close-up.
+
+## Trace power and air
+
+Choose **Utilities** above the floor. **Panel** shows the breakers, incoming riser, service ratings and connected loads. **Service** shows the outside pole, service line and meter. Both views are also under **Drops**. The three filters show amber three-phase power (3φ), violet single-phase power (1φ) and blue compressed air. Choose a filter again or **All** to restore the other lines. **Drops** lists individual loads and can take you to the connection on the floor. Walk mode shows the overhead runs even with the Build overlay off.
+
+The floor uses the same equipment loads as the capacity panels. Machine air includes its automation allowance, with separate branches for finishing equipment. A purchased saw with no assigned bay reserves its power at the panel. Other building loads and reserve air stay in the totals. The routes and fittings illustrate the game’s resource model.
+
+## Pack work for an outside vendor
+
+Choose **My shops → New shop → Creative → Outside packing · 25 lb cartons**, enter 200 A and press **Play**. Eight mill parts weigh 8.115 lb each. Three weigh 24.345 lb, so the packer sends cartons of three, three and two along the purple lane. A separate robot packs 16 Swiss sleeves for a customer.
+
+- Set a machine’s **Route → Outbound door** to **Outside processing**. In **Packing**, the shared bench lists the current order, lot, fill, net weight and sent quantities. Open **Cartons by work order** to select a box size. A box already in use keeps its original limits.
+- The bench needs one seated packer per shift. The staffing switch and wage are shared with the other manual packing positions. Each lot keeps its own carton. A short final box leaves when the lot ends. Vendor cartons use shop stock and go directly through the outside door. Previously dispatched parts in older saves stay dispatched.
+- The floor normally advances one shop minute per second at 1×. In a close-up a hand pick takes about four seconds and a robot pick takes 2.8 seconds. At a distance the arms show representative complete strokes while the inventory tracks every piece. The simulation skips idle time between arrivals. The speed control still changes playback.
 
 ## Load a 12-foot length into the bandsaw
 
@@ -86,7 +104,7 @@ New shops and saves that predate tool storage start with manual cabinets. Existi
 
 ## Pack by work order
 
-Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The clock slows during close-up picks. Outside processing bypasses packing.
+Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The clock slows during close-up picks. The outside processing door has a separate staffed bench.
 
 **Match** follows machine automation. Choose **Packing robot** or **Seated packer** to control packing independently. A staffed position adds one person per shift at the packing wage. A robot can finish released pieces off shift. Its example price is $24,000 and its three-phase load is 5 A. Older Career saves start with manual packing so they can choose when to invest.
 
@@ -257,7 +275,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

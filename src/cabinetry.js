@@ -58,7 +58,9 @@ function fitted(parent,shape,material,x,y,z,depth=0){
 function door(b,x,bottom,z,w,h,dark,hand,paneHeight,paneWidth,pullHeight,swiss){
  // One stamping per leaf, a recessed polycarbonate panel, rubber seal and
  // separate metal retainer. The lip casts a real shadow into the aperture.
- const y=bottom+h/2,dy=swiss?.021:.044,r=Math.min(.074,paneWidth*.137);
+ // A standing operator looks over the bar centre, so extend the Swiss
+ // sight glass upward while keeping the guide and catcher in view.
+ const y=bottom+h/2,dy=swiss?.104:.044,r=Math.min(.074,paneWidth*.137);
  for(const [skin,offset,depth] of [[dark?enamel:painted,.049,.052],[satin,.036,.06],[gasket,.011,.068]]){
    const shape=offset===.049?rounded(new T.Shape(),0,0,w,h,.016):rounded(new T.Shape(),0,dy,paneWidth+offset+.04,paneHeight+offset+.04,r+.017);
    shape.holes.push(rounded(new T.Path(),0,dy,paneWidth+offset,paneHeight+offset,r+offset*.5));
@@ -248,6 +250,20 @@ export function cabinet(b,m,Parts){
  front.sign(name,left+.564,h-.114,f+.07,.933,.128,'#f5f7f9','');
  front.sign('F O U N D R Y',right-.424,h-.115,f+.07,.664,.097,'#bdccd4','');
  for(let i=0;i<2;i++)front.glow(0,h-.249,(i-.5)*d*.52,w*.562,.025,.092,0xefffff);
+ if(swiss){
+   // The raised canopy has a sloping wash-down liner. Its lower edge
+   // stays above the full Y1 stroke. This trim leaves with the cutaway.
+   const y=h-.388,z=-f+.173;
+   front.fold(0,y,z,w-.172,.321,.034,steel,.52);
+   front.box(0,y-.134,z-.066,w-.172,.028,.057,iron,.52);
+   for(const hand of sides){
+     const x=hand*.417;
+     front.fold(x,y-.012,z+.021,.719,.094,.028,carbon,.52);
+     front.box(x,y-.021,z+.037,.687,.067,.012,silver,.52);
+     front.box(x,y-.026,z+.046,.635,.042,.01,0xd6edff,.52,0,0,false);
+     for(const side of sides)fastener(front,x+side*.337,y-.024,z+.043,.011)
+   }
+ }
  front.box(0,.602,f+.054,w,.045,.113,iron);
  front.box(0,.643,f+.059,w,.037,.138,silver);
  front.box(0,.665,f+.065,w,.016,.083,black);
@@ -270,11 +286,11 @@ export function cabinet(b,m,Parts){
    const width=(end-start)/(twin?2:1);
    const leaf=new Parts();
    door(leaf,start+(i+.5)*width,.68,f+.051,width-.016,H-.012,swiss||five,i===0?1:-1,
-     H*(swiss?.643:turn?.683:five?.74:.707),width*(twin?.745:five?.821:.78),mill?.601:.349,swiss);
+     H*(swiss?.704:turn?.683:five?.74:.707),width*(twin?.745:swiss?.808:.78),mill?.601:swiss?.457:.349,swiss);
    const section=leaf.done();doors.push(section);front.root.add(section)
  }
  front.box(mid,top+.001,f+.076,end-start,.018,.079,rubber);
- const py=swiss?1.187:turn?1.312:1.435;
+ const py=swiss?1.367:turn?1.312:1.435;
  pendant(front,right-side*.5,py,f+.202,m.kind,Parts);
  if(mill){
    front.sign(five?'B   /   C':'X   Y   Z',right-.312,top-.192,f+.056,.35,.08,'#253342','');

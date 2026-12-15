@@ -7,11 +7,11 @@ import {frameBarTrip,updateBlanks,closeBlanks,watchBlanks} from './blank-watch.j
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
 import {qcActive} from './qc.mjs';
 import {gateZ} from './quality.js';
-import {stagingPads,packingCount} from './shipping.mjs';
+import {stagingPads,packingCount,outsourceActive} from './shipping.mjs';
 import {fleet,sackYard} from './freight.mjs';
 function footprint(p){
  const f=p.shop.freight;
- return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p)].join('|')
+ return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p)].join('|')
 }
 import {attendants} from './attend.js';
 import {track} from './tracking.js';
@@ -27,7 +27,8 @@ import {available} from './shipping.mjs';
 import {onDeck,yardSpeed,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ} from './pack-layout.mjs';
-import {packLanes,stationLot,robotPacking,lotCapacity,checkSeconds} from './shipping.mjs';
+import {packingTime} from './pack-motion.mjs';
+import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,sawX} from './drive.mjs';
 import {driveOK,hasOperator,staffed} from './materials.mjs';
 import {robotCell,pickupRate} from './handling.mjs';
@@ -187,7 +188,9 @@ export class View{
  }
  confine(){
   this.target.x=clamp(this.target.x,-this.W/2-outer,this.W/2+13.568);
-  this.target.z=clamp(this.target.z,-this.D/2,this.D/2)
+  // Keep the exterior service entrance in frame while zooming or
+  // restoring a view on the north cross aisle.
+  this.target.z=clamp(this.target.z,-this.D/2-6.5,this.D/2)
  }
  fit(top=false){
   closeBlanks(this);closeTools(this);
@@ -217,13 +220,19 @@ export class View{
   c.near=.1;this.taskLight.intensity=0;
   // Keep the chip yard and its door out of the close-up along the rack.
   if(this.plan&&!this.following&&this.scale>1.4){
+    const panel=servicePanel(this.plan);
+    if(this.span<Math.max(7,5.2*q)&&Math.hypot(this.target.x-panel.x,this.target.z-panel.z)<.95){
+      // Cut away the near side of the QC room when reading the breakers.
+      c.near=185.21;
+      this.taskLight.position.set(panel.x+.4,2.08,panel.z+.89);this.taskLight.intensity=.83
+    }
     const {x,z}=warehouseSpot(this.plan,0),mid=x-(warehouseColumns(this.plan)-1)*rackPitch/2;
     if(Math.abs(this.target.z-z-.1)<.32&&Math.abs(this.target.x-mid)<.35){
       c.near=188-3.85;this.taskLight.position.set(mid,2.18,z+1.1);this.taskLight.intensity=.62
     }
   }
   if(this.plan&&this.span<=Math.max(6,3.9*q)){
-    for(let i=0;i<packingCount(this.plan);i++){
+    for(let i=outsourceActive(this.plan)?-1:0;i<packingCount(this.plan);i++){
       const {x,z}=packingSpot(this.plan,i);
       if(Math.hypot(x-this.target.x,z-this.target.z)<1.22){
         c.near=186.86;this.taskLight.position.set(x,2.05,z-.22);this.taskLight.intensity=1.02;break
@@ -274,8 +283,24 @@ export class View{
      this.hoverBox.position.set(-.64,.033,center(this.plan,i));this.hoverBox.visible=true
    }
  }
+ syncPipes(){
+   this.pipes.visible=!this.study&&(this.walk||this.layers.air);
+   for(const [key,group] of Object.entries(this.pipes.networks)){
+     group.visible=!this.layers.air||!this.layers.trace||this.layers.trace===key;
+     if(group.hangers)group.hangers.visible=this.walk
+   }
+ }
+ serviceView(exterior=false){
+   const {x,z}=servicePanel(this.plan);
+   if(exterior)this.frameArea(x+2.369,2.835,z-4.082,Math.max(9.054,9.482*this.width/this.height),.169,Math.PI+.668);
+   else this.frameArea(x+.292,1.57,z+.026,Math.max(3.8,4.075*this.width/this.height),.236,.31)
+ }
+ dropView(drop){
+   if(drop.reserved)return this.serviceView();
+   this.frameArea(drop.x,Math.max(2.59,drop.y+.5),drop.z,Math.max(6.84,5.91*this.width/this.height),.518,-.69)
+ }
  setLayers(layers){
-  this.layers=layers;this.yard.visible=true;this.surface();this.pipes.visible=layers.air;
+  this.layers=layers;this.yard.visible=true;this.surface();this.syncPipes();
   this.delta=0;this.shifts.forEach(o=>o.visible=layers.flow);this.sim.forEach(f=>f(this.time));
   this.renderer.shadowMap.needsUpdate=true
  }
@@ -322,7 +347,7 @@ export class View{
      this.walls.push([x-w/2-.254,x+w/2+.254,z-d/2-.254,z+d/2+.254]);
      if(id!=null){const box=new T.Box3(new V(x-w/2,0,z-d/2),new V(x+w/2,h,z+d/2));box.id=id;this.hits.push(box)}
    };
-   this.surface();add(factory(p,over));productionBoard(p,add,moving);this.pipes=add(lines(p,over));this.pipes.visible=this.layers.air;
+   this.surface();add(factory(p,over));productionBoard(p,add,moving);this.pipes=add(lines(p));this.syncPipes();
    this.hoverBox=new T.Mesh(new T.PlaneGeometry(12.46,5.653),new T.MeshBasicMaterial({color:0x0064fe,transparent:true,opacity:.106,depthWrite:false}));
    this.hoverBox.rotation.x=-pi/2;this.hoverBox.visible=false;this.hoverBox.userData.own=true;add(this.hoverBox);
    const guide=new Parts();
@@ -459,25 +484,15 @@ export class View{
    const {x,z,yaw}=packingSpot(this.plan,i);
    this.frameArea(x,1.17,z,Math.max(2.68,2.22*this.width/this.height),.684,yaw+Math.PI+.389)
  }
- // Keep the normal production clock between arrivals. At close range,
- // ease through the actual transfer and the handoff to the outbound belt.
+ // Slow the active transfer across the packing area, including nearby
+ // benches in the same shot. Keep the fast clock between arrivals.
  packingTime(minutes){
-   if(this.following||!this.walk&&this.span>Math.max(6,3.9*this.width/this.height))return minutes;
-   const p=this.plan,s=p.shop,c=s.shipping,point=this.walk?this.player.position:this.target;
-   if(!s.line.queue)return minutes;
-   const lanes=packLanes(p);
-   for(let i=0;i<lanes.length;i++){
-     const {x,z}=packingSpot(p,i);
-     if(Math.hypot(point.x-x,point.z-z)>(this.walk?1.8:1.27))continue;
-     if(!robotPacking(lanes[i])&&!staffed(s,'packer'))continue;
-     const v=stationLot(c,lanes,i);
-     if(v?.pick||v?.ready>v?.filled&&!v.close&&(s.line.cartons||v.open)&&lotCapacity(c,v,lanes[i]))
-       return Math.min(minutes,this.delta/60);
-     if(v?.close&&v.pad>=0)return Math.min(minutes,this.delta/15);
-     const check=c.lots.find(a=>a.check);
-     if(check===v&&check)minutes=Math.min(minutes,(Math.max(0,checkSeconds[check.inspection]-c.time)+this.delta)/60)
-   }
-   return minutes
+   this.packSlow=false;
+   if(this.following||!this.walk&&this.span>Math.max(16,10*this.width/this.height))return minutes;
+   const eye=this.walk?this.player.position:this.target;
+   const t=packingTime(this.plan,minutes,this.delta,eye,this.walk?5.25:Math.max(2,this.span*.63));
+   this.packSlow=t<minutes-1e-8;
+   return t
  }
  yardView(){this.frameArea(-this.W/2-11.6,.8,-this.D/2+7.54,Math.max(33,25.4*this.width/this.height),.678,.72)}
  storageView(){this.frameArea(-this.W/2-9.41,1.31,-this.D/2+15.34+(this.plan.shop.freight.pads-1)*.74,Math.max(13,10.71*this.width/this.height),.544,1.094)}
@@ -487,7 +502,7 @@ export class View{
    sample.seek(j);sample.demo=true;
    this.frameArea(stageX(j,m.route.length),1.477,center(this.plan,i),4.176,.237,.054)
  }
- boardView(){this.frameArea(0,3.375,-this.D/2+.433,Math.max(8.781,4.913*this.width/this.height),.181,.169)}
+ boardView(){this.frameArea(0,5.08,-this.D/2+.433,Math.max(8.781,4.913*this.width/this.height),.181,.169)}
  cellView(m){
    const {bar,left,right}=bounds(m),i=this.plan.bays.indexOf(m);
    this.frameArea((left+right)/2+.569,1.236,center(this.plan,i)+.205,Math.max(bar?8.782:7.858,(bar?5.79:5.72)*this.width/this.height),.481,-.569)
@@ -503,7 +518,7 @@ export class View{
  }
  mode(walk,id){
    if(walk)closeTools(this);
-   this.walk=walk;this.held={};
+   this.walk=walk;this.held={};this.syncPipes();
   if(this.selection!==null){const saved=this.selection;this.selection=walk?null:saved;this.surface();this.selection=saved}
   this.roof.visible=walk;this.highlight(null);this.guide.visible=false;
    this.scene.background=walk?new T.Color(this.dark?0x101923:0xd1e1ed):null;
@@ -512,6 +527,9 @@ export class View{
     const z=center(this.plan,index<0?Math.min(1,Math.max(0,this.plan.bays.length-1)):index);
     const guarded=index>=0&&robotCell(this.plan.bays[index]);
     this.player.position.set(guarded?-6.56:-4.709,1.675,z+(guarded?2.666:2.56));this.dip=-.217;this.look=guarded?-.818:-.853;
+    if(this.plan.bays[index]?.kind==='swiss'){
+      this.player.position.set(mx-.24,1.675,z+1.79);this.dip=-.17;this.look=0
+    }
     this.canvas.focus({preventScroll:true})
    }
  }
@@ -539,7 +557,7 @@ export class View{
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   if(machine)engine.cover.visible=false;
-  this.roof.visible=enclosure||robot||final||j>=0;
+  this.roof.visible=enclosure||robot||final||j>=0;this.syncPipes();
   if(final){
     v.hidden=Object.values(this.samples).filter(s=>s!==sample).map(s=>s.inspection(-4)[0]).filter(o=>o?.visible);
     for(const o of v.hidden)o.visible=false
@@ -579,7 +597,7 @@ export class View{
   for(const o of v.hidden||[])o.visible=true;
   if(v.engine.attendant)v.engine.attendant.root.visible=true;
   Object.assign(v.sample,v.saved);
-  this.layers=v.layers;this.delta=0;this.taskLight.intensity=0;this.taskLight.color.set(0xe5f6ff);
+  this.layers=v.layers;this.syncPipes();this.delta=0;this.taskLight.intensity=0;this.taskLight.color.set(0xe5f6ff);
   const sun=this.sun,cam=sun.shadow.camera,{pos,dir,bounds:[l,t,n,f],bias,normal}=v.lighting;
   sun.position.copy(pos);sun.target.position.copy(dir);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:l,right:-l,top:t,bottom:-t,near:n,far:f});cam.updateProjectionMatrix();

@@ -31,6 +31,9 @@ checks/*
 !checks/quality.mjs
 !checks/packing.mjs
 !checks/pack-layout.mjs
+!checks/pack-motion.mjs
+!checks/utilities.mjs
+!checks/services.mjs
 !checks/fit.mjs
 !checks/tooling.mjs
 !checks/tool-layout.mjs

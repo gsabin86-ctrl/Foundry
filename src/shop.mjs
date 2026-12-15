@@ -4,8 +4,9 @@ import {startup,stockFor,perBar} from './materials.mjs';
 import {baseShop,baseCell,withOps,finishCount,finishDefaults} from './ops.mjs';
 // Feet in the plan, metres in the scene. Flow is SCFM on a common 100 psi basis.
 export const ft=.3048, pitch=20*ft, raw=-8.15, out=6.8, mx=-1.37;
+export const stageX=(i,n)=>(n===5?3.79:3.409)+(i-(n-1)*.5)*1.218;
 export const catalog={
- swiss:{title:'Swiss lathe',example:'32 mm sliding headstock',code:'SL',family:'Swiss',color:'#2675df',w:2.15,d:1.25,h:1.85,cfm:6,auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
+ swiss:{title:'Swiss lathe',example:'32 mm sliding headstock',code:'SL',family:'Swiss',color:'#2675df',w:2.15,d:1.25,h:2.28,cfm:6,auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
  mill:{title:'Vertical mill',example:'Haas VF-2',code:'VM',family:'Milling',color:'#00988e',w:2.62,d:2.14,h:2.72,cfm:4,auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
  turn:{title:'Turning center',example:'Haas ST-20',code:'TC',family:'Turning',color:'#5958b9',w:3.15,d:1.8,h:2.12,cfm:4,auto:true,kit:'Automatic bar feeder',manual:'Bar feeder & operator'},
  five:{title:'5-axis mill',example:'Haas UMC-500',code:'MT',family:'Milling',color:'#00988e',w:2.83,d:2.39,h:2.83,cfm:4,auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'}

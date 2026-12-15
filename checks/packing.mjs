@@ -3,8 +3,10 @@ import {emptyFloor} from '../src/shops.mjs';
 import {initial,readPlan,insert,unit} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
 import {accept,stagingPads,packingCount,cartonEvent,perCarton,cartonCapacity,cartonDefaults,packingIssue,
+  outsourceActive,outsourceLot,lotCapacity,manualCount,
   grossPallet,planLoad,payload,stagedBoxes,staged,serveDock} from '../src/shipping.mjs';
-import {serve,operatorCount,wages} from '../src/materials.mjs';
+import {serve,operatorCount,wages,shortages} from '../src/materials.mjs';
+import {startCareer,careerStatus} from '../src/career.mjs';
 const reload=p=>readPlan(JSON.parse(JSON.stringify(p)));
 {
  const p=emptyFloor(initial());
@@ -197,4 +199,108 @@ function produce(p,qty){
  s.line.packer=false;serve(p,30);
  assert.equal(staged(s.shipping),1)
 }
-console.log('PASS · carton fit, lot closeout, short packs, parallel benches, tare, reload and delivery')
+{
+ // A single human packs every outside lot, including output from an
+ // automated Swiss machine. An old save's 12 prior parts are already gone.
+ const old=bench('swiss',107);
+ old.bays[0].outside=true;old.shop.processed=old.shop.vendor=12;
+ delete old.shop.shipping.outsource;
+ const p=reload(old),s=p.shop,l=s.line,c=s.shipping,o=c.outsource;
+ assert.equal(packingCount(p),0);assert(outsourceActive(p));
+ assert.equal(manualCount(p),1);assert.equal(o.queue,0);
+ assert.equal(l.cartons,360);assert.equal(o.boxes,0);
+ const staff=operatorCount(p),pay=wages(p);
+ l.packer=false;produce(p,107);serve(p,600);
+ assert(shortages(p).some(([k,msg])=>k==='pack'&&msg.includes('Outside')));
+ assert.equal(operatorCount(p),staff-1);assert.equal(wages(p),pay-l.packWage);
+ assert.equal(o.queue,107);assert.equal(s.vendor,119);
+ assert.equal(l.cartons,360);assert.equal(outsourceLot(c).open,null);
+ l.packer=true;serve(p,398);
+ const v=outsourceLot(c);
+ assert.equal(lotCapacity(c,v,v),100);
+ assert.equal(v.filled,99);assert.equal(v.pick,.5);assert.equal(l.cartons,359);
+ const paused=reload(p);serve(paused,13);
+ assert.equal(outsourceLot(paused.shop.shipping).close,.5);
+ const q=reload(paused);serve(q,11);serve(p,24);
+ assert.equal(o.last.qty,100);assert.equal(o.boxes,1);assert.equal(o.queue,7);
+ assert.deepEqual(q.shop.shipping.outsource,o);
+ serve(p,50);
+ assert.equal(o.last.qty,7);assert.equal(o.boxes,2);assert.equal(o.queue,0);
+ assert.equal(l.cartons,358);assert.deepEqual(reload(p).shop.shipping.outsource,o);
+ assert.equal(c.inspected+c.sent+l.queue+l.packed+staged(c),0);
+}
+{
+ // Net weight, fit and supply limits apply equally to vendor cartons.
+ const p=bench('mill',5),s=p.shop,m=p.bays[0],l=s.line,c=s.shipping,o=c.outsource;
+ Object.assign(m,{outside:true,unitLb:10,packSize:'compact'});
+ produce(p,5);serve(p,200);
+ assert.match(packingIssue(s),/exceeds/);assert.equal(l.cartons,360);
+ m.packSize='shop';l.cartons=1;serve(p,6);
+ assert.equal(outsourceLot(c).pick,.5);
+ c.carton.net=100;serve(p,100);
+ assert.equal(o.last.qty,2);assert.equal(o.last.unitLb,10);
+ assert.equal(o.queue,3);assert.match(packingIssue(s),/out of shipping cartons/);
+ l.cartons=1;serve(p,34);
+ assert.equal(o.last.qty,3);assert.deepEqual(o.last.size,[360,260,180]);
+ assert.equal(o.queue,0);assert.equal(o.boxes,2);assert.equal(l.cartons,0);
+ const broken=reload(p);broken.shop.shipping.outsource.queue=1;
+ assert.throws(()=>reload(broken),/inventory/);
+}
+{
+ // Partial cartons ride on their own carts. The second lot retains the
+ // operator until all its waiting parts are packed. A deleted machine's
+ // work still has a staffed door until the last short carton leaves.
+ const p=bench('swiss',3);insert(p,unit('swiss',2,1));
+ const [a,b]=p.bays,s=p.shop,c=s.shipping,o=c.outsource;
+ a.outside=b.outside=true;
+ assert.equal(manualCount(p),1);
+ produce(p,2);serve(p,8);
+ b.done=4;accept(s,b,4);s.processed+=4;
+ serve(p,2);produce(p,1);serve(p,6);
+ assert.equal(outsourceLot(c).id,b.id);assert.equal(outsourceLot(c).filled,2);
+ assert.equal(o.lots.find(v=>v.id===a.id).filled,2);
+ assert.equal(s.line.cartons,358);
+ serve(p,34);assert.equal(o.last.id,a.id);assert.equal(o.last.qty,3);
+ assert.equal(o.queue,4);p.bays=[];
+ const q=reload(p);assert(outsourceActive(q));assert.equal(manualCount(q),1);
+ serve(q,22);const end=q.shop.shipping.outsource;
+ assert.equal(end.last.id,b.id);assert.equal(end.last.qty,4);
+ assert.equal(end.boxes,2);assert(!outsourceActive(q));assert.equal(manualCount(q),0);
+}
+{
+ // Staging and the vendor exit can operate at the same time. The only
+ // empty carton cannot be consumed twice. Unstaffed time can finish
+ // an outgoing sealed carton but cannot start the next pick.
+ const p=bench('swiss',2),s=p.shop,c=s.shipping,l=s.line;
+ insert(p,{...unit('mill',2),outside:true});
+ const b=p.bays.find(m=>m.outside);
+ l.cartons=1;b.target=b.done=2;
+ produce(p,2);accept(s,b,2);s.processed+=2;
+ serve(p,17);
+ assert.equal(l.cartons,0);assert(outsourceLot(c).close>.38);
+ serve(p,0,30);assert.equal(c.outsource.last.qty,2);
+ serve(p,100);assert.equal(l.packed,0);assert.equal(l.queue,2);
+ l.cartons=1;serve(p,30);assert.equal(l.packed,2);
+ assert.equal(l.cartons,0);assert.equal(staged(c),2);
+ assert.equal(reload(p).shop.shipping.outsource.boxes,1)
+}
+{
+ // Lights-out machining still produces parts, but the person starts
+ // packing on the next shift. Sending them out never creates a sale.
+ const p=emptyFloor(initial()),s=p.shop;
+ assert(startCareer(p,'easy').ok);
+ insert(p,unit('swiss',1));
+ const m=p.bays[0];
+ Object.assign(m,{outside:true,cycle:30,target:5,every:0});
+ m.stock.received=m.stock.local=5;
+ s.shifts=1;s.shiftHours=8;s.minutes=480;
+ advance(p,960);
+ assert.equal(s.vendor,5);assert.equal(s.shipping.outsource.queue,5);
+ assert.equal(s.line.cartons,360);assert.equal(outsourceLot(s.shipping).pick,0);
+ advance(p,42/60);
+ const q=reload(p);
+ assert.equal(q.shop.shipping.outsource.last.qty,5);
+ assert.equal(q.shop.line.cartons,359);
+ assert.equal(careerStatus(q).pending,0);assert.equal(careerStatus(q).revenue,0)
+}
+console.log('PASS · carton fit, lot closeout, short packs, parallel benches, staffing, outside processing, reload and delivery')

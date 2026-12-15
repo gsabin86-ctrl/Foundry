@@ -15,7 +15,7 @@ import {dry,volume,rates,commission} from './fluids.mjs';
 import {inCycle} from './transfer.mjs';
 import {archiveLot,busyLot,freeStock,magazine,perBar} from './materials.mjs';
 import {dockPanel} from './dock-panel.js';
-import {parts,perCarton,lotCapacity,manualCount,robotPacking,packRobotAmps,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
+import {outsourceLot,outsourceActive,parts,perCarton,lotCapacity,manualCount,robotPacking,packRobotAmps,packingCount,sackSize,available,laneTypes,sumLots} from './shipping.mjs';
 import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.mjs';
 import {robotCell,gateHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
@@ -58,7 +58,7 @@ export function controls(ctx){
  const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
-  $('shopClock').textContent=clock(s)+((ctx.view.sawSlow||s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
+  $('shopClock').textContent=clock(s)+((ctx.view.sawSlow||ctx.view.packSlow||s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
   $('partCount').textContent=fmt(s.processed-s.hold)+' good';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
@@ -72,9 +72,9 @@ export function controls(ctx){
   }
   if($('fluidNum'))$('fluidNum').textContent=fmt(s.fluids.oil)+' oil · '+fmt(s.fluids.concentrate)+' mix';
   if($('packNum')){
-    const c=s.shipping,tote=c.lots.find(v=>v.ready);
-    $('packNum').textContent=!packingCount(p)?'Inactive':!staffed(s,'packer')&&manualCount(p)?'No packer':!L.cartons&&!tote?.open?'No cartons':
-      tote?fmt(tote.filled||0)+' / '+fmt(lotCapacity(c,tote,p.bays.find(m=>m.id===tote.id)))+' pcs':fmt(L.cartons)+' cartons'
+    const c=s.shipping,tote=c.lots.find(v=>v.ready)||outsourceLot(c);
+    $('packNum').textContent=!packingCount(p)&&!outsourceActive(p)?'Inactive':!staffed(s,'packer')&&manualCount(p)?'No packer':!L.cartons&&!tote?.open?'No cartons':
+      tote?fmt(tote.filled||0)+' / '+fmt(lotCapacity(c,tote,c.outsource.lots.includes(tote)?tote:p.bays.find(m=>m.id===tote.id)))+' pcs':fmt(L.cartons)+' cartons'
   }
   if(m&&$('stockSummary')){
     const a=m.stock,k=sourceOf(p,m);
@@ -151,7 +151,7 @@ export function controls(ctx){
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
-       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+(m.outside?'':itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit'))}</div>
+       <div class="tableRows">${isCareer(p)?itm('Sale per part',m.outside?'Outside processing':money(salePrice(m)))+itm('Sell equipment',money(.6*machinePrice(m))):''}${itm('Power / air',fmt(m.amps+(m.press?m.pressAmps:0))+' A · '+m.phase+'φ · '+fmt(air(m))+' SCFM')}${itm('Tending',m.auto?'Automated':'Operator attended')}${itm('Schedule',runHours(s,m)+' h/day'+(m.finishing.some(f=>f?.staffed)?' · staffed route':m.auto&&m.lights?' · lights out':''))}${itm('Destination',m.outside?'Outside processing':'Customer shipping')}${itm('Inspection',[...m.route.filter(isQC).map(k=>steps[k].abbr),...(!m.outside?['Final · '+laneTypes[m.inspection]]:[])].join(' + ')||'None')+itm('Part weight',(m.unitLb||parts(m)).toFixed(3)+' lb')+itm('Pieces per carton',perCarton(s.shipping,m)?fmt(perCarton(s.shipping,m)):'Check fit')}</div>
        <button class="lightBtn" id="toolStorage">${icon('Wrench')} Tool storage ${icon('ChevronRight')}</button>
        <h4>Tool list</h4><div class="toolsList">${j[2].split('|').map((v,i)=>`<div><b>T0${i+1}</b> ${v}</div>`).join('')}</div>
        `
@@ -183,7 +183,7 @@ export function controls(ctx){
      <div class="addStep">${opt('step','Add a station',isCareer(p)?choices.map(([k,name])=>[k,name+' · '+money(stationPrices[k])]):choices,first<0?'optical':'blast')}<button class="primary" id="addStep" ${m.route.length>=5?'disabled':''}>${icon('Plus')} Add</button></div>
      <p class="mini">${m.route.length} of 5 stations · ${first<0?'No in-line inspection':post<0?'Inspection only':first>post?'Finishing starts before QC':'QC before finishing'}</p>
      ${opt('destination','Outbound door',[[0,'Customer shipping'],[1,'Outside processing']],+m.outside)}
-     ${m.outside?'':`<button class="lightBtn" id="editRunway">${icon('Route')} Shipping · ${m.assembly?'Assembly':laneTypes[m.inspection]}</button>`}
+     ${m.outside?`<button class="lightBtn" id="editOutsource">${icon('Package')} Outside packing · ${perCarton(s.shipping,m)||'Check'} pcs / box</button>`:`<button class="lightBtn" id="editRunway">${icon('Route')} Shipping · ${m.assembly?'Assembly':laneTypes[m.inspection]}</button>`}
      ${hasQC(m)?`<button class="lightBtn" id="fail" ${m.done>=m.target||m.force?'disabled':''}>${icon('Scan')} ${m.force?'Next piece flagged':'Fail next inspection'}</button>
      <p class="mini">A failed piece enters the red hold bin at the first check. ${m.every?'Every '+m.every+'th piece fails in this scenario.':'Automatic defects are off.'}</p>`:''}`;
    }else{
@@ -276,6 +276,7 @@ export function controls(ctx){
       $(rate).onchange=()=>{f.wage=field(rate);applyRoute(rate)}
     });
     live();
+    if($('editOutsource'))click('editOutsource',()=>panel('pack'));
     if($('editRunway'))click('editRunway',()=>panel('shipping'));
     $('destination').onchange=()=>set('outside',!!field('destination'));
     for(const k of ['up','down','delete','watch'])all('[data-'+k+']').forEach(el=>el.onclick=()=>{
@@ -325,7 +326,7 @@ export function controls(ctx){
     }
     $('target').min=fresh||$('restart').checked?1:Math.max(1,m.done);
     const pack=perCarton(ctx.plan.shop.shipping,{...next,unitLb:field('unitLb')});
-    $('orderPreview').innerHTML=(m.outside?'':title('Customer packing',pack?fmt(pack)+' pcs / carton · '+fmt(Math.ceil(field('target')/pack))+' cartons at full yield':'Check carton limits'))+(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
+    $('orderPreview').innerHTML=title(m.outside?'Outside packing':'Customer packing',pack?fmt(pack)+' pcs / carton · '+fmt(Math.ceil(field('target')/pack))+' cartons at full yield':'Check carton limits')+(isCareer(ctx.plan)&&!m.outside?title('Customer price',money(salePrice(next))+' / piece'):'')+title('Calculated weight',drawing(next).weight.toFixed(3)+' lb')+title('Chip yield',job[4]+' kg / piece')+title('At planned hours',fmt(Math.floor(runHours(ctx.plan.shop,m)*3600/Math.max(1,field('cycle'))))+' pieces/day')+'<p>'+job[2].split('|').join(' · ')+'</p>'
    };
    const weigh=()=>{$('unitLb').value=parts({...m,job:field('part'),material:field('metal')});preview()};
    $('metal').onchange=weigh;
@@ -353,12 +354,14 @@ export function controls(ctx){
     const crib=cribLoad(p);
    const keys=['phase3','phase1','drops','base3','base1','airAmps'];
     stagePanel('Electrical service',()=>from(keys),
-     `<p>Independent game budgets for each supply. Cells, inline stations and the compressor all count toward the totals.</p>
+     `<button type="button" class="lightBtn" id="viewService">${icon('Focus')} View wall panel and utility lines</button>
+     <p>Cells, inline stations and the compressor all count toward the totals. Open Utilities → Drops to trace each connection.</p>
      ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
      <details><summary>Loads by machine and station</summary>${crib.drops?itm('Tool vending',crib.amps+' A · 1φ · '+crib.drops+' drop'+(crib.drops>1?'s':'')):''}${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
      <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
      q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
-     q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades')
+     q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades');
+    click('viewService',()=>ctx.utilities())
   }else if(type==='fluid'){
    return coolant(ctx,{title,bar,opt,numField,ints,pair,check},chosen)
   }else if(type==='crew'){
@@ -475,8 +478,8 @@ export function controls(ctx){
     click('trackLift',()=>{$('modal').close();ctx.follow()});
     click('zoomYard',()=>{$('modal').close();ctx.yard()})
   }else if(type==='time'){
-    pop('Production clock',`<div class="summary">${title(clock(s),hours(s)+' staffed hours/day')}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('For outside processing',fmt(s.vendor))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
-    <p>At 1×, one second advances the shop by one minute. During forklift trips the clock slows to six shop seconds per second so you can see the transfer. The moving trays illustrate sample routes. The ledger uses individual cycle times.</p>
+    pop('Production clock',`<div class="summary">${title(clock(s),hours(s)+' staffed hours/day')}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
+    <p>At 1× the shop normally advances a minute each second. The clock slows for forklift trips and close-up transfers. Near packing, a pick takes about 4 seconds by hand or 2.8 seconds by robot. At a distance the animation samples complete picks while the counts include every part.</p>
     ${p.bays.map(m=>itm(tag(m)+' · '+getJob(m)[0],fmt(m.done-m.held)+' good')).join('')}
     ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours'],...(isCareer(p)?[[10080,'7 days'],[43200,'30 days']]:[])],60)}
     `,'Advance time',()=>{const n=structuredClone(p);advance(n,field('skip'));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})

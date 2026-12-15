@@ -422,6 +422,8 @@ export function shortages(p){
    const lanes=packLanes(p);
    if(lanes.some((m,i)=>!robotPacking(m)&&(!m||m.done<m.target||stationLot(s.shipping,lanes,i)?.ready)))
      ret.push(['pack',onShift(s)?'Packing needs an operator':'Manual packing resumes next shift'])
+   if(s.shipping.outsource.queue||left.some(m=>m.outside))
+     ret.push(['pack',onShift(s)?'Outside processing needs a packer':'Outside packing resumes next shift'])
  }
  if(!staffed(s,'attendant')&&left.some(m=>sawing(p,m)))ret.push(['stock','Saw needs an operator']);
  const c=s.shipping;
@@ -437,7 +439,7 @@ export function shortages(p){
    if(s.freight.jobs.some(a=>pounds(a.kg)+c.limits.bag>c.limits.forks))ret.push(['loads','Sealed sack exceeds lift rating'])
  }
  if(!driveOK(s)&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push(['crew','Forklift needs a driver']);
- if(!l.cartons&&!pack&&(l.queue||left.some(m=>!m.outside)))ret.push(['pack','Out of shipping cartons']);
+ if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
  for(const m of left){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
   if(!hasOperator(s,m))ret.push(['crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator']);
@@ -459,5 +461,5 @@ export function shortages(p){
 }
 export function stateKey(p){
  const s=p.shop,l=s.line;
- return [onShift(s),s.warehouse?.length,l.haul?.source,s.shipping.visits,!!sumLots(s.shipping,'hold'),s.shipping.slots.filter(Boolean).length,l.sawId,l.haul?.id,!!l.cartons,!!l.queue&&(!staffed(s,'packer')||!l.cartons),...p.bays.map(m=>[!!m.stock.local,!!m.stock.staged,!!m.stock.want,!!m.stock.ordered,m.done===m.target,!!m.stock[sourceOf(p,m)]].join('/'))].join(',')
+ return [onShift(s),s.warehouse?.length,l.haul?.source,s.shipping.visits,!!sumLots(s.shipping,'hold'),s.shipping.slots.filter(Boolean).length,l.sawId,l.haul?.id,!!l.cartons,!!l.queue&&(!staffed(s,'packer')||!l.cartons),!!s.shipping.outsource.queue,...p.bays.map(m=>[!!m.stock.local,!!m.stock.staged,!!m.stock.want,!!m.stock.ordered,m.done===m.target,!!m.stock[sourceOf(p,m)]].join('/'))].join(',')
 }

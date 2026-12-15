@@ -5,7 +5,7 @@ import {startCareer,careerStatus,setupPrice,repay,machinePrice,salePrice} from '
 import {hours,money,capacity} from './ops.mjs';
 import {fmt,tag,unit,report} from './shop.mjs';
 import {onShift} from './materials.mjs';
-import {laneTypes,lotName,stagingPads,packingCount,sumLots,occupied} from './shipping.mjs';
+import {laneTypes,lotName,stagingPads,packingCount,outsourceActive,sumLots,occupied} from './shipping.mjs';
 import {assigned,qcActive} from './qc.mjs';
 import {floorPlan} from './quality-rounds.mjs';
 import {fleet,sackYard} from './freight.mjs';
@@ -184,7 +184,7 @@ export function departments(ctx){
  const {plan:p,pop,click}=ctx,s=p.shop,c=s.shipping,f=fleet(p),r=capacity(p);
  const qc=qcActive(p),tooling=toolPlan(p);
  pop('Shop departments',`<p>Each machine gets a shelf and a production lane. Active lots keep their staging space until pickup. Each customer lane has its own packing cart and a dedicated robot or seated packer.</p>
- <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC inspectors',s.qc.people+' per shift')+row('Packing stations',packingCount(p))+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
+ <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC inspectors',s.qc.people+' per shift')+row('Customer packing',packingCount(p))+row('Outside packing',outsourceActive(p)?'1 staffed bench':'Inactive')+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
  <p>Shipping allocates two cells per customer lane, up to six. The chip yard shares one bin per active alloy across conventional hoppers. The scrap company collects any surplus.</p>
  <div class="yardActions">${action('depFloor','Resize floor')+action('depCrib','Tool crib')+action('depQC','Final QC')+action('depScrap','Chip yard')+action('depShip','Shipping')}</div>`,'Done');
  click('depCrib',()=>ctx.panel('crib'));click('depFloor',ctx.layout);click('depQC',()=>ctx.panel('qc'));click('depShip',()=>ctx.panel('shipping'));click('depScrap',()=>ctx.panel('reclaim'))

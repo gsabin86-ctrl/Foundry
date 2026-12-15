@@ -4,13 +4,15 @@ import {Parts,textPlane} from './models.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
 import {amenityShift} from './pack-layout.mjs';
+import {switchboard} from './utilities.js';
+export {airX,airZ} from './utility-layout.mjs';
 const ink=0x203455,white=0xf0f6fb,pipe=0x78899b,water=0x0a9ed5,green=0x11816b,yellow=0xf7b335;
 function tap(b,x,y,z,c){
  b.tube(x,y,z,.042,.338,pipe);b.tube(x,y+.162,z+.079,.036,.191,pipe,'z');
  b.tube(x,y+.133,z+.166,.039,.08,pipe);b.box(x,y+.231,z,.106,.035,.052,c)
 }
-function rooms(b,p,wall){
- const D=p.depth*ft,W=p.width*ft,X=W/2-1.611,z0=-D/2+9.131+amenityShift(p),{wc}=capacity(p);
+function rooms(b,p,wall,wc){
+ const D=p.depth*ft,W=p.width*ft,X=W/2-1.611,z0=-D/2+9.131+amenityShift(p);
  for(let i=0;i<=wc;i++){
    const z=z0+i*1.945;
    b.at(X,z);b.box(0,.037,0,2.794,.068,1.93,0xc9dfe1);
@@ -47,7 +49,6 @@ function rooms(b,p,wall){
 // its centreline, in metres. The mixer and hose reel stay behind the loads.
 // Slide the utilities toward Power to reserve a contiguous wall for
 // the receiving crib. Preserve both straight approaches from the dock.
-export const airX=1.665,airZ=2.322;
 export const drums={x:-1.75,length:1.18,width:1.224,rail:.542,railWidth:.092,deck:.157,
   bays:[{key:'oil',offset:-.681,count:4},{key:'concentrate',offset:.681,count:2}]};
 
@@ -113,14 +114,10 @@ function drumBay(b,s,back,wall,moving){
 }
 export function services(p,wall,moving){
  const b=new Parts(),s=p.shop,back=-p.depth*ft/2+pitch/2;
- rooms(b,p,wall);
+ const {wc,power}=capacity(p);
+ rooms(b,p,wall,wc);
  drumBay(b,s,back,wall,moving);
- b.at(0,back);
- b.soft(4.697,1.047,-.648,1.413,2.056,.861,pipe);
- b.box(4.697,1.022,-.2,1.189,1.872,.075,ink);
- for(let i=0;i<2;i++)for(let j=0;j<6;j++)b.box(4.406+.562*i,.489+.199*j,-.142,.351,.109,.048,white);
- b.sign('POWER',4.697,1.808,-.153,1.137,.241,ink,'#ffb621');
- wall(4.697,back-.638,1.457,.863,2.065,'power');
+ switchboard(b,p,power,wall);
  return b.done()
 }
 export function driver(fork){

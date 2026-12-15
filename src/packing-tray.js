@@ -84,11 +84,11 @@ function flap(root,alongX,sign,length,span,y,thickness){
  return {leaf,rotate(u){leaf.rotation.x=sign*(park-(pi/2+park)*u)}}
 }
 
-function lid(root,L,W,y){
+function lid(root,L,W,y,outside){
  const b=new Parts();
  const tape=Math.min(.048,W*.19);
- b.box(0,y+.0085,0,L+.01,.0008,tape,0xe6ad5d);
- b.box(0,y+.009,0,L+.01,.0003,tape*.048,0xa46c39);
+ b.box(0,y+.0085,0,L+.01,.0008,tape,outside?0x9254d1:0xe6ad5d);
+ b.box(0,y+.009,0,L+.01,.0003,tape*.048,outside?0x4e287e:0xa46c39);
  const w=Math.min(.112,.43*L),h=Math.min(.076,W*.32);
  const x=-L*.22,z=W*.27;
  b.box(x,y+.009,z,w,.0007,h,white);
@@ -103,7 +103,7 @@ function lid(root,L,W,y){
 
 // The base of the carton is at Y=0. All dimensions and pick/drop targets
 // are in metres. The loose piece is a sibling of the carton on the bench.
-export function packingBox(settings,dims,capacity,m){
+export function packingBox(settings,dims,capacity,m,outside=false){
  const L=settings.length/1000,W=settings.width/1000,H=settings.height/1000;
  const size=cartonSize([settings.length,settings.width,settings.height]),y=H+.006;
  dims??=[25,12,12]; // Pre-drawing saves only supported single-piece packs.
@@ -131,7 +131,7 @@ export function packingBox(settings,dims,capacity,m){
    }
  }
  root.add(b.done());
- const seal=lid(root,L,W,y);
+ const seal=lid(root,L,W,y,outside);
  const piece=workpiece(m,dims,layout),fill=contents(root,piece,layout,L,W);
  function show(filled,shut=0){
    fill(Math.max(0,Math.min(capacity,Math.floor(filled))),shut>=.97);

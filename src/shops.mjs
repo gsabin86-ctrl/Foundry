@@ -1,7 +1,7 @@
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
-import {newShipping} from './shipping.mjs';
+import {newShipping,release} from './shipping.mjs';
 import {advance,freshJob} from './ops.mjs';
 import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
@@ -20,7 +20,8 @@ export function cameraState(state={}){
    target:Array.isArray(target)&&target.length===3&&target.every(v=>Number.isFinite(v)&&Math.abs(v)<500)?target.slice():null,
    angle:cameraValue(angle,.15,1.571,.792),yaw:cameraValue(yaw,-10000,10000,.308),scale:cameraValue(scale,.1,150,1),
    tour:Number.isSafeInteger(state.tour)?state.tour:null,
-   layers:Object.fromEntries(Object.entries(seed()).map(([k,v])=>[k,typeof layers[k]==='boolean'?layers[k]:v])),
+   layers:{...Object.fromEntries(Object.entries(seed()).map(([k,v])=>[k,typeof layers[k]==='boolean'?layers[k]:v])),
+     trace:['air','three','single'].includes(layers.trace)?layers.trace:null},
    barTrip:Number.isSafeInteger(state.barTrip)?state.barTrip:null,
    running:running!==false,speed:[1,2,4].includes(speed)?speed:1,
    phases:Array.isArray(state.phases)?state.phases.filter(v=>Array.isArray(v)&&Number.isInteger(v[0])&&v[1]>=0&&v[1]<=1).slice(0,20):[]
@@ -42,6 +43,23 @@ export function barDeliveryFloor(){
  requestStock(p,sleeve,2);advance(p,22);
  pin.stock.autoStage=true;
  orderMaterial(p,pin,16);advance(p,2.42);
+ return p
+}
+// Collect both lots through the normal shop clock. The operator takes
+// over at shift handoff as assembly releases the sleeves to the robot.
+export function packingFloor(){
+ const p=emptyFloor(initial()),s=p.shop;
+ p.name='Outside packing';
+ insert(p,unit('swiss',1));insert(p,unit('mill',2,1));
+ const [lathe,mill]=p.bays;
+ lathe.assembly=true;lathe.target=16;mill.outside=true;mill.target=8;
+ s.line.packer=false;
+ for(const m of p.bays){
+   m.stock.autoStage=true;m.every=0;orderMaterial(p,m,m.outside?8:1,'buy')
+ }
+ advance(p,80);
+ s.line.packer=true;release(s.shipping,lathe.id,lathe.batch);
+ advance(p,6/60);
  return p
 }
 export function sawLoadingFloor(){

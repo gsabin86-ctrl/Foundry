@@ -8,7 +8,7 @@ import {cycles} from './cycles.js';
 import {machineState} from './machine-state.mjs';
 import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
+import {Shops,cameraState,emptyFloor,packingFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell} from './handling.mjs';
@@ -16,6 +16,7 @@ import {controls} from './desk.js';
 import {capacity} from './ops.mjs';
 import icons from './icons.json';
 import {View} from './view.js';
+import {utilityPlan,airX,airZ} from './utility-layout.mjs';
 import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,insert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
 
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
@@ -60,6 +61,7 @@ const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get
     view.receivingView()},
   tools:(...args)=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
     showTools(view,...args)},
+  utilities:traceUtilities,
   watchPacking:i=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
     layers.flow=true;view.setLayers(layers);layersUI();view.packView(i)},
   dock:gate=>{select(null);layers.flow=true;view.setLayers(layers);layersUI();gate?view.runwayView():view.dockView()},
@@ -209,6 +211,7 @@ function supply(){
  const list=packages.map(([hp,f],i)=>`<option value="${i}" ${hp===plan.hp&&f===plan.supply?'selected':''}>${hp} HP · ${f} SCFM</option>`).join('');
  const details=plan.bays.map(m=>`<div class="between"><span>${tag(m)} · ${catalog[m.kind].title}</span><strong>${fmt(air(m))} SCFM</strong></div>`).join('');
  pop('Compressed air',`<p>Compare all cells running at once with compressor delivery at 100 psi. Choose a sample package or enter your own ratings.</p>
+ <button class="lightBtn" type="button" id="airTrace">${icon('Focus')} Trace compressor and air lines</button>
  <label for="preset">Compressor package</label><select id="preset"><option value="-1">Custom ratings</option>${list}</select>
  <div class="pair">${num('hp','Motor HP',plan.hp,2000)}${num('supply','Rated SCFM at 100 psi',plan.supply,9999)}</div>
  ${num('other','Other demand and reserve (SCFM)',plan.other,9999)}
@@ -223,6 +226,7 @@ function supply(){
    $('prediction').innerHTML=`<div class="between"><b>Air demand</b><b>${fmt(r.load)} / ${fmt(+$('supply').value)} SCFM</b></div>${meter(r)}${r.left<0&&r.fit?`<button type="button" class="subtle" id="match">Try ${r.fit[0]} HP · ${r.fit[1]} SCFM example ${icon('ArrowRight')}</button>`:r.left<0?'<p>Enter a custom rating to cover this load.</p>':''}`;
    if($('match'))click('match',()=>{$('preset').value=packages.indexOf(r.fit);$('preset').onchange()})
  };
+ click('airTrace',()=>traceUtilities('air',{x:airX,y:2.21,z:-view.D/2+airZ}));
  $('preset').onchange=()=>{const pair=packages[+$('preset').value];if(pair){$('hp').value=pair[0];$('supply').value=pair[1]}render()};
  for(const id of ['hp','supply','other'])$(id).oninput=()=>{if(id!=='other')$('preset').value=-1;render()};
  render()
@@ -319,7 +323,7 @@ function validateShopName(el,except=-1){
 }
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
- const presets={loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
+ const presets={packing:packingFloor,loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
  const drafts={};
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
@@ -334,7 +338,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="example">Example production line</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="packing">Outside packing · 25 lb cartons</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -348,11 +352,12 @@ function createShop(copy,mode='creative'){
     }
     next.name=name;
     const floor=!copy&&mode==='creative'?$('startWith').value:'';
-    const state=copy?snapshot():{running:!isCareer(next)&&!['bars','reserve','loading','pickup'].includes(floor)};
+    const state=copy?snapshot():{running:!isCareer(next)&&!['bars','reserve','loading','pickup','packing'].includes(floor)};
     if(floor==='bars')state.barTrip=next.bays[0].id;
     if(floor==='loading'||floor==='pickup')state.fixture={type:floor==='loading'?'infeed':'pallets',id:next.bays[0].id};
     switchShop(book.create(next,state));
     if(floor==='bars')toast('Press Play to stay here or Follow delivery to ride along.');
+    if(floor==='packing'){view.packView(-1);persist();toast('Press Play to see eight parts leave in three cartons.')}
     if(floor==='reserve')toast('Open Receiving → Blank reserve to issue 14 blanks or watch the next return.');
     if(floor==='loading')toast('Press Play to watch the forklift load three 12 ft bars onto the rear rack.');
     if(floor==='pickup')toast('Paused at the saw · Press Play to watch the pickup, then select Mill dock.');
@@ -363,7 +368,7 @@ function createShop(copy,mode='creative'){
  if(!copy){
   const update=()=>{
     const floor=mode==='creative'?$('startWith').value:'empty';
-    const min=floor==='library'?260:floor==='example'?100:['pickup','bars','reserve'].includes(floor)?60:40;
+    const min=floor==='library'?260:floor==='example'?100:['pickup','bars','reserve','packing'].includes(floor)?60:40;
     $('newDepth').min=min;
     if(min>40&&+$('newDepth').value<min)$('newDepth').value=min;
     $('newAmps').placeholder=floor==='library'?'Try 600':floor==='example'?'Try 300':presets[floor]?'Try 200':'';
@@ -462,20 +467,20 @@ function dimension(reason){
 }
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
- <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Purple totes leave through Outsourcing. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
+ <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Outside work goes to a shared packer at the purple door. Click Outsourcing to follow a carton. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
  <h3>Blank reserve and buildings</h3><p>Open Receiving → Blank reserve. The forklift returns excess blanks from mill pallets and the saw. Select a matching work order to issue them from their numbered position. A full rack holds up returns. With auto-size on, Creative widens Receiving as needed. Career buildings stay fixed. Open the floor area and choose Price a move to compare the cost, spaces and cash left.</p>
  <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → View CNC bandsaw to watch the forklift set 12 ft stock on the rear rack. Once the forks clear, the rollers feed a bar into the jaws. The vise clamps the bar before the blade descends.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>
- <p>Each customer line gets its own cart dock and packing station. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
+ <p>Each customer line gets its own cart dock and packing station. One seated packer per shift handles outside work by lot. The outside bench uses the same weight, fit and piece limits. At shop scale you see sample picks while the counters track every piece. Zoom in to see individual transfers. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
  <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work as pieces come off each machine. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Drag the timeline to study tool contact. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Robot-tended mills have fences and service gates. Bar feeders remain open. Use the arrows to move between them. Opening a service gate pauses that bay until you close it. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
  <h3>Explore the floor</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
- <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Power compares three independent budgets. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
+ <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Select Utilities above the floor to show power and air lines. Choose one color to isolate it, or open Drops to locate a connection. Power compares three independent budgets. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
  <h3>Project</h3><p><a href="https://cnctoolbase.com/">CNC Toolbase</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
  <h3>Planning assumptions</h3><p>This is a creative layout study. Movement illustrates routes. The order ledger assumes deterministic cycles, scheduled hours and first-check defects. Animations are representative. A missing or full chip hopper pauses its cell. Power and air warnings leave production running. This is a game scenario, unsuitable for sizing services or installing equipment. Clearances, handling accessories and compressor packages are examples. Air totals assume simultaneous demand with no hidden reserve.</p>
  <details><summary>Initial air data and model references</summary>
@@ -496,10 +501,50 @@ async function load(){
  }catch{toast('Cannot open layout. Choose a valid Foundry JSON file.')}
  input.value=''
 }
+const networks={three:['Three-phase','3φ','#ffa628'],single:['Single-phase','1φ','#c48aff'],air:['Compressed air','Air','#21baff']};
+function traceUtilities(key=null,drop=null,exterior=false){
+ modal.close();document.body.classList.remove('drawer');endTour();select(null);
+ if(view.walk)mode(false);
+ layers.air=true;layers.trace=key;view.setLayers(layers);layersUI();
+ if(drop)view.dropView(drop);else view.serviceView(exterior)
+}
+function connections(){
+ const map=utilityPlan(plan),power=capacity(plan).power,air=report(plan);
+ const rows=Object.entries(networks).map(([k,[name,,color]],i)=>{
+   const [load,limit,unit]=i===2?[air.load,plan.supply,'SCFM']:power[i].slice(1);
+   const base=i===2?plan.other:i?plan.shop.base1:plan.shop.base3;
+   const list=map[k].map(({name,load,reserved},j)=>`<button class="between" type="button" data-net="${k}" data-drop="${j}">
+     <span>${icon(reserved?'Settings2':'Focus')}${esc(name)}</span><strong>${fmt(load)} ${unit}</strong></button>`).join('');
+   return `<details class="dropList" ${!layers.trace||k===layers.trace?'open':''}><summary><b style="background:${color}"></b>${name} · ${fmt(load)} / ${fmt(limit)} ${unit}</summary>
+     ${list||'<p>No connected equipment.</p>'}${base?'<p>Other demand · '+fmt(base)+' '+unit+'</p>':''}</details>`
+ }).join('');
+ pop('Utility drops',`<p>Choose a connection to find it on the floor. Ratings are simulated demand at full production.</p>
+ <div class="pair"><button class="lightBtn" type="button" id="goPanel">${icon('Focus')} Wall panel</button><button class="lightBtn" type="button" id="goService">${icon('Focus')} Service entrance</button></div>${rows}`,'Done');
+ click('goPanel',()=>traceUtilities());
+ click('goService',()=>traceUtilities(null,null,true));
+ all('[data-net]').forEach(el=>el.onclick=()=>{const {net,drop}=el.dataset;traceUtilities(net,map[net][+drop])})
+}
 function layersUI(){
  all('[data-layer]').forEach(el=>{const on=layers[el.dataset.layer];el.classList.toggle('active',on);el.setAttribute('aria-pressed',on)});
  const leg=$('legend');leg.hidden=!layers.air&&!layers.access;
- leg.innerHTML=(layers.access?'<span><b style="background:#e0a327"></b>Operator</span><span><b style="background:#336ac2"></b>Service</span>':'')+(layers.air?'<span><b style="background:'+(report(plan).left<0?'#f45632':'#197aff')+'"></b>Air supply · 100 psi</span>':'')
+ const filters=Object.entries(networks).map(([k,[label,short,color]])=>
+   `<button data-trace="${k}" title="Isolate ${label.toLowerCase()}" aria-label="${label}" aria-pressed="${layers.trace===k}"><b style="background:${color}"></b>${short}</button>`).join('');
+ leg.innerHTML=(layers.access?'<span><b style="background:#e0a327"></b>Operator</span><span><b style="background:#336ac2"></b>Service</span>':'')+(layers.air?`
+   <div class="utilityFilter" role="group" aria-label="Utility lines">
+    <button data-trace="" aria-pressed="${!layers.trace}">All</button>${filters}
+    <button id="panelView" title="View wall panel">Panel</button><button id="entryView" title="View the incoming service line">Service</button><button id="utilityDrops">Drops ${icon('ChevronRight')}</button>
+   </div>`:'');
+ if(layers.air){
+   click('panelView',()=>traceUtilities(layers.trace));
+   click('entryView',()=>traceUtilities(layers.trace,null,true));
+   click('utilityDrops',connections);
+   all('[data-trace]').forEach(btn=>btn.onclick=()=>{
+     const key=btn.dataset.trace;
+     layers.trace=key&&key!==layers.trace?key:null;view.syncPipes();view.renderer.shadowMap.needsUpdate=true;
+     all('[data-trace]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.trace===(layers.trace||'')));
+     persist()
+   })
+ }
 }
 function map(x,z,look){
  const c=$('map').getContext('2d'),k=260/Math.max(view.W,view.D);
@@ -600,7 +645,7 @@ function init(){
  });
  view=new View($('scene'),select,add,()=>mode(false),map);
  viewer=cycles({view,click,icon,toast});click('cycles',()=>viewer.open(selected??tour));
- library();restoreShop();click('inbound',()=>desk.panel('stock'));view.update=(t,changed)=>{desk.update(t,changed);liveTour();watchStock()};click('shopClock',()=>desk.panel('time'));click('followLift',()=>follow(!view.following));click('yardReadout',()=>desk.panel(plan.shop.freight.rig?'loads':'reclaim'));
+ library();restoreShop();click('inbound',()=>desk.panel('stock'));click('vendor',()=>desk.panel('pack'));view.update=(t,changed)=>{desk.update(t,changed);liveTour();watchStock()};click('shopClock',()=>desk.panel('time'));click('followLift',()=>follow(!view.following));click('yardReadout',()=>desk.panel(plan.shop.freight.rig?'loads':'reclaim'));
  click('addUtility',()=>utility(-1));click('settings',supply);click('airCard',supply);click('project',shopList);click('floor',dimension);click('trimOne',()=>clearBays());
  click('undo',()=>recall(history,future));click('redo',()=>recall(future,history));click('help',help);
  click('save',save);click('open',()=>$('file').click());$('file').onchange=load;
@@ -610,7 +655,7 @@ function init(){
   el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);view.held[el.dataset.key]=true};
   el.onlostpointercapture=()=>delete view.held[el.dataset.key]
  });
- all('[data-layer]').forEach(el=>el.onclick=()=>{const l=el.dataset.layer;layers[l]=!layers[l];layersUI();view.setLayers(layers)});
+ all('[data-layer]').forEach(el=>el.onclick=()=>{const l=el.dataset.layer;layers[l]=!layers[l];if(l==='air')layers.trace=null;layersUI();view.setLayers(layers)});
  click('plus',()=>view.zoom(1.22));click('minus',()=>view.zoom(1/1.22));click('fit',()=>{endTour();view.fit()});
  click('top',()=>{endTour();view.fit(view.angle<1.56)});click('toggle',()=>{running=!running;playback()});
  click('speed',()=>{speed=speed>=4?1:speed*2;running=true;playback()});

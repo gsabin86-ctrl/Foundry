@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {Box3} from 'three';
+import {Box3,Raycaster,Vector3} from 'three';
+import {Parts,body} from '../src/models.js';
+import {magazineBed} from '../src/cabinetry.js';
 import {turning} from '../src/turning.js';
 import {turningSpec,turningTools,turnSection,profile,pathAt,spindleAngle} from '../src/turning-path.mjs';
 const close=(x,y)=>assert(Math.abs(x-y)<1e-8,x+' vs '+y);
@@ -161,6 +163,31 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  assert(strokes.every(s=>s.through&&s.clear),'Each axial tool must cut through and clear the bar')
 }
 assert.equal(shapes.size,6);
+// Walk past a closed Swiss door at the 1.675 m player eye height. Trace
+// the centre and edges of the sightline through the actual panel and
+// gasket geometry. Labels and the LCD only need a dummy canvas in Node.
+{
+ const m={kind:'swiss',job:0,material:1,stock:{diameter:.5}};
+ class Frame extends Parts {shadow(){} sign(){}}
+ globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+ const enclosure=body(new Frame(),m);
+ delete globalThis.document;
+ enclosure.updateMatrixWorld(true);
+ const spindle=magazineBed(m).spindle,head=turning(m).root.getObjectByName('Headstock');
+ close(head.getWorldPosition(new Vector3()).y,spindle);
+ const eye=1.675,panels=[];
+ enclosure.traverse(o=>{if(o.isMesh)panels.push(o)});
+ for(const x of [-.55,-.16,.25])for(const z of [1.1,1.8,2.56]){
+   const origin=new Vector3(x,eye,z);
+   for(const target of [new Vector3(x,eye+.15,0),new Vector3(x,eye,0),new Vector3(-.16,spindle,0)]){
+     const direction=target.clone().sub(origin);
+     const ray=new Raycaster(origin,direction.normalize(),0,origin.distanceTo(target));
+     const hits=ray.intersectObjects(panels,false);
+     assert(hits.length&&hits.every(h=>h.object.material.isMeshPhysicalMaterial&&h.object.material.opacity<.3),
+       'The Swiss work area must be visible through the closed window from Walk')
+   }
+ }
+}
 // Check the assembled scene graph too. A correct relative depth alone
 // would also pass if the drill slid into a stationary bar.
 for(const job of [0,1,2]){

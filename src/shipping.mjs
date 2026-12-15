@@ -38,6 +38,7 @@ export const lotCapacity=(c,v,m)=>v.dims?cartonCapacity(v.open||cartonFor(c,m),v
 export const splitCartons=(n,capacity)=>Array.from({length:Math.ceil(n/capacity)},(_,i)=>Math.min(capacity,n-i*capacity));
 export const newShipping=()=>({
  limits:limits(),carton:cartonDefaults(),slots:Array(6).fill(null),lots:[],trigger:4,auto:true,request:false,
+ outsource:{lots:[],queue:0,boxes:0,last:null},
  lastCell:-1,time:0,visits:0,sent:0,last:null,turn:0,busy:0,clock:0,inspected:0,released:0
 });
 export const staged=c=>c.slots.reduce((sum,a)=>sum+(a?.count||0),0);
@@ -47,25 +48,33 @@ const packState=()=>({open:null,filled:0,pick:0,close:0,pad:-1});
 const design=m=>m?{kind:m.kind,job:m.job,material:m.material}:null;
 export function accept(s,m,count){
  if(!count)return;
- const c=s.shipping,unitLb=m.unitLb||parts(m);
- let v=c.lots.find(a=>a.id===m.id&&a.batch===m.batch&&a.unitLb===unitLb&&a.inspection===m.inspection&&a.assembly===m.assembly);
+ const c=s.shipping,unitLb=m.unitLb||parts(m),lots=m.outside?c.outsource.lots:c.lots;
+ let v=lots.find(a=>a.id===m.id&&a.batch===m.batch&&a.unitLb===unitLb&&
+   (m.outside||a.inspection===m.inspection&&a.assembly===m.assembly));
  if(!v){
-   v={...packState(),part:design(m),id:m.id,batch:m.batch,unitLb,dims:envelope(m),closed:false,seal:0,inspection:m.inspection,assembly:m.assembly,check:0,hold:0,ready:0};
-   c.lots.push(v)
+   const route=m.outside?{packSize:m.packSize}:{inspection:m.inspection,assembly:m.assembly,check:0,hold:0};
+   v={...packState(),...route,part:design(m),id:m.id,batch:m.batch,unitLb,dims:envelope(m),seal:0,ready:0};
+   lots.push(v)
  }
- s.line.queue+=count;
  v.closed=m.done>=m.target;
- v.check+=count
+ if(m.outside){
+   // Historical vendor counts include everything routed here. Only the
+   // difference between that count and this queue has left the door.
+   v.ready+=count;c.outsource.queue+=count;s.vendor+=count
+ }else{
+   s.line.queue+=count;v.check+=count
+ }
 }
 export function release(c,id,batch){
  for(const v of c.lots)if(v.id===id&&v.batch===batch){c.released+=v.hold;v.ready+=v.hold;v.hold=0}
 }
 // Each customer lane owns a cart dock and one packing position. If its machine
 // goes away the first remaining position clears its lots, one carton at a time.
-export const packingCount=p=>p.bays.reduce((n,m)=>n+Number(!m.outside),0)||(p.shop.line.queue?1:0);
+export const packingCount=p=>p.bays.reduce((n,m)=>n+Number(!m.outside),0)||Number(!!p.shop?.line?.queue);
+export const outsourceActive=p=>!!p.shop?.shipping?.outsource?.queue||p.bays.some(m=>m.outside);
 export const robotPacking=m=>!!m&&!m.outside&&(m.packMode==='robot'||m.packMode!=='person'&&m.auto);
 export const packRobotPrice=24000,packRobotAmps=5;
-export const manualCount=p=>packingCount(p)-p.bays.filter(robotPacking).length;
+export const manualCount=p=>packingCount(p)-p.bays.filter(robotPacking).length+Number(outsourceActive(p));
 export const packSizes={compact:[180,130,90],large:[540,370,430]};
 export function cartonFor(c,m){
  const size=packSizes[m?.packSize],a=c.carton;
@@ -92,6 +101,24 @@ function current(c,lots,m){
  return lots.find(v=>v.pad>=0)||lots.find(v=>v.pick||v.close)||lots.find(v=>pending(c,v,m))||lots.find(v=>v.ready)||lots[0]
 }
 export const stationLot=(c,lanes,i)=>current(c,lotsAt(c,lanes,i),lanes[i]);
+// One person at the outside door. Keep each unfinished carton with its
+// own lot cart and finish available picks before pulling another cart.
+export function outsourceLot(c){
+ const lots=c.outsource.lots;
+ return lots.find(v=>v.pick||v.close)||
+   lots.find(v=>v.open&&pending(c,v,v))||
+   lots.find(v=>v.ready&&!v.open&&lotCapacity(c,v,v))||
+   lots.find(v=>v.ready)
+}
+function assignOutside(o,bays){
+ for(const v of o.lots){
+   const m=bays.find(m=>m.id===v.id&&m.batch===v.batch&&m.outside&&(m.unitLb||parts(m))===v.unitLb);
+   // An orphaned cart can use the editable shop carton if the old
+   // station size was too small. Existing boxes retain their own fit.
+   v.closed=!m||m.done>=m.target;
+   v.packSize=m?.packSize??'shop'
+ }
+}
 // A new pallet has to meet the same weight limits as a partially filled one.
 function overweight(l,v){
  return v.filled*v.unitLb+l.pallet+l.carton>Math.min(l.forks,available(l))+1e-8
@@ -117,6 +144,10 @@ export function packingIssue(s,bays=[]){
      if(destination(s,v)<0)return 'Staging full · waiting for pickup'
    }
  }
+ for(const v of c.outsource.lots)if(v.ready){
+   if(!lotCapacity(c,v,v))return 'Outside processing · part exceeds carton limits';
+   if(!v.open&&!s.line.cartons)return 'Outside processing · out of shipping cartons'
+ }
  return ''
 }
 const completions=new WeakMap();
@@ -128,37 +159,52 @@ function stage(s,v,index){
  a.boxes??=Array(a.count).fill(1);
  a.sizes??=a.boxes.map(()=>sizeOf(cartonDefaults()));
  a.boxes.push(qty);a.sizes.push(sizeOf(v.open));a.count+=qty;v.ready-=qty;
- v.seal=Math.max(0,(v.seal||0)-qty);
  if(v.closed&&!v.check&&!v.ready&&!v.hold)a.final=true;
  c.lastCell=pad;l.packed+=qty;l.queue-=qty;
  if(!completions.has(l))completions.set(l,[]);
  completions.get(l)[index]={pad,qty,dims:v.dims};
- Object.assign(v,{open:null,filled:0,pick:0,close:0,pad:-1})
+}
+function sendOutside(o,v){
+ const {id,batch,unitLb,filled:qty}=v;
+ o.last={id,batch,unitLb,qty,size:sizeOf(v.open)};
+ o.boxes++;o.queue-=qty;v.ready-=qty;
+ // Give other carts a turn at each carton boundary.
+ o.lots.shift();
+ if(v.ready)o.lots.push(v)
 }
 // 'ready' includes the pieces already in the open carton until it physically
-// reaches staging. This keeps the inventory and the career ledger balanced.
+// reaches staging or leaves the outside door. Both routes share the supply
+// of empty cartons but only customer shipments use pads and earn revenue.
 function workBench(s,lots,m,index,left,offShift){
- const c=s.shipping,l=s.line,robot=robotPacking(m);
+ const c=s.shipping,l=s.line,robot=robotPacking(m),outside=index<0;
  const unattended=!robot&&(offShift||!l.packer);
  while(left>1e-8){
-   const v=current(c,lots,m);
+   const v=outside?outsourceLot(c):current(c,lots,m);
    // An already released carton keeps travelling when the shift ends.
-   if(!v?.ready||unattended&&(v.close<sendAt||v.pad<0))return;
-   const cap=lotCapacity(c,v,m);
+   if(!v?.ready||unattended&&(v.close<sendAt||!outside&&v.pad<0))return;
+   const lane=outside?v:m,cap=lotCapacity(c,v,lane);
    if(!cap)return;
    if(!v.open){
      if(!l.cartons)return;
-     v.open={...cartonFor(c,m)};l.cartons--
+     v.open={...cartonFor(c,lane)};l.cartons--
+   }
+   // Keep this cart at the head of the queue until it runs out of work.
+   if(outside&&lots[0]!==v){
+     lots.splice(lots.indexOf(v),1);lots.unshift(v)
    }
    if(closing(v,cap)){
      const sec=sealSeconds(l,robot);
-     if(v.pad<0){
+     if(!outside&&v.pad<0){
        v.pad=destination(s,v);
        if(v.pad<0){v.close=Math.min(sendAt,v.close+left/sec);return}
      }
      const dt=Math.min(left,(1-v.close)*sec);
      v.close+=dt/sec;left-=dt;
-     if(v.close>=1-1e-9)stage(s,v,index)
+     if(v.close>=1-1e-9){
+       if(outside)sendOutside(c.outsource,v);else stage(s,v,index);
+       v.seal=Math.max(0,(v.seal||0)-v.filled);
+       Object.assign(v,packState())
+     }
    }else{
      if(v.filled>=v.ready)return;
      const sec=packSeconds(l,robot),dt=Math.min(left,(1-v.pick)*sec);
@@ -168,26 +214,29 @@ function workBench(s,lots,m,index,left,offShift){
  }
 }
 export function serveDock(s,seconds,benches=1,bays,offSeconds=0){
- const c=s.shipping,l=s.line;
- if(!l.queue&&!c.slots.some(a=>a&&!a.final))return;
+ const c=s.shipping,l=s.line,o=c.outsource;
+ if(!l.queue&&!o.queue&&!c.slots.some(a=>a&&!a.final))return;
  // A final reject, deleted cell or job change can close a previously
  // staged pallet even if no more accepted pieces reach the bench.
  if(bays)for(const a of c.slots)if(a&&!a.final&&
    !bays.some(m=>m.id===a.id&&m.batch===a.batch&&!m.outside&&m.done<m.target)&&
    !c.lots.some(v=>v.id===a.id&&v.batch===a.batch))a.final=true;
- if(!l.queue)return;
+ if(!l.queue&&!o.queue)return;
  if(bays)for(const v of c.lots){
    const m=bays.find(m=>m.id===v.id&&m.batch===v.batch);
    v.closed=!m||m.outside||m.done>=m.target||(m.unitLb||parts(m))!==v.unitLb||m.inspection!==v.inspection||m.assembly!==v.assembly
  }
+ if(bays)assignOutside(o,bays);
  const lanes=benches?packLanes({shop:s,bays:bays||[]}):[];
  const desks=lanes.map((m,i)=>lotsAt(c,lanes,i));
  function pack(dt,off=false){
-   if(dt>1e-8)desks.forEach((lots,i)=>{if(lots.length)workBench(s,lots,lanes[i],i,dt,off)})
+   if(dt<=1e-8)return;
+   desks.forEach((lots,i)=>{if(lots.length)workBench(s,lots,lanes[i],i,dt,off)});
+   if(o.queue)workBench(s,o.lots,null,-1,dt,off)
  }
  let left=seconds;
  // Keep packing previously cleared work. A lab hold freezes the check clock.
- if(climateReady(s))for(const v of c.lots){
+ if(l.queue&&climateReady(s))for(const v of c.lots){
    const cycle=checkSeconds[v.inspection];
    while(v.check&&left>1e-8){
      const dt=Math.min(left,Math.max(0,cycle-c.time));
@@ -308,7 +357,7 @@ export function readShipping(raw,p,validate,flag){
    return {...lot(a),count,boxes:boxes.slice(),sizes:sizes.map(x=>x.slice()),final:flag(a.final??false)}
  });
  const reserved=new Set();
- c.lots=q.lots.map(a=>{
+ function resume(a,outside=false){
    const m=p.bays.find(m=>m.id===a.id&&m.batch===a.batch);
    const dims=a.dims??(m?envelope(m):null);
    if(dims&&(!Array.isArray(dims)||dims.length!==3))bad();
@@ -317,19 +366,37 @@ export function readShipping(raw,p,validate,flag){
      if(!['swiss','turn','mill','five'].includes(part.kind))bad();
      n(part.job,0,2,true);n(part.material,0,3,true)
    }
-   const v={...lane(a),...lot(a),part,open:a.open?readCarton(a.open):null,filled:n(a.filled??0,0,a.ready,true),
-      pick:n(a.pick??0,0,1),close:n(a.close??0,0,1),pad:n(a.pad??-1,-1,5,true),check:n(a.check,0,1e12,true),hold:n(a.hold,0,1e12,true),ready:n(a.ready,0,1e12,true),
+   const route=outside?{packSize:a.packSize}:{...lane(a),check:n(a.check,0,1e12,true),hold:n(a.hold,0,1e12,true)};
+   const v={...route,...lot(a),part,open:a.open?readCarton(a.open):null,filled:n(a.filled??0,0,a.ready,true),
+      pick:n(a.pick??0,0,1),close:n(a.close??0,0,1),pad:n(a.pad??-1,-1,5,true),ready:n(a.ready,0,1e12,true),
       dims:dims?.map(x=>n(x,.001,1e5))??null,closed:flag(a.closed??(!m||m.outside||m.done>=m.target)),seal:n(a.seal??0,0,a.ready,true)};
-   const cap=lotCapacity(c,v,m),dest=c.slots[v.pad];
+   if(outside&&(!v.ready||!v.id||!v.batch||!part||!dims||v.pad>=0||!['shop','compact','large'].includes(v.packSize)))bad();
+   const cap=lotCapacity(c,v,outside?v:m),dest=c.slots[v.pad];
    if(v.filled>cap||v.open&&!cap||!v.open&&(v.filled||v.pick||v.close)||v.open&&!v.ready||
       v.pick&&(v.filled>=v.ready||closing(v,cap))||v.seal&&v.seal<v.filled||
-      v.close&&!closing(v,cap)||v.close>sendAt&&v.pad<0)bad();
+      v.close&&!closing(v,cap)||!outside&&v.close>sendAt&&v.pad<0)bad();
    if(v.pad>=0){
      if(!v.close||reserved.has(v.pad)||dest&&(dest.id!==v.id||dest.batch!==v.batch||dest.unitLb!==v.unitLb||boxCount(dest)>=palletMax))bad();
      reserved.add(v.pad)
    }
    return v
- });
+ }
+ c.lots=q.lots.map(a=>resume(a));
+ // Layouts predating vendor packing have already sent every vendor part.
+ // Do not re-pack those parts or retroactively charge them for cartons.
+ if(q.outsource!==undefined){
+   const a=q.outsource,o=c.outsource;
+   if(!a||!Array.isArray(a.lots)||a.lots.length>1e5)bad();
+   o.lots=a.lots.map(v=>resume(v,true));
+   o.queue=n(a.queue,0,s.vendor,true);o.boxes=n(a.boxes,0,s.vendor-o.queue,true);
+   if(sumLots(o,'ready')!==o.queue||o.lots.filter(v=>v.pick||v.close).length>1||!!o.boxes!==!!a.last)bad();
+   assignOutside(o,p.bays);
+   if(a.last){
+     const {size,qty}=a.last;
+     if(!Array.isArray(size)||size.length!==3)bad();
+     o.last={...lot(a.last),qty:n(qty,1,Math.min(1e5,s.vendor-o.queue-o.boxes+1),true),size:size.map(x=>n(x,1,3000,true))}
+   }
+ }
  if(l.queue!==sumLots(c,'check')+sumLots(c,'ready')+sumLots(c,'hold')||l.packed!==staged(c)+c.sent)bad();
  c.pads=stagingPads(p);
  if(q.last){

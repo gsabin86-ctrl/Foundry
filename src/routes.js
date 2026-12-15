@@ -8,15 +8,15 @@ import {inspectionMachine,workpiece} from './inspection.js';
 import {inspectionProgram,seat} from './probing.mjs';
 export {workpiece} from './inspection.js';
 import {Parts} from './models.js';
-import {ft,center,mx,out,pitch,catalog} from './shop.mjs';
+import {ft,center,mx,out,pitch,catalog,stageX} from './shop.mjs';
+import {packingSpot,vendor} from './pack-layout.mjs';
 import {steps,active,isQC} from './ops.mjs';
-const steel=0x697f92,ink=0x1e3247,snow=0xf3f6f7,red=0xd82c40,violet=0x774ac4;
+const steel=0x697f92,ink=0x1e3247,red=0xd82c40;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const lerp=(a,b,t)=>a+(b-a)*t;
 export {yardWidth as outer} from './handling.mjs';
 export {waste} from './yard.js';
-export const vendor=3.55;
-export const stageX=(i,n)=>(n===5?3.79:3.409)+(i-(n-1)*.5)*1.218;
+export {vendor,stageX};
 function rejectBox(b,x,z){
  b.at(x,z);b.soft(0,.422,-1.032,.926,.825,.713,red);
  b.box(0,.859,-1.032,.891,.075,.713,ink);
@@ -26,7 +26,7 @@ function rejectBox(b,x,z){
  b.sign('HOLD',0,.902,-1.329,.454,.105,'white','#9b2739',0,true)
 }
 export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
- const z=center(p,i),back=-p.depth*ft/2+pitch/2+(m.outside?vendor:0),W=p.width*ft,n=m.route.length;
+ const z=center(p,i),back=-p.depth*ft/2+pitch/2+(m.outside?vendor:0),n=m.route.length;
  const mill=!roundStock(m),offset=mill?beltTime:0;
  const first=m.route.findIndex(isQC),start=mx+catalog[m.kind].w/2+(mill?.36:.305);
  const times=[];let cursor=0,prev=start;
@@ -41,16 +41,18 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
   wall(x,z,program?1.15:1.083,program?1.34:1.147,program?2.39:2.27,m.id);
   if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
  });
- const piece=workpiece(m),pkg=new Parts(),holdPiece=workpiece(m);
- if(m.outside){pkg.soft(0,.188,0,.671,.376,.579,violet);pkg.box(0,.381,0,.711,.056,.616,ink);pkg.box(0,.205,.298,.341,.131,.021,snow)}
-
- const pack=add(pkg.done());add(holdPiece);
+ const piece=workpiece(m),holdPiece=workpiece(m);
+ add(holdPiece);
  if(first>=0)holdPiece.position.set(times[first].x,seat,z-1.032);
  const gate=!m.outside;
  const final=gate?finalProgram(m):null,dwell=final?.duration??0;
  const shared=gate?scene.gateQC:null;
  const travel=(out-prev)/1.72+cursor,atGate=travel+(z-back-gateZ)/1.72,toDoor=travel+(z-back)/1.72+dwell;
- const period=(gate&&m.assembly?toDoor+(2.61-holdZ)/1.72:toDoor+(m.outside?W/2-out:1.56)/1.72)+1.1;
+ // Loose work travels up to the cart. Only the packing station can
+ // release a sealed carton through the outside processing door.
+ const dock=m.outside?packingSpot(p,-1):null;
+ const run=dock?dock.x+.71-out:1.56;
+ const period=toDoor+(gate&&m.assembly?2.61-holdZ:run+(dock?.95:0))/1.72+1.1;
  const lead=.355;
  const total=Math.max(mill?loadTime:0,offset+cursor+1.03);
  const sample=scene.samples[m.id]={
@@ -89,7 +91,7 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
   const waiting=shared?.owner===m.id&&sample.time<atGate+dwell&&!(onShift(p.shop)&&climateReady(p.shop));
   const enabled=active(p.shop,m);
   if(!scene.study&&m.done!==made){
-   if(!enabled&&m.done>made&&gate){
+   if(!enabled&&m.done>made){
      clearing=true;
      if(sample.time<0)sample.time=0
    }
@@ -142,8 +144,9 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    x=v.x;from=v.stop;if(a<from)break;
   }
   if(a>=cursor)x=Math.min(out,prev+(a-cursor)*1.72);
-  o.visible=live&&(m.outside?a<toDoor:a<period-1.1);pack.visible=m.outside&&live&&a>=toDoor&&a<period-1.1;
-  o.position.set(x+Math.max(0,a-toDoor)*1.72,seat,Math.max(back,a<travel?z:z-(a-travel)*1.72));
+  o.visible=live&&a<period-1.1;
+  const distance=Math.max(0,a-toDoor)*1.72;
+  o.position.set(x+Math.min(run,distance),seat,Math.max(back,a<travel?z:z-(a-travel)*1.72)-(dock?Math.max(0,distance-run):0));
   if(mill){
     o.payload.visible=a+offset>=depositTime;
     if(a<0){
@@ -166,7 +169,6 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
     o.position.set(times[first].x,seat,z-1.032*f*f*(3-2*f));
     if(f===1){sample.showHold=false;sample.demo=false;sample.time=0;o.visible=false;clearing=false}
   }
-  pack.position.set(out+1.72*(a-toDoor),.907,back);
   holdPiece.visible=first>=0&&m.held>0&&!sample.showHold;
   for(const v of times)if(v.program){
     const state=live&&!reject&&a>=v.begin&&a<v.stop?v.program.at(a-v.begin):null;
