@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {tendAt,sites,loadTime,beltTime,depositTime,source,millTime,cycleSecond,handlingSeconds,inCycle} from '../src/transfer.mjs';
 import {minimumCycle} from '../src/workpieces.mjs';
-import {millPose,millCutSeconds,millScale} from '../src/mill-path.mjs';
+import {millPose,millCutSeconds,millScale,millProgram} from '../src/mill-path.mjs';
 import {tableDatum} from '../src/transfer.mjs';
 import {seat,top} from '../src/probing.mjs';
 import {catalog,initial,productionLayout,mx,unit,insert} from '../src/shop.mjs';
@@ -139,7 +139,10 @@ for(const kind of ['mill','five']){
      close(at.x,transfer.tcp[0]);close(at.y,transfer.tcp[1]+.02);close(at.z,transfer.tcp[2])
    }
  }
- const seconds=m.cycle/2,live=engine.run(seconds,true,true);
+ // Sample inside a real cutting block. The middle of a cycle can
+ // coincide with a retract or tool exchange on a longer Z stroke.
+ const block=millProgram(m).blocks.find(b=>b.mill);
+ const seconds=13.2+block.start+block.seconds/2,live=engine.run(seconds,true,true);
  assert(live.contact);
  engine.poweredDown=true;
  for(const t of [4,18,29]){
@@ -149,7 +152,7 @@ for(const kind of ['mill','five']){
    assert.equal(tray===0,t===4)
  }
  engine.poweredDown=false;
- const tool=cut.root.getObjectByName('Holder '+live.toolIndex);
+ const tool=cut.root.getObjectByName('Holder '+live.magazine.spindle);
  engine.warmElapsed=450;
  const warm=engine.run(seconds,false,true),angle=tool.rotation.y;
  assert(person.visible&&transfer.loaded&&!door);

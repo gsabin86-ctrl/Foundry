@@ -705,7 +705,7 @@ export class View{
   v.home=()=>{
     if(changer&&!v.service)target.set(x,y,cz);
     Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
-    if(changer&&v.service)Object.assign(v,{angle:.12,yaw:.096})
+    if(changer&&v.service)Object.assign(v,{angle:.14,yaw:.31})
     if(v.gang)Object.assign(v,{angle:-.21,yaw:.87})
   };
   v.home();
@@ -800,14 +800,20 @@ export class View{
  }
  renderStudy(dt){
   const v=this.study,c=this.closeCamera;
-  if(v.playing)v.phase=(v.phase+dt*v.speed/v.duration)%1;
+  if(v.playing){
+    const next=v.phase+dt*v.speed/v.duration;
+    v.part=(v.part||0)+Math.floor(next);
+    v.phase=next%1
+  }
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
   if(v.enclosure&&engine.cover.hatch)v.opening=this.moveDoor(engine,v.opening,dt,Number(!!v.service));
   const frameKey=[phase,v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
-  if(machine||v.enclosure)result=engine.cut.update(phase,phase*v.duration,true);
+  if(machine||v.enclosure)result=engine.cut.findChange?
+    engine.cut.update(phase,phase*v.duration,true,null,null,v.part||0):
+    engine.cut.update(phase,phase*v.duration,true);
   else{
     v.sample.preview(v.j,phase);
     result=v.sample.probe;
@@ -830,13 +836,21 @@ export class View{
   const swiss=machine&&v.service&&engine.cut.partition?{inside:true,x:-.753,z:0,tilt:-.197,yaw:-.462,height:.84}:
     machine?engine.cut.camera?.(phase,v.gang):null;
   if(swiss)target.set(mx+swiss.x,swiss.y??1.247,v.z+swiss.z);
-  // The tool pocket sits in the upper left of the regular cutting view.
+  // Frame the full wheel from its high rim to the arm at full extension.
   // Frame it beside the readout on a wide screen or below it on a phone.
   let changer;
   if(machine&&v.service&&engine.cut.findChange){
-    const edge=this.width>945&&c.aspect>1.29?462:0;
-    const height=edge?Math.max(.55,.96*this.height/(this.width-edge)):.75;
-    target.set(mx-.52-.5*edge*height/this.height,v.m.kind==='five'?1.332:1.214,v.z+.024);
+    const short=this.height<=590,beside=short||this.width>945&&c.aspect>1.29;
+    const edge=short?Math.min(328,this.width*.4):beside?462:0;
+    // Allow for the readout, scrubber and view buttons. Phones in
+    // portrait stack the picture between them, landscape fits beside.
+    const reserved=short?194:beside?282:476;
+    const viewport=Math.max(short?145:210,this.height-reserved);
+    const fit=previewFit(v,c.aspect);
+    const height=Math.max(beside?1.49:1.24,1.5*this.height/(this.width-edge)/fit,1.09*this.height/viewport/fit);
+    const scale=height*fit/this.height;
+    const center=.36+scale*(short?-30:beside?-61:46);
+    target.set(mx-.485-.47*edge*scale,engine.cut.changerY+center,v.z+.024);
     changer={inside:true,height}
   }
   // A steady aisle view keeps the operator in frame while the spindle cuts.

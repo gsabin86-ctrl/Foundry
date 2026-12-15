@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Foundry · Revision AG · Machine shop simulator</title>
+<title>Foundry · Revision AH · Machine shop simulator</title>
 <meta name="color-scheme" content="dark light">
 <script>try{if(localStorage.getItem('foundry-appearance')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
 <style>/*CSS*/</style></head><body>
 <header>
  <button id="sidebarToggle" aria-controls="library" aria-keyshortcuts="Control+B Meta+B"><i data-i="PanelLeft"></i></button>
- <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV AG</small></div>
+ <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV AH</small></div>
  <i class="rule titleRule"></i><button id="project" title="Switch or manage shops"><i data-i="Factory"></i><span id="shopName"></span><i data-i="ChevronDown"></i></button>
  <nav id="mode" aria-label="Shop view">
   <button class="active" id="build" aria-pressed="true"><i data-i="Box"></i>Build</button>
@@ -47,6 +47,9 @@
     <button data-layer="access" title="Show maintenance and operator spaces"><i data-i="Scan"></i>Clearances</button>
     <button data-layer="air" title="Trace three-phase power, single-phase power and compressed air"><i data-i="Wind"></i>Utilities</button>
    </div>
+   <button class="floatCard" id="crewLive" aria-label="Live shift" aria-controls="shiftOverview" aria-expanded="false">
+    <i data-i="CircleUserRound"></i><span>Shift</span><b><span id="shiftCount"></span><span id="idleCount"></span></b>
+   </button>
    <button class="floatCard" id="stats" title="View production board" aria-label="View production board"></button>
  </div>
  <section id="cycleUI" hidden role="region" aria-label="Process preview">
@@ -117,6 +120,22 @@
  <div id="toast" role="status" aria-live="polite" hidden></div>
  <div id="dragTip" hidden></div>
  <div id="inspect" class="floatCard" hidden></div>
+ <section id="shiftOverview" class="floatCard" aria-labelledby="shiftTitle" hidden>
+   <div class="shiftHead">
+    <h2 id="shiftTitle">Live shift</h2>
+    <button id="editTeam"><i data-i="Pencil"></i>Edit team</button>
+    <button id="closeShift" aria-label="Close live shift"><i data-i="X"></i></button>
+   </div>
+   <div id="shiftCounts"></div>
+   <div id="shiftScroll" tabindex="0">
+    <section id="shiftQueue">
+     <h3>Waiting <span id="waitTotal"></span></h3>
+     <div id="shiftWaits"></div>
+    </section>
+    <h3>People <span id="shiftTotal"></span></h3>
+    <div id="shiftWorkers"></div>
+   </div>
+ </section>
  <div id="error" hidden></div>
 </div>
 </main>

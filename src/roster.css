@@ -88,3 +88,88 @@
  #workers small{font-size:11px}
  .crewFields{grid-template-columns:minmax(0,1fr) 90px}
 }
+
+/* Live shift stays independent of the production clock and the roster draft. */
+#form #showShift{color:var(--blue);background:var(--pale);margin-left:auto;margin-right:7px;font-size:13px;gap:6px;padding:6px 10px}
+#showShift svg,#editTeam svg,.shiftWait svg,.shiftLink svg{width:15px;height:15px}
+#hud #layers{min-width:0;overflow-x:auto;scrollbar-width:none}
+#hud #layers button{white-space:nowrap}
+#crewLive,#hud #stats{flex:none}
+#crewLive{position:relative;gap:7px;margin-left:auto;height:41px;color:var(--quiet);font-size:13px}
+#crewLive svg{color:var(--blue)}
+#crewLive b{padding:1px 6px;border-radius:5px;font-variant-numeric:tabular-nums;color:var(--blue);background:var(--pale)}
+#crewLive.hasWait:after{content:"";width:7px;height:7px;position:absolute;top:-2px;right:-2px;background:var(--amber);border-radius:50%;border:2px solid var(--panel)}
+#crewLive:hover,#crewLive[aria-expanded=true]{color:var(--blue);border-color:var(--blue)}
+body.walking #shiftOverview,#stage:has(#shiftOverview:not([hidden])) #inspect{display:none}
+#stage #shiftOverview{
+ position:absolute;z-index:2;right:var(--gap);top:calc(var(--gap) + 54px);
+ width:min(386px,calc(100% - 2 * var(--gap)));max-height:calc(100% - 2 * var(--gap) - 108px);
+ display:flex;flex-direction:column;overflow:hidden;color:var(--fg);background:var(--panel);
+ border-color:var(--bd);box-shadow:0 12px 42px #08141e36;font-size:13px;line-height:1.35;
+}
+.shiftHead{display:flex;align-items:center;gap:6px;padding:11px 10px 9px 16px}
+.shiftHead h2{font-size:17px;margin-right:auto}
+#closeShift{padding:6px;color:var(--muted)}
+#editTeam{color:var(--blue);background:var(--pale);font-size:12px;padding:6px 10px;gap:6px}
+#shiftOverview [data-state]{--tone:var(--muted)}
+#shiftOverview [data-state=working]{--tone:var(--success)}
+#shiftOverview [data-state=idle]{--tone:var(--quiet)}
+#shiftOverview [data-state=walking]{--tone:#3968c4}
+[data-theme=dark] #shiftOverview [data-state=walking]{--tone:#9fc6ff}
+#shiftCounts{display:flex;margin:0 14px 4px;padding:9px 1px;background:var(--tile);border-radius:8px}
+#shiftCounts span{flex:1;display:grid;place-items:center;gap:1px;font-size:12px;color:var(--quiet)}
+#shiftCounts span+span{border-left:1px solid var(--bd)}
+#shiftCounts b{font-variant-numeric:tabular-nums;font-size:18px;color:var(--tone)}
+#shiftScroll{overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:0 14px 8px}
+#shiftScroll h3{display:flex;align-items:center;gap:7px;margin:13px 1px 6px;font-size:13px}
+#shiftScroll h3 span{color:var(--muted);font-size:12px}
+#shiftWorkers:empty:before{content:"Use Edit team to hire your first worker.";display:block;padding:5px 0 12px;color:var(--quiet)}
+.shiftWorker{display:flex;align-items:center;gap:10px;padding:9px 1px}
+.shiftWorker+.shiftWorker{border-top:1px solid var(--bd)}
+.shiftWorker i{border-radius:50%;width:31px;height:31px;flex:none;display:grid;place-items:center;background:var(--raised);color:var(--quiet);font-size:11px;font-weight:650;font-style:normal}
+.shiftWorker>span,.shiftWait>span,#cellWait>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.shiftWorker strong{display:flex;align-items:center;gap:5px;color:var(--tone);font-size:11px;font-weight:600}
+.shiftWorker strong:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#shiftOverview small,#cellWait small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:2px;line-height:1.35}
+#shiftOverview .shiftWait,#cellWait{
+ --tone:var(--amber);display:flex;gap:5px;text-align:left;padding:9px 10px;margin-top:6px;font-size:13px;
+ width:100%;color:var(--tone);background:color-mix(in srgb,var(--tone) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--tone) 26%,transparent)
+}
+#shiftOverview .shiftWait[data-state=walking]{--tone:var(--blue)}
+#shiftOverview .shiftWait[data-state=off]{--tone:var(--muted)}
+#shiftOverview .shiftWait:hover,#cellWait:hover{border-color:var(--tone)}
+.shiftJob,.shiftLink{display:flex;align-items:center;gap:6px}
+.shiftJob em{font-size:11px;font-weight:600;font-style:normal;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+#shiftOverview .shiftDuty,#cellWait .shiftDuty{color:var(--quiet);margin-top:4px}
+.shiftDuty b{color:var(--fg)}
+#cellWait{margin:11px 0}
+.cellCall{display:block}
+.cellCall+.cellCall{border-top:1px solid var(--bd);margin-top:7px;padding-top:7px}
+.shiftLink{margin-top:7px;color:var(--blue);font-size:12px}
+@media(max-width:1280px){
+ #crewLive>span,#idleCount{display:none}
+}
+@media(max-width:680px){
+ #crewLive{width:40px;height:42px}
+ #crewLive b{display:none}
+ #stage:has(#shiftOverview:not([hidden])) :is(#alert,#liftHUD,#legend){display:none}
+ #shiftScroll{padding-inline:12px}
+ #shiftScroll h3{margin-block:8px 4px}
+ #shiftOverview .shiftWait{margin-top:4px;padding:6px 9px}
+ #shiftCounts{padding-block:6px}
+ .shiftWorker{gap:8px;padding-block:5px}
+ .shiftWorker i{width:28px;height:28px}
+ .shiftWorker small{line-height:1.2}
+}
+@media(max-width:440px){
+ #hud #layers{gap:1px}
+ #hud #layers button{padding-inline:clamp(3px,calc(8vw - 26px),8px)}
+}
+@media(max-width:400px){
+ #form #showShift{font-size:12px;padding:5px 7px}
+ #showShift svg{display:none}
+}
+@media(max-height:530px){
+ .shiftHead{padding-block:4px}
+ #shiftCounts{display:none}
+}

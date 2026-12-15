@@ -1,4 +1,4 @@
-# Foundry · Revision AG
+# Foundry · Revision AH
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -38,6 +38,12 @@ In **Shop utilities → Personnel**, select a name and check the responsibilitie
 - The timing strip shows work, walking and paid idle time. Working includes watching an attended cut. The time beside a task is that employee’s work on it. Wait measures how long the task needed someone and nobody was there. Different jobs can wait at the same time. **Shift options → Reset time records** starts a fresh comparison without changing payroll or production.
 - People finish the current operation before walking to the next call. Longer waits get priority among eligible jobs. Workers follow predefined aisles at a nominal 1.35 m/s. Manual oil service takes 60 seconds and checking and topping up a mixed tank takes 90 seconds. These are simulation assumptions. People and vehicles do not dynamically avoid each other.
 
+## Check the live shift
+
+Choose **Shift** beside the production count, or tap the person icon at the top right of the shop floor on a phone. The clock keeps its current speed. The panel lists each worker once and shows their task, walking time, idle location or off-shift status.
+
+The waiting list connects each request to its cell and shows who can answer it. If VM-03 needs blanks and the only saw operator is covering another station, you can see both tasks. Select a wait to review the assignment or the material request. Select **Edit team** to change coverage. A staffing wait also appears in the affected machine’s **Work order** tab.
+
 ## Meet the demo shift
 
 Open **Shop utilities → Personnel** to see everyone assigned to the current shift. Select a name to see the work they cover or change their pay. The starter workshop repeats this crew on its two 12-hour shifts.
@@ -76,9 +82,9 @@ The simulated machine reports its timing to the order. Choosing a different mach
 | Timing on the VF-2 cover plate | Seconds | What it measures |
 | --- | ---: | --- |
 | Cutting | 32.58 | Tool in contact with material |
-| Other moves | 12.11 | Approach, positioning, tool changes and retracts |
+| Other moves | 15.50 | Approach, positioning, tool changes and retracts |
 | Handling | 30.49 | Loading the vise, unloading and returning for stock |
-| **Part to part** | **75.18** | Time between completions with a continuous supply of blanks |
+| **Part to part** | **78.58** | Time between completions with a continuous supply of blanks |
 
 Foundry uses full precision for motion and production. Rounding affects the display only. Older shops keep their stock and counts. A saved machine in the extra wait at the end of an old order advances to its unload or the next cutoff. The second and subsequent parts run from the same program as the first.
 
@@ -207,9 +213,12 @@ Select **VM-03 → Watch cycle → Cutaway** on the example line. Use **Rapid**,
 - **Rapid** shows the current speed of the fastest linear axis and its limit in inches per minute. Long moves reach the limit. Short moves brake earlier. B/C indexing has a separate angular speed.
 - **Rough** shows the actual tool, spindle rpm, programmed feed, axial depth per pass, width and estimated removal in cubic inches per minute. Slotting uses the full cutter width. The model accounts for entry and the overlap as a channel closes.
 - **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z.
-- **Tool change** jumps to the arm swing. Select **Watch changer** for a close-up and **Back to cutting area** to follow the new tool. The arm turns through 180° in 0.50 s within a 2.80 s exchange. The VF-2 plate takes about 3.64 s from the last cut with the end mill to the first cut with the drill. The example mills share a 40-taper double-arm model with timing based on the [Haas UMC-750](https://legacy-aem.haascnc.com/machines/vertical-mills/universal-machine/models/umc-750.html).
+- **Tool change** jumps to the arm swing. For the whole sequence, open **Cutaway → Watch changer** while cutting. You can slow the preview to 0.25× or pause and scrub. Select **Back to cutting area** to follow the new tool.
+- The 30-pocket magazine preselects a tool while the mill cuts. The head rapids to Z home, stops and moves down 25 mm to the change height. The pocket tips down. The arm grips both holders, lowers them clear, turns 180°, seats them and clears the spindle. The pocket tips back up before the wheel selects the next tool.
+- The two-tool jobs alternate matching cutter sets A and B. On the first part, pocket 05 delivers drill T02-A and takes back end mill T01-A. Pocket 15 then presents end mill T01-B for the next part. The highlighted pockets and tool IDs follow the actual holders. The other 27 positions represent stored tools.
+- The example mills use a generic 40-taper mechanism inspired by the [Haas 30+1 side-mount changer](https://www.haascnc.com/productivity/tool-changer/smtc-30-40t.html). The 180° swing takes 0.50 s within a 2.80 s exchange. The VF-2 example reaches 468 mm above stock at home and exchanges at 443 mm. Including the rapids, the last milling cut to first drilling cut takes about 5.42 s. Clearances and motion timings are simulation values.
 
-The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 75.18 seconds. The program ends on the final rapid move back to datum.
+The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 78.58 seconds. The program ends on the final rapid move back to datum.
 
 | Mill class | Simulated XYZ rapid | Reference |
 | --- | ---: | --- |

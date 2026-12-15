@@ -12,6 +12,7 @@ import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
 import {roundStock} from './drive.mjs';
 import {moveDuties} from './task-catalog.mjs';
 import {roster,stationLabel} from './roster.js';
+import {liveShift} from './crew-live.js';
 import {drawing,lengthYield,cycleTimes,retime} from './workpieces.mjs';
 import {outfeedPockets} from './rail.mjs';
 import {trayLayout} from './tray-layout.mjs';
@@ -153,6 +154,8 @@ function finishControls(m,j,icon,flex){
 }
 export function controls(ctx){
  const {icon,num,pop,change,click,toast}=ctx;
+ const shift=liveShift(ctx);
+ ctx.showShift=shift.open;
  let tab='job',lastCell,last=0,autosaved=0;
  const numField=(id,label,v,hi=10000000,lo=0,step=.01)=>num(id,label,v,hi,lo,step);
  const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
@@ -176,6 +179,7 @@ export function controls(ctx){
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
   showTime(true);
+  shift.update();
   if($('cellWorker')&&m)$('cellWorker').textContent=stationLabel(p,m.id);
   const unseated=p.bays.reduce((n,v)=>n+(v.tray?.picks.filter(a=>a.h===false).length||0),0);
   $('partCount').textContent=fmt(s.processed-s.hold-unseated)+' good';
@@ -293,6 +297,7 @@ export function controls(ctx){
        <div class="kicker">${work(s,m)} &nbsp; / &nbsp; ${j[1]}</div><h3>${j[0]}</h3>
        <div class="row sub"><b class="alloy" style="background:${metals[m.material].color}"></b>${metals[m.material].name} · ${seconds(cycleTimes(m).cutting)} cutting</div></div>
        <div id="jobSupply" class="supplyCue"></div>
+       <button id="cellWait" aria-controls="shiftOverview" hidden></button>
        ${printView(m)}
        <div class="cycleReadback">
         <div class="between"><b id="cycleStage"></b><span id="cycleElapsed"></span></div>
@@ -762,5 +767,5 @@ export function controls(ctx){
     `,'Advance time',()=>{const n=structuredClone(p);advance(n,clockStep(n.shop,field('skip')));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
   }
  }
- return {inspect,update,cards,panel,live}
+ return {inspect,update,cards,panel,live,shift}
 }

@@ -728,6 +728,9 @@ input[readonly]{opacity:.72;cursor:default}
 .drawing figcaption{font-size:11px;color:#b5d4ea}
 #cycleCut{font-size:12px;color:#d5e4f1}
 #cycleStock{font-size:12px;color:#8ce4dd}
+@media(max-height:590px){
+ .cycleCaption #cycleStock:not([hidden]){display:block;width:fit-content;border-radius:5px;padding:4px 7px;margin-top:5px;background:#09141ce8}
+}
 @media(max-width:835px){
  #cycleUI #cycleChapters:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr))}
  #cycleUI #cycleChapters button{height:27px;line-height:1.08;white-space:normal}

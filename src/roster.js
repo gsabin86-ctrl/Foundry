@@ -90,6 +90,26 @@ export function roster(ctx,focus){
    assignCrew(p);
    return change(p,ctx.id)
  });
+ // Viewing a shift is read-only, including in older shops. Once the player
+ // edits the draft, leave through the same validated save as "Save team".
+ const shift=document.createElement('button');
+ shift.id='showShift';shift.type='button';
+ shift.innerHTML=icon('CircleUserRound')+'<span>Live shift</span>';
+ $('closeModal').before(shift);
+ let edited=false;
+ function dirty(){
+   edited=true;
+   shift.lastElementChild.textContent='Save & view shift'
+ }
+ $('roster').addEventListener('input',e=>{if(e.target.id!=='crewArea')dirty()});
+ $('roster').addEventListener('click',e=>{
+   if(e.target.closest('#newWorker,#resetCrewTime,#soloCrew,#removeWorker,#clearTasks,.taskGroup button'))dirty()
+ });
+ shift.onclick=()=>{
+   if(edited)$('form').requestSubmit();
+   else $('modal').close();
+   if(!$('modal').open)ctx.showShift()
+ };
  function error(msg){
    const el=$('crewNotice');el.textContent=msg||'';el.hidden=!msg;
    if(msg)el.scrollIntoView({block:'nearest'});

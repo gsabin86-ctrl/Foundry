@@ -51,6 +51,13 @@ export function cycles(ctx){
        r.contact&&r.mrr>0&&'≈ '+fmt(r.mrr)+' in³/min'
      ].filter(Boolean).join(' · '):'Rapid limit '+Math.round(r.rapidIPM)+' ipm';
    const detail=[];
+   if(r.magazine){
+     const {pocket,indexing,incoming,outgoing}=r.magazine;
+     const id=i=>'T0'+(1+i%2)+'-'+(i<2?'A':'B');
+     detail.push('Pocket '+String(pocket).padStart(2,'0')+' / 30',
+       r.exchange!=null?(r.exchange>.5?'Returning '+id(outgoing):'Loading '+id(incoming)):
+       (indexing?'Indexing ':'Next ')+id(incoming))
+   }
    if(r.section&&r.supportMM){
      detail.push(r.sections>1?'Section '+r.section+' of '+r.sections:'Single pass');
      detail.push('Guide support '+fmt(r.supportMM)+' mm')
@@ -92,7 +99,7 @@ export function cycles(ctx){
    const old=view.study;
    const v=view.startStudy(m,j,draw);
    if(old?.m===m&&j>=-2&&j<0&&old.j>=-2&&old.j<0){
-     v.phase=old.phase;v.speed=old.speed;v.playing=old.playing
+     v.phase=old.phase;v.part=old.part;v.speed=old.speed;v.playing=old.playing
    }
    const modes=el('cycleModes');
    modes.replaceChildren();

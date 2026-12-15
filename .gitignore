@@ -52,6 +52,9 @@ checks/*
 !checks/department-people.mjs
 !checks/shared-packer.mjs
 !checks/shift-roster.mjs
+!checks/crew-status.mjs
+!checks/crew-ui.mjs
+!checks/carousel-ui.mjs
 !checks/cross-*.mjs
 !checks/cart-*.mjs
 !checks/carry.mjs

@@ -1,6 +1,7 @@
 // Program X/Y describe the drawing, in mm, with Y away from the operator.
 // Scene +Y is up. All linear axes use the same scale as the stock.
 import {millScale,cutData,flutes,rapidLimit,traverse,removal} from './mill-rates.mjs';
+import {machineSize} from './sizes.mjs';
 export {millScale};
 const rad=Math.PI/180,tau=Math.PI*2,park=112.5,pivot=79;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -109,12 +110,39 @@ function changer(t){
    pocket:-Math.PI/2*(1-motion(.045,.53)+motion(2.27,2.755)),
    manifold:Math.PI/2*(motion(.045,.47)-motion(2.33,2.755))}
 }
+// A 30 + 1 random-pocket magazine. The two-tool jobs alternate identical
+// sister sets A and B. Each pickup leaves the old holder in the vacated
+// pocket, so the next cutter can be called up while the spindle works.
+// Reconstruct from the completed part count to support scrubbing and saves.
+export const pocketCount=30,jobPockets=[4,14,24]; // zero-based, 120° apart
+const pitch=tau/pocketCount,indexSeconds=1.24;
+function magazineAt({first,last,duration},part,time){
+ const change=time<first.end?first:last;
+ const serial=part*2+Number(change===last);
+ const returned=Number(time>change.start+change.seconds/2);
+ const step=serial+returned,spindle=step%4;
+ const slots=jobPockets.map((_,i)=>(spindle+1+(i-step%3+3)%3)%4);
+ const stowed=time>=last.end?2:time>=first.end?1:0;
+ const next=2*part+stowed,slot=next%3;
+ const begin=stowed===2?last.end:stowed?first.end:first.retract-indexSeconds;
+ const span=stowed===2?Math.min(indexSeconds,duration-last.end):indexSeconds;
+ const u=!stowed&&part?1:clamp((time-begin)/span);
+ const pocket=jobPockets[slot],distance=next?pocketCount/jobPockets.length:pocket;
+ const angle=-pitch*(pocket-distance*(1-u*u*(3-2*u)));
+ return {slot,slots,spindle,angle,pocket:pocket+1,indexing:u<1&&time>=begin,
+   incoming:(next+1)%4,outgoing:next%4}
+}
 // Compile the actual block times. The spindle starts during the first
 // positioning move. Every engagement begins at full spindle speed, and
 // the spindle stops at an integral turn before the changer takes over.
 function timeline(m){
  const {paths,holes}=millFeatures(m),speeds=cutData(m,paths[0],holes[0]);
  const blocks=[],motors=[],rapidIPM=rapidLimit(m);
+ // From stock zero, reserve travel below the datum and clearance for
+ // the full head casting and work lights under the enclosure lid.
+ const {h,travel}=machineSize(m),stockY=m.kind==='five'?1.191:1.073;
+ const zHome=Math.min(travel[2]-40,Math.floor((h-stockY-.851-.285)/millScale));
+ const exchangeZ=zHome-25;
  let clock=0,done=0,at={X:0,Y:0,Z:park,B:0,C:0},tool=0;
  const move=(seconds,target,stage,params={})=>{
    if(seconds<=0)return;
@@ -131,13 +159,13 @@ function timeline(m){
  };
  const start=rpm=>motors.push({start:tool?clock-changeSeconds+ungrip:clock,rpm,ramp:.16+rpm/10100});
  const exchange=()=>{
-   // Brake during the final retract and orient while the next pocket
-   // comes down. Restart only after both holders are clear of the arm.
-   const motor=motors[tool],cutEnd=blocks.at(-1).start;
-   const turns=(cutEnd-motor.start)*motor.rpm/60;
+   const motor=motors[tool],retract=clock;
+   const turns=(retract-motor.start)*motor.rpm/60;
    motor.stop=motor.start+Math.ceil(turns)*60/motor.rpm+motor.ramp;
-   move(motor.stop-clock-engage,{},'Orient spindle');
-   move(changeSeconds,{},'Exchange tool',{exchange:true,chapter:tool?null:'Tool change'});
+   rapid({Z:zHome},'Rapid to Z home');
+   move(motor.stop-clock,{},'Orient spindle');
+   rapid({Z:exchangeZ},'Position for tool change');
+   move(changeSeconds,{},'Exchange tool',{exchange:true,retract,chapter:tool?null:'Tool change'});
    tool=1-tool
  };
  const approach=(z,rate,info,xy)=>{
@@ -166,7 +194,7 @@ function timeline(m){
      if(!finish&&slot)rapid({Z:20},'Clear slot',{...info,swept:true})
    }
    done++;
-   rapid({Z:i===paths.length-1?park:20},'Retract spindle')
+   if(i<paths.length-1)rapid({Z:20},'Retract spindle')
  }
  exchange();
  start(speeds.drillRpm);
@@ -182,7 +210,7 @@ function timeline(m){
    feed({Z:pos.Z-c.depth},c.angle?'Drill inclined hole':'Drill blind hole',
      speeds.drill,c.depth+entry,{op:j,plunge:true,chapter:i===0?'Drill':null});
    done++;
-   rapid({Z:park},'Retract spindle')
+   if(i<holes.length-1)rapid({Z:park},'Retract spindle')
  }
  exchange();
  rapid({X:0,Y:0,Z:park,B:0,C:0},'Return to datum');
@@ -190,7 +218,7 @@ function timeline(m){
  // and tool changes count toward elapsed time but not cutting contact.
  const cutting=blocks.reduce((s,b)=>s+(b.plunge||b.mill?b.seconds:0),0);
  const [first,last]=blocks.filter(b=>b.exchange);
- return {blocks,duration:clock,cutting,first,last,motors,rapidIPM,tools:millTools(m)}
+ return {blocks,duration:clock,cutting,first,last,zHome,exchangeZ,stockY,motors,rapidIPM,tools:millTools(m)}
 }
 for(const recipe of Object.values(recipes).flat())for(const c of recipe.paths){
  const rough=c.depth-.35,count=Math.max(1,Math.ceil(rough/(.5*c.diameter)));
@@ -215,10 +243,10 @@ function spindle({start,stop,ramp,rpm},t){
 }
 
 // Retain bool as shorthand for the first job on each machine in test rigs.
-export function millPose(phase,m=false){
+export function millPose(phase,m=false,part=m.done??0){
  if(typeof m==='boolean')m={kind:m?'five':'mill',job:0};
  const spec=millFeatures(m),five=m.kind==='five',u=clamp(phase);
- const {blocks,duration,motors,last,tools,rapidIPM}=millProgram(m),time=u*duration;
+ const program=millProgram(m),{blocks,duration,motors,last,tools,rapidIPM}=program,time=u*duration;
  const s=blocks.find(q=>time<=q.end)||blocks.at(-1);
  const elapsed=time-s.start,t=u===1?1:clamp(elapsed/s.seconds),rapid=u<1&&!!s.motion;
  const mix=rapid?s.motion.linear.at(elapsed):t,tilt=rapid?s.motion.rotary.at(elapsed):t;
@@ -240,5 +268,5 @@ export function millPose(phase,m=false){
    rpm:Math.round(rpm),feedRate,rapid,rapidIPM,ipm:(rapid?s.motion.linear.speed(elapsed)*60:feedRate)/25.4,
    rotaryDps:rapid?s.motion.rotary.speed(elapsed):0,
    docMM:s.docMM||0,widthMM:s.mill?c.diameter:0,mrr:contact?removal(c,s,t):0,
-   change,changeSeconds,exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
+   magazine:magazineAt(program,part,time),change,changeSeconds,exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
 }

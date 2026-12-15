@@ -1,10 +1,11 @@
+import {machineSize} from './sizes.mjs';
 import {sites,tableDatum} from './transfer.mjs';
 import {chapters} from './cut-time.mjs';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
-import {millPose,millProgram,millFeatures,millScale} from './mill-path.mjs';
+import {millPose,millProgram,millFeatures,millScale,pocketCount,jobPockets} from './mill-path.mjs';
 import {flutes} from './mill-rates.mjs';
 import {millStock} from './mill-stock.js';
 import {warmSpindle} from './spindle-warmup.mjs';
@@ -67,18 +68,19 @@ function swarf(b,five,color){
  }
  o.userData.own=true;b.root.add(o)
 }
-function mount(five,color){
+function mount(five,color,columnTop){
  const b=new Parts();
  b.box(0,.624,0,1.37,.091,1.463,graphite);
- b.soft(0,1.53,-.755,.843,1.862,.272,rail);
- b.box(0,1.685,-.603,.728,1.606,.072,graphite);
- // A bank of overlapping stainless Z way covers between two wipers.
- const shutters=new Parts();
- for(let i=0;i<8;i++){
-   const y=.889+i*.197,z=-.547+i*.008;
-   shutters.box(0,y,z,.563,.278,.008,i%2?0x98a4ad:0xa1adb4);
-   shutters.box(0,y-.137,z+.005,.562,.008,.009,graphite);
-   shutters.box(0,y-.13,z+.011,.558,.007,.007,bright)
+ b.soft(0,(columnTop+.599)/2,-.755,.843,columnTop-.599,.272,rail);
+ b.box(0,(columnTop+.882)/2,-.603,.728,columnTop-.882,.072,graphite);
+ // Fit the ways to the enclosure. Fourteen overlapping leaves cover the
+ // complete Z stroke, even at the high change position on the VF-6.
+ const shutters=new Parts(),last=13;
+ for(let i=0;i<=last;i++){
+   const y=.889+i*(columnTop-.14-.889)/last,z=-.567+i*.005;
+   shutters.box(0,y,z,.563,.278,.005,i%2?0x98a4ad:0xa1adb4);
+   shutters.box(0,y-.137,z+.003,.562,.008,.005,graphite);
+   shutters.box(0,y-.13,z+.006,.558,.007,.003,bright)
  }
  const cover=shutters.done().children[0];b.root.add(cover);
  // All three details on each plate move together. Covers telescope over
@@ -89,16 +91,16 @@ function mount(five,color){
    const a=cover.instanceMatrix;
    for(let j=0;j<cover.count;j++){
      const i=Math.floor(j/3),idx=j*16+13;
-     a.array[idx]=heights[idx]+z*Math.min(i/4,(7-i)/3)
+     a.array[idx]=heights[idx]+z*Math.min(i/7,(last-i)/6)
    }
    a.needsUpdate=true
  }
  for(const s of [-1,1]){
-   const x=s*.304;
-   b.box(x,1.62,-.55,.062,1.72,.133,rail);
-   b.box(x,1.62,-.478,.04,1.72,.014,steel);
-   b.box(x-s*.018,1.62,-.469,.007,1.72,.006,bright);
-   for(let j=0;j<14;j++)socket(b,x,.88+.114*j,-.471,.014,'z');
+   const x=s*.304,y=(columnTop+.76)/2,height=columnTop-.76;
+   b.box(x,y,-.55,.062,height,.133,rail);
+   b.box(x,y,-.478,.04,height,.014,steel);
+   b.box(x-s*.018,y,-.469,.007,height,.006,bright);
+   for(let j=0;j<14;j++)socket(b,x,.88+(height-.24)*j/13,-.471,.014,'z');
    b.box(s*.523,1.56,-.637,.376,1.62,.026,0xb4bfc4,0,s*.64);
    b.box(s*.68,1.56,-.754,.023,1.62,.033,graphite,0,s*.64);
    b.box(s*.861,1.56,-.861,.391,1.62,.026,0xc9cfd1,0,s*.49);
@@ -108,8 +110,9 @@ function mount(five,color){
    for(let i=0;i<12;i++)socket(b,s*.306,.719,-.59+.107*i,.014);
    b.box(.829*s,.647,0,.315,.13,1.435,rail,0,0,.37*s);
    for(let i=0;i<17;i++)b.box(.862*s,.68,-.624+.074*i,.19,.025,.023,graphite,0,0,.37*s);
-   b.soft(.91*s,2.07,-.192,.135,.094,1.056,graphite,0,0,.54*s);
-   b.glow(.89*s,2.02,-.192,.098,.017,.994,0xf0faff)
+   const lightZ=s<0?-.39:-.192,length=s<0?.54:1.056;
+   b.soft(.91*s,2.07,lightZ,.135,.094,length,graphite,0,0,.54*s);
+   b.glow(.89*s,2.02,lightZ,.098,.017,length-.062,0xf0faff)
  }
  // The Y saddle carries both X ways and the table.
  const saddle=new Parts(),table=new Parts();
@@ -408,14 +411,97 @@ function holder(profile,teeth){
  edges.scale.setScalar(1/hardware);
  return tool
 }
-// A two-pocket double-arm changer. Both holders are gripped at the
-// flange, lowered clear of the gauge line, interchanged and reseated.
-// Tool lengths share the same offset so the Z reference is continuous.
+// The carousel is viewed from the operator side. The selected pot at
+// six o'clock tips down about its tangential pin to meet the double arm.
+const rotorRadius=.338,rotorPitch=tau/pocketCount;
+let dial;
+function numberRing(){
+ if(!dial){
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+   const g=canvas.getContext('2d');
+   g.translate(512,512);g.scale(1024/.6,1024/.6);
+   g.fillStyle='#192735';g.beginPath();g.arc(0,0,.299,0,tau);g.fill();
+   for(let i=0;i<pocketCount;i++){
+     g.save();g.rotate(-i*rotorPitch);
+     g.fillStyle=jobPockets.includes(i)?'#fdb24d':'#dde8eb';
+     g.fillRect(-.006,.291,.012,.006);
+     g.textAlign='center';g.textBaseline='middle';
+     // Draw at native resolution to keep the type legible at an angle.
+     g.translate(0,.275);g.scale(.001,.001);g.font='bold 22px Arial';
+     g.fillText(String(i+1).padStart(2,'0'),0,0);g.restore()
+   }
+   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+   dial=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})
+ }
+ const ring=new T.Mesh(new T.PlaneGeometry(.6,.6),dial);
+ ring.position.z=-.015;return ring
+}
+function carousel(){
+ const drum=new Parts(),drive=new Parts();
+ drum.tube(0,0,-.055,.748,.046,graphite,'z');
+ drum.tube(0,0,-.036,.74,.019,rail,'z');
+ drum.tube(0,0,-.024,.605,.014,steel,'z');
+ drum.tube(0,0,-.01,.507,.022,graphite,'z');
+ drum.tube(0,0,.002,.487,.014,rail,'z');
+ drum.tube(0,0,.011,.456,.012,0x344553,'z');
+ for(let j=0;j<pocketCount;j++){
+   const a=rotorPitch*j,s=Math.sin(a),c=-Math.cos(a),x=rotorRadius*s,y=rotorRadius*c;
+   drum.tube(.235*s,.235*c,.011,.012,.006,ink,'z');
+   if(j%3===0){
+     drum.fold(s*.174,c*.174,.019,.049,.105,.011,graphite,0,0,a);
+     drum.box(s*.174,c*.174,.025,.036,.093,.003,ink,0,0,a)
+   }
+   // Saddle, hinge pin and front retainer. The three working sockets
+   // are separate animated objects. Spares batch into the disc.
+   drum.box(x,y,-.016,.06,.055,.029,graphite,0,0,a);
+   drum.tube(x,y,-.005,.052,.022,steel,'z');
+   if(jobPockets.includes(j))continue;
+   drum.tube(x,y,.026,.057,.05,0x566875,'z');
+   drum.tube(x,y,.051,.064,.012,rail,'z');
+   drum.tube(x,y,.059,.055,.006,ink,'z');
+   drum.tube(x,y,.068,.055,.011,bright,'z');
+   drum.tube(x,y,.079,.032,.015,steel,'z');
+   drum.tube(x,y,.091,.029,.012,graphite,'z');
+   drum.tube(x,y,.104,.024,.019,steel,'z');
+   const len=.028+.009*(j%4),d=.006+.003*(j%5);
+   drum.tube(x,y,.113+len/2,d,len,j%3?bronze:bright,'z');
+   drum.box(x,y,.116+len/2,d*.33,d+.001,len*.89,rail,0,0,a)
+ }
+ // Fixed servo and center bearing, supported from the back casting.
+ drive.box(0,0,-.344,.219,.243,.441,graphite);
+ drive.tube(0,0,-.119,.312,.045,rail,'z');
+ drive.tube(0,0,-.078,.193,.069,ink,'z');
+ drive.tube(0,0,.016,.246,.028,steel,'z');
+ drive.tube(0,0,.034,.212,.021,graphite,'z');
+ drive.tube(0,0,.046,.176,.009,0x244a66,'z');
+ for(let i=0;i<12;i++){
+   const a=i*tau/12;
+   drive.tube(.114*Math.sin(a),.114*Math.cos(a),.032,.011,.008,ink,'z')
+ }
+ if(globalThis.CanvasRenderingContext2D)drum.root.add(numberRing());
+ if(globalThis.document){
+   drive.sign('F O U N D R Y',0,.018,.051,.135,.027,'#d8eff2','#244a66');
+   drive.sign('30 + 1',0,-.019,.051,.088,.026,'#90e2dc','#132b3b')
+ }
+ const wheel=drum.done();wheel.name='30-pocket carousel';
+ return {wheel,drive:drive.done()}
+}
+function socketPot(pivot){
+ const cup=new Parts();
+ cup.tube(0,0,0,.067,.132,steel,'x');
+ turned(cup.root,[[0,279],[25,279],[25,234],[29,182],[62,182],[65,185],
+   [65,196],[57,198],[57,261],[49,269],[49,299],[0,299]],rail).position.y=-pivot;
+ cup.tube(0,.275-pivot,0,.093,.014,graphite);
+ cup.tube(0,.289-pivot,0,.093,.009,orange);
+ const pot=cup.done();pot.scale.setScalar(hardware);return pot
+}
+// Both holders are gripped at the flange, lowered clear of the gauge
+// line, interchanged and reseated. Tool lengths share the same offset.
 export function tooling(station,m,top){
  const spec=millFeatures(m);
  // Keep the changer axis clear of the full-width spindle casting.
- const home=.1125,reach=.312/hardware,pivot=.306;
- const bay=new Parts(),arm=new Parts(),cup=new Parts();
+ const home=millProgram(m).exchangeZ*millScale,reach=.312/hardware,pivot=.306;
+ const bay=new Parts(),arm=new Parts();
  for(const d of [-1,1]){
    arm.fold(d*(reach/2-.017),0,0,reach-.044,.019,.054,0x355169);
    arm.box(d*(reach/2-.004),.011,0,reach-.093,.004,.037,rail);
@@ -427,58 +513,59 @@ export function tooling(station,m,top){
    }
    arm.box(d*(reach-.039),0,0,.015,.006,.026,steel);
    arm.box(d*(reach-.066),.013,0,.021,.004,.006,orange);
-   // Cheek plates locate the tilting socket on either side of the pin.
-   bay.fold(-reach*2,.382,d*.082,.115,.244,.024,rail);
-   bay.tube(-reach*2,pivot,d*.094,.079,.013,graphite,'z');
-   bay.tube(-reach*2,pivot,d*.101,.051,.009,bright,'z');
-   for(const y of [.415,.462])socket(bay,-reach*2,y,d*.095,.013,'z')
  }
- bay.soft(-reach,.445,0,.141,.296,.206,graphite);
- bay.box(-reach,.598,0,.154,.017,.225,steel);
+ bay.soft(-reach,.372,0,.135,.197,.182,graphite);
+ bay.box(-reach,.468,0,.148,.017,.2,steel);
  bay.box(-reach,.246,0,.088,.108,.087,steel);
  bay.tube(-reach,.189,0,.079,.015,graphite);
+ bay.box(-reach,.396,-.562,.113,.126,1.03,rail);
  arm.tube(0,.085,0,.051,.169,bright);
- cup.tube(0,0,0,.078,.148,steel,'z');
- turned(cup.root,[[0,279],[25,279],[25,234],[29,182],[62,182],[65,185],
-   [65,196],[57,198],[57,261],[49,269],[49,299],[0,299]],rail).position.y=-pivot;
- cup.tube(0,.275-pivot,0,.093,.014,graphite);
- cup.tube(0,.289-pivot,0,.093,.009,orange);
- bay.box(-reach*1.5,.477,0,reach,.117,.127,graphite);
- bay.box(-reach*1.5,.477,-.264,reach-.101,.111,.471,rail);
  arm.tube(0,0,0,.103,.044,graphite);arm.tube(0,-.022,0,.082,.007,steel);
  for(let j=0;j<8;j++)arm.tube(.032*Math.sin(j*tau/8),-.026,.032*Math.cos(j*tau/8),.011,.005,ink);
- const housing=bay.done(),swing=arm.done(),pocket=cup.done(),tools=[holder(spec.paths[0],flutes(m)),holder(spec.holes[0],2)];
- swing.name='Transfer arm';pocket.name='Pivoting tool pocket';
- tools.forEach((tool,i)=>tool.name='Holder '+i);
- // Machine the arm, socket and holders to the same fit. Bridge the
- // reduced tool-change housing back to the enclosure.
- const bracket=new Parts();
- bracket.box(-reach*1.5*hardware,.24,-.386,reach*.36,.057,.306,rail);
- const mount=bracket.done();mount.position.y=top+home;
- station.add(mount,housing,swing,pocket,...tools);
- for(const part of [housing,swing,pocket,...tools])part.scale.setScalar(hardware);
+ const housing=bay.done(),swing=arm.done();
+ swing.name='Transfer arm';
+ const tools=[0,1,2,3].map(i=>{
+   const tool=i%2?holder(spec.holes[0],2):holder(spec.paths[0],flutes(m));
+   tool.name='Holder '+i;return tool
+ });
+ for(const part of [housing,swing,...tools])part.scale.setScalar(hardware);
  housing.position.y=top+home;
  const radius=reach*hardware,hinge=pivot*hardware;
- pocket.position.set(-2*radius,top+home+hinge,0);
+ const {wheel,drive}=carousel();
+ wheel.position.set(-2*radius,top+home+hinge+rotorRadius,0);
+ drive.position.copy(wheel.position);
+ const pots=jobPockets.map(i=>{
+   const a=i*rotorPitch,pot=socketPot(pivot);
+   pot.name='Pocket '+(i+1);
+   pot.position.set(rotorRadius*Math.sin(a),-rotorRadius*Math.cos(a),0);
+   wheel.add(pot);return pot
+ });
+ station.add(wheel,drive,housing,swing,...tools);
  return pose=>{
-   const c=pose.change;
-   const away=c?c.pocket:-Math.PI/2;
-   pocket.rotation.z=away;
+   const {change:c,magazine:mag}=pose;
+   wheel.rotation.z=mag.angle;
    swing.position.set(-radius,top+home+.1415*hardware-(c?.drop||0),0);
-   const before=c?+pose.returning:pose.toolIndex;
-   swing.rotation.y=before*Math.PI+(c?c.arm:Math.PI/2);
-   for(const [j,tool] of tools.entries()){
-     // The incoming tool keeps the half turn it acquired on the arm.
-     // Rotate the waiting holder around the same hinge as its socket.
-     const active=j===pose.toolIndex;
-     tool.rotation.set(0,before*Math.PI+(c?.flip||0)+(active?pose.spin:0),active?0:away,'ZYX');
-     if(c&&c.pocket===0){
-       const k=j===before?1:-1;
+   swing.rotation.y=(mag.outgoing%2)*Math.PI+(c?c.arm:Math.PI/2);
+   const active=tools[mag.spindle];
+   active.position.set(0,top+pose.tip,0);
+   active.rotation.set(0,pose.spin+(mag.spindle%2)*Math.PI,0);
+   pots.forEach((pot,i)=>{
+     const a=jobPockets[i]*rotorPitch,angle=a+mag.angle;
+     const away=c&&mag.slot===i?c.pocket:-Math.PI/2;
+     pot.rotation.set(away,0,a,'ZXY');
+     const tool=tools[mag.slots[i]];
+     tool.rotation.set(away,0,angle,'ZXY');
+     // The holder's tip stays a fixed distance from its pocket hinge.
+     tool.position.set(0,-hinge,0).applyQuaternion(tool.quaternion)
+       .add(wheel.position);
+     tool.position.x+=rotorRadius*Math.sin(angle);
+     tool.position.y-=rotorRadius*Math.cos(angle)
+   });
+   if(c?.drop>0){
+     for(const k of [1,-1]){
+       const tool=tools[k===1?mag.outgoing:mag.incoming];
+       tool.rotation.set(0,(mag.outgoing%2)*Math.PI+c.flip,0);
        tool.position.set(radius*(k*Math.cos(c.flip)-1),top+home-c.drop,-k*radius*Math.sin(c.flip))
-     }else if(active){
-       tool.position.set(0,top+pose.tip,0)
-     }else{
-       tool.position.set(-2*radius+hinge*Math.sin(away),top+home+hinge*(1-Math.cos(away)),0)
      }
    }
  }
@@ -531,7 +618,7 @@ export function milling(m){
  const five=m.kind==='five',base=five?1.112:.994;
  const root=new T.Group(),station=new T.Group(),pivot=new T.Group(),rotor=new T.Group();
  const color=metals[m.material].metal;
- const [frame,saddle,table,extend]=mount(five,color);
+ const [frame,saddle,table,extend]=mount(five,color,machineSize(m).h-.28);
  root.add(station);station.position.set(-.133,0,tableDatum);station.add(frame,saddle);saddle.add(table);table.add(pivot);pivot.add(rotor);
  const vise=fixture(five),dock=sites(m).vise;
  pivot.position.y=base;rotor.add(vise);
@@ -544,11 +631,11 @@ export function milling(m){
  liquid.scale.setScalar(hardware);
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
- const {blocks,duration,first,last}=millProgram(m);
+ const {blocks,duration,first,last,exchangeZ}=millProgram(m);
  const park=millPose(0,m);
- const findChange=u=>[first,last].some(b=>u*duration>b.start&&u*duration<=b.end)?u:(first.start+.01)/duration;
- return {root,duration,findChange,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null){
-   const pose=millPose(phase,m);
+ const findChange=u=>[first,last].some(b=>u*duration>b.retract&&u*duration<=b.end)?u:(first.retract-1.3)/duration;
+ return {root,duration,findChange,changerY:base+top+exchangeZ*millScale,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null,part=m.done??0){
+   const pose=millPose(phase,m,part);
    if(warmElapsed!=null||a?.poweredDown){
      // Lift the spindle and stow the changer. Leave the saved sweep,
      // fixture orientation and held tool intact for the interrupted cut.

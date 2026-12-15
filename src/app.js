@@ -68,7 +68,7 @@ function persist(){
 addEventListener('pagehide',persist);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()});
 let viewer,film;
-const desk=controls({icon,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
+const desk=controls({icon,esc,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
   select,door,doorLabel,preview:(id,j)=>viewer.open(id,j),cell:id=>showCell(id),gate:id=>gate(id),duplicate:(m,i)=>add(m.kind,i,m),walk:()=>mode(true),
   follow:()=>follow(true),
   chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
@@ -229,6 +229,7 @@ function select(id){
    else desk.panel(id);
    return
  }
+ if(id!=null)desk.shift.close();
  document.body.classList.remove('drawer');selected=id;view.select(id);inspector()
 }
 function num(id,label,val,max=999,min=0,step='.01'){
@@ -296,6 +297,7 @@ function utility(index){
 }
 let restoring=false;
 function restoreShop(){
+ desk.shift.close();
  const record=book.current,c=cameraState(record.state);
  plan=record.plan;history=record.history;future=record.future;
  running=c.running;speed=c.speed;view.clock=null;
@@ -709,6 +711,7 @@ function startCinema(){
  view.trayFollow=null;film.start(id);highlightMode('cinema')
 }
 function mode(walk){
+ if(walk)desk.shift.close();
  if(film?.active){film.stop();highlightMode('build')}
  if(view.walk===walk)return;
  if(tour!==null){const id=tour;endTour();if(walk)select(id)}
@@ -814,6 +817,7 @@ function init(){
  addEventListener('keydown',e=>{
    if(film.active||view.cleanUI)return;
    if(e.altKey&&/^Digit[1-9]$/.test(e.code)&&!modal.open&&!view.walk){e.preventDefault();switchShop(Number(e.code.slice(-1))-1);return}
+   if(!modal.open&&e.key==='Escape'&&!$('shiftOverview').hidden){desk.shift.close();return}
    if(modal.open||view.walk||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
    const cmd=e.ctrlKey||e.metaKey;
    if(cmd&&['KeyZ','KeyY','KeyS'].includes(e.code)){
