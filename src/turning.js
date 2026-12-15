@@ -1,7 +1,7 @@
 import {ease} from './transfer.mjs';
 import {chapters} from './cut-time.mjs';
 import {swissPartition} from './swiss-enclosure.js';
-import {rearPost,rearOutlet} from './rear-post.js';
+import {rearCasting,rearPost,rearOutlet} from './rear-post.js';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
@@ -50,9 +50,10 @@ function spindle(q,units){
    b.soft(-.32,.005,.205,.098,.398,.029,iron);
    for(const y of [-.168,-.085,.084,.167])socket(b,-.319,y,.22,.019,'z');
    for(const z of [-.18,.18])for(const y of [-.2,.164])socket(b,-.26,y,z,.017);
-   // The front face of the support carries the bushing and Y2 ways.
+   // The front face carries the bushing and the recessed Y2 bank.
    b.tube(-.251,0,0,.364,.022,iron,'x');
    flange(b,-.24,.153,12,.8);
+   rearCasting(guide,q);
    revolve(guide,0xa9b5bf,[[-.266,.202],[-.227,.202],[-.225,.199],[-.225,.193],[-.204,.193],[-.199,.188],[-.199,.137],[-.202,.134],[-.202,.109]]);
    flange(guide,-.198,.161,12,1.15);
    guide.tube(-.197,0,0,.255,.013,carbon,'x');
@@ -521,6 +522,25 @@ function stock(q,color,units,offset){
  }}
 }
 
+// The subspindle travels over the chip trough. Carry both Z2 ways on
+// one shelf cast into the rear bulkhead, leaving the slats clear below.
+function subspindleMount(b,units,offset,wall){
+ const seat=-.3885*units,front=.495*units;
+ const left=offset+.4*units,width=.595*units,x=left+width/2;
+ const back=wall+.038,depth=front-back;
+ b.fold(left+.106,-.161,wall+.016,.212,.296,.044,iron);
+ for(const dx of [.018,.191])for(const h of [-.035,-.285])
+   socket(b,left+dx,h,back,.017,'z');
+ // A sloped rib under the overhang stops short of the conveyor.
+ b.beam([left+.084,-.249,back],[left+.084,seat-.067,-.177],.127,.047,slate);
+ b.fold(left+.084,seat-.051,(back-.149)/2,.168,.039,-.149-back,iron);
+ b.fold(x,seat-.028,front-depth/2,width,.04,depth,iron);
+ for(const z of [-.483,-.34,-.197])socket(b,left+.133,seat-.031,z,.014,'y');
+ b.fold(x,seat-.004,front-.353*units,width,.008,.702*units,steel);
+ b.fold(x,seat-.026,front+.001,width-.009,.027,.004,slate);
+ for(const side of [-1,1])socket(b,x+side*(width/2-.014),seat-.026,front+.003,.008,'z')
+}
+
 function bed(q,units,offset){
  const b=new Parts(),tray=new Parts(),rails=new Parts(),w=q.swiss?1.941:2.857,d=q.swiss?.504:.765;
  b.soft(0,-.542,-.121,w,.164,2*d-.35,slate);
@@ -557,13 +577,10 @@ function bed(q,units,offset){
    for(const y of [-.21,.246,.344])b.tube(x+.069,y,.032-depth,.012,.013,iron,'z')
  }
  if(q.swiss){
-   // Tie the compact X1 bridge and both Z2 rails to the large bed.
+   // Separate rear mounts for the X1 bridge and Z2 rails.
    b.fold(offset+.012,0,-.326,.084,.133,.484,iron);
    b.fold(offset+.012,0,-.101,.079,.113,.023,slate);
-   for(const z of [-.17,.453]){
-     b.fold(offset+.697*units,-.227,z*units,.089,.34,.028,iron);
-     b.box(offset+.697*units,-.062,z*units,.093,.009,.032,steel)
-   }
+   subspindleMount(b,units,offset,-depth+.027);
    // Two Z2 rails beneath the travelling X2 saddle, behind the pan.
    for(const z of [-.17,.453]){
      rails.box(.697,-.353,z,.595,.071,.061,iron);

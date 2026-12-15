@@ -401,6 +401,29 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  assert(Math.abs(frame.max.x-post.min.x)<.01);
  const center=xyz(main)[1];
  assert(post.min.z>.2*unit&&post.max.z<.58*unit&&post.max.y<center+.16*unit);
+ // Look up from the conveyor at both Z2 rails. Their shared support
+ // belongs under the saddle, with no legs coming down onto the slats.
+ for(const z of [-.17,.453]){
+   const ray=new Raycaster(new Vector3(toX(.697),center-.4,z*unit),new Vector3(0,1,0),0,.4);
+   const [support]=ray.intersectObject(scene.root,true);
+   assert(support&&support.point.y>center-.14&&support.point.y<center-.388*unit,
+     'The subspindle mount must clear the chip conveyor')
+ }
+ // Probe the former way and screw positions above and below the moving
+ // bank. At either end of travel the unused opening shows a flat cover
+ // recessed behind the surrounding wall.
+ function checkPocket(side){
+   const face=(y,z)=>{
+     const ray=new Raycaster(new Vector3(toX(0),center+y*unit,z*unit),new Vector3(-1,0,0),0,.24*unit);
+     const [hit]=ray.intersectObject(scene.root,true);
+     assert(hit,'The Y2 pocket must be closed');
+     return hit.point.x
+   };
+   const wall=face(.25,.382),cover=face(side*.1,.382);
+   assert(cover<wall&&wall<toX(-.145),'Tool block projects through the casting');
+   for(const z of [.277,.487])close(face(side*.1,z),cover)
+ }
+ checkPocket(1);
  assert.equal(bank.length,8);
  for(const [i,tool] of bank.entries()){
    assert.equal(tool.parent,slide);
@@ -475,6 +498,11 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
      close(work.rotation.x,a.subAngle)
    }
  }
+ if(q.rear){
+   const t=q.rear.chamfer.start;
+   scene.update(t/q.duration,t,true);scene.root.updateMatrixWorld(true);
+   checkPocket(-1)
+ }
 }
 // A cold start turns the spindle against a different clock. Neither
 // pausing nor jumping between ramp stages may consume the saved profile.
@@ -503,4 +531,4 @@ for(const kind of ['swiss','turn']){
  assert.deepEqual(scene.update(phase,time,true),live);
  close(work.rotation.x,angle)
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, gang indexing, X2, Y2 and warm restart')
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')

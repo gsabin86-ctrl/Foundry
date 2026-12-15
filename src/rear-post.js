@@ -4,22 +4,39 @@ import {Parts,revolve,socket} from './turning-metal.js';
 const oxide=0x17222b,ink=0x0b1319,slate=0x35424b,steel=0x82909b,
   bright=0xcdd6da,brass=0xd7a260,copper=0xb86e3d;
 
-// Mount the vertical ways directly on the guide casting. Their two gibs
-// sit behind the tool plate, leaving the view through the door clear.
-function ways(b,center){
- b.fold(-.239,0,center,.013,.298,.31,slate);
- b.box(-.232,0,center,.005,.292,.296,ink);
+function bankLayout(stations){
+ const travel=stations[0].y-stations.at(-1).y;
+ return {center:(stations[0].z+stations.at(-1).z)/2,mid:stations[0].y-travel/2,opening:.093+travel/2}
+}
+
+// Continue the fixed wall around the Y2 opening, flush with its rim.
+// The guide flange forms the fourth side, nearest the main spindle.
+export function rearCasting(guide,q){
+ const {center,opening}=bankLayout(q.backStations);
+ const edge=opening+.023,outer=.42,front=center+.18,iron=0x485761;
  for(const side of [-1,1]){
-   const z=center+.105*side;
-   b.box(-.223,0,z,.017,.288,.033,steel);
-   b.box(-.214,0,z,.005,.288,.024,bright);
-   for(let j=-3;j<=3;j++)socket(b,-.212,j*.044,z,.008);
-   for(const y of [-.134,.134])socket(b,-.232,y,center+side*.138,.012);
-   b.box(-.215,side*.136,center,.037,.019,.097,slate);
-   for(const dz of [-.032,.032])socket(b,-.196,side*.136,center+dz,.011)
+   guide.fold(-.203,side*(edge+outer)/2,center,.076,outer-edge,.36,iron);
+   for(const dz of [-.134,.134])socket(guide,-.165,side*(outer-.047),center+dz,.02)
  }
- b.tube(-.22,0,center,.024,.284,steel);
- for(let j=0;j<31;j++)b.tube(-.22,-.134+j*.009,center,.025,.003,slate)
+ guide.fold(-.203,0,front+.098,.076,outer*2,.196,iron);
+ for(const y of [-.34,0,.34])socket(guide,-.165,y,front+.135,.02)
+}
+
+// The ways, ball screw and drive sit behind the sealed back of the
+// pocket. The stationary wipers clear both ends of the bank's stroke.
+function recess(b,center,opening){
+ b.fold(-.228,0,center,.028,2*opening+.042,.357,slate);
+ b.box(-.213,0,center,.005,2*opening,.346,ink);
+ b.box(-.204,0,center,.013,2*opening,.336,oxide);
+ for(const side of [-1,1]){
+   const y=side*(opening+.011);
+   b.fold(-.191,y,center,.052,.022,.357,slate);
+   b.box(-.164,y,center,.004,.02,.352,steel);
+   b.box(-.174,side*opening,center,.018,.004,.34,ink);
+   for(const dz of [-.156,-.052,.052,.156])socket(b,-.162,y,center+dz,.009);
+   b.box(-.191,0,center+side*.175,.052,2*opening,.008,slate);
+   b.box(-.164,0,center+side*.175,.004,2*opening,.008,steel)
+ }
 }
 
 function cartridge(b,y,z){
@@ -92,25 +109,23 @@ function cutter(b,q,station,n){
 export function rearPost(q){
  const base=new Parts(),b=new Parts();
  const {backStations:stations}=q;
- const center=(stations[0].z+stations.at(-1).z)/2,mid=q.rearTool.y/2;
- ways(base,center);
+ const {center,mid,opening}=bankLayout(stations);
+ recess(base,center,opening);
  for(const side of [-1,1]){
-   b.fold(-.203,mid,center+side*.105,.02,.125,.056,slate);
    b.fold(-.165,mid+side*.081,center,.059,.009,.322,steel);
    for(const z of [center-.149,center,center+.149])
      socket(b,-.164,mid+side*.086,z,.009,'y',side)
  }
- b.fold(-.17,mid,center,.049,.162,.33,oxide);
+ b.fold(-.172,mid,center,.051,.162,.33,oxide);
  b.box(-.146,mid,center,.009,.159,.327,steel);
  // The operator sees the split end cap and oil gallery from the aisle.
  const front=center+.166;
- b.fold(-.169,mid,front,.052,.158,.007,slate);
- for(const level of [-.062,0,.062])for(const x of [-.183,-.155])
-   socket(b,x,mid+level,front+.004,.009,'z');
+ b.fold(-.153,mid,front,.022,.158,.007,slate);
+ for(const level of [-.066,0,.066])socket(b,-.153,mid+level,front+.004,.009,'z');
  for(const level of [-.032,.032]){
-   b.tube(-.168,mid+level,front+.005,.024,.004,ink,'z');
-   b.tube(-.168,mid+level,front+.008,.019,.004,brass,'z');
-   b.box(-.168,mid+level,front+.01,.013,.003,.001,oxide)
+   b.tube(-.153,mid+level,front+.005,.018,.004,ink,'z');
+   b.tube(-.153,mid+level,front+.008,.014,.004,brass,'z');
+   b.box(-.153,mid+level,front+.01,.01,.002,.001,oxide)
  }
  stations.forEach((station,i)=>{
    const {y,z}=station;
