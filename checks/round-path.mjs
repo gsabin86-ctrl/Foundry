@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {barDockX,barReserveY,barStand,rackX,rackZ,stockPath,receivingInset} from '../src/drive.mjs';
-import {bayZ,doorZ,gap,home} from '../src/handling.mjs';
+import {bayZ,doorZ,gap,home,pickupRate} from '../src/handling.mjs';
 import {receivingRadius} from '../src/hall.js';
 import {barLength} from '../src/round-bar.js';
 
@@ -36,8 +36,8 @@ for(const depth of [40,41,60,100,420]){
        close(end.x,home);close(end.z,doorZ(p));close(end.l,.06);
        if(width>84&&width!==100&&width!==200||side&&width!==80)continue;
        let out=false,back=false;
-       for(let t=0;t<route.duration;t+=.006){
-         const a=route.at(t),b=route.at(t+1e-6);
+       for(let t=0;t<route.duration;t+=.06*pickupRate){
+         const a=route.at(t),b=route.at(t+1e-5*pickupRate);
          const loaded=t>=route.pick&&t<route.drop;
          if(a.label===b.label){
            const axle=loaded&&['Turning long stock','Squaring to rack','Squaring to aisle'].includes(a.label)?.275:0;

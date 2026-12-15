@@ -19,7 +19,7 @@ try{
  });
  await page.goto(process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href,{waitUntil:'domcontentloaded'});
  await hit('#toggle');
- assert.equal(await el('#revision').innerText(),'REV Q');
+ assert.equal(await el('#revision').innerText(),'REV R');
  await hit('[data-layer=air]');
  const base=await read(),rows=utilityPlan(base.plan);
  await hit('[data-trace=single]');
@@ -52,6 +52,11 @@ try{
  const packing='[data-system=pack]';
  await hit(packing);
  assert.match(await el('#outsideFill').innerText(),/1 \/ 3 packed/);
+ await hit('#tryPack0');await el('#demoPack0 canvas').waitFor();
+ await el('#packSec').fill('10');
+ await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))));
+ assert.equal((await read()).plan.shop.minutes,p.shop.minutes,'Packing preview leaves the shop clock paused');
+ await el('#packSec').fill('26');await hit('#tryPack0');
  await hit('.vendorPack summary');
  await el('#vendorSize2').selectOption('compact');
  assert.match(await el('#vendorLot2').innerText(),/Check fit/);

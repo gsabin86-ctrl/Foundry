@@ -164,7 +164,7 @@ function patrols(p,scene,add,moving,wall,b){
    moving(who.root,o=>{
      o.visible=onShift(s);if(!o.visible){checking[j]=null;return}
      // Finish walking to the nest and gauging one piece before turning
-     // towards another. A slow shop clock mustn't repeat the same check.
+     // towards another. Inspect each sample only once.
      const latest=currentSample(p,j);
      if(checking[j]&&elapsed>=5.4)checking[j]=null;
      const start=!checking[j]&&latest&&latest!==seen;

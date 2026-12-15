@@ -1,5 +1,5 @@
 import {grossPallet,deckSpace,planLoad,occupied,padZ,payload,available,rigBase,cellName,pounds} from './shipping.mjs';
-import {home,binOffset,binZ,stackZ,stackPitch,newFreight,sackPath,gap,mass} from './handling.mjs';
+import {home,binOffset,binZ,stackZ,stackPitch,newFreight,sackPath,gap,mass,readLiftTime} from './handling.mjs';
 import {shipSale} from './career.mjs';
 export {binZ};
 
@@ -42,8 +42,8 @@ function provision(p){
 export const countSacks=f=>f.stacks.reduce((n,a)=>n+a.length,0);
 export const maxSacks=f=>3*f.pads;
 export const threshold=f=>Math.ceil(maxSacks(f)*f.trigger/100);
-export const rigSeconds=10;
-export const yardSpeed=.18;
+// The flatbed schedule and its saved progress are both expressed in seconds.
+export const rigSeconds=60;
 export function vacantPad(f,g){
  const i=f.stacks.findIndex((a,i)=>i<f.pads&&a.length>0&&a.length<3&&a[0].grade===g);
  return i>=0?i:f.stacks.findIndex((a,i)=>i<f.pads&&!a.length)
@@ -199,12 +199,12 @@ export function stepRecovery(p,dt,canDrive){
  if(v&&canDrive){
   const path=sackPath(p,v);
   v.time+=dt;
-  if(!v.picked&&v.time>=path.pick){v.picked=true;f.jobs.shift()}
-  if(v.time>=path.pick+.221)v.clear=true;
-  if(!v.placed&&v.time>=path.place){
+  if(!v.picked&&v.time+1e-9>=path.pick){v.picked=true;f.jobs.shift()}
+  if(v.time+1e-9>=path.clear)v.clear=true;
+  if(!v.placed&&v.time+1e-9>=path.place){
     f.stacks[v.pad].push({grade:v.grade,kg:v.kg});v.placed=true
   }
-  if(v.time>=path.duration)f.move=null
+  if(v.time+1e-9>=path.duration)f.move=null
  }
  if(!r||!canDrive)return;
  const path=schedule(r),before=r.time;
@@ -216,7 +216,7 @@ export function stepRecovery(p,dt,canDrive){
   }
   if(it.type==='bag')f.stacks[r.bags[it.index].col].pop()
  }
- if(r.time>=path.duration){
+ if(r.time+1e-8>=path.duration){
    const c=s.shipping;
    c.last={kind:r.kind,...payload(r,r.limits),cap:available(r.limits),units:r.kind==='customer'?r.pallets.reduce((n,a)=>n+a.count,0):r.grades.length+r.bags.length};
    if(r.kind==='customer'){
@@ -278,7 +278,7 @@ function decodeFreight(raw,p,n,flag){
  if(q.move){
   const a=q.move;
   if(q.rig||s.run||s.line.haul)bad();
-  f.move={...bag(a),id:source(a),pad:n(a.pad,0,f.pads-1,true),level:n(a.level,0,2,true),picked:flag(a.picked),clear:flag(a.clear),placed:flag(a.placed),time:check(a.time,1e4),index:n(a.index,-1,19,true)};
+  f.move={...bag(a),id:source(a),pad:n(a.pad,0,f.pads-1,true),level:n(a.level,0,2,true),picked:flag(a.picked),clear:flag(a.clear),placed:flag(a.placed),time:readLiftTime(raw,check(a.time,1e4)),index:n(a.index,-1,19,true)};
   if(!a.picked&&!f.jobs.length||a.placed&&!a.picked)bad();
   if(!a.placed&&f.stacks[a.pad].length!==a.level)bad();
   if(!a.picked&&!source(a)&&a.id)f.move=null

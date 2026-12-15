@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {gap,home,doorZ,bayZ} from '../src/handling.mjs';
+import {gap,home,doorZ,bayZ,pickupRate} from '../src/handling.mjs';
 import {stockPath,sawLayout,sawStation,flatDrop,flatPickupY,transferDrop,receivingInset,millDock,barLength} from '../src/drive.mjs';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b);
@@ -12,11 +12,11 @@ function load(pose,x,y,z,dir){
 // centre misses the outside end of the 12 ft bar as the driver turns.
 function sweep(path,saw,skid,inbound,info){
  assert([saw.x,saw.z,saw.operatorX,saw.operatorZ].every(Number.isFinite),info);
- const dt=.006;
+ const dt=.06*pickupRate;
  for(let t=0;t<path.duration;t+=dt){
    const p=path.at(t),c=Math.cos(p.a),s=Math.sin(p.a),C=Math.abs(c),S=Math.abs(s);
    // Steering a long bundle pivots the body about its front axle.
-   const b=path.at(t+1e-6);
+   const b=path.at(t+1e-5*pickupRate);
    if(b.label===p.label){
      const axle=inbound&&(p.label==='Turning long stock'||p.label==='Squaring to rack'||p.label==='Aligning with aisle')?.275:0;
      const dX=b.x-p.x+axle*(Math.cos(b.a)-c),dZ=b.z-p.z+axle*(Math.sin(b.a)-s);
@@ -78,7 +78,7 @@ function check(p,m,source,side){
    }else assert.notEqual(spot.z,saw.loadZ);
    // Keep both forks square until their 1.90 m tips clear the bundle.
    let clear=false;
-   for(let t=path.drop;t<path.duration;t+=.004){
+   for(let t=path.drop;t<path.duration;t+=.04*pickupRate){
      const a=path.at(t);
      close(Math.cos(a.a),-1);close(a.z,spot.z);
      assert(!a.index,info+' · infeed moved before forks cleared');

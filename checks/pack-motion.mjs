@@ -3,11 +3,8 @@ import {initial,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance,active} from '../src/ops.mjs';
 import {accept,release,packLanes,stationLot,outsourceLot,lotCapacity,checkSeconds,staged} from '../src/shipping.mjs';
-import {pickupRate} from '../src/handling.mjs';
-import {yardSpeed} from '../src/freight.mjs';
-import {packingSpot} from '../src/pack-layout.mjs';
 import {packingBox} from '../src/packing-tray.js';
-import {packingTime,packingMotion} from '../src/pack-motion.mjs';
+import {packingMotion,center,origin} from '../src/pack-motion.mjs';
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' vs '+b);
 const modes=['robot','person','outside'];
@@ -17,7 +14,7 @@ function bench(mode,backlog=0){
  const m=p.bays[0],outside=mode==='outside',robot=mode==='robot';
  c.auto=false;m.outside=outside;
  m.packMode=robot?'robot':'person';
- const eye=packingSpot(p,outside?-1:0),lanes=packLanes(p);
+ const lanes=packLanes(p);
  const lot=()=>outside?outsourceLot(c):stationLot(c,lanes,0);
  if(backlog){
    // Build a real queue by releasing an inspected lot from assembly.
@@ -29,45 +26,35 @@ function bench(mode,backlog=0){
    }
    assert.equal(lot().ready,backlog)
  }
- return {p,m,s,c,eye,robot,outside,lot,duration:robot?2.8:4}
-}
-
-// Mirror the floor's 1× render loop. Switch between ordinary production,
-// forklift and flatbed time, then sample the pose after the inventory step.
-function watch({p,m,c,eye,robot,outside,lot,duration}){
- const sample=packingMotion(robot);
- let time=0,previous=0,key,box;
- sample(time,true,lot());
- return (dt,rate,close=true)=>{
-   const minutes=packingTime(p,dt*rate,dt,close?eye:{x:0,z:0},2);
-   assert(minutes>=0&&minutes<=dt*rate+1e-9);
-   if(!close)near(minutes,dt*rate);
-   advance(p,minutes);
+ let key,box;
+ function tick(dt,speed=1){
+   const start=s.minutes;
+   advance(p,dt*speed/60);
+   near((s.minutes-start)*60,dt*speed);
    const v=lot();
    if(v?.open&&key!==v.open){
      key=v.open;
-     box=packingBox(key,v.dims,lotCapacity(c,v,outside?v:m),v.part)
+     box=packingBox(key,v.dims,lotCapacity(c,v,outside?v:m),v.part,outside)
    }
-   time+=dt;
-   const stroke=sample(time,true,v,box),u=stroke?.u??0;
-   assert(u>=0&&u<1);
-   // Even a frame that finishes the return stroke and starts another pick
-   // has only one frame's movement available.
-   const moved=u-previous+(u<previous-1e-8?1:0);
-   assert(moved<=dt/duration+1e-7,'Motion jumped from '+previous+' to '+u+' in '+dt+' s');
-   previous=u;
-   if(stroke&&stroke.open===key){
-     assert.deepEqual(stroke.target,box.target(stroke.index));
-     assert.deepEqual(stroke.pieceSize,box.pieceSize)
+   const pose=packingMotion(v,box);
+   assert.equal(!!pose,!!v?.pick);
+   if(pose){
+     assert.equal(!!pose.piece,v.pick<.76);
+     if(v.pick>=.235&&v.pick<.76)assert.deepEqual(pose.piece,pose.point);
+     if(v.pick>=.72&&v.pick<=.788){
+       const [x,y,z]=box.target(v.filled);
+       near(pose.point[0],center+x);near(pose.point[1],origin+y);near(pose.point[2],z)
+     }
    }
-   return {v,stroke,minutes}
+   return {v,pose}
  }
+ return {p,m,s,c,tick,outside,duration:robot?2.8:4}
 }
 
-// QC release and the first vendor cut can occur a fraction of a second
-// before a tick. The rest of a compressed tick must not consume the pick.
+// Idle time and changing the multiplier have no effect on the next pick.
 for(const mode of modes){
- const b=bench(mode),{p,m,s,c,outside,duration}=b;
+ const {p,m,s,c,tick,outside,duration}=bench(mode);
+ for(const speed of [1,2,0,4,1])assert.equal(tick(1,speed).pose,null);
  if(outside){
    m.target=1;m.stock.received=m.stock.local=1;
    m.seconds=m.cycle-.073;
@@ -77,101 +64,68 @@ for(const mode of modes){
    advance(p,(checkSeconds.cmm-.073)/60);
    assert.equal(c.inspected,0)
  }
- const tick=watch(b),first=tick(.05,1);
- near(first.minutes*60,.073);
+ assert.equal(tick(.05).pose,null);
+ assert.equal(c.inspected,0);if(outside)assert.equal(m.done,0);
+ const first=tick(.023);
  assert.equal(first.v.ready,1);
  assert.equal(first.v.filled,0);
  assert.equal(c.inspected,Number(!outside));
- assert.equal(first.stroke,null);
- const next=tick(.05,pickupRate);
- near(next.stroke.u,.05/duration);
- near(next.v.pick,next.stroke.u)
+ assert.equal(first.pose,null);
+ near(tick(.05).v.pick,.05/duration)
 }
 
-// A busy desk stays at the same visible tempo across clock changes, even
-// for a saved shop with its simulated packing time set to the minimum.
+// A pause freezes the exact pose. The next frame applies only its own
+// selected multiplier, even when a backlog is ready to pack.
+for(const mode of modes){
+ const {tick,duration}=bench(mode,7);
+ near(tick(duration*.25).v.pick,.25);
+ const {v,pose}=tick(duration*.125,2);
+ near(v.pick,.5);assert(pose.point[1]>pose.rim);
+ assert.deepEqual(tick(60,0).pose,pose);
+ near(tick(duration*.0625,4).v.pick,.75);
+ assert.equal(tick(duration*.02).pose.piece,null);
+ assert.equal(tick(duration*.23).v.filled,1)
+}
+
+// Check elapsed time through two complete seals and seven transfers.
+// Saved shops may run as low as 1 s per carton, with a 0.75 s pick.
 for(const mode of modes)for(const seconds of [26,1]){
- const b=bench(mode,7),{s,c,outside}=b,tick=watch(b);
+ const {s,c,tick,outside,duration}=bench(mode,7);
  s.line.packSec=seconds;c.carton.pieces=3;
- const cartons=s.line.cartons;
- let count=0;
- for(let i=0;i<1800&&count<7;i++){
-   const dt=[1/60,.087,1/30][i%3],rate=[1,pickupRate,1,yardSpeed][i%4];
-   const {v,stroke}=tick(dt,rate);
+ const cartons=s.line.cartons,pick=seconds===1?.75:duration;
+ const total=7*pick+2*(seconds-pick);
+ let elapsed=0;
+ for(let i=0;elapsed<total-1e-8;i++){
+   const speed=[1,2,1,4][i%4],dt=Math.min([1/60,.087,1/30][i%3],(total-elapsed)/speed);
+   elapsed+=dt*speed;
+   const {v}=tick(dt,speed);
    const sent=outside?c.outsource.boxes*3:staged(c);
-   count=sent+v.filled;
-   near(stroke?.u??0,v.pick);
-   if(stroke)assert.equal(stroke.index,v.filled)
+   near((sent+v.filled+v.pick)*pick+(sent/3+v.close)*(seconds-pick),elapsed)
  }
- assert.equal(count,7);
  assert.equal(s.line.cartons,cartons-3);
- assert.equal(outside?c.outsource.queue:s.line.queue,1)
+ assert.equal(outside?c.outsource.queue:s.line.queue,1);
+ const {v,pose}=tick(1);
+ assert.equal(v.filled,1);assert.equal(pose,null)
 }
 
-// The robot can run through the night, but a frozen CMM clock should
-// not keep clamping every frame to the same millisecond before release.
+// A held CMM and an absent packer pause only the affected work.
 for(const hold of ['climate','shift']){
- const b=bench('robot'),{p,s,c,m}=b;
+ const {p,s,c,m,tick}=bench('robot');
  m.inspection='cmm';m.done=s.processed=1;accept(s,m,1);
  const seconds=checkSeconds.cmm-.001;
  advance(p,seconds/60);
  if(hold==='climate')s.qc.hvac=false;
  else {s.shifts=1;s.shiftHours=8;s.minutes=480}
- const tick=watch(b);
- for(let i=0;i<3;i++){
-   near(tick(.05,1).minutes,.05);
-   near(c.time,seconds);
-   assert.equal(c.inspected,0)
- }
+ assert.equal(tick(1).pose,null);
+ near(c.time,seconds);
+ assert.equal(c.inspected,0)
 }
-
-// An unavailable packer leaves the ledger untouched and does not slow
-// the shop. On return, resume the partially completed pick.
 for(const mode of ['person','outside']){
- const {p,m,s,c,eye,lot}=bench(mode,2);
- advance(p,1/60);
- const v=lot(),sample=packingMotion(false);
- const box=packingBox(v.open,v.dims,lotCapacity(c,v,m),v.part);
- near(sample(0,true,v,box).u,.25);
+ const {s,tick}=bench(mode,2);
+ near(tick(1).v.pick,.25);
  s.line.packer=false;
- near(packingTime(p,.05,.05,eye,2),.05);
- advance(p,1);
- assert.equal(sample(1,false,v,box),null);
- near(v.pick,.25);
+ near(tick(60).v.pick,.25);
  s.line.packer=true;
- advance(p,packingTime(p,.05,.05,eye,2));
- near(sample(1.05,true,v,box).u,.25+.05/4)
+ near(tick(.05).v.pick,.25+.05/4)
 }
-
-// Overview and close-up can alternate during a transfer. The visual
-// stroke must finish smoothly, without replaying all skipped pieces.
-for(const mode of modes){
- const b=bench(mode,96),{lot,duration}=b,tick=watch(b);
- let elapsed=0,midStroke=false;
- for(let i=0;i<600&&lot().filled<96;i++){
-   const dt=[.087,1/30,.062,1/60][i%4];
-   const {stroke}=tick(dt,i%5?1:yardSpeed,i%2===0);
-   elapsed+=dt;
-   if(stroke?.u>.45&&stroke.u<.55)midStroke=true
- }
- assert.equal(lot().filled,96);
- assert(elapsed<96*duration/10&&midStroke);
- for(let i=0;i<=duration*30;i++)tick(1/30,1);
- assert.equal(tick(.05,1).stroke,null);
- assert.equal(lot().filled,96)
-}
-
-// Zoom in after a compressed frame in the middle of a pick. The sampled
-// transfer can finish first. Subsequent picks must converge on the actual
-// pocket and release time rather than staying permanently out of phase.
-for(const mode of modes){
- const b=bench(mode,96),tick=watch(b),frames=Math.round(30*b.duration);
- for(let i=0;i<29;i++)tick(1/30,1,false);
- for(let i=0;i<3*frames;i++){
-   const {stroke,v}=tick(1/30,1);
-   if(i<2*frames)continue;
-   near(stroke?.u??0,v.pick);
-   if(stroke)assert.equal(stroke.index,v.filled)
- }
-}
-console.log('PASS · packing motion at QC release, vendor arrival, backed-up benches, carton changes and alternating shop clocks');
+console.log('PASS · real-time packing at QC and vendor release, idle, pause, changing speeds, holds and carton changes');

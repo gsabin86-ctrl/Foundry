@@ -1,8 +1,10 @@
 import {sackSize} from './shipping.mjs';
 // Coordinates in metres. The same path and event times drive the scene and the mass ledger.
 export const yardWidth=20.6, pitchM=6.096, home=-9.91, road=-8.15, binOffset=9.357, pickup=-.796, gap=1.319;
-// During pickups the shop clock advances 6 simulated seconds per real second at 1×.
-export const pickupRate=.1;
+// Routes are authored in seconds. Their events and elapsed time use shop minutes.
+export const pickupRate=1/60;
+// Earlier saves counted six shop seconds for each second of forklift travel.
+export const readLiftTime=(raw,time)=>raw.shop.liftTimeVersion===undefined?time/6:time;
 export const bagX=pickup-1.74,stackPitch=1.155,stackZ=i=>8.38+i*1.613;
 const half=Math.PI/2;
 export function newFreight(){
@@ -21,7 +23,7 @@ export const binZ=(grade,slots)=>[-5.86,-2.68,2.68,5.86][slots?.[grade]??grade];
 export const yardZ=(p,j)=>doorZ(p)+binZ(j,p.shop.freight?.binSlots);
 export const mass=n=>Math.round(n*1000)/1000;
 export const defaultBin=()=>({kg:0,shipped:0,cap:750,loads:0,sealed:0,bagSales:0,oilL:0,mixL:0,trips:0});
-export const truckState=()=>({run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
+export const truckState=()=>({liftTimeVersion:1,run:null,parked:[],feed:0,delivery:0,dispatch:480,truckClock:0});
 export const binFields=()=>({press:false,hopper:0,sack:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
 export const robotCell=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
@@ -55,6 +57,7 @@ export function readHandling(src,shop,raw,p,n,flag){
  const modern=raw.version>=3;
  const checked=(x,hi=1e12)=>{n(x,0,hi);return x};
  Object.assign(shop,truckState());
+ if(src.liftTimeVersion!==undefined&&src.liftTimeVersion!==shop.liftTimeVersion)throw Error('Unknown forklift timing format');
  shop.bins.forEach((b,i)=>{
   const o=modern?src.bins[i]:defaultBin();
   for(const k of ['sealed','bagSales','oilL','mixL','trips'])b[k]=checked(o[k])
@@ -80,7 +83,7 @@ export function readHandling(src,shop,raw,p,n,flag){
  shop.parked=src.parked.map(o=>({grade:n(o.grade,0,3,true),kg:checked(o.kg)}));
  if(src.run){
    const r=src.run;
-   const v={id:n(r.id,0,1e8,true),grade:n(r.grade,0,3,true),kg:checked(r.kg),time:checked(r.time,2000),picked:flag(r.picked),dumped:flag(r.dumped),placed:flag(r.placed)};
+   const v={id:n(r.id,0,1e8,true),grade:n(r.grade,0,3,true),kg:checked(r.kg),time:readLiftTime(raw,checked(r.time,2000)),picked:flag(r.picked),dumped:flag(r.dumped),placed:flag(r.placed)};
    if(v.dumped&&!v.picked||v.placed&&!v.dumped)throw Error('Inconsistent trip');
    const source=p.bays.find(m=>m.id===v.id&&!m.press&&m.material===v.grade);
    // If a cell is replaced while its load is out, finish that same trip and
@@ -89,7 +92,7 @@ export function readHandling(src,shop,raw,p,n,flag){
    else if(v.picked&&!v.placed){
      const prev=pathFor(p,{id:r.id,grade:v.grade}),stage=pathFor(p,{id:0,grade:v.grade});
      const time=v.dumped?Math.min(stage.place,stage.dump+Math.max(0,v.time-prev.dump)):
-       Math.max(stage.pick,Math.min(stage.dump-.001,stage.dump-(prev.dump-v.time)));
+       Math.max(stage.pick,Math.min(stage.dump-.01*pickupRate,stage.dump-(prev.dump-v.time)));
      shop.run={...v,time,id:0}
    }
    if(shop.run&&shop.run.id===0&&!shop.run.picked&&!shop.parked.length)throw Error('Missing staged load');
@@ -159,7 +162,7 @@ function route(p,id,grade,bag=null){
   drive(lane,door+bend,'Returning from storage');
   turn(bend,half,1,'Returning from storage');
   drive(home,door,'Entering chip door');
-  const trip={pick,place,duration:t,x,z,at(time){
+  const trip={pick,clear:pick+2.21*pickupRate,place,duration:t,x,z,at(time){
     const span=spans.find(q=>time<q.stop)||spans.at(-1);
     return {...span.at(clamp((time-span.start)/(span.stop-span.start))),label:span.label}
   }};
@@ -218,13 +221,13 @@ export function handleTick(p,dt){
  if(!v)return;
  const track=pathFor(p,v),m=p.bays.find(m=>m.id===v.id);
  v.time+=dt;
- if(v.time>=track.pick&&!v.picked){
+ if(v.time+1e-9>=track.pick&&!v.picked){
    v.kg=m?m.hopper:s.parked.shift().kg;v.picked=true;
    if(m){m.hopper=0;m.age=0;m.waiting=false}
  }
- if(v.time>=track.dump&&!v.dumped){
+ if(v.time+1e-9>=track.dump&&!v.dumped){
    const b=s.bins[v.grade];b.kg=mass(b.kg+v.kg);b.trips++;v.dumped=true
  }
- if(v.time>=track.place)v.placed=true;
- if(v.time>=track.duration)s.run=null
+ if(v.time+1e-9>=track.place)v.placed=true;
+ if(v.time+1e-9>=track.duration)s.run=null
 }

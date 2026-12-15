@@ -1,0 +1,93 @@
+// Drive the actual bundled animation loop with known frame intervals. This
+// keeps a slow GPU or an irregular frame rate from changing the test result.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
+import {packingSpot} from '../src/pack-layout.mjs';
+import {clock} from '../src/ops.mjs';
+
+const {chromium}=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+const url=process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href;
+const near=(a,b,why)=>assert.ok(Math.abs(a-b)<1e-6,why+' expected '+b+', got '+a);
+const errors=[];
+async function open(plan,state){
+ const page=await browser.newPage({viewport:{width:1440,height:940},serviceWorkers:'block'});
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(({plan,state,shelfKey})=>{
+   localStorage.setItem(shelfKey,JSON.stringify({active:0,shops:[{plan,state}]}));
+   let time=0,queue=[];
+   window.requestAnimationFrame=f=>queue.push(f);
+   window.tick=ms=>{
+     time+=ms;
+     const batch=queue;queue=[];
+     for(const f of batch)f(time)
+   }
+ },{plan,state,shelfKey});
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+ let seconds=plan.shop.minutes*60,rate=state.speed||1,paused=false,hidden=false;
+ async function step(ms,control=''){
+   const data=await page.evaluate(({ms,control,shelfKey})=>{
+     if(control==='hide'||control==='show'){
+       Object.defineProperty(document,'hidden',{configurable:true,value:control==='hide'});
+       document.dispatchEvent(new Event('visibilitychange'))
+     }else if(control)document.getElementById(control).click();
+     window.tick(ms);
+     window.dispatchEvent(new Event('pagehide'));
+     const {active,shops}=JSON.parse(localStorage.getItem(shelfKey));
+     return {shop:shops[active].plan.shop,label:document.querySelector('#shopClock').textContent,
+       speed:document.querySelector('#speed').textContent}
+   },{ms,control,shelfKey});
+   if(control==='speed')rate=rate===4?1:rate*2;
+   if(control==='toggle')paused=!paused;
+   if(control==='hide'||control==='show')hidden=control==='hide';
+   if(!paused&&!hidden)seconds+=ms*rate/1000;
+   near(data.shop.minutes*60,seconds,'Production clock after '+(control||ms+' ms'));
+   assert.equal(data.label,clock({minutes:seconds/60},true),'Displayed time');
+   assert.equal(data.speed,rate+'×');
+   assert.deepEqual(errors,[]);
+   return data.shop
+ }
+ await step(0);
+ return {step,close:()=>page.close()}
+}
+try{
+ const p=sawLoadingFloor();
+ const {step,close}=await open(p,{running:true,fixture:{type:'infeed',id:p.bays[0].id}});
+ for(const ms of [16,81,29,374,500])await step(ms);
+ const driving=await step(5000,'followLift');
+ near(driving.line.haul.time*60,6,'Forklift approaching vendor');
+ assert.ok((await step(11000)).line.haul.picked);
+ assert.ok((await step(27000,'followLift')).line.haul.placed);
+ assert.equal((await step(12000)).line.haul,null);
+ const idle=await step(10000);
+ assert.equal(idle.line.haul,null);
+ assert.ok(idle.line.sawId,'Saw working while lift is parked');
+ near(idle.minutes*60,186,'One shop second per second across pickup, drop, parking and idle');
+ await step(1000,'plus');
+ await step(1250,'speed');
+ await step(1500,'speed');
+ await step(1000,'speed');
+ await step(30000,'toggle');
+ await step(500,'followLift');await step(1000,'followLift');
+ await step(0,'toggle');await step(1000);
+ await step(1000,'hide');await step(90000);await step(0,'show');await step(1000);
+ await close();
+ console.log('PASS 1× pickup, drop, parked saw, camera changes, manual 2× and 4×, pause and hidden tab');
+ const floor=packingFloor(),spot=packingSpot(floor,-1);
+ const pack=await open(floor,{running:true,target:[spot.x,1.17,spot.z],scale:20});
+ const picking=await pack.step(1000);
+ near(picking.shipping.outsource.lots[0].pick,.75,'Hand pick');
+ near(picking.shipping.lots[0].pick,.5,'Robot pick');
+ await pack.step(9000);
+ const loading=await pack.step(70000);
+ assert.equal(loading.freight.rig?.kind,'customer');
+ const rigTime=loading.freight.rig.time;
+ near((await pack.step(1000)).freight.rig.time,rigTime+1,'Flatbed clock');
+ assert.equal((await pack.step(90000)).freight.rig,null);
+ await pack.step(1000);
+ await pack.close();
+ assert.equal(clock({minutes:1439.9999},true),'Day 1 · 23:59:59');
+ assert.equal(clock({minutes:1440},true),'Day 2 · 00:00:00');
+ console.log('PASS close-up hand and robot packing, flatbed loading, idle and midnight rollover')
+}finally{await browser.close()}

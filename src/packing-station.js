@@ -3,19 +3,14 @@ import {Parts,release} from './models.js';
 import {staffed} from './materials.mjs';
 import {tag} from './shop.mjs';
 import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath} from './pack-layout.mjs';
-import {packingMotion} from './pack-motion.mjs';
+import {ease,interpolate as mix} from './transfer.mjs';
+import {origin,center,pickX,releaseAt,packingMotion} from './pack-motion.mjs';
 import {packingActor} from './packing-actors.js';
 import {packingBox} from './packing-tray.js';
 import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot} from './shipping.mjs';
 
 const navy=0x192b3e,rail=0x4a6375,steel=0xa6b6c0,bright=0xd9e3e7,teal=0x009984,
   yellow=0xfba925,rubber=0x1f2b34,blue=0x1773cf,pi=Math.PI;
-const mix=(a,b,t)=>a+(b-a)*t;
-function ease(t,a,b){
- const f=T.MathUtils.clamp((t-a)/(b-a),0,1);
- return f*f*(3-2*f)
-}
-const origin=.904,center=.21,pickX=-.31;
 
 // Freestanding cart docks flush with the pick nest. The other side of
 // the worktop has a short powered spur that feeds the shipping rollers.
@@ -133,24 +128,6 @@ function counter(root,label,robot,outside){
    g.font='bold 45px Segoe UI';g.fillText(outside&&v?state+'   ·   '+(n*v.unitLb).toFixed(2)+' lb':state,27,312,568);tex.needsUpdate=true
  }
 }
-// Pick from the cart nest, clear the rim, release in the next free pocket,
-// then retract vertically before swinging back over the box.
-function transfer(actor,box,stroke,time,active){
- const u=stroke.u,[width,height]=stroke.pieceSize,rim=origin+stroke.clearance;
- const [dx,dy,dz]=stroke.target;
- const y=.953+height/2,top=Math.max(1.13,rim+.057+height/2);
- const across=ease(u,.35,.595)-ease(u,.88,1),down=ease(u,.59,.72)-ease(u,.788,.89);
- const rise=ease(u,.235,.363)-ease(u,.9,1);
- const x=mix(pickX,center+dx,across),z=dz*across;
- const lift=mix(mix(1.105,y,ease(u,.09,.192)),top,rise);
- const py=mix(mix(lift,origin+dy,down),1.105,ease(u,.91,1));
- const point=[x,py,z],grip=ease(u,.19,.24)-ease(u,.718,.774);
- actor.update({point,width,height,grip,time,active,rim});
- if(!box)return;
- if(u<.235)box.piece.position.set(mix(-.71,pickX,ease(u,0,.14)),y,0);
- else box.piece.position.set(...point);
- box.piece.visible=u<.76;
-}
 // Show the front row of the cart. Index the next part into the transfer
 // position only once the previous piece has cleared the cart.
 function cartRow(box){
@@ -201,7 +178,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  const {x,z,yaw,overflow}=packingSpot(p,i);
  const outside=i<0,who=outside?'VENDOR':m?tag(m):'HOLD',name=outside?'OUTSOURCE   /   HAND':'P'+String(number+1).padStart(2,'0')+'  /  '+who+'  /  '+(robot?'AUTO':'HAND');
  const {root,stock}=furniture(robot,who,outside),actor=packingActor(robot,i+2),show=counter(root,name,robot,outside);
- const current=()=>outside?outsourceLot(c):stationLot(c,lanes,i),stroke=packingMotion(robot);
+ const current=()=>outside?outsourceLot(c):stationLot(c,lanes,i);
  const positions=lanes.length+Number(outsourceActive(p)),index=outside?lanes.length:i;
  root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
  const active=()=>robot||staffed(s,'packer');
@@ -209,7 +186,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  let box,key,path,row;
  moving(root,(o,time)=>{
    const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=active();
-   const n=(v?.filled||0)+Number(v?.pick>=.76);
+   const n=(v?.filled||0)+Number(v?.pick>=releaseAt);
    for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*positions+index;
    if(v?.open&&cap){
      if(key!==v.open){
@@ -232,9 +209,12 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
    }else{
      if(box){row.root.visible=false;box.root.visible=false;box.piece.visible=false}
    }
-   const pick=stroke(time,run,v,box);
-   if(pick)transfer(actor,pick.open===v?.open&&scene.layers.flow&&!v.close?box:null,pick,time,run);
-   else actor.update({time,active:run});
+   const pick=run&&packingMotion(v,box);
+   actor.update({...pick,time,active:run});
+   if(pick?.piece&&scene.layers.flow){
+     box.piece.position.set(...pick.piece);
+     box.piece.visible=true
+   }
    show(v,n,cap,!run?'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
  });

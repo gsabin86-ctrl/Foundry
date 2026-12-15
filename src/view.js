@@ -24,14 +24,13 @@ import {productionBoard} from './board.js';
 import {guarding,bounds} from './cells.js';
 import {finalGate} from './dock.js';
 import {available} from './shipping.mjs';
-import {onDeck,yardSpeed,countSacks,maxSacks,schedule} from './freight.mjs';
+import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ} from './pack-layout.mjs';
-import {packingTime} from './pack-motion.mjs';
 import {servicePanel} from './utility-layout.mjs';
-import {roundStock,rackX,rackZ,sawBay,sawX} from './drive.mjs';
-import {driveOK,hasOperator,staffed} from './materials.mjs';
-import {robotCell,pickupRate} from './handling.mjs';
+import {roundStock,rackX,rackZ,sawBay} from './drive.mjs';
+import {hasOperator} from './materials.mjs';
+import {robotCell} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
 import {services,airX,airZ,drums} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
@@ -83,7 +82,9 @@ export class View{
   const fill=this.fill=new T.DirectionalLight(0xb4d8ff,.76);fill.position.set(6,4,-7);this.scene.add(fill);
   this.layers={flow:true,chips:true,access:false,air:false};this.time=1;this.speed=1;this.yaw=.267;this.angle=.682;this.target=new V((13.568-outer)/2,.48,0);this.scale=1;
   this.look=.05;this.dip=-.117;this.held={};this.armPhases=new Map();this.sim=[];this.ray=new T.Raycaster();
-  this.clock=0;this.walk=false;
+  this.clock=null;this.walk=false;
+  // Don't charge the next visible frame for the time the tab was hidden.
+  document.addEventListener('visibilitychange',()=>{this.clock=null});
   const pinch=new Map();let gap=0;
   this.canvas.addEventListener('pointerdown',e=>{
    if(e.pointerType==='touch'&&!this.walk){
@@ -442,13 +443,6 @@ export class View{
    const shift=side*this.span/this.width*.5;
    this.target.set(x+Math.cos(yaw)*shift,y,z-Math.sin(yaw)*shift)
  }
- watchingSaw(){
-   const p=this.plan,s=p.shop;
-   if(!s.line.sawId||!staffed(s,'attendant')||this.following)return false;
-   if(!this.walk&&this.span>Math.max(10,7*this.width/this.height))return false;
-   const i=sawBay(p),focus=this.walk?this.player.position:this.target;
-   return i>=0&&Math.hypot(focus.x-sawX(p),focus.z-rackZ(p,i))<3.2
- }
  stockView(i=sawBay(this.plan)){
    if(i<0)i=0;
    const saw=i===sawBay(this.plan);
@@ -483,16 +477,6 @@ export class View{
  packView(i=0){
    const {x,z,yaw}=packingSpot(this.plan,i);
    this.frameArea(x,1.17,z,Math.max(2.68,2.22*this.width/this.height),.684,yaw+Math.PI+.389)
- }
- // Slow the active transfer across the packing area, including nearby
- // benches in the same shot. Keep the fast clock between arrivals.
- packingTime(minutes){
-   this.packSlow=false;
-   if(this.following||!this.walk&&this.span>Math.max(16,10*this.width/this.height))return minutes;
-   const eye=this.walk?this.player.position:this.target;
-   const t=packingTime(this.plan,minutes,this.delta,eye,this.walk?5.25:Math.max(2,this.span*.63));
-   this.packSlow=t<minutes-1e-8;
-   return t
  }
  yardView(){this.frameArea(-this.W/2-11.6,.8,-this.D/2+7.54,Math.max(33,25.4*this.width/this.height),.678,.72)}
  storageView(){this.frameArea(-this.W/2-9.41,1.31,-this.D/2+15.34+(this.plan.shop.freight.pads-1)*.74,Math.max(13,10.71*this.width/this.height),.544,1.094)}
@@ -591,7 +575,7 @@ export class View{
  }
  endStudy(){
   const v=this.study;if(!v)return;
-  this.study=null;
+  this.study=null;this.clock=null;
   this.roof.visible=this.walk;this.roof.endWall.visible=true;
   v.engine.cover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
@@ -656,27 +640,21 @@ export class View{
   this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:inside?.48:v.robot?1.372:.876)
  }
  render(t){
-  const dt=Math.min((t-this.clock)/1000,.087);this.clock=t;
+  // Camera motion can be capped on a slow frame. Production and live
+  // animation both consume the full interval at the player's chosen rate.
+  const elapsed=this.clock==null||document.hidden?0:Math.max(0,t-this.clock)/1000;
+  this.clock=t;
+  const dt=Math.min(elapsed,.087);
   if(!this.world)return;
   if(this.study){this.renderStudy(dt);requestAnimationFrame(time=>this.render(time));return}
   this.packSample?.(dt);
   toolMotion(this,dt);
   if(this.walk){this.taskLight.intensity=0;this.move(dt)}
   this.gateQC?.room?.step(dt);
-  this.delta=dt*this.speed;
-  if(this.speed){
+  this.delta=elapsed*this.speed;
+  if(this.delta){
     this.time+=this.delta;
-    const s=this.plan.shop;
-    // The saw shares the floor clock. Slow the whole shop when a player
-    // is watching a cut up close, as for an active forklift pickup.
-    const eye=this.walk?this.player.position:this.target;
-    const watchBar=(this.walk||this.span<11)&&this.plan.bays.some(m=>{
-      const rack=this.barStages.get(m.id);
-      return rack&&m.stock.staged&&Math.hypot(eye.x-rack.x,eye.z-rack.z)<3.8
-    });
-    this.sawSlow=this.watchingSaw()||!!this.blankShot||watchBar;
-    const slow=this.sawSlow||driveOK(s)&&(s.run||s.line.haul||s.freight.move);
-    const changed=advance(this.plan,this.packingTime(this.delta*(s.freight.rig&&driveOK(s)?yardSpeed:slow?pickupRate:1)));
+    const changed=advance(this.plan,this.delta/60);
     const resized=footprint(this.plan)!==this.modules;
     if(resized)this.reset(this.plan,this.selection);
     else{this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time))}

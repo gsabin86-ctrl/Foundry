@@ -15,7 +15,7 @@ export function barAttendant(p,scene){
    const worker=stage.loader,o=worker.root;
    o.visible=true;
    const z=center(p,i),x=stage.x;
-   const toHandle=ease(h.time,path.pick,path.pick+.31)*(1-ease(h.time,path.duration-.29,path.duration));
+   const toHandle=ease((h.time-path.pick)*60,0,3.1)*ease((path.duration-h.time)*60,0,2.9);
    const heading=Math.PI/2;
    const step=pose.cartMove==null?0:Math.sin(pose.cartMove*Math.PI);
    const walk=1.91*(1-toHandle)+(barStand.x-x)/1.252;

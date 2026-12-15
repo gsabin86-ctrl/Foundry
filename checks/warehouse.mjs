@@ -161,11 +161,11 @@ function trip(p,source,origin,qty,expected){
  // Stop a job after the second pallet leaves the rack. The dock is owed
  // to the arriving load until the forklift carries that pallet away.
  let p=shop(),[m]=p.bays;
- m.target=24;m.cycle=60;m.press=true;
+ m.target=24;m.cycle=10;m.press=true;
  orderMaterial(p,m,24,'buy');advance(p,15);requestStock(p,m,24);dispatch(p);
  const line=p.shop.line;
  advance(p,stockPath(p,line.haul).duration+shuttleSeconds/60);
- advance(p,1);
+ advance(p,m.cycle/60);
  assert.equal(m.done,1);assert(line.haul.picked&&!line.haul.placed);
  m.target=m.done;
  const path=stockPath(p,line.haul);

@@ -56,7 +56,7 @@ export function logistics(ctx,type,widgets,chosen){
            dispose?.();
            const frame=$('demoPack'+i);
            frame.hidden=demo.disabled;
-           if(!frame.hidden)dispose=packingPreview(ctx.view,next,preview.carton,frame.querySelector('canvas'),i)
+           if(!frame.hidden)dispose=packingPreview(ctx.view,next,preview.carton,frame.querySelector('canvas'),i,val('packSec'))
          }
        }
        $('fill'+i).innerHTML=`<div class="between"><span>${v?lotName(v):'Lot '+m.batch} · ${status}</span><strong>${qty} / ${fmt(active)} packed</strong></div>

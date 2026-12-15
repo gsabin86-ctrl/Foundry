@@ -3,9 +3,8 @@ import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} from './saw.mjs';
 import {newShipping,stagingPads,manualCount,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
-import {newFreight} from './handling.mjs';
+import {newFreight,readLiftTime,releaseTruck,gateHold} from './handling.mjs';
 import {tightBarRoute,roundStock,sawing,sawOrders,stockPath} from './drive.mjs';
-import {releaseTruck,gateHold} from './handling.mjs';
 
 export const batch=blankBatch;
 export const shuttleSeconds=9;
@@ -192,7 +191,7 @@ export function readMaterials(raw,p,n,flag){
    const v=source.haul;
    if(!storageTrip(v)&&!['round','cut','bought','inbound','feed'].includes(v.source))throw Error('Unknown stock type');
    n(v.time,0,1e4);
-   l.haul={id:n(v.id,1,1e8,true),source:v.source,qty:raw.version<7&&v.source==='round'?1:n(v.qty,1,10000,true),picked:flag(v.picked),placed:flag(v.placed),side:flag(v.side),time:v.time};
+   l.haul={id:n(v.id,1,1e8,true),source:v.source,qty:raw.version<7&&v.source==='round'?1:n(v.qty,1,10000,true),picked:flag(v.picked),placed:flag(v.placed),side:flag(v.side),time:readLiftTime(raw,v.time)};
    if(storageTrip(v)){
      l.haul.slot=v.slot;l.haul.split=flag(v.split??false);
      if(v.source==='putaway')l.haul.origin=v.origin

@@ -3,7 +3,7 @@ import {initial,readPlan,insert,unit} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance} from '../src/ops.mjs';
 import {dispatch,shortages} from '../src/materials.mjs';
-import {yardBalance,yardZ,doorZ,changeover} from '../src/handling.mjs';
+import {yardBalance,yardZ,doorZ,changeover,sackPath} from '../src/handling.mjs';
 import {dueScrap,fleet,schedule,onDeck,rigSeconds,sackYard} from '../src/freight.mjs';
 import {payload,pounds} from '../src/shipping.mjs';
 
@@ -49,7 +49,7 @@ function add(p,kind,job=0,press=false){
  const before=yardBalance(p,0).total;assert.equal(before,75);
  let seen=false;
  for(let j=0;j<200;j++){
-   advance(p,.25);p=reload(p);
+   advance(p,2.5/60);p=reload(p);
    assert.equal(yardBalance(p,0).total,before);
    const r=p.shop.freight.rig;
    if(r){
@@ -64,6 +64,10 @@ function add(p,kind,job=0,press=false){
  p.bays.pop();p=reload(p);assert.equal(p.shop.freight.pads,1);
  // Removal seals the last partial bag. It goes out even below the pickup threshold.
  p.bays[0].sack=17;changeover(p.shop,p.bays.pop());p=reload(p);
+ dispatch(p);
+ const sack=p.shop.freight.move,path=sackPath(p,sack);
+ advance(p,path.pick+2.20/60);assert(sack.picked&&!sack.clear);
+ advance(p,.02/60);assert(sack.clear&&!sack.placed);
  advance(p,120);assert.equal(p.shop.bins[0].bagSales,17);assert(!sackYard(p))
 }
 {
@@ -81,7 +85,7 @@ function add(p,kind,job=0,press=false){
  assert.deepEqual(r.grades,[0,1]);assert.deepEqual(r.returns,[1]);
  assert.equal(onDeck(r),r.limits.bin);assert.equal(path.items.length,3);
  for(let j=0;j<200;j++){
-   advance(p,.25);
+   advance(p,2.5/60);
    if(!s.freight.rig)break;
    assert(onDeck(r)<=manifest.peak+.001);
    assert.deepEqual(reload(p).shop.freight.rig.returns,[1])

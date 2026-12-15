@@ -42,7 +42,7 @@ export function barDeliveryFloor(){
  orderMaterial(p,sleeve,8);advance(p,30);
  requestStock(p,sleeve,2);advance(p,22);
  pin.stock.autoStage=true;
- orderMaterial(p,pin,16);advance(p,2.42);
+ orderMaterial(p,pin,16);advance(p,2+4.2/60);
  return p
 }
 // Collect both lots through the normal shop clock. The operator takes

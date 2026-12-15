@@ -53,8 +53,8 @@ function clearance(p,h,path){
  const east=first.x+rackPitch/2+.087,west=last.x-rackPitch/2-.087;
  const inbound=h.source==='inbound',edge=-p.width*.1524;
  const slot=!inbound&&warehouseSpot(p,h.slot),door=doorZ(p)-receivingInset;
- for(let t=0;t<path.duration;t+=.007){
-   const a=path.at(t),b=path.at(t+1e-6);
+ for(let t=0;t<path.duration;t+=.07*pickupRate){
+   const a=path.at(t),b=path.at(t+1e-5*pickupRate);
    if(a.label===b.label&&!inbound){
      const heading=(a.a+b.a)/2;
      close((b.x-a.x)*Math.sin(heading)-(b.z-a.z)*Math.cos(heading),0)

@@ -125,7 +125,7 @@ export function rearInfeed(p,scene,b,moving,wall){
      let u=1;
      if(delivery){
        const path=stockPath(p,h);
-       u=h.placed?path.at(h.time).index||0:1-ease(h.time,path.pick,path.pick+.24)
+       u=h.placed?path.at(h.time).index||0:1-ease((h.time-path.pick)*60,0,2.4)
      }
      const feeding=shared?jobs.slice(2).some(v=>v.id===line.sawId):line.sawId===m.id;
      const shift=feeding?pose()?.shift||0:0;

@@ -2,19 +2,19 @@ import * as T from 'three';
 import {station} from './packing-station.js';
 import {release,Parts} from './models.js';
 import {packingSpot} from './pack-layout.mjs';
-import {cartonFor,perCarton,robotPacking,accept,newShipping,sealSeconds,sendAt,serveDock} from './shipping.mjs';
+import {cartonFor,perCarton,robotPacking,accept,newShipping,sendAt,serveDock} from './shipping.mjs';
 
 // Run the last two picks on a separate order. Reuse the floor's renderer,
 // lights and materials without writing to shop inventory or its clock.
-export function packingPreview(view,m,settings,canvas,index){
+export function packingPreview(view,m,settings,canvas,index,packSec){
  const shipping=newShipping();
  shipping.carton=settings;
  const cap=perCarton(shipping,m);
  if(!cap)return;
- const line={queue:0,packed:0,packer:true,cartons:24,packSec:26};
+ const line={queue:0,packed:0,packer:true,cartons:24,packSec};
  const shop={qc:{hvac:false},line,shipping,freight:{},minutes:0,shifts:1,shiftHours:8};
  const p={shop,bays:[m],width:100,depth:100};
- const robot=robotPacking(m),picks=Math.min(2,cap),seal=sealSeconds(line,robot);
+ const robot=robotPacking(m),picks=Math.min(2,cap);
  const copy={...m,done:cap,target:cap};
  accept(shop,copy,cap);
  const v=shipping.lots[0],open=cartonFor(shipping,m);
@@ -44,7 +44,7 @@ export function packingPreview(view,m,settings,canvas,index){
    const t=Math.min(dt,.07);
    time+=t;
    if(v.close>sendAt+.105)reset();
-   serveDock(shop,t*(v.close?seal*sendAt/1.75:1));
+   serveDock(shop,t);
    pose(time);
    const zoom=1-.13*T.MathUtils.smoothstep(v.close,0,.3);
    const target=new T.Vector3(.04,robot?1.22:1.09,-.02);

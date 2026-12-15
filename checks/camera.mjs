@@ -78,11 +78,13 @@ try{
  await hit('#followLift');await page.waitForFunction(()=>document.querySelector('#liftHUD').classList.contains('tracking'));
  await page.waitForTimeout(650);
  assert.notDeepEqual(await pose(),mid);
- await hit('#followLift');await hit('#toggle');
+ assert.equal(await el('#toggle').getAttribute('title'),'Resume motion','Tracking keeps a paused shop paused');
+ await hit('#followLift');
  const stopped=await pose();
  assert.notEqual(stopped.scale,1);
  await steady(stopped,'end follow in place');
- await hit('#followLift');await page.keyboard.press('Escape');await hit('#toggle');
+ await hit('#followLift');await page.keyboard.press('Escape');
+ assert.equal(await el('#toggle').getAttribute('title'),'Resume motion');
  assert.notEqual((await pose()).scale,1);
  await hit('[data-add=turn]');
  await check('idle');

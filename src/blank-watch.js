@@ -131,7 +131,7 @@ function display(shot,fields,phase){
 export function frameBarTrip(v,h,pose,dt){
  const p=v.plan,track=stockPath(p,h),i=p.bays.findIndex(m=>m.id===h.id);
  const inbound=h.source==='inbound',aspect=v.width/v.height;
- const bed=inbound?1-ease(h.time,track.pick,track.pick+.412):0;
+ const bed=inbound?1-ease((h.time-track.pick)*60,0,4.12):0;
  let x=pose.x+.852*Math.cos(pose.a),z=pose.z+.852*Math.sin(pose.a);
  let y=.864+.264*pose.l,angle=.757,yaw=.428,width=6.25,span=5.48;
  if(bed){
@@ -140,8 +140,9 @@ export function frameBarTrip(v,h,pose,dt){
    yaw=mix(yaw,.82,bed);span=mix(span,5.966,bed)
  }
  if(!inbound){
-   const cart=ease(h.time,track.drop-1.26,track.drop-.81);
-   const parked=ease(h.time,track.drop+.32,track.drop+.926);
+   const seconds=(h.time-track.drop)*60;
+   const cart=ease(seconds,-12.6,-8.1);
+   const parked=ease(seconds,3.2,9.26);
    x=mix(x,pose.cartX+.355*(1-parked),cart);
    z=mix(z,center(p,i)+.864,cart);
    y=mix(y,.587,parked);angle=mix(angle,.694,parked);

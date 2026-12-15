@@ -25,7 +25,12 @@ const setup=(...kinds)=>{
  assert.throws(()=>switchLot(p,a,0,1));
  s.line.driver=false;advance(p,25);eq(a.stock.round,0);
  s.line.driver=true;dispatch(p);
- const h=s.line.haul,t=stockPath(p,h);advance(p,t.pick+.01);
+ const h=s.line.haul,t=stockPath(p,h);
+ // Vendor flatbed takes 3.25 seconds to reach the receiving door.
+ eq(t.at(h.time).truckZ,-27);
+ advance(p,1.625/60);eq(t.at(h.time).truckZ,-13.5);
+ advance(p,1.625/60);eq(t.at(h.time).truckZ,0);
+ advance(p,t.pick-h.time+.01);
  assert(h.picked&&!h.placed);assert.throws(()=>requestStock(p,a,1));eq(a.stock.received,0);
  const copy=readPlan(JSON.parse(JSON.stringify(p)));
  advance(p,25);advance(copy,25);

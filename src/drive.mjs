@@ -69,7 +69,7 @@ export function tightBarRoute(p,m){
  const edge=Math.max(sawStation(p,p.bays[hub]).x+.54,sawX(p)+1.57);
  return barDockX-barLength/2-edge<.1
 }
-const half=Math.PI/2;
+const half=Math.PI/2,vendorArrival=3.25;
 const cache=new Map();
 // All positions are integrated along the heading. Turning reverses curvature
 // when backing up. Only a four-way carriage can translate across its heading.
@@ -203,7 +203,7 @@ export function stockPath(p,h){
  }
  if(inbound){
   const door=Z-receivingInset,bed=-p.width*.1524-5.25;
-  adjust(3.25,'Vendor flatbed arriving',{});
+  adjust(vendorArrival,'Vendor flatbed arriving',{});
   roll(x-r,Z,'To Receiving');arc(-1,false,'Turning to Receiving');
   roll(x,door+r,'Approaching intake');arc(-1,false,'Facing flatbed');
   roll(bed+3.61,door,'Leaving through Receiving');
@@ -374,7 +374,7 @@ export function stockPath(p,h){
  function complete(pick,drop,clear){
  const path={pick,drop,duration:t,at(time){
   const span=spans.find(k=>k.stop>time)||spans.at(-1);
-  const truckZ=inbound?-Math.max(0,1-time/.325,(time-clear)/.43)*27:0;
+  const truckZ=inbound?-Math.max(0,1-time/(vendorArrival*pickupRate),(time-clear)/(4.3*pickupRate))*27:0;
   return {...span.at(time),label:span.label,truckZ}
  }};
  if(cache.size>360)cache.clear();

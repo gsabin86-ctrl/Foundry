@@ -8,10 +8,10 @@ import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
-import {freightState,stepRecovery,readFreight} from './freight.mjs';
+import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
 import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
-import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor} from './handling.mjs';
+import {robotCell,defaultBin,truckState,binFields,readHandling,stopped,releaseTruck,handleTick,addChips,callDue,roomFor,mass,pathFor,sackPath} from './handling.mjs';
 // Scenario inputs are fictional. Time in simulated minutes. All electrical budgets are game settings.
 export const metals=[
  {name:'6061 aluminum',short:'6061 AL',color:'#138ebd',metal:0xb6ccda},
@@ -195,6 +195,15 @@ export function advance(p,mins){
     const a=stockPath(p,l.haul);
     for(const event of [a.pick,a.drop,a.duration])if(event>l.haul.time+1e-8)step=Math.min(step,event-l.haul.time)
    }
+   // Release the shared driver at the same instant even during a time skip.
+   if(runningTruck&&s.freight.move){
+    const v=s.freight.move,a=sackPath(p,v);
+    for(const event of [a.pick,a.clear,a.place,a.duration])if(event>v.time+1e-8)step=Math.min(step,event-v.time)
+   }
+   if(runningTruck&&s.freight.rig){
+    const rig=s.freight.rig,left=schedule(rig).duration-rig.time;
+    if(left>1e-7)step=Math.min(step,left/rigSeconds)
+   }
    const today=s.minutes%1440,shift=hours(s)*60;
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
@@ -287,7 +296,7 @@ function advanceCells(p,mins,loaders){
  s.qc.elapsed+=staffed;
  s.minutes=end;
 }
-export function clock(s){
- const min=Math.floor(s.minutes%1440),pad=n=>String(n).padStart(2,'0');
- return 'Day '+(1+Math.floor(s.minutes/1440))+' · '+pad(Math.floor(min/60))+':'+pad(min%60)
+export function clock(s,seconds=false){
+ const t=Math.floor(s.minutes*60+1e-7),min=Math.floor(t/60),pad=n=>String(n).padStart(2,'0');
+ return 'Day '+(1+Math.floor(min/1440))+' · '+pad(Math.floor(min/60)%24)+':'+pad(min%60)+(seconds?':'+pad(t%60):'')
 }

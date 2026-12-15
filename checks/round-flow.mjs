@@ -71,6 +71,7 @@ for(const [kind,job] of [['swiss',1],['turn',0],['swiss',0],['swiss',2]]){
    assert.equal(n.stock.round,6)
  };
  const truck=stockPath(p,l.haul);tally();
+ assert(!l.haul.picked&&l.haul.time<truck.pick);
  advance(p,truck.pick-l.haul.time+.0001);tally();
  assert.equal(barShelves(p,m).transit,16);assert.equal(a.round,0);
  advance(p,truck.drop-l.haul.time+.0001);tally();assert.equal(a.round,16);

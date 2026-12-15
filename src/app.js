@@ -263,7 +263,7 @@ let restoring=false;
 function restoreShop(){
  const record=book.current,c=cameraState(record.state);
  plan=record.plan;history=record.history;future=record.future;
- running=c.running;speed=c.speed;
+ running=c.running;speed=c.speed;view.clock=null;
  Object.assign(layers,c.layers);view.layers=layers;
  view.armPhases=new Map(c.phases);view.held={};view.drag=null;view.gateMotion=null;
  view.truckPose=null;view.haulerPose=null;view.following=false;
@@ -356,7 +356,7 @@ function createShop(copy,mode='creative'){
     if(floor==='bars')state.barTrip=next.bays[0].id;
     if(floor==='loading'||floor==='pickup')state.fixture={type:floor==='loading'?'infeed':'pallets',id:next.bays[0].id};
     switchShop(book.create(next,state));
-    if(floor==='bars')toast('Press Play to stay here or Follow delivery to ride along.');
+    if(floor==='bars')toast('Choose Follow delivery to ride along. Press Play when ready.');
     if(floor==='packing'){view.packView(-1);persist();toast('Press Play to see eight parts leave in three cartons.')}
     if(floor==='reserve')toast('Open Receiving → Blank reserve to issue 14 blanks or watch the next return.');
     if(floor==='loading')toast('Press Play to watch the forklift load three 12 ft bars onto the rear rack.');
@@ -469,11 +469,12 @@ function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell. Teal conveyors take finished parts to QA and shipping.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Outside work goes to a shared packer at the purple door. Click Outsourcing to follow a carton. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
  <h3>Blank reserve and buildings</h3><p>Open Receiving → Blank reserve. The forklift returns excess blanks from mill pallets and the saw. Select a matching work order to issue them from their numbered position. A full rack holds up returns. With auto-size on, Creative widens Receiving as needed. Career buildings stay fixed. Open the floor area and choose Price a move to compare the cost, spaces and cash left.</p>
+ <h3>Shop clock</h3><p>At 1× the shop runs in real time. Click the multiplier at the lower left to select 2× or 4× and again to return to 1×. Click the clock to skip ahead once. Returning from a hidden tab resumes where you left off.</p>
  <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. An operator or support worker loads each bar by hand during staffed hours, including at automated lathes. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → View CNC bandsaw to watch the forklift set 12 ft stock on the rear rack. Once the forks clear, the rollers feed a bar into the jaws. The vise clamps the bar before the blade descends.</p>
  <p>Open Receiving → CNC bandsaw → Pallets to follow a work order. Each finished cut adds one blank. Stage a quantity and watch the lower pickup shelf. The forklift takes up to 12 blanks per trip. Switch to Mill dock to see the next pallet wait until the working tray clears. Queued blanks are still on the rack.</p>
- <p>Each customer line gets its own cart dock and packing station. One seated packer per shift handles outside work by lot. The outside bench uses the same weight, fit and piece limits. At shop scale you see sample picks while the counters track every piece. Zoom in to see individual transfers. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
+ <p>Each customer line gets its own cart dock and packing station. One seated packer per shift handles outside work by lot. The outside bench uses the same weight, fit and piece limits. Every pick follows the shop clock at any zoom level. Open Packing to watch a line, assign a robot or seated packer, and choose a carton. Parts go into the box as final QC releases them. A new carton uses one empty from stock. Open boxes retain their original size and limits. Carton dimensions, part weight and the quantity limit determine how many fit. The last carton can ship partially filled. To pack a short batch early, open Packing and select Seal partial cartons. Parts wait for staff and supplies. Red markers identify uncovered positions or missing material. Assign operators in Staff &amp; costs. Four-way steering allows sideways mill deliveries at an extra cost. Follow forklift shows both stock and chip jobs.</p>
  <h3>Coolant</h3><p>Placing a machine draws the first charge from shop inventory. Open Coolant to add drums, read the refractometer and top up a mix, or install a sensor. Press recovery returns fluid to that tank. Evaporation removes water. A low tank stops production at 75%.</p>
  <h3>Tool storage</h3><p>Each production cell has a toolbox. Both vertical-spindle mills get a spare holder cart. Operator-attended machines have a granite inspection table with calipers and micrometers. Open Receiving → Tool crib to choose a shared cabinet or automated vending, or click a toolbox to see that cell’s tools. Issue a spare to move it to the cell. Open a cabinet view to see the drawer move, or choose Toolbox to see the spare at the machine. Return it from the same inventory. Starting a fresh lot checks the spares back in.</p>
  <h3>Outbound dispatch</h3><p>Final QC routes each customer lane through a gauge bench, comparator or CMM before assembly and packing. Enter the metrology room to see the inspection stations. Final checks pause if climate control is off or the room is stabilizing. Assign extra QC staff to sample in-process work as pieces come off each machine. The AQL-based target is a planning estimate. Shipping edits the assembly diversion on each customer lane. Release an assembly lot there when ready. A shipping cell holds up to 12 cartons of one work order and lot. Call early or choose a pickup threshold. The Truck loads panel accounts for parts, scrap, containers and the tractor and trailer. Adjust the examples to see what stays behind for a later trip.</p>
@@ -569,7 +570,7 @@ function follow(on){
  view.following=on;
  if(on){
    select(null);layers.flow=true;layers.chips=true;layersUI();view.setLayers(layers);
-   running=true;playback()
+   if(!running)toast('Tracking forklift · Press Play to resume the shop.')
  }
 }
 function mode(walk){
@@ -582,8 +583,10 @@ function mode(walk){
  view.mode(walk,selected);if(!walk)inspector();$('inspect').hidden=walk||!selected;
 }
 function playback(){
+ if(!view.speed&&running)view.clock=null;
  view.speed=running?speed:0;$('toggle').innerHTML=icon(running?'Pause':'Play');
- $('toggle').title=running?'Pause motion':'Resume motion';$('toggle').setAttribute('aria-label',$('toggle').title);$('speed').textContent=speed+'×'
+ $('toggle').title=running?'Pause motion':'Resume motion';$('toggle').setAttribute('aria-label',$('toggle').title);$('speed').textContent=speed+'×';
+ $('speed').title='Shop speed '+speed+'× · Switch to '+(speed===4?1:speed*2)+'×'
 }
 function autoBays(){
  return plan.bays.filter(m=>m.auto).sort((a,b)=>Number(roundStock(a))-Number(roundStock(b)))

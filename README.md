@@ -1,10 +1,19 @@
-# Foundry · Revision Q
+# Foundry · Revision R
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Power and air above the shop, the Swiss window, the main panel and a seated packer handling a mill part](Workshop%20preview.png)
+![A 1× saw delivery from pickup to the first cut, with the forklift parked after unloading](Workshop%20preview.png)
+
+## Control shop time
+
+At **1×**, one second in the shop takes one real second. The bottom-left clock shows hours, minutes and seconds. The same pace applies while the forklift drives or parks, a flatbed loads, or you zoom in on a saw, bar feeder or packing bench.
+
+- Click the multiplier to cycle through **1× → 2× → 4× → 1×**. Each shop remembers its last setting.
+- **Pause** holds production. You can follow the forklift or change your view while paused. Press **Play** when ready. Hidden tabs resume without catching up.
+- Click the clock and choose **Advance time** for a one-time jump of an hour, a shift or a day. The running speed stays the same.
+- Saved trips from earlier versions keep their progress and cargo.
 
 ## Walk up to a Swiss machine
 
@@ -22,7 +31,7 @@ Choose **My shops → New shop → Creative → Outside packing · 25 lb cartons
 
 - Set a machine’s **Route → Outbound door** to **Outside processing**. In **Packing**, the shared bench lists the current order, lot, fill, net weight and sent quantities. Open **Cartons by work order** to select a box size. A box already in use keeps its original limits.
 - The bench needs one seated packer per shift. The staffing switch and wage are shared with the other manual packing positions. Each lot keeps its own carton. A short final box leaves when the lot ends. Vendor cartons use shop stock and go directly through the outside door. Previously dispatched parts in older saves stay dispatched.
-- The floor normally advances one shop minute per second at 1×. In a close-up a hand pick takes about four seconds and a robot pick takes 2.8 seconds. At a distance the arms show representative complete strokes while the inventory tracks every piece. The simulation skips idle time between arrivals. The speed control still changes playback.
+- At the default settings, a hand pick takes four seconds and a robot pick takes 2.8 seconds. The hands, part and carton count follow the same pick at every zoom level.
 
 ## Load a 12-foot length into the bandsaw
 
@@ -61,7 +70,7 @@ Ordering, staging, tool transfers and pickup requests keep your camera and playb
 
 ## Follow round stock into a Swiss lathe
 
-Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2 lathes**. Enter the service amps and choose **Create shop**. Press **Play** to keep your view or **Follow delivery** to ride along with the order. The first Swiss needs quarter-inch C360 brass for instrument pins. The second is already cutting half-inch 303 stainless. You can speed up the drive, then switch to 1× for the hand loading.
+Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2 lathes**. Enter the service amps and choose **Create shop**. Choose **Follow delivery** to ride along with the order, or keep your current view. Press **Play** to start. The first Swiss needs quarter-inch C360 brass for instrument pins. The second is already cutting half-inch 303 stainless. You can speed up the drive, then switch to 1× for the hand loading.
 
 The vendor brings 16 brass bars. The forklift puts the bundle on the upper cantilever rack in Receiving. Ten lengths cover the 1,200-piece order at 132 pins per bar. Those ten move to the pickup tier while six stay in reserve. The forklift retrieves the ten and sets the carrier on a rolling waist-height rack. The worker moves the rack alongside the feeder and loads one length at a time by hand.
 
@@ -76,7 +85,7 @@ In your own shop, select **Receiving → View shelf**, click a bar cart, or use 
 
 For a quick demonstration, choose **My shops → New shop → Creative → Saw pickup · 2 mills**, enter the service amps and create the shop. It starts paused at the pickup rack. Press Play, then switch to **Mill dock**. The offline package includes the same work orders in **Saw pickup.foundry.json**.
 
-In any shop with saw-fed mills, open **Receiving → CNC bandsaw → Pallets**. The starting shop has two work orders at the saw. VM-03 has 16 aluminum blanks and MT-04 has nine titanium blanks. Use the work order selector to switch lots. Open **Mill dock** to watch the receiving rollers and working tray. Use **Stage…** to request a quantity. These close-ups slow the shop clock. Saved shops keep their own orders and stock.
+In any shop with saw-fed mills, open **Receiving → CNC bandsaw → Pallets**. The starting shop has two work orders at the saw. VM-03 has 16 aluminum blanks and MT-04 has nine titanium blanks. Use the work order selector to switch lots. Open **Mill dock** to watch the receiving rollers and working tray. Use **Stage…** to request a quantity. Saved shops keep their own orders and stock.
 
 - Each cut adds one drawing-sized blank to its work order. Two lots share a rack, with one pallet per lot above a shared pickup shelf. More pairs get their own racks near the corresponding stock. For those pairs the model posts the blank to the correct rack after takeoff and skips the walk over to it.
 - **Stack** includes queued blanks until a load is assigned. **Pickup** shows that load on the bottom shelf. When the forks lift it, the count moves from **Pickup** to **Forks** and the saw balance falls by the same amount. A load of 12 picked from 16 leaves four. Other lots stay untouched.
@@ -104,7 +113,7 @@ New shops and saves that predate tool storage start with manual cabinets. Existi
 
 ## Pack by work order
 
-Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The clock slows during close-up picks. The outside processing door has a separate staffed bench.
+Every customer line gets its own cart dock, pick position, counter and carton. Open **Packing** and select **Preview** to try the last two picks and sealing cycle. Preview uses the proposed settings and leaves your stock and budget alone. **Watch live** applies the settings and centers the camera on that station. Resume the clock to follow real work after final QC. The outside processing door has a separate staffed bench.
 
 **Match** follows machine automation. Choose **Packing robot** or **Seated packer** to control packing independently. A staffed position adds one person per shift at the packing wage. A robot can finish released pieces off shift. Its example price is $24,000 and its three-phase load is 5 A. Older Career saves start with manual packing so they can choose when to invest.
 
@@ -134,7 +143,7 @@ The default cycle is 26 shop seconds for one piece, closure and transfer. Each a
 | C360 brass | 37 |
 | Ti-6Al-4V | 249 |
 
-These game estimates use a 124 × 40 mm rectangular section, illustrative material rates informed by the [Starrett band saw guide, pages 2–3](https://www.starrett.com/docs/default-source/user-guides/band-saw-blades/starrett-band-saw-blade-reference-guide_bulletin-1037.pdf#page=2), and 18 seconds for handling. A higher minimum cycle adds time. The saw close-up slows the whole shop to six simulated seconds per second at 1×.
+These game estimates use a 124 × 40 mm rectangular section, illustrative material rates informed by the [Starrett band saw guide, pages 2–3](https://www.starrett.com/docs/default-source/user-guides/band-saw-blades/starrett-band-saw-blade-reference-guide_bulletin-1037.pdf#page=2), and 18 seconds for handling. A higher minimum cycle adds time.
 
 ## Follow the Swiss bushing
 
@@ -244,7 +253,7 @@ Load **First full carton.foundry.json** and open **Packing → Watch live**. The
 
 The offline bundle includes **First shift.foundry.json**, a Hard career two hours into a vertical mill job with a walking inspector and optical final QC. Open it with the folder button and review the balance, inspection log and pickup cells.
 
-From the offline bundle, open **Bar delivery.foundry.json** with the folder button and choose **Follow forklift** to see a load on its way to the rack. **Mixer check.foundry.json** starts with a low mill tank after about 49 hours of cutting at an accelerated loss rate. Open **Coolant**, take a reading and check the top-up recipe.
+From the offline bundle, open **Bar delivery.foundry.json** with the folder button and choose **Follow forklift**. If paused, press **Play** to watch the load travel to the rack. **Mixer check.foundry.json** starts with a low mill tank after about 49 hours of cutting at an accelerated loss rate. Open **Coolant**, take a reading and check the top-up recipe.
 
 ## Manage fluid
 
@@ -275,7 +284,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

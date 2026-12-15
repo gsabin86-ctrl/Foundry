@@ -182,7 +182,7 @@ function trip(p,m,qty){
      for(const [start,label,dir] of [[path.pick,'Backing out',1],[path.drop,'Withdrawing forks',-1]]){
        const stop=path.at(start);
        let clearance=0;
-       for(let t=start;t<path.duration;t+=.01){
+       for(let t=start;t<path.duration;t+=.1*pickupRate){
          const pose=path.at(t);
          if(pose.label===label)clearance=dir*(pose.x-stop.x);
          else if(clearance)break
@@ -191,8 +191,8 @@ function trip(p,m,qty){
      }
      if(width>90&&width!==120&&width!==200)continue;
      let sideways=false;
-     for(let t=0;t<path.duration;t+=.01){
-       const a=path.at(t),b=path.at(t+1e-6);
+     for(let t=0;t<path.duration;t+=.1*pickupRate){
+       const a=path.at(t),b=path.at(t+1e-5*pickupRate);
        if(a.label!==b.label)continue;
        const dx=b.x-a.x,dz=b.z-a.z,angle=(a.a+b.a+a.wheel+b.wheel)/2;
        close(dx*Math.sin(angle)-dz*Math.cos(angle),0);

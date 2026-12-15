@@ -56,11 +56,13 @@ function testPath(p){
  const a=payload(s.freight.rig,c.limits);
  eq(a.net,91.388);eq(a.tare,170);eq(a.load,261.388);
  s.line.driver=false;advance(p,5);eq(s.freight.rig.time,0);assert(!s.line.haul);
- s.line.driver=true;advance(p,7);check(p);assert.equal(c.sent,0);
+ const duration=schedule(s.freight.rig).duration;
+ s.line.driver=true;advance(p,(duration-.5)/60);check(p);assert.equal(c.sent,0);
+ eq(s.freight.rig.time,duration-.5);
  eq(occupied(c),3);assert.deepEqual(c.slots[0].boxes,[12]);
  assert(c.lots.some(v=>v.batch===2&&v.ready));assert(c.slots[0].batch===1);
  const next=readPlan({...p,width:200});check(next);advance(next,30);check(next);
- advance(p,6);assert.equal(c.sent,26);check(p);
+ advance(p,1/60);assert.equal(c.sent,26);check(p);
 }
 {
  const p=scrap(),s=p.shop,c=s.shipping,l=c.limits;
@@ -73,7 +75,7 @@ function testPath(p){
  const before=s.bins.map((_,j)=>yardBalance(p,j).total);
  dispatch(p);testPath(p);eq(onDeck(s.freight.rig),3480);
  for(let i=0;i<550;i++){
-   advance(p,.25);check(p);
+   advance(p,2.5/60);check(p);
    for(let j=0;j<4;j++)eq(before[j],yardBalance(p,j).total);
    const q=readPlan(JSON.parse(JSON.stringify(p)));
    check(q);if(q.shop.freight.rig)check(readPlan({...q,width:170}));
@@ -137,10 +139,22 @@ function testPath(p){
  const before=s.bins.map((_,j)=>yardBalance(p,j).total);
  s.freight.request=true;s.dispatch=36;
  const observed=new Set();
+ const trip=s=>s.freight.rig||s.line.haul||s.run||s.freight.move;
  for(let i=0;i<1440*4;i++){
    advance(p,.25);check(p);
    if(i%17===0)check(readPlan(p));
-   const k=s.freight.rig?.kind||(s.line.haul?'stock':s.run?'hopper':s.freight.move?'sack':'idle');observed.add(k);
+   const k=s.freight.rig?.kind||(s.line.haul?'stock':s.run?'hopper':s.freight.move?'sack':'idle');
+   if(trip(s)?.time>0&&!observed.has(k)){
+     // Legacy lift trips stored six shop seconds per second of travel.
+     // Flatbeds always stored seconds. Loading a second time must be a no-op.
+     const legacy=structuredClone(p);
+     delete legacy.shop.liftTimeVersion;
+     if(!s.freight.rig)trip(legacy.shop).time*=6;
+     const migrated=readPlan(legacy);
+     eq(trip(migrated.shop).time,trip(s).time);
+     eq(trip(readPlan(migrated).shop).time,trip(s).time);
+     observed.add(k)
+   }
    const pred=[...before];for(const m of p.bays)pred[m.material]+=m.done*getJob(m)[4];
    pred.forEach((v,j)=>eq(v,yardBalance(p,j).total));
  }

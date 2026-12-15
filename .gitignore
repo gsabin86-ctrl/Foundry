@@ -32,6 +32,7 @@ checks/*
 !checks/packing.mjs
 !checks/pack-layout.mjs
 !checks/pack-motion.mjs
+!checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs
 !checks/fit.mjs

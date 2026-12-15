@@ -56,9 +56,13 @@ export function controls(ctx){
  let tab='job',lastCell,last=0,autosaved=0;
  const numField=(id,label,v,hi=10000000,lo=0,step=.01)=>num(id,label,v,hi,lo,step);
  const ints=(id,label,v,hi,lo=0)=>numField(id,label,v,hi,lo,1);
+ function showTime(){
+  const label=clock(ctx.plan.shop,true),el=$('shopClock');
+  if(el.textContent!==label)el.textContent=label
+ }
  function live(){
   const p=ctx.plan,s=p.shop,m=p.bays.find(o=>o.id===ctx.id);
-  $('shopClock').textContent=clock(s)+((ctx.view.sawSlow||ctx.view.packSlow||s.freight.rig||driveOK(s)&&(s.run||s.line.haul||s.freight.move))&&innerWidth>875?' · Slow clock':'');
+  showTime();
   $('partCount').textContent=fmt(s.processed-s.hold)+' good';
   const bins=fleet(p).installed.length;
   $('wasteNum').textContent=bins?bins+(bins===1?' bin':' bins')+' · '+fmt(s.bins.reduce((sum,b)=>sum+b.kg,0))+' kg':sackYard(p)?countSacks(s.freight)+' sacks':'Empty';
@@ -119,7 +123,7 @@ export function controls(ctx){
  }
  function update(t,changed){
    if(changed)ctx.stats();
-   if(t-last>370){last=t;live()}
+   if(t-last>370){last=t;live()}else showTime()
    if(t-autosaved>5000){autosaved=t;ctx.persist()}
  }
  function cards(){
@@ -478,8 +482,8 @@ export function controls(ctx){
     click('trackLift',()=>{$('modal').close();ctx.follow()});
     click('zoomYard',()=>{$('modal').close();ctx.yard()})
   }else if(type==='time'){
-    pop('Production clock',`<div class="summary">${title(clock(s),hours(s)+' staffed hours/day')}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
-    <p>At 1× the shop normally advances a minute each second. The clock slows for forklift trips and close-up transfers. Near packing, a pick takes about 4 seconds by hand or 2.8 seconds by robot. At a distance the animation samples complete picks while the counts include every part.</p>
+    pop('Production clock',`<div class="summary">${title(clock(s,true),hours(s)+' staffed hours/day')}${title('Packed for customers',fmt(s.line.packed))+title('Staged or loading',fmt(s.line.packed-s.shipping.sent))+title('Shipped',fmt(s.shipping.sent))+title('Awaiting QC, assembly or packing',fmt(s.line.queue))+title('Saw-cut blanks',fmt(s.line.cutCount))}${title('At outside packing',fmt(s.shipping.outsource.queue))+title('Sent for outside processing',fmt(s.vendor-s.shipping.outsource.queue))}${title('Held',fmt(s.hold))}${title('Labor accrued',money(s.laborSpent))}</div>
+    <p>At 1×, one shop second takes one real second. Use the speed button to cycle through 1×, 2× and 4×. Forklift stops and camera changes keep the same pace. Advance time skips the selected interval once.</p>
     ${p.bays.map(m=>itm(tag(m)+' · '+getJob(m)[0],fmt(m.done-m.held)+' good')).join('')}
     ${opt('skip','Advance simulation',[[60,'1 hour'],[s.shiftHours*60,'1 shift'],[1440,'24 hours'],...(isCareer(p)?[[10080,'7 days'],[43200,'30 days']]:[])],60)}
     `,'Advance time',()=>{const n=structuredClone(p);advance(n,field('skip'));change(n,ctx.id);toast(clock(n.shop)+' · Production updated')})
