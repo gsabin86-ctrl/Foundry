@@ -85,8 +85,8 @@ function showTray(p,m){
    p.shop.personnel?stationLabel(p,m.id):!onShift(p.shop)?'Off shift':m.stock.operator?'Operator on shift':'Operator needed';
  if(crew.textContent!==statusText){
    crew.textContent=statusText;crew.title=statusText;
-   crew.classList.toggle('short',!m.auto&&!m.stock.operator&&onShift(p.shop))
  }
+ crew.classList.toggle('short',!m.auto&&!m.stock.operator&&onShift(p.shop)&&(!p.shop.personnel||crewNeeded(p,m.id)))
  const {last,lastHeld,loads}=m.tray,waiting=loads.find(a=>atOutfeed(m,a));
  // A closed load still owns the outfeed until the transfer clears it.
  const {seated:count,behind}=outfeedPockets(m,waiting);

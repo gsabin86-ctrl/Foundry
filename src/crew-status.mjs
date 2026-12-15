@@ -6,17 +6,20 @@ import {eligible} from './personnel.mjs';
 import {materialStatus} from './material-status.mjs';
 import {barLoaders,freeStock,limit} from './materials.mjs';
 import {barRobot,callDue,roomFor,stagedKg,mass} from './handling.mjs';
-import {sawing,sawOrders} from './drive.mjs';
+import {roundStock,sawing,sawOrders} from './drive.mjs';
 import {pendingReturns} from './warehouse.mjs';
 import {dueOrders,dueScrap,fleet,vacantPad} from './freight.mjs';
 import {packerPost,packerWalk,outsourceLot,pounds,planLoad} from './shipping.mjs';
 import {packerRoute} from './pack-layout.mjs';
 import {assigned} from './qc.mjs';
 import {laneFor} from './conveyor.mjs';
-import {localItems} from './local-flow.mjs';
+import {localItems,transferAt} from './local-flow.mjs';
 import {cartOwns,onGauge} from './carts.mjs';
 import {handCall} from './cell-pass.mjs';
 import {binInHand} from './outfeed.mjs';
+import {millTime,tendAt} from './transfer.mjs';
+import {freeCut,needsUnload} from './tending.mjs';
+import {active,steps} from './ops.mjs';
 import {tag} from './shop.mjs';
 
 // Only parts at the gauge require an inspector. A cart on the way still
@@ -33,8 +36,32 @@ function inspectionCells(p){
  return ids
 }
 
-function activity(s,t,m){
- const k=t.key,h=s.line.haul;
+// Use the same pickup and release points as the hand animation. The walk
+// back still belongs to the transfer, but the part is already on its nest.
+function handActivity(p,m,{pass,a},waiting=false){
+ const lane=laneFor(p,m,p.bays.indexOf(m));
+ // A paused shop can switch from a saved route to a freshly drawn one.
+ pass=transferAt(lane,a)??pass;
+ const key=m.route[lane.times.findIndex(v=>v.pass===pass)];
+ const dest=key?(key==='cmm'?'CMM':steps[key].name.toLowerCase()):
+   pass===lane.reject?'hold tray':lane.single?'good tray':lane.collectAt!=null?'cart':'conveyor';
+ if(waiting)return (pass.close==null?'Move tray to ':'Move part to ')+dest;
+ if(pass.close==null)return 'Moving tray to '+dest;
+ if(a.t<pass.close)return 'Picking up part for '+dest;
+ if(a.t<pass.release)return 'Carrying part to '+dest;
+ return a.t<pass.clear?'Placing part at '+dest:'Returning to machine'
+}
+
+function taskTitle(p,t,m){
+ if(typeof t?.key!=='number')return t?.title||'station';
+ if(needsUnload(m))return tag(m)+' · Unload mill';
+ const call=handCall(m);
+ if(call)return tag(m)+' · '+handActivity(p,m,call,true);
+ return t.title
+}
+
+function activity(p,t,m){
+ const s=p.shop,k=t.key,h=s.line.haul;
  const label=text=>m?tag(m)+' · '+text:text;
  if(k==='driver'){
    if(s.run)return label('Moving scrap');
@@ -46,8 +73,17 @@ function activity(s,t,m){
  if(k==='qc:0')return label('Final inspection');
  if(k==='sort')return label('Staging cartons');
  if(typeof k==='number'){
-   if(binInHand(m)||handCall(m))return label('Moving parts in the cell');
+   const call=handCall(m);
+   if(call)return label(handActivity(p,m,call));
+   if(binInHand(m))return label(m.tray.settle?'Placing part in tray':'Moving parts tray');
    if(!m.stock.local&&m.stock.staged)return label('Loading blanks');
+   if(!m.auto&&!roundStock(m)){
+     const pose=tendAt(m,millTime(m));
+     if(pose.held)return label(pose.finished?'Carrying part to outfeed':'Carrying blank to mill');
+     if(pose.deposit)return label('Returning to stock');
+     if(pose.finished)return label('Unloading mill');
+     if(!pose.milling)return label('Loading mill')
+   }
    return label('Tending machine')
  }
  if(k.startsWith('bar:'))return label(h?.id===m.id&&h.source==='round'?'Moving the bar cart':'Loading the magazine');
@@ -138,9 +174,12 @@ export function crewStatus(p){
    const t=byKey.get(duty.key),key=t?.key??null,cell=t?cells(t)[0]??null:null;
    const walking=old?duty.eta>0:w.to!=null;
    const state=!open?'off':walking?'walking':t&&duty.tasks.includes(key)&&calls.has(key)?'working':'idle';
-   const text=state==='off'?'Off shift':state==='walking'?'Walking to '+(t?.title||'station'):
-     state==='working'?activity(s,t,byId.get(cell)):t?'Available at '+t.title:'Available';
-   const person={id:w.id,name:w.name,state,activity:text,key,cell,eta:state==='walking'?Math.max(0,Math.ceil(duty.eta)):0};
+   const m=byId.get(cell);
+   const watch=typeof key==='number'&&!calls.has(key)&&freeCut(m)&&active(s,m);
+   const watching=state==='idle'&&watch;
+   const text=state==='off'?'Off shift':state==='walking'?(watch?'Walking to watch '+tag(m):'Walking to '+taskTitle(p,t,m)):
+     state==='working'?activity(p,t,m):watching?'Watching '+tag(m):t?'Available at '+t.title:'Available';
+   const person={id:w.id,name:w.name,state,activity:text,watching,key,cell,eta:state==='walking'?Math.max(0,Math.ceil(duty.eta)):0};
    for(const k of duty.tasks){
      if(!qualified.has(k))qualified.set(k,[]);
      qualified.get(k).push(person)
@@ -167,16 +206,21 @@ export function crewStatus(p){
    const key=t.key,blocked=pending.get(key);
    if(!blocked&&!calls.has(key))continue;
    const people=qualified.get(key)||[],serving=people.find(w=>w.state==='working'&&w.key===key);
-   if(serving&&(!blocked||typeof key==='number'))continue;
+   // One duty covers both unloading and transfers. The person can be
+   // working in this very cell and still owe the mill an unload.
+   const m=byId.get(t.cell);
+   const carrying=typeof key==='number'&&needsUnload(m)&&handCall(m);
+   if(serving&&!carrying&&(!blocked||typeof key==='number'))continue;
    const coming=people.find(w=>w.state==='walking'&&w.key===key);
    const state=!people.length?'uncovered':!open?'off':serving?'busy':coming?'walking':
      people.some(w=>w.state==='idle')?'waiting':'busy';
-   const affected=[...new Set([...(blocked||[]),...(serving?[]:cells(t))])];
+   const affected=[...new Set([...(blocked||[]),...(serving&&!carrying?[]:cells(t))])];
    const reason=state==='uncovered'?'No one assigned.':state==='off'?'Crew returns next shift.':
      serving?serving.name+' is handling this task.':coming?coming.name+' arrives in '+coming.eta+' s.':
      state==='waiting'?'Waiting for dispatch.':'Assigned staff are busy.';
    const where=!t.cell&&affected.length?' · '+affected.map(id=>tag(byId.get(id))).join(', '):'';
-   waits.push({key,title:t.title+where,detail:reason,state,action:'personnel',people,cell:affected[0]??null,cells:affected,seconds:r?.wait?.[key]||0})
+   const title=taskTitle(p,t,m)+where;
+   waits.push({key,title,detail:reason,state,action:'personnel',people,cell:affected[0]??null,cells:affected,seconds:r?.wait?.[key]||0})
  }
  return {workers,waits}
 }

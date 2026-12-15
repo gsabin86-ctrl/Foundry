@@ -3,6 +3,7 @@ import {person} from './people.js';
 import {mx} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {tendAt,ease,interpolate,loadTime,millTime,walkProgress} from './transfer.mjs';
+import {freeCut,windowX} from './tending.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {directCart,millSlot,deckCount} from './carts.mjs';
 
@@ -23,13 +24,13 @@ function stance(m,t){
  const panel=walkProgress(t,11.38,12.93),leave=walkProgress(t,22.97,24.1);
  // Step from the pendant to the right window. The walk gets a little
  // longer on the wider enclosures. Stand clear of the door tracks.
- const button=spec.w/2-.39,windowX=.393+.21*(spec.w-2.62);
- const across=walkProgress(t,13.83,14.09+Math.hypot(button-windowX,.28)/1.12);
+ const button=spec.w/2-.39,glass=windowX(spec);
+ const across=walkProgress(t,13.83,14.09+Math.hypot(button-glass,.28)/1.12);
  const yaw=-1.16*out-(rail?.39*(e(29.3,30.62)-e(34.22,34.96)):0)+1.45*back+1.12*(toVise-toPanel)+.67*Math.sin(across*Math.PI);
  const lower=1-ease(y,1.11,1.395);
  const atVise=e(6.62,7.91)-e(10.22,11.28)+e(24.2,25.1)-e(27.24,28.24);
  const reach=interpolate(.416+lower*.19,.668,atVise);
- const stepX=-.133+(button+.133)*(panel-across)+(windowX+.133)*(across-leave);
+ const stepX=-.133+(button+.133)*(panel-across)+(glass+.133)*(across-leave);
  const operatorX=mix(x+Math.sin(yaw)*reach,stepX);
  const operatorZ=mix(z+Math.cos(yaw)*reach,spec.d/2+.928-.28*(across-leave));
  return {x:operatorX,z:operatorZ,yaw,reach,lower,a}
@@ -98,7 +99,9 @@ export function attendants(m,z,engine,view,add){
    // A cycle preview may turn on motion, but it cannot borrow a
    // machinist who's off shift, walking, or working at another post.
    const worker=!arm&&staff&&view.plan&&workerFor(view.plan,m.id);
-   const parked=down||warm!=null||!arm&&!worker;
+   // After Cycle Start the closed mill can keep cutting while its
+   // operator works elsewhere. Wait for their return before unloading.
+   const parked=down||warm!=null||!arm&&!worker&&!freeCut(m,seconds);
    // The operator waits at the window on restart. While no one is
    // carrying it, a raw blank stays on the skid and a finished part
    // stays in the vise. Never change the live transfer clock or stock.

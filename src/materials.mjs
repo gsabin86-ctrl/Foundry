@@ -1,4 +1,5 @@
 import {binInHand} from './outfeed.mjs';
+import {handCall} from './cell-pass.mjs';
 import {clearTrays} from './trays.mjs';
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
 import {fitsMachine} from './sizes.mjs';
@@ -125,7 +126,7 @@ export function requestStock(p,m,qty){
 // working tray. Nobody can put another load down in that position.
 export function canTransfer(s,m){
  const a=m.stock,h=s.line.haul;
- return !roundStock(m)&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
+ return !roundStock(m)&&(m.auto||!handCall(m))&&a.staged>0&&!a.local&&m.done<m.target&&stockFits(m)&&
    !gateHold(m)&&hasOperator(s,m)&&!millDockBusy(h,m)
 }
 const ownLoader=(s,m)=>s.personnel?.flex?!!workerFor({shop:s},'bar:'+m.id):m.stock.operator&&(!m.auto||!!s.personnel);
@@ -417,7 +418,8 @@ export function serve(p,seconds,offSeconds=0){
    // advance() splits time at each completed blank, before dispatching
    // another lift. A partially consumed length stays on this work order.
    while(l.cutTime+1e-8>=sawCycle(l,m)){
-     l.cutTime=Math.max(0,l.cutTime-sawCycle(l,m));delete l.sawLoad;
+     l.cutTime-=sawCycle(l,m);delete l.sawLoad;
+     if(l.cutTime<1e-8)l.cutTime=0;
      m.stock.remnant--;m.stock.cut++;l.cutCount++;
      served(p.shop,'saw',p.shop.minutes+seconds/60);
      if(m.stock.cut>=sawCapacity||!m.stock.remnant||!sawDemand(p,m).blanks){

@@ -1,7 +1,11 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
 import {handCall,setHandCall} from './cell-pass.mjs';
-import {advanceCart,cartOwns,onGauge,cartAway} from './carts.mjs';
+import {freeCut} from './tending.mjs';
+import {walkSaving,handRemaining} from './carry.mjs';
+import {dry} from './fluids.mjs';
+import {stockFits} from './workpieces.mjs';
+import {cartFull,advanceCart,cartOwns,onGauge,cartAway} from './carts.mjs';
 import {localItems,advanceCutoffs,lastStroke,transferAt} from './local-flow.mjs';
 import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs';
 import {routePlan} from './process-route.mjs';
@@ -11,7 +15,7 @@ import {finishReady,finishStaffed} from './shift.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {coversPost} from './presence.mjs';
 import {floorPlan} from './quality-rounds.mjs';
-import {seatingSeconds,returnSeconds} from './outfeed.mjs';
+import {rackFull,seatingSeconds,returnSeconds} from './outfeed.mjs';
 import {credit,trayGood} from './trays.mjs';
 import {sumLots} from './shipping.mjs';
 const liveBelts=new WeakMap(),plans=new WeakMap();
@@ -101,7 +105,7 @@ function arrivals(p,lane,delta){
  // A floor sample has a single owner. Reserve its serial at discharge
  // even during the mill tender's return, before the cycle is counted.
  const sample=p.shop.personnel?.flex&&p.shop.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
- const earlyRelease=offset>0&&m.seconds>=offset&&m.done<m.target;
+ const earlyRelease=offset>0&&m.seconds>=offset-1e-7&&m.done<m.target;
  const due=earlyRelease&&p.shop.personnel?.flex&&coversPost(p.shop,'round:'+m.id)&&floorPlan(p,m).next===m.done+1;
  lane.last=sample?sample.part-1:m.done+Number(earlyRelease&&!due);
  lane.due=delta-tail-early+(s.sent+1-m.done)*m.cycle;
@@ -139,6 +143,14 @@ function move(fleet,unit,dt,ready){
  if(rail?.mill&&!item.t&&(state.back||state.items.some(a=>riding(rail,a))))return false;
  if(cartOwns(lane,item))return false;
  let time=item.t+dt;
+ const call=lane.tender&&handCall(lane.m);
+ if(call?.a===item&&dt>0){
+   const pass=call.pass,skip=walkSaving(lane.m,pass);
+   if(skip){
+     if(item.t<=pass.start+eps)time+=skip;
+     if(time>=pass.end-skip-eps)time=pass.end
+   }
+ }
  if(lane.collectAt!=null&&!(item.h&&lane.first>=0))time=Math.min(time,lane.collectAt);
  // Do not roll a fixture into the next station without its handler.
  for(const v of lane.times)if(v.pass&&!v.pass.robot&&item.t<v.begin-eps){
@@ -187,6 +199,11 @@ function move(fleet,unit,dt,ready){
  unit.pos=pos;item.t=time;
  railReleased(lane,item,old);
  return time>=end-eps
+}
+
+function openFixture(lane,pass,list){
+ const target=lane.times.find(v=>v.pass===pass);
+ return !target||!list.some(b=>!b.waiting&&!b.routed&&b.t>=target.begin-eps&&b.t<=target.stop+eps)
 }
 
 function step(p,lanes,delta,ready){
@@ -259,7 +276,15 @@ function step(p,lanes,delta,ready){
        // the sample table. It cannot be loaded onto the vendor cart.
        if(forced&&!lane.inspect)continue;
        const h=!!(lane.inspect&&(forced||m.every&&n%m.every===0||n>m.done&&m.force));
-       item={n,t:0,h};s.items.push(item)
+       item={n,t:0,h};
+       // On a clear first stop, continue straight from the unloading
+       // stance. A reserved sample or a blocked landing must wait for
+       // its own later pickup. Keep this serial through the counter tick.
+       const first=lane.times[0]?.pass??lane.delivery;
+       if(p.shop.personnel?.flex&&n>m.done&&first?.pickup&&lane.tender&&Math.abs(m.seconds-lane.offset)<1e-6&&
+          (first!==lane.delivery||!cartAway(m))&&openFixture(lane,first,s.items))
+         item.t=first.pickup.start;
+       s.items.push(item)
      }
      const unit={lane,item,pos};fleet.push(unit);
      move(fleet,unit,age,ready)
@@ -319,23 +344,34 @@ export function cutoffBoundary(p,m,i){
  const stage=lane.times.find(v=>a.t<v.stop-eps);
  return stage&&finishReady(p.shop,m,lane.times.indexOf(stage))?stage.stop-a.t:Infinity
 }
-// A transfer starts only when the machine tender has returned from
-// the cut and any Swiss bin exchange has cleared the receiving shelf.
+// Take an available part to the next open station, including while a
+// closed machine cuts. Never preempt a carry when the spindle stops.
 export function prepareHands(p){
  for(const [i,m] of p.bays.entries()){
    setHandCall(m,null);
-   if(m.auto?!handPost(m):m.seconds>eps)continue;
-   const list=localItems(m)??liveBelts.get(p)?.conveyors.find(l=>l.m===m)?.state.items;
+   if(m.auto&&!handPost(m)||gateHold(m))continue;
+   const list=localItems(m);
    if(!list?.length)continue;
    const lane=laneFor(p,m,i);
-   if(lane.rail)continue;
+   if(lane.rail||lane.mill&&!m.auto&&m.stock.transfer>eps)continue;
+   const canStart=m.auto||m.seconds<=eps||p.shop.personnel&&freeCut(m);
+   // Give the newly unloaded piece its first move. Once the landing
+   // is clear, reload before taking more trips down the same line.
+   const restart=lane.mill&&!m.auto&&m.seconds<=eps&&m.stock.local&&m.done<m.target&&
+     !dry(m)&&stockFits(m)&&!cartFull(p.shop,m)&&!rackFull(m)&&
+     !list.some(a=>a.n<=m.done&&a.t<=eps);
+   let next;
    for(const a of list){
-     if(a.waiting||a.n>m.done||a.routed||gateHold(m)||cartOwns(lane,a))continue;
+     if(a.waiting||a.n>m.done&&a.t<=eps||a.routed||cartOwns(lane,a))continue;
      const pass=transferAt(lane,a);
-     if(!pass&&a.t>=(lastStroke(lane,a)?.end??lane.times.at(-1)?.stop??0)-eps)continue;
-     if(pass&&!pass.robot&&!(pass===lane.delivery&&cartAway(m)))setHandCall(m,{a,pass});
-     break
+     if(!pass||pass.robot||pass===lane.delivery&&cartAway(m))continue;
+     if(a.t>pass.start+eps){next={a,pass};break}
+     if(!canStart||restart)continue;
+     // Do not pick up a second part for a fixture that is still occupied.
+     if(!openFixture(lane,pass,list))continue;
+     if(!next||!m.seconds&&a.n===m.done&&pass.start===0)next={a,pass}
    }
+   if(next)setHandCall(m,next)
  }
 }
 export function inspectionQueue(p){
@@ -391,7 +427,7 @@ export function nextInspection(p){
      const held=a.h&&lane.first>=0;
      const pass=transferAt(lane,a);
      if(pass){
-       if(pass.robot||handCall(m)?.a===a&&workerFor(p,m.id))next=Math.min(next,pass.end-a.t);
+       if(pass.robot||handCall(m)?.a===a&&workerFor(p,m.id))next=Math.min(next,handRemaining(m,pass,a.t));
        continue
      }
      for(const [j,v] of lane.times.entries()){

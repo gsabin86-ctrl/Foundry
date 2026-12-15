@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {productionLayout,initial,insert,readPlan,unit} from '../src/shop.mjs';
 import {emptyFloor,sharedCrewFloor} from '../src/shops.mjs';
 import {advance,active,capacity} from '../src/ops.mjs';
+import {freeCut} from '../src/tending.mjs';
 import {barLoaders,hasOperator,stockFor,wages,onShift} from '../src/materials.mjs';
 import {eligible,stations,enablePersonnel,disablePersonnel,hire,dismiss,editWorker,assignCrew,
  operatorAt,crewPose,suggestName,crewNeeded} from '../src/personnel.mjs';
@@ -99,16 +100,17 @@ function who(p,id){return p.shop.personnel.workers.find(w=>w.id===id)}
  close(l.cutTime,0);assert.equal(operatorAt(s,'saw'),w);
  const sawSpot=crewPose(p,w);
  assert(Number.isFinite(sawSpot.x));
- let returnTrip=false,onSaw=false,atMill=false;
+ let returnTrip=false,onSaw=false,atMill=false,overlap=false;
  for(let j=0;j<1350&&m.done<m.target;j++){
    advance(p,1/60);
    assert(!(l.attendant&&m.stock.operator));
    const onCut=m.seconds>0&&active(s,m);
    if(w.to===m.id&&w.at==='saw')returnTrip=true;
    if(l.cutTime>0){assert.equal(operatorAt(s,'saw'),w);onSaw=true}
-   if(onCut){assert.equal(operatorAt(s,m.id),w);atMill=true}
+   if(onCut&&!freeCut(m)){assert.equal(operatorAt(s,m.id),w);atMill=true}
+   if(onCut&&l.cutTime>0)overlap=true;
  }
- assert(returnTrip&&onSaw&&atMill);
+ assert(returnTrip&&onSaw&&atMill&&overlap);
  assert.equal(l.cutCount,9);assert.equal(m.done,9);assert.equal(m.stock.used,9);
  advance(recovered,30);
  assert.equal(recovered.shop.line.cutCount,9);assert.equal(recovered.bays[0].done,9);

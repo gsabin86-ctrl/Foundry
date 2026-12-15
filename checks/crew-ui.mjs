@@ -4,13 +4,17 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {defaultDemo,shelfKey} from '../src/shops.mjs';
 import {advance} from '../src/ops.mjs';
+import {millUnloadSeconds} from '../src/transfer.mjs';
 
 const demo=defaultDemo(),night=defaultDemo();
 const names=demo.shop.personnel.workers.map(w=>w.name);
 assert.equal(names.length,8);
-// Victor is sawing, Maya is cutting on VM-03 and Luis is on his way
-// to inspection. Leave Maya as the only person qualified for the saw.
+// A cutting mill no longer ties up its operator. Finish the cut while
+// Victor is sawing and Luis is walking to inspection. Only Maya can
+// take over the saw, and she needs to unload VM-03 first.
 advance(demo,28/60);
+const mill=demo.bays[2];
+mill.seconds=mill.cycle-millUnloadSeconds;
 for(const w of demo.shop.personnel.workers){
  if(w.name==='Victor Hayes'||w.name==='Devin Kim')w.tasks=w.tasks.filter(k=>k!=='saw')
 }
@@ -57,7 +61,7 @@ async function open(mobile=false){
  }
  async function busy(){
    await overview();
-   assert.equal(await worker('Maya Chen','working').count(),1);
+   assert.match(await worker('Maya Chen','working').innerText(),/Carrying part to outfeed/);
    assert.equal(await worker('Victor Hayes','idle').count(),1);
    assert.equal(await worker('Luis Ruiz','walking').count(),1);
    const wait=panel.locator('.shiftWait').filter({hasText:/saw/i}).first();

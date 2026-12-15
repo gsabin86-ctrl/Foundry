@@ -1,3 +1,4 @@
+import {freeCut,tendingBoundary} from './tending.mjs';
 import {pressureKit} from './pump-layout.mjs';
 import {handCall} from './cell-pass.mjs';
 import {readCarts,cartFull} from './carts.mjs';
@@ -139,7 +140,14 @@ export function runHours(s,m){
  if(!s.personnel?.flex&&m.finishing?.some(f=>f?.staffed&&!f.assigned))return 0;
  return cuttingHours(s,m)
 }
-const cuttingShift=(s,m)=>(m.auto||!handCall(m))&&!cartFull(s,m)&&!(s.personnel?.flex&&binInHand(m))&&!poweredDown(s,m)&&!warming(s,m)&&hasOperator(s,m)&&!finishBlocked(s,m);
+function cuttingShift(s,m){
+ if(poweredDown(s,m)||warming(s,m)||finishBlocked(s,m)||cartFull(s,m))return false;
+ // Only a started program can continue without its operator. Keep
+ // actual presence for all handling, including the next Cycle Start.
+ if(s.personnel&&freeCut(m))return true;
+ const call=handCall(m);
+ return hasOperator(s,m)&&(m.auto||!call||call.a.n>m.done)&&!(s.personnel?.flex&&binInHand(m))
+}
 export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){delete m.conveyor;delete m.cart;if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
@@ -214,8 +222,8 @@ export function advance(p,mins){
  // Retired lanes and staging handoffs can close during a time skip.
  const packing=packingCount(p),outside=outsourceActive(p),sorting=sorterStaffed(s.shipping);
  while(mins>1e-9){
-   dispatch(p);
    if(!s.personnel?.flex)prepareHands(p);
+   dispatch(p);
    let step=crewBoundary(p,Math.min(mins,.25));
    const runningTruck=driveOK(s);
    if(runningTruck&&s.run){
@@ -281,6 +289,7 @@ export function advance(p,mins){
        // A cutoff can fill a sack or hopper, free a magazine slot or
        // empty a tray. Dispatch those events at the same time at any speed.
        const left=m.cycle-m.seconds;
+       if(s.personnel)step=Math.min(step,tendingBoundary(m)/60);
        if(left>1e-7)step=Math.min(step,left/60)
      }
    }
@@ -294,8 +303,8 @@ export function advance(p,mins){
  // Cut and lift boundaries split the interval into fractional minutes.
  // Keep their accumulated rounding error out of the saved shop clock.
  s.minutes=end;
- if(s.personnel)assignCrew(p);
  if(!s.personnel?.flex)prepareHands(p);
+ if(s.personnel)assignCrew(p);
  if(packing!==packingCount(p)||outside!==outsourceActive(p)||sorting!==sorterStaffed(s.shipping))syncShift(p);
  settleCareer(p);
  return old!==check()
@@ -337,6 +346,7 @@ function advanceCells(p,mins,loaders){
    const first=start+(m.cycle-m.seconds)/60;
    m.stock.local-=count;m.stock.used+=count;
    m.seconds=!m.stock.local||m.done+count===m.target?0:Math.max(0,sec-count*m.cycle);
+   if(m.seconds<1e-8&&count)m.seconds=0;
    if(!count)continue;
    const sample=staffed>0&&samplePart(p,m,first,count);
    const inspect=m.route.some(isQC)||!m.outside;

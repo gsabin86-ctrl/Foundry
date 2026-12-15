@@ -1,4 +1,4 @@
-# Foundry · Revision AL
+# Foundry · Revision AM
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -65,7 +65,8 @@ In **Shop utilities → Personnel**, select a name and check the responsibilitie
 - Shop duties include the forklift, bandsaw, final QC, packing for outside processing and manual lot staging. Switch the equipment to manual to make a staffed post available. Receiving, scrap and shipping share the forklift and its driver.
 - **All tasks, including future cells** keeps one employee qualified as the floor changes. Choose **Shift options → One-person shift** to keep only the selected employee and give them all duties. Review payroll before saving. New Career and empty Creative shops begin with one generalist at $28 per hour.
 - Each person has one hourly rate, even if several tasks are checked. The roster repeats for each scheduled shift. **Staff & costs** manages shift hours and equipment. A manual station without an assigned person can wait indefinitely.
-- The timing strip shows work, walking and paid idle time. Working includes watching an attended cut. The time beside a task is that employee’s work on it. Wait measures how long the task needed someone and nobody was there. Different jobs can wait at the same time. **Shift options → Reset time records** starts a fresh comparison without changing payroll or production.
+- The timing strip shows work, walking and paid idle time. Watching a running machine counts as available idle time. The time beside a task is that employee’s work on it. Wait measures how long the task needed someone and nobody was there. Different jobs can wait at the same time. **Shift options → Reset time records** starts a fresh comparison without changing payroll or production.
+- A mill operator takes an unloaded part to its first open station, then returns to start the next cycle. During the enclosed cut they can carry earlier parts, work a staffed post or cover other checked duties. A mill waits with the part clamped if the operator is still busy when the cut ends. The simulation reserves the first 15.6 seconds at a manual mill for loading and starting. It reserves the first second of each Swiss and turning cycle for the operator to start the program.
 - People finish the current operation before walking to the next call. Longer waits get priority among eligible jobs. Workers follow predefined aisles at a nominal 1.35 m/s. Manual oil service takes 60 seconds and checking and topping up a mixed tank takes 90 seconds. These are simulation assumptions. People and vehicles do not dynamically avoid each other.
 
 ## Check the live shift

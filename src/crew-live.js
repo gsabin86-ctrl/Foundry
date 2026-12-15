@@ -53,7 +53,7 @@ export function liveShift(ctx){
 
  function worker(w){
    return '<i>'+esc(initials(w.name))+'</i><span><b>'+esc(w.name)+'</b><small>'+esc(activity(w))+
-     '</small></span><strong>'+labels[w.state]+'</strong>'
+     '</small></span><strong>'+(w.watching?'Available':labels[w.state])+'</strong>'
  }
  function reasons(w){
    if(w.state==='walking'||w.state==='off'||!w.people.length)return '<small>'+esc(w.detail)+'</small>';

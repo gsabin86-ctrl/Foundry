@@ -1,5 +1,6 @@
 import {features,top} from './probing.mjs';
-import {ease,interpolate as mix,walkProgress} from './transfer.mjs';
+import {walkSaving} from './carry.mjs';
+import {beltTime,cycleSecond,ease,interpolate as mix,walkProgress} from './transfer.mjs';
 
 // Input and destination reference the underside of the drawing. The TCP
 // is halfway up a plate, or on the narrow end of the turned part.
@@ -41,8 +42,10 @@ function robotPose(pass,t,from,to,gripY){
 
 // A worker reaches into the stationary nest, steps back with the part
 // and walks it down the operator side of the line. The return is empty.
-function humanPose(pass,t,from,to,gripY){
- const {arrive,close,across,align,release,clear,back,end,rear,walk}=pass;
+function humanPose(pass,t,from,to,gripY,m){
+ const {arrive,close,across,align,release,clear,back,rear}=pass;
+ const skip=walkSaving(m,pass),walk=skip?pass.windowWalk:pass.walk;
+ const start=pass.start+skip,end=pass.end-skip;
  const u=pass.transit(t),z=from[2],x=mix(from[0],to[0],u);
  const pickup=ease(t,close+.226,across),place=ease(t,align,release-.317);
  const taking=ease(t,close,close+.226),setting=ease(t,release-.317,release);
@@ -62,14 +65,21 @@ function humanPose(pass,t,from,to,gripY){
  let steps=walk.length+pickup*.364+u*Math.abs(to[0]-from[0])+place*.364;
  let stride=ease(t,close+.226,close+.452)-ease(t,release-.571,release-.317);
  let stepX=1,stepZ=0;
- if(t<arrive||t>=back){
+ if(t<arrive&&pass.pickup&&m.seconds>=cycleSecond(m,beltTime)-1e-7){
+   const {start,z}=pass.pickup;
+   const u=walkProgress(t,start,arrive);
+   hx=from[0];hz=mix(z,.794,u);
+   steps=u*(z-.794);stepX=0;stepZ=-1;
+   stride=ease(t,start,start+.21)-ease(t,arrive-.21,arrive)
+ }else if(t<arrive||t>=back){
    const inbound=t<arrive;
-   const phase=inbound?walkProgress(t,pass.start,arrive):1-walkProgress(t,back,end);
+   const phase=inbound?walkProgress(t,start,arrive):1-walkProgress(t,back,end);
    const a=walk.point(phase,!inbound);
-   const ts=inbound?pass.start:back,te=inbound?arrive:end;
+   const ts=inbound?start:back,te=inbound?arrive:end;
    const turnSeconds=Math.min(.89,(te-ts)*.46);
    stride=ease(t,ts,ts+turnSeconds)-ease(t,te-turnSeconds,te);
-   angle=a.yaw*stride;
+   const home=inbound?1-ease(t,start,start+turnSeconds):ease(t,end-turnSeconds,end);
+   angle=a.yaw*stride+walk.yaw*home;
    hx=a.x;hz=a.z;stepX=0;stepZ=-1;
    steps=inbound?phase*walk.length:steps+Math.abs(destX-from[0])+(1-phase)*walk.length
  }else if(t>=release){
@@ -111,7 +121,7 @@ function dressHands(person,pose,time,radius,round,grip){
 
 export function carryPose(m,pass,t,from,to,o){
  const {round,base}=features(m),gripY=(top-base)*(round?.80:.5);
- const pose=(pass.robot?robotPose:humanPose)(pass,t,from,to,gripY);
+ const pose=(pass.robot?robotPose:humanPose)(pass,t,from,to,gripY,m);
  const a=pass.at(t);
  const part=t<pass.close?from:t>=pass.release?to:null;
  const yaw=part?(part[3]??(part===to&&pass.rear?-Math.PI/2:0)):pose.yaw;

@@ -7,6 +7,9 @@ import {sawCycle} from '../src/saw.mjs';
 import {accept} from '../src/shipping.mjs';
 import {shiftRoster} from '../src/shift-roster.mjs';
 import {crewStatus} from '../src/crew-status.mjs';
+import {finishDefaults} from '../src/ops.mjs';
+import {laneFor,prepareHands} from '../src/conveyor.mjs';
+import {millUnloadSeconds} from '../src/transfer.mjs';
 
 function floor(...kinds){
  const p=emptyFloor(productionLayout());
@@ -30,6 +33,57 @@ function read(p){
  return result
 }
 const wait=(p,k)=>read(p).waits.find(t=>t.key===k);
+
+{
+ const p=floor('mill'),m=p.bays[0];
+ p.shop.line.saw=true;
+ m.route=['cmm','wash'];m.finishing=m.route.map(finishDefaults);
+ m.stock.local=3;m.stock.operator=true;
+ const w=onePerson(p).workers[0];
+ w.at=m.id;
+ const worker=()=>read(p).workers[0];
+ m.seconds=5;
+ assert.match(worker().activity,/Carrying blank to mill/);
+ m.seconds=20;
+ assert.equal(worker().state,'idle');
+ assert(worker().watching);
+ assert.match(worker().activity,/Watching VM-/);
+ assert(!wait(p,m.id));
+
+ // The prior part is ready for its second process while the next cuts.
+ const lane=laneFor(p,m,0),pass=lane.times[1].pass,a={n:1,h:false,t:pass.start};
+ m.done=1;m.conveyor={done:1,held:0,sent:1,pending:1,items:[a]};
+ prepareHands(p);
+ assert.equal(worker().state,'working');
+ assert(!worker().watching);
+ assert.match(worker().activity,/Picking up part/);
+ a.t=(pass.close+pass.release)/2;
+ assert.match(worker().activity,/Carrying part to parts washing/);
+ m.seconds=m.cycle-millUnloadSeconds;
+ prepareHands(p);
+ assert.equal(wait(p,m.id).state,'busy');
+ assert.match(wait(p,m.id).title,/Unload mill/);
+ assert.deepEqual(wait(p,m.id).cells,[m.id]);
+ m.seconds=20;
+ a.t=pass.clear+.05;
+ assert.match(worker().activity,/Returning to machine/);
+ a.t=pass.end;
+ prepareHands(p);
+ assert(worker().watching);
+
+ // A shared operator can be busy elsewhere when the doors need to open.
+ w.at='saw';m.stock.operator=false;
+ Object.assign(p.shop.line,{attendant:true,sawId:m.id});
+ assert(!wait(p,m.id));
+ m.seconds=m.cycle-millUnloadSeconds;
+ const call=wait(p,m.id);
+ assert.equal(call.state,'busy');
+ assert.match(call.title,/Unload mill/);
+ assert.match(call.people[0].activity,/Cutting blanks/);
+ Object.assign(w,{to:m.id,travel:6,walk:2});
+ assert.match(worker().activity,/Walking to VM-.*Unload mill/);
+ assert.equal(wait(p,m.id).state,'walking');
+}
 
 {
  const p=floor('mill','swiss'),[m,b]=p.bays,r=onePerson(p),w=r.workers[0];

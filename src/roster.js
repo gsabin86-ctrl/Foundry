@@ -4,6 +4,7 @@ import {onShift} from './materials.mjs';
 import {isCareer} from './management.js';
 import {tasksFor,taskRoster,newWorker,taskKey,timer} from './task-catalog.mjs';
 import {taskDemand} from './task-dispatch.mjs';
+import {crewStatus} from './crew-status.mjs';
 
 const $=id=>document.getElementById(id);
 const text=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -63,8 +64,15 @@ export function roster(ctx,focus){
  let id=(r.workers.find(w=>w.tasks.includes(first?.key))||r.workers[0])?.id;
  const chosen=()=>r.workers.find(w=>w.id===id);
  const staff=k=>r.workers.filter(w=>w.tasks.includes(k));
- const status=w=>!onShift(s)?'Off shift':w.to!=null?'Walking to '+station(w.to)+' · '+Math.ceil(w.travel-w.walk)+'s':
-   w.at==null?'Available':(taskDemand(p,w.at)?'Working · ':'Idle · ')+station(w.at);
+ // A draft is a clone and does not own the current transfer. Read the
+ // live handoff once on opening, before any edits to the paused shift.
+ const live=new Map(ctx.plan.shop.personnel?.flex?crewStatus(ctx.plan).workers.map(w=>[w.id,w]):[]);
+ function status(w){
+   const now=live.get(w.id);
+   if(now)return (now.watching?'Available · ':'')+now.activity+(now.eta?' · '+now.eta+' s':'');
+   return !onShift(s)?'Off shift':w.to!=null?'Walking to '+station(w.to)+' · '+Math.ceil(w.travel-w.walk)+'s':
+     w.at==null?'Available':(taskDemand(p,w.at)?'Working · ':'Idle · ')+station(w.at)
+ }
  const count=w=>w.tasks.length+(w.tasks.length===1?' task':' tasks');
  const body=`<section id="roster">
    <div class="rosterIntro">Select a person and check the tasks they can cover. They finish one job and walk to the next. Each person earns one hourly rate across all tasks.${ctx.plan.shop.personnel?.flex?'':' Save team to start tracking time on this layout.'}</div>
@@ -83,7 +91,7 @@ export function roster(ctx,focus){
      <div id="crewEdit"></div>
    </div>
    <div id="crewNotice" role="alert" hidden></div>
-   <small>Times cover staffed hours (${s.shifts} × ${s.shiftHours} h). Work includes watching a machine. Wait tracks how long a task went unattended. Switch automated stations to manual to assign them.</small>
+   <small>Times cover staffed hours (${s.shifts} × ${s.shiftHours} h). Operators can handle parts and other assigned tasks during a cut. Watching counts as idle time. Wait tracks how long a task went unattended. Switch automated stations to manual to assign them.</small>
  </section>`;
  pop('Personnel',body,'Save team',()=>{
    if(!saveWorker())return false;

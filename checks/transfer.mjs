@@ -10,6 +10,8 @@ import {emptyFloor} from '../src/shops.mjs';
 import {active,advance} from '../src/ops.mjs';
 import {sizes} from '../src/sizes.mjs';
 import {attendants} from '../src/attend.js';
+import {crewPath,crewPose,walkTime} from '../src/crew-path.mjs';
+import {bayZ} from '../src/handling.mjs';
 import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {milling} from '../src/milling.js';
 import {routeLine} from '../src/routes.js';
@@ -103,6 +105,19 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
  }
  const normal=walk(m.cycle),long=walk(900);
  normal.forEach((pos,i)=>close(long[i].distanceTo(pos),0));
+ // The walk to another post starts at the viewing window. If the
+ // program finishes first, the return walk still ends at that window.
+ const base=bayZ(p,p.bays.indexOf(m));
+ for(const returning of [false,true]){
+   m.seconds=returning?cycleSecond(m,22.71):15.6;
+   engine.run(m.seconds,true,true);
+   const w=returning?{at:'saw',to:m.id}:{at:m.id,to:'saw'};
+   w.travel=walkTime(p,w);w.walk=returning?w.travel:0;
+   const [x,z]=crewPath(p,w.at,w.to,w).at(returning?-1:0);
+   close(x,person.position.x);close(z,base+person.position.z);
+   const pose=crewPose(p,w);
+   close(pose.x,x);close(pose.z,z);close(pose.yaw,person.rotation.y)
+ }
  m.seconds=0;
  const objects=[];
  routeLine(p,m,p.bays.indexOf(m),null,scene,noop,o=>objects.push(o),noop,noop);
@@ -122,9 +137,9 @@ for(const kind of ['mill','five']){
  globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
  const cut=milling(m);
  delete globalThis.document;
- let door,tray,transfer;
+ let door,tray,transfer,running;
  const engine={cover:{open:t=>door=t},cut:{duration:cut.duration,update(...args){
-   transfer=args[3];return cut.update(...args)
+   running=args[2];transfer=args[3];return cut.update(...args)
  }}};
  attendants(m,0,engine,{plan:p,tenders:new Map(),trays:new Map([[m.id,{update:t=>tray=t}]])},noop);
  const person=engine.attendant.root;
@@ -142,20 +157,44 @@ for(const kind of ['mill','five']){
  // Sample inside a real cutting block. The middle of a cycle can
  // coincide with a retract or tool exchange on a longer Z stroke.
  const block=millProgram(m).blocks.find(b=>b.mill);
- const seconds=13.2+block.start+block.seconds/2,live=engine.run(seconds,true,true);
- assert(live.contact);
+ const seconds=13.2+block.start+block.seconds/2;
+ m.seconds=seconds;
+ const live=engine.run(seconds,true,true);
+ assert(live.contact&&person.visible);
+ const watch=person.position.clone(),position=blank.getWorldPosition(new Vector3());
+ const tool=cut.root.getObjectByName('Holder '+live.magazine.spindle);
+ const cuttingAngle=tool.rotation.y;
+ // The operator can leave to tend the next station. The cutter, jaws,
+ // part and coolant must stay on the same uninterrupted program.
+ m.stock.operator=false;syncShift(p);
+ assert.deepEqual(engine.run(seconds,true,false),live);
+ assert(!person.visible&&running&&transfer.loaded&&transfer.clamped===1&&!door&&blank.visible);
+ close(blank.getWorldPosition(new Vector3()).distanceTo(position),0);
+ m.seconds+=.01;
+ assert(engine.run(m.seconds,true,false).contact);
+ assert(running&&!person.visible&&tool.rotation.y!==cuttingAngle);
+ // The finished piece stays clamped until the operator returns.
+ m.seconds=cycleSecond(m,22.71);
+ engine.run(m.seconds,false,false);
+ assert(!running&&!person.visible&&blank.visible&&!door&&transfer.clamped===1);
+ m.stock.operator=true;syncShift(p);
+ engine.run(m.seconds,true,true);
+ assert(person.visible);
+ close(person.position.distanceTo(watch),0);
+ m.seconds=seconds;
  engine.poweredDown=true;
  for(const t of [4,18,29]){
    const off=engine.run(cycleSecond(m,t),false,true);
-   assert(!person.visible&&!transfer.held&&!door&&!off.rpm&&!off.contact);
+   assert(!person.visible&&!transfer.held&&!door&&!off.rpm&&!off.contact&&!running);
    assert.equal(transfer.loaded,t!==4);
    assert.equal(tray===0,t===4)
  }
  engine.poweredDown=false;
- const tool=cut.root.getObjectByName('Holder '+live.magazine.spindle);
  engine.warmElapsed=450;
  const warm=engine.run(seconds,false,true),angle=tool.rotation.y;
- assert(person.visible&&transfer.loaded&&!door);
+ assert(person.visible&&transfer.loaded&&!door&&!running);
+ assert.deepEqual(engine.run(seconds,false,false),warm);
+ assert(!person.visible&&blank.visible&&transfer.clamped===1);
  assert.equal(warm.stage,'Spindle warm-up');
  assert(!warm.contact&&!warm.rapid&&!warm.mrr&&!warm.feedRate&&!warm.ipm);
  close(warm.rpm,1000);close(warm.tip,millPose(0,m).tip);

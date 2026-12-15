@@ -1,4 +1,5 @@
 import {machineSize} from './sizes.mjs';
+import {atWindow,windowX} from './tending.mjs';
 import {bayZ,doorZ,home,swissRobot,millRail,millTender} from './handling.mjs';
 import {sawBay,sawLayout,roundStock,barStand,millDock} from './drive.mjs';
 import {ft,mx,out,positions,gateZ,stageX,labEntry} from './floor.mjs';
@@ -52,6 +53,14 @@ function production(p,id,w){
 // their steps when moving between two stations in the same department.
 function post(p,id,w){
  if(typeof id!=='string'||id==='saw'){
+   if(typeof id==='number'){
+     const i=p.bays.findIndex(m=>m.id===id),m=p.bays[i];
+     if(m&&atWindow(m)){
+       const spec=machineSize(m),x=windowX(spec),z=bayZ(p,i)+spec.d/2;
+       return {yaw:.7*Math.atan2(x+.133,spec.d/2+.448),
+         path:[[mx+x,z+.648],[mx+x,z+.902],[aisle,z+.902]]}
+     }
+   }
    const yaw=id==null?Math.PI:id==='saw'?sawBay(p)===0?-.673:-Math.PI/2:0;
    return {path:production(p,id,w),yaw}
  }

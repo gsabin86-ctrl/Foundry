@@ -6,6 +6,7 @@ import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
 import {handCall} from './cell-pass.mjs';
+import {freeCut} from './tending.mjs';
 import {gateHold,barRobot,handLoading,handPost} from './handling.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits,lengthYield} from './workpieces.mjs';
@@ -132,14 +133,14 @@ export function crewNeeded(p,key){
    if(a.staged&&m.done+a.local<m.target&&Math.ceil(a.local/lengthYield(m))<Math.floor(6/a.diameter)&&
      !(h?.id===m.id&&h.source==='round'))return true
  }
- if(m.auto||dry(m)&&!m.tank.auto)return false;
+ if(m.auto||freeCut(m)||dry(m)&&!m.tank.auto)return false;
  if(m.finishing.some(f=>f?.staffed&&!f.assigned))return false;
  return !!(a.local||!roundStock(m)&&a.staged)
 }
 function busy(p,id){
  if(id==='saw')return p.shop.line.cutTime>1e-8;
  const m=p.bays.find(m=>m.id===id),h=p.shop.line.haul;
- return !!handCall(m)||binInHand(m)||handLoading(m)||!m.auto&&m.seconds>1e-8||
+ return !!handCall(m)||binInHand(m)||handLoading(m)||!m.auto&&m.seconds>1e-8&&!freeCut(m)||
    h?.id===id&&h.crew==='operator'&&h.picked
 }
 export function served(s,id,when){

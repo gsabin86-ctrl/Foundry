@@ -1,5 +1,6 @@
 import {prepareHands} from './conveyor.mjs';
 import {handCall} from './cell-pass.mjs';
+import {freeCut} from './tending.mjs';
 import {prepareCarts,cartDemand,cartBoundary,cartFull} from './carts.mjs';
 import {tasksFor,reconcile,rest} from './task-catalog.mjs';
 import {walkTime} from './crew-path.mjs';
@@ -30,6 +31,7 @@ export function taskDemand(p,key){
    if(!m)return false;
    if(m.auto)return !!handCall(m);
    if(binInHand(m)||handCall(m))return true;
+   if(freeCut(m))return false;
    return !rackFull(m)&&!cartFull(s,m)&&!warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
      !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!millDockBusy(h,m))
  }
@@ -54,8 +56,12 @@ function engaged(p,key){
  if(key==='saw')return s.line.cutTime>1e-7;
  if(typeof key==='number'){
    const m=p.bays.find(m=>m.id===key);
-   const pass=handCall(m);
-   return !m.auto&&m.seconds>1e-7||binInHand(m)||pass&&pass.a.t>pass.pass.start+1e-8||!roundStock(m)&&!!m.stock.transfer
+   const call=handCall(m);
+   if(binInHand(m)||call&&call.a.t>call.pass.start+1e-8)return true;
+   // A mill operator who has just returned to the blank tray gets
+   // the next load started before taking a new call.
+   if(!roundStock(m)&&(m.stock.transfer||!m.auto&&m.stock.local&&m.seconds<=1e-7))return true;
+   return !m.auto&&m.seconds>1e-7&&!freeCut(m)
  }
  if(key.startsWith('bar:')){
    const m=cell(p,key);
@@ -72,7 +78,7 @@ function coverage(p){
 }
 
 // The same dispatch decisions drive both the work clock and the people.
-// Reserve a whole trip, cut, inspection or pick. At each safe handoff,
+// Reserve a whole trip, load, inspection or pick. At each safe handoff,
 // give the longest waiting eligible station a turn.
 export function assignTasks(p){
  const s=p.shop,r=s.personnel,jobs=reconcile(p),team=r.workers;
@@ -111,6 +117,19 @@ export function assignTasks(p){
    for(const [w,{key}] of selected){
      held.add(w);occupied.add(key);
      if(w.at!==key){w.to=key;w.walk=0;w.travel=walkTime(p,w)}
+   }
+   // When no job needs them, return to a running cell they cover.
+   // Watching is optional and never creates a staffing delay.
+   const watching=p.bays.filter(m=>freeCut(m)&&!calls.has(m.id)&&!occupied.has(m.id)&&
+     m.stock.local&&m.done<m.target&&!gateHold(m)&&!dry(m)&&!warming(s,m)&&stockFits(m)&&!rackFull(m));
+   for(const w of open)if(!held.has(w)&&watching.some(m=>m.id===w.at)){
+     held.add(w);occupied.add(w.at)
+   }
+   for(const m of watching)if(!occupied.has(m.id)){
+     const w=open.find(w=>!held.has(w)&&w.tasks.includes(m.id));
+     if(!w)continue;
+     held.add(w);occupied.add(m.id);
+     w.to=m.id;w.walk=0;w.travel=walkTime(p,w)
    }
    for(const w of open)if(!held.has(w)&&occupied.has(w.at))Object.assign(w,rest())
  }

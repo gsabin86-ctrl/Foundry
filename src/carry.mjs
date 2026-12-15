@@ -2,17 +2,18 @@ import {machineSize} from './sizes.mjs';
 import {mx} from './floor.mjs';
 import {millDock,roundStock} from './drive.mjs';
 import {ease,interpolate,walkProgress} from './transfer.mjs';
+import {atWindow,windowX} from './tending.mjs';
 
 // The operator goes from their post to the work, steps along the clear
 // front of the stations and returns to the post. Keep all times in shop
 // seconds so dispatch and the visible grip use one handoff clock.
-function approach(m,x){
- const {w,d}=machineSize(m),mill=!roundStock(m);
- const home=mill?millDock.x:mx+w/2-.46;
+function approach(m,x,window=false){
+ const spec=machineSize(m),{w,d}=spec,mill=!roundStock(m);
+ const home=window?mx+windowX(spec):mill?millDock.x:mx+w/2-.46;
  const aisle=d/2+.902,edge=mx+w/2+.39;
  const corner=Math.abs(edge-x)<.20?x:edge;
  const route=[[home,aisle],[corner,aisle],[corner,1.16],[x,1.16],[x,.794]];
- if(mill)route.unshift([home,.81]);
+ if(mill)route.unshift([home,window?d/2+.648:.81]);
  const points=[];
  let length=0;
  for(const [x,z] of route){
@@ -37,12 +38,26 @@ function approach(m,x){
    const a=location(d-lead),b=location(d+lead);
    return {...location(d),yaw:Math.atan2(a.x-b.x,a.z-b.z)}
  }
- return {length,seconds:length/1.25+.42,point}
+ return {length,seconds:length/1.25+.42,point,yaw:window?.7*Math.atan2(home-mx+.133,d/2+.448):0}
+}
+
+// Preserve the route's grip, fixture and release timestamps across
+// saved shops. Leave out the extra walk to the stock tray on both
+// ends of a trip made from the mill window during an independent cut.
+export const walkSaving=(m,pass)=>pass.windowWalk&&atWindow(m)?pass.walk.seconds-pass.windowWalk.seconds:0;
+export function handRemaining(m,pass,t){
+ const skip=walkSaving(m,pass);
+ return pass.end-t-skip*(t<=pass.start+1e-8?2:1)
 }
 
 export function carryStroke(m,start,fromX,toX,robot,rear=false){
  const distance=Math.abs(toX-fromX),walk=robot?null:approach(m,fromX);
+ const windowWalk=walk&&!m.auto&&!roundStock(m)?approach(m,fromX,true):null;
  const arrive=start+(walk?.seconds||0);
+ // At release the operator is already on the aisle by the outfeed.
+ // Step in from there instead of walking back to stock empty first.
+ const aisle=Math.max(1.72,machineSize(m).d/2+.574)+.416;
+ const pickup=windowWalk&&!start?{z:aisle,start:arrive-(aisle-.794)/1.25-.42}:null;
  const close=arrive+(robot?1.12:.88);
  // Lift clear before withdrawing from the tool. Travel parallel to
  // the line with the jaws locked, then insert and lower onto the nest.
@@ -61,6 +76,6 @@ export function carryStroke(m,start,fromX,toX,robot,rear=false){
    pickDoor:ease(t,arrive,arrive+.25)-ease(t,across-.066,across+.21),
    dropDoor:ease(t,align-.21,align+.066)-ease(t,clear-.25,clear)
  });
- return {robot,rear,fromX,toX,walk,start,arrive,close,across,align,release,clear,back,end,
+ return {robot,rear,fromX,toX,walk,windowWalk,pickup,start,arrive,close,across,align,release,clear,back,end,
    transit,fixture,at}
 }
