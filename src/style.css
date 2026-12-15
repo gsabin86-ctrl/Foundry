@@ -100,6 +100,25 @@ i.rule{width:1px;height:22px;background:var(--bd);display:block}
 #stats .dot{display:block;border-radius:50%;width:8px;height:8px;background:#0eb78c;box-shadow:0 0 0 3px #e4f7ef}
 #stats .creative{color:#178369}
 #cameras button,#timebar button{padding:7px 9px;min-width:34px}
+#cameras #pan{display:none}
+@media(any-pointer:coarse){
+ #cameras #pan{display:inline-flex;gap:5px;padding-inline:8px;touch-action:manipulation}
+ #timebar{min-width:0}
+ #timebar #shopClock{min-width:0;white-space:nowrap;overflow:hidden;justify-content:flex-end}
+}
+@media(any-pointer:coarse) and (max-width:480px){
+ #foot:has(#shiftStatus:not([hidden])) #pan span{display:none}
+ #foot #shopClock{padding-inline:4px}
+ #stage #toast{bottom:112px}
+}
+@media(any-pointer:coarse) and (max-width:370px){
+ #cameras #pan{padding-inline:6px}
+ #pan span,#cameras .rule{display:none}
+}
+@media(any-pointer:coarse) and (max-width:345px){
+ #foot{left:4px;right:4px;gap:3px}
+ #foot .bar{gap:1px;padding-inline:2px}
+}
 #timebar #speed{min-width:37px;border-left:1px solid var(--bd);border-radius:0 6px 6px 0;font-size:14px}
 #toggle svg{fill:var(--blue);stroke:var(--blue);width:15px;height:15px}
 #hint{font-size:12px;color:#516376;gap:7px;pointer-events:none;font-weight:500}

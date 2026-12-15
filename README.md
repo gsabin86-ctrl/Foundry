@@ -1,10 +1,16 @@
-# Foundry · Revision Z
+# Foundry · Revision AA
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Move around the shop on a touchscreen
+
+In **Build**, drag with one finger to orbit. Drag two fingers together to pan across the floor, or spread and pinch them to zoom around their midpoint. You can pan and zoom in the same gesture. These gestures also work in **Watch cycle**.
+
+For one-handed use in Build, tap **Pan** (the four arrows beside the plan view button) and drag with one finger. Tap a machine to inspect it as usual. Tap **Pan** again to return to orbit. In **Walk**, dragging still turns your head.
 
 ## Watch continuous production in Build
 
@@ -409,7 +415,7 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - **MT-04 · Robot · Full cycle** follows a rail-mounted arm as it picks a blank, seats it in the vise and retreats. The doors close, the mill cuts a channel, then the robot grips the plate, waits for the vise to release and sets the part on a conveyor pallet. Follow the pallet through staffed grinding, automated coating and optical inspection. The camera hides the front fence for visibility. The gate remains in the floor layout.
 - **VM-03 · Operator · Full cycle** shows an operator carrying stock with both hands. After milling, the plate goes through CMM inspection and staffed deburring. Jump to **Load**, **Cut**, **Unload**, **Conveyor** or **Route** to review a handoff. **Route** appears when the machine has downstream steps.
 - To compare both modes on the same mill, select it on the floor and open **Setup → Machine tending**. Choose **Automated** or **Operator attended**, check the shift assignment and choose **Apply setup**. Open **Watch cycle** in the work order.
-- Drag to orbit, right-drag to pan, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
+- Drag to orbit, pan with a right-drag or two fingers, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
 - The Swiss sliding headstock feeds bar stock through a fixed guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
@@ -464,7 +470,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

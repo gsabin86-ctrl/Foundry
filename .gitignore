@@ -23,6 +23,7 @@ checks/*
 !checks/cell-guards.mjs
 !checks/bar-gantry.mjs
 !checks/camera.mjs
+!checks/touch.mjs
 !checks/building.mjs
 !checks/warehouse.mjs
 !checks/warehouse-path.mjs

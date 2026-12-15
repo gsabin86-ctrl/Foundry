@@ -46,6 +46,12 @@ import {retint,Parts,release,body,cell,clearLabels} from './models.js';
 import {factory,slab,lines,walkRoof} from './factory.js';
 import {catalog,installed,tag,mx,ft,out,pitch,center,report} from './shop.mjs';
 const V=T.Vector3,pi=Math.PI,clamp=T.MathUtils.clamp;
+function touchPair(touches){
+ const [a,b]=touches.values();
+ return {x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,
+   gap:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
+}
+const previewFit=(v,aspect)=>Math.max(1,(v.robot?1.365:v.machine?1.29:1.03)/aspect);
 const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
 // Lens presets share a focal point with the work envelope. Use the same
 // framing on a phone by fitting the width when it is the limiting axis.
@@ -89,66 +95,96 @@ export class View{
   const fill=this.fill=new T.DirectionalLight(0xb4d8ff,.76);fill.position.set(6,4,-7);this.scene.add(fill);
   this.layers={flow:true,chips:true,access:false,air:false};this.time=1;this.speed=1;this.yaw=.267;this.angle=.682;this.target=new V((13.568-outer)/2,.48,0);this.scale=1;
   this.look=.05;this.dip=-.117;this.held={};this.armPhases=new Map();this.sim=[];this.ray=new T.Raycaster();
-  this.clock=null;this.walk=false;
-  // Don't charge the next visible frame for the time the tab was hidden.
-  document.addEventListener('visibilitychange',()=>{this.clock=null});
-  const pinch=new Map();let gap=0;
+  this.clock=null;this.walk=false;this.touchPan=false;
+  const touches=new Map();
+  let pair=null;
+  // Measure both contacts from a fixed starting pose. Pointer events arrive
+  // one finger at a time, including when both fingers move in parallel.
+  const beginPair=()=>{
+    this.drag=null;pair=null;
+    if(touches.size!==2)return;
+    const start=touchPair(touches);
+    if(this.study){
+      const {zoom,panX,panY}=this.study;
+      pair={...start,study:this.study,zoom,panX,panY}
+    }else{
+      this.camera();
+      pair={...start,scale:this.scale,span:this.span,anchor:this.floorPoint(start.x,start.y)}
+    }
+  };
+  const release=e=>{
+    if(this.drag?.id===e.pointerId)this.drag=null;
+    if(touches.delete(e.pointerId)){
+      pair=null;
+      // Lifting one finger must never turn the remaining finger into
+      // a tap or an orbit. A third contact can leave a fresh pair.
+      if(touches.size===2&&!this.walk&&!this.cinema)beginPair()
+    }
+  };
+  const cancelGesture=()=>{touches.clear();pair=null;this.drag=null};
   this.canvas.addEventListener('pointerdown',e=>{
-   if(this.cinema)return;
-   if(e.pointerType==='touch'&&!this.walk){
-    pinch.set(e.pointerId,[e.clientX,e.clientY]);gap=0
-   }
-   if(!this.walk&&e.button>2)return;
-   if(this.study){this.study.drag=[e.clientX,e.clientY,e.shiftKey||e.button>0];this.canvas.setPointerCapture(e.pointerId);return}
-   this.trayFollow=null;this.rounds=false;this.following=false;
-   this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
-   this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
+    if(this.cinema||!this.walk&&e.button>2)return;
+    const touch=e.pointerType==='touch';
+    if(!this.study){
+      this.trayFollow=null;this.rounds=false;this.following=false;
+      this.canvas.focus({preventScroll:true})
+    }
+    this.canvas.setPointerCapture(e.pointerId);
+    if(touch&&!this.walk){
+      touches.set(e.pointerId,e);
+      if(touches.size>1){beginPair();return}
+    }
+    const pan=e.shiftKey||e.button>0||(touch&&this.touchPan&&!this.study&&!this.walk);
+    this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,dist:0,study:this.study}
   });
   this.canvas.addEventListener('pointermove',e=>{
     if(this.cinema)return;
-    if(this.study){
-      const v=this.study;
-      if(pinch.has(e.pointerId)&&pinch.size===2){
-        pinch.set(e.pointerId,[e.clientX,e.clientY]);
-        const [a,b]=[...pinch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
-        if(gap&&d)v.zoom=clamp(v.zoom*d/gap,.65,3.1);
-        v.drag=null;gap=d
-      }else if(v.drag){
-        const [x,y,pan]=v.drag,dx=e.clientX-x,dy=e.clientY-y;
-        if(pan){
-          const k=1/(this.height*v.zoom);
-          v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
-        }else{
-          v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.gang?-.38:v.robot?-.32:.035,1.21)
-        }
-        v.drag=[e.clientX,e.clientY,pan]
+    if(touches.has(e.pointerId)){
+      touches.set(e.pointerId,e);
+      if(touches.size>1){
+        if(!pair||this.walk)return;
+        const {x,y,gap}=touchPair(touches);
+        const factor=gap/pair.gap;
+        if(this.study&&this.study===pair.study){
+          const v=this.study,r=this.canvas.getBoundingClientRect(),k=previewFit(v,this.width/this.height)/this.height;
+          const cx=r.left+r.width/2,cy=r.top+r.height/2;
+          v.zoom=clamp(pair.zoom*factor,.65,3.1);
+          v.panX=clamp(pair.panX+k*((pair.x-cx)/pair.zoom-(x-cx)/v.zoom),-.56,.56);
+          v.panY=clamp(pair.panY-k*((pair.y-cy)/pair.zoom-(y-cy)/v.zoom),-.46,.46)
+        }else if(!this.study&&!pair.study)this.zoom(factor,x,y,pair);
+        return
+      }
+    }
+    const d=this.drag;
+    if(!d){
+      if(!this.walk&&!this.study&&e.pointerType!=='touch'){
+        const over=this.pick(e.clientX,e.clientY);
+        this.canvas.style.cursor=over?'pointer':'grab';this.highlight(over)
       }
       return
     }
-    if(!this.walk&&pinch.has(e.pointerId)&&pinch.size===2){
-      pinch.set(e.pointerId,[e.clientX,e.clientY]);
-      const [a,b]=[...pinch.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
-      if(gap>0&&d>0)this.zoom(d/gap,(a[0]+b[0])/2,(a[1]+b[1])/2);
-      this.drag=null;gap=d;return
-    }
-    if(this.drag){
-      let d=this.drag,dx=e.clientX-d.x,dy=e.clientY-d.y;d.x=e.clientX;d.y=e.clientY;d.dist+=Math.hypot(dx,dy);
-      if(this.walk){this.look-=dx*.0053;this.dip=clamp(this.dip-dy*.0053,-1.25,1.24)}
-      else if(d.pan){
-       const a=this.yaw,k=this.span/this.width;
-       this.target.x-=k*(dx*Math.cos(a)+dy*Math.sin(a)/Math.sin(this.angle));
-       this.target.z+=k*(dx*Math.sin(a)-dy*Math.cos(a)/Math.sin(this.angle));
-       this.confine()
-      }else if(d.dist>=4){this.yaw-=dx*.006;this.angle=clamp(this.angle+dy*.005,.207,1.569)}
-    }else if(!this.walk){
-     const over=this.pick(e.clientX,e.clientY);
-     this.canvas.style.cursor=over?'pointer':'grab';this.highlight(over)
-    }
+    if(d.id!==e.pointerId||d.study!==this.study)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    d.x=e.clientX;d.y=e.clientY;d.dist+=Math.hypot(dx,dy);
+    if(this.study){
+      const v=this.study;
+      if(d.pan){
+        const k=1/(this.height*v.zoom);
+        v.panX=clamp(v.panX-dx*k,-.56,.56);v.panY=clamp(v.panY+dy*k,-.46,.46)
+      }else{
+        v.yaw=clamp(v.yaw-dx*.006,-.95,.95);v.angle=clamp(v.angle+dy*.005,v.gang?-.38:v.robot?-.32:.035,1.21)
+      }
+    }else if(this.walk){this.look-=dx*.0053;this.dip=clamp(this.dip-dy*.0053,-1.25,1.24)}
+    else if(d.pan){
+      const a=this.yaw,k=this.span/this.width;
+      this.target.x-=k*(dx*Math.cos(a)+dy*Math.sin(a)/Math.sin(this.angle));
+      this.target.z+=k*(dx*Math.sin(a)-dy*Math.cos(a)/Math.sin(this.angle));
+      this.confine()
+    }else if(d.dist>=4){this.yaw-=dx*.006;this.angle=clamp(this.angle+dy*.005,.207,1.569)}
   });
   this.canvas.addEventListener('pointerup',e=>{
-   if(this.cinema)return;
-   if(this.study){this.study.drag=null;return}
-   const d=this.drag;this.drag=null;if(!d||pinch.size>1||d.dist>5||d.pan)return;
+   const d=this.drag;release(e);
+   if(this.cinema||this.study||!d||d.study||d.id!==e.pointerId||d.dist>5||(d.pan&&e.pointerType!=='touch'))return;
    if(this.walk){
      const engine=this.nearHead();
      if(engine){
@@ -160,7 +196,10 @@ export class View{
    }
    this.onSelect(this.pick(e.clientX,e.clientY))
   });
-  this.canvas.addEventListener('lostpointercapture',e=>{pinch.delete(e.pointerId);this.drag=null;if(this.study)this.study.drag=null});
+  this.canvas.addEventListener('pointercancel',release);
+  this.canvas.addEventListener('lostpointercapture',release);
+  // Don't charge the next visible frame for time hidden, or resume stale gestures.
+  document.addEventListener('visibilitychange',()=>{this.clock=null;cancelGesture()});
   this.canvas.addEventListener('pointerleave',()=>this.highlight(null));
   this.canvas.addEventListener('contextmenu',e=>e.preventDefault());
   this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.cinema)return;if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
@@ -171,7 +210,7 @@ export class View{
      e.preventDefault();this.held[e.code]=true
     }
   });
-  addEventListener('keyup',e=>delete this.held[e.code]);addEventListener('blur',()=>{this.held={};this.drag=null});
+  addEventListener('keyup',e=>delete this.held[e.code]);addEventListener('blur',()=>{this.held={};cancelGesture()});
   new ResizeObserver(()=>this.resize()).observe(el);
   this.lighting=hallLighting(this);
   this.resize();this.thumbnails();this.theme();
@@ -212,11 +251,17 @@ export class View{
   closeBlanks(this);closeTools(this);
   this.trayFollow=null;this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
- zoom(k,x,y){
+ zoom(k,x,y,start=this){
    this.trayFollow=null;this.rounds=false;this.following=false;
-   const before=x!=null?this.floorPoint(x,y):null;
-   this.scale=clamp(this.scale*k,Math.min(.64,this.scale),Math.max(3.6,this.D/6,this.scale*this.span/1.06));
-   if(before){this.camera();const after=this.floorPoint(x,y);if(after)this.target.add(before.sub(after));this.confine()}
+   // Keep the same point on the floor beneath the moving midpoint.
+   const before=start.anchor??(x!=null?this.floorPoint(x,y):null);
+   this.scale=clamp(start.scale*k,Math.min(.64,start.scale),Math.max(3.6,this.D/6,start.scale*start.span/1.06));
+   if(before){
+     this.camera();
+     const after=this.floorPoint(x,y);
+     if(after)this.target.add(before.clone().sub(after));
+     this.confine()
+   }
  }
  floorSpan(){
   const s=Math.abs(Math.sin(this.yaw)),co=Math.abs(Math.cos(this.yaw));
@@ -808,7 +853,7 @@ export class View{
     this.sun.position.copy(target).add(new V(-2.57,4.03,2.31));
     this.sun.target.position.copy(target);this.sun.target.updateMatrixWorld(true)
   }
-  const range=Math.max(height,height*(v.robot?1.365:machine?1.29:1.03)/c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
+  const range=height*previewFit(v,c.aspect)/(2*Math.tan(c.fov*Math.PI/360)*zoom);
   c.near=Math.max(.018,range-(shot?.reverse?.49:shot?.cross?.898:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36));c.far=range+(inside?2.51:18);
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
