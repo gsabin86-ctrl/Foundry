@@ -33,7 +33,7 @@ export function difficulty(){
 export function setupMode(p,mode){
  if(mode==='creative')return {ok:true};
  const s=p.shop;
- Object.assign(s,{shifts:1,shiftHours:8,support:0,truck:'staffed'});
+ Object.assign(s,{shifts:1,shiftHours:8,support:0,truck:'staffed',transport:'cart'});
  Object.assign(s.line,{saw:false,driver:true,packer:true});
  onePerson(p);
  return startCareer(p,mode)
@@ -41,7 +41,7 @@ export function setupMode(p,mode){
 export function previewMode(mode,p){
  const career=mode!=='creative';
  document.querySelectorAll('#difficulty button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
- $('modeNote').textContent=modes[mode][2]+(career?' Start with one employee covering all manual tasks.':'');
+ $('modeNote').textContent=modes[mode][2]+(career?' One employee covers all tasks, including cart trips from the cells to QC and packing.':'');
  $('startFloor').hidden=career;
  $('startWith').disabled=career;
  if(!career)return '';
@@ -62,7 +62,7 @@ export function refreshLibrary(p){
  const career=isCareer(p);
  for(const b of document.querySelectorAll('[data-add]')){
   const kind=b.dataset.add,choice=$('size-'+kind),m=unit(kind,1,0,choice.value);
-  choice.nextElementSibling.textContent=career?money(machinePrice(m)):air(m)+' SCFM'
+  choice.nextElementSibling.textContent=career?money(machinePrice(m,p)):air(m)+' SCFM'
  }
 }
 export function balance(p){
@@ -218,7 +218,7 @@ export function departments(ctx){
  const qcPeople=flex?s.personnel.workers.filter(w=>w.tasks.some(k=>k==='qc:0'||String(k).startsWith('round:'))).length:s.qc.people;
  const outside=!outsourceActive(p)?'Inactive':(flex?coversPost(s,'pack:outside'):s.line.packer)?'1 bench · Covered':'1 bench · Unassigned';
  pop('Shop departments',`<p>Each machine gets a shelf and a production lane. Active lots keep their staging space until pickup. Each customer lane has its own packing cart and a dedicated robot or seated packer.</p>
- <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC coverage',qcPeople+' per shift')+row('Customer packing',packingCount(p))+row('Outside packing',outside)+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
+ <div class="summary">${row('Production',p.bays.length+' / '+report(p).slots+' bays')+row('Part transport',s.transport==='cart'?p.bays.length+(p.bays.length===1?' shop cart':' shop carts'):'Conveyors')+row('Receiving',p.bays.length+(p.bays.length===1?' shelf':' shelves')+(s.line.saw?' + bandsaw':''))+row('Blank reserve · '+warehouseArea(p)+' ft²',s.warehouse.length+' / '+warehouseSlots(p)+' positions')+row('Receiving · Tool crib',tooling.used+' / '+tooling.capacity+' bins')+row('Cell toolboxes',p.bays.length)+row('Holder carts',tooling.holders)+row('Cell inspection tables',tooling.tables)+row('In-line stations',p.bays.reduce((n,m)=>n+m.route.length,0))+row('Final QC',qc?'Table · CMM · comparator':'Gauge table')+row('QC coverage',qcPeople+' per shift')+row('Customer packing',packingCount(p))+row('Outside packing',outside)+row('Outbound staging',stagingPads(p)+(stagingPads(p)===1?' cell':' cells'))+row('Scrap bins',f.installed.length+' on site · '+f.retire.length+' to return')+row('Sack storage',sackYard(p)?s.freight.pads+' pads':'Inactive')+row('Restrooms',r.wc+' for '+r.crew+' people')}</div>
  <p>Shipping allocates two cells per customer lane, up to six. ${manualStaging(c)?'Manual lot staging · '+(c.sorter.assigned?'one sorter per shift.':'sorter needed.'):'Automatic transfer heads place cartons on lot pallets.'} The chip yard shares one bin per active alloy across conventional hoppers. The scrap company collects any surplus.</p>
  <div class="yardActions">${action('depFloor','Resize floor')+action('depCrib','Tool crib')+action('depQC','Final QC')+action('depScrap','Chip yard')+action('depShip','Shipping')}</div>`,'Done');
  click('depCrib',()=>ctx.panel('crib'));click('depFloor',ctx.layout);click('depQC',()=>ctx.panel('qc'));click('depShip',()=>ctx.panel('shipping'));click('depScrap',()=>ctx.panel('reclaim'))

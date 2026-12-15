@@ -8,25 +8,40 @@ import {sortX,stopZ,palletX,palletBase} from './sort-motion.mjs';
 export const packZ=p=>-p.depth*ft/2+pitch/2;
 const firstX=8.48,minPitch=1.90,wallInset=1.80;
 const returnX=9.43,returnWidth=.70,turnZ=4.41,rowStart=5.89,rowPitch=2.20;
+// In a cart shop the overflow rollers stay entirely inside packing.
+// Their northbound leg turns at a dedicated corner, clear of QC's hatch.
+const cartTurn=8.31,cartLeft=cartTurn-.307;
 function header(p){
- const n=packingCount(p)+Number(outsourceActive(p)),span=p.width*ft/2-wallInset-firstX;
+ const carts=p.shop.transport==='cart',west=carts?9.615:firstX;
+ const n=packingCount(p)+Number(outsourceActive(p)),span=p.width*ft/2-wallInset-west;
  const cols=Math.min(Math.max(1,n),1+Math.floor(span/minPitch));
  // Overflow desks need a southbound transfer beside the northbound QC
  // queue. Keep the existing column count and leave the door guards clear.
  if(n>2*cols){
    const halfDesk=.91,end=p.width*ft/2-.811-halfDesk;
-   const start=Math.min(8.89,end-(2*halfDesk+.001)*(cols-1));
-   const bypass=Math.min(out+.76,start-halfDesk-.309);
+   const start=Math.min(carts?west:8.89,end-(2*halfDesk+.001)*(cols-1));
+   const bypass=carts?cartTurn:Math.min(out+.76,start-halfDesk-.309);
    return {cols,start,step:Math.min(2.55,(end-start)/(cols-1)),extra:n-2*cols,bypass}
  }
  const margin=Math.min(.64,.3*(span-(cols-1)*minPitch));
  const step=cols>1?Math.min(2.55,(span-margin)/(cols-1)):0;
- return {cols,start:firstX+margin,step,extra:0}
+ return {cols,start:west+margin,step,extra:0}
 }
 
 // Reserve the first near-side column for a shared, staffed bench facing
 // the purple conveyor. The two routes have separate, opposite outlets.
 export const vendor=3.55;
+export function deliveryRuns(p){
+ const Z=packZ(p),edge=p.width*ft/2;
+ if(p.shop.transport!=='cart')return [[out-.44,edge,Z],[out+.43,edge,Z+vendor]];
+ const runs=[];
+ if(packingCount(p)){
+   const {extra,start}=header(p);
+   runs.push([extra?cartLeft:start-.87,edge,Z])
+ }
+ if(outsourceActive(p))runs.push([packingSpot(p,-1).x-.58,edge,Z+vendor]);
+ return runs
+}
 export function packingSpot(p,index){
  const {cols,start,step}=header(p),Z=packZ(p);
  if(index===-1)return {x:start,z:Z+vendor-.95,yaw:Math.PI,overflow:false};
@@ -116,20 +131,22 @@ export function packingBelts(p){
  const {extra,bypass}=header(p);
  if(!extra)return [];
  const Z=packZ(p),z=Z+turnZ,edge=z+returnWidth/2;
- const left=out+.447,right=returnX+returnWidth/2;
+ const carts=p.shop.transport==='cart',left=carts?cartLeft:out+.447,right=returnX+returnWidth/2;
+ const span=carts?turnZ-returnWidth/2-.447:vendor-.894;
  const end=Z+rowStart+(extra-1)*rowPitch+.89;
  return [
    {x:(left+right)/2,z,w:right-left,d:returnWidth},
    {x:returnX,z:(edge+end)/2,w:returnWidth,d:end-edge},
-   // A right-angle transfer crosses the existing purple belt at vendor.
-   {x:(left+bypass+.307)/2,z:Z+vendor/2,w:bypass+.307-left,d:vendor-.894}
+   // In a cart shop this return is independent of the vendor rollers.
+   {x:(left+bypass+.307)/2,z:Z+.447+span/2,w:bypass+.307-left,d:span}
  ]
 }
 
 export function cartonPath(p,index,pad,manual=false){
  const {x,z,yaw,overflow}=packingSpot(p,index),Z=packZ(p);
  const start=overflow?[x,z-.21]:[x+(yaw?-.21:.21),z];
- const path=overflow?[start,[returnX,start[1]],[returnX,Z+turnZ],[out,Z+turnZ],[out,Z]]:
+ const turn=p.shop.transport==='cart'?cartTurn:out;
+ const path=overflow?[start,[returnX,start[1]],[returnX,Z+turnZ],[turn,Z+turnZ],[turn,Z]]:
    [start,[start[0],Z]];
  const elbow=p.width*ft/2+sortX,staging=Z+3.686+padZ(pad);
  if(manual)return [...path,[elbow,Z],[elbow,Z+3.686+stopZ]];

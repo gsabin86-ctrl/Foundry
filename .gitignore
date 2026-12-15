@@ -53,6 +53,7 @@ checks/*
 !checks/shared-packer.mjs
 !checks/shift-roster.mjs
 !checks/cross-*.mjs
+!checks/cart-*.mjs
 !checks/people-floor.mjs
 !checks/staffing-ui.mjs
 !checks/workspace.mjs

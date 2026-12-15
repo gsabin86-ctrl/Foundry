@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
+import {emptyFloor,cartFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -20,6 +20,7 @@ function beforePickup(p,type,lead){
  advance(p,(item.pick-lead-r.time)/rigSeconds);
  if(r!==p.shop.freight.rig||r.time<item.start||r.time>=item.pick)throw Error('Check '+type+' pickup timing')
 }
+example(cartFloor(),'Shop carts');
 example(swissTrayFloor(),'Swiss trays');
 example(swissTrayFloor(false),'Swiss bins');
 example(swissTrayFloor(true,0),'Swiss sleeves');

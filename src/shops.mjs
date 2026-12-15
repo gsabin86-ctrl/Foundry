@@ -1,4 +1,5 @@
 import {readPhases} from './conveyor.mjs';
+import {switchTransport} from './carts.mjs';
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,productionLayout,demoCrew,unit,insert} from './shop.mjs';
@@ -34,6 +35,19 @@ export function emptyFloor(p){
  delete p.shop.personnel;delete p.shop.postStaff;
  Object.assign(p.shop,{toolCrib:'manual',qc:qcDefaults(),fluids:reserves(),archive:[],warehouse:[],minutes:0,laborSpent:0,processed:0,hold:0,vendor:0,enroute:[],shipping:newShipping(),freight:newFreight(),line:{...lineDefaults(),saw:false},...truckState()});
  p.shop.bins.forEach(b=>Object.assign(b,{...defaultBin(),cap:b.cap}));
+ return p
+}
+// Advance real orders through their local stations, then pause as Maya
+// takes the first load of three deburred plates toward the inspection room.
+export function cartFloor(){
+ const p=initial(),s=p.shop;
+ p.name='Shop carts';
+ switchTransport(p,'cart');
+ const [,,mill,five]=p.bays;
+ s.personnel.workers.find(w=>w.tasks.includes(mill.id)).tasks.push('cart:'+five.id);
+ mill.cartBatch=3;five.cartBatch=6;
+ mill.target=five.target=240;
+ while(s.minutes<35&&mill.cart.elapsed<3&&!mill.cart.trips)advance(p,1/30);
  return p
 }
 // Brass pin order on the flatbed. The second Swiss is already running

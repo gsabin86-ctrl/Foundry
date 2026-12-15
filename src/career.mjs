@@ -1,3 +1,4 @@
+import {transportCost,cellTransportPrice} from './transport-cost.mjs';
 import {extraKit} from './handling.mjs';
 import {machineSize} from './sizes.mjs';
 import {cribLoad} from './tooling.mjs';
@@ -36,8 +37,8 @@ function cellItems(m,add){
  if(m.tank?.auto)add('sensor',350);
  for(const k of m.route||[])add(k,stationPrices[k])
 }
-export function machinePrice(m){
- let sum=0;
+export function machinePrice(m,p){
+ let sum=cellTransportPrice(p?.shop.transport);
  cellItems(m,(_,price)=>sum+=price);
  return sum
 }
@@ -46,6 +47,7 @@ function equipment(p){
  const add=(key,value)=>items.set(key,(items.get(key)||0)+value);
  add(s.truck,s.truck==='staffed'?32000:88000);
  add('toolVending',cribLoad(p).cost);
+ if(s.transport)add('transport:'+s.transport,transportCost(p));
  if(l.side)add('fourWay',38000);
  if(l.saw)add('saw',46500);
  add('air',Math.max(0,(p.hp-10)*360,(p.supply-38)*90));

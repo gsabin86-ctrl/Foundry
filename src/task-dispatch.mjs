@@ -1,3 +1,6 @@
+import {prepareHands} from './conveyor.mjs';
+import {handCall} from './cell-pass.mjs';
+import {prepareCarts,cartDemand,cartBoundary,cartFull} from './carts.mjs';
 import {tasksFor,reconcile,rest} from './task-catalog.mjs';
 import {walkTime} from './crew-path.mjs';
 import {onShift,warming} from './shift.mjs';
@@ -19,13 +22,14 @@ const serviceSeconds=m=>m.oil?60:90;
 export function taskDemand(p,key){
  const s=p.shop,l=s.line,h=l.haul;
  if(key==='driver')return !!truck(s);
+ if(String(key).startsWith('cart:'))return cartDemand(p,cell(p,key));
  if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some((m,i)=>m.stock.cut<sawCapacity&&
     (m.stock.remnant>0||m.stock.square>0&&(i<2||l.sawReady===m.id)&&h?.source!=='feed')&&sawDemand(p,m).blanks>0));
  if(typeof key==='number'){
    const m=p.bays.find(m=>m.id===key);
    if(!m||m.auto)return false;
-   if(binInHand(m))return true;
-   return !warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
+   if(binInHand(m)||handCall(m))return true;
+   return !cartFull(s,m)&&!warming(s,m)&&m.done<m.target&&!gateHold(m)&&stockFits(m)&&!dry(m)&&
      !!(m.stock.local||!roundStock(m)&&m.stock.staged&&!(h?.id===m.id&&h.source!=='inbound'))
  }
  if(key.startsWith('bar:')){
@@ -45,10 +49,12 @@ export function taskDemand(p,key){
 function engaged(p,key){
  const s=p.shop;
  if(key==='driver')return truck(s)?.time>0;
+ if(String(key).startsWith('cart:'))return cell(p,key).cart?.elapsed>0;
  if(key==='saw')return s.line.cutTime>1e-7;
  if(typeof key==='number'){
    const m=p.bays.find(m=>m.id===key);
-   return m.seconds>1e-7||binInHand(m)||!roundStock(m)&&!!m.stock.transfer
+   const pass=handCall(m);
+   return m.seconds>1e-7||binInHand(m)||pass&&pass.a.t>pass.pass.start+1e-8||!roundStock(m)&&!!m.stock.transfer
  }
  if(key.startsWith('bar:')){
    const m=cell(p,key);
@@ -69,6 +75,7 @@ function coverage(p){
 // give the longest waiting eligible station a turn.
 export function assignTasks(p){
  const s=p.shop,r=s.personnel,jobs=reconcile(p),team=r.workers;
+ prepareHands(p);prepareCarts(p);
  const calls=new Set(jobs.filter(t=>taskDemand(p,t.key)).map(t=>t.key));
  const held=new Set(),occupied=new Set();
  for(const w of team){
@@ -112,7 +119,7 @@ export function assignTasks(p){
 export function taskBoundary(p,minutes){
  const s=p.shop,r=s.personnel;
  if(!onShift(s))return minutes;
- let seconds=Math.min(minutes*60,nextInspection(p),packingBoundary(p,i=>sortTravel(p,i)));
+ let seconds=Math.min(minutes*60,s.transport==='cart'?cartBoundary(p):Infinity,nextInspection(p),packingBoundary(p,i=>sortTravel(p,i)));
  for(const w of r.workers){
    if(w.to!=null)seconds=Math.min(seconds,w.travel-w.walk);
    else if(w.at!=null){

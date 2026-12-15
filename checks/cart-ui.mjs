@@ -1,0 +1,78 @@
+// Exercise the real transport controls in a disposable profile.
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {cartPrice,mainBeltPrice,branchPrice} from '../src/transport-cost.mjs';
+import {careerStatus} from '../src/career.mjs';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+try{
+ const url=process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href;
+ const page=await browser.newPage({viewport:{width:1440,height:960},serviceWorkers:'block'});
+ page.setDefaultTimeout(18000);
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+ const el=id=>page.locator(id),hit=id=>el(id).click();
+ const open=()=>hit('[data-system=transport]');
+ const submit=()=>hit('#modalActions .primary');
+ const choose=mode=>hit('[data-transport='+mode+']');
+ const read=()=>page.evaluate(()=>{
+   window.dispatchEvent(new Event('pagehide'));
+   const {shops,active}=JSON.parse(localStorage.getItem('foundry-shops-v1'));
+   return shops[active].plan
+ });
+ const snap=async name=>{if(process.env.CAPTURE_CART)await page.screenshot({path:'checks/cart-'+name+'.png'})};
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+ await hit('#toggle');
+ await open();await choose('cart');
+ assert.match(await el('#transportQuote').innerText(),/No charge/);
+ assert.equal(await el('[data-cart-status]').count(),4);
+ assert.equal(await el('[data-cart-batch]').count(),2);
+ assert.equal(await el('.cartBatch b').first().textContent(),'1 tray');
+ await hit('#cancel');
+ assert.notEqual((await read()).shop.transport,'cart');
+ await open();await choose('cart');await submit();
+ assert.equal((await read()).shop.transport,'cart');
+ await hit('#shopClock');await el('#skip').selectOption('60');await submit();
+ const activity=await read();
+ const count=activity.bays.reduce((sum,m)=>sum+m.cart.trips,0);
+ assert(count>0&&activity.bays.some(m=>m.cart.seconds>0));
+ await open();
+ assert.equal(await el('.cartOverview strong').nth(2).innerText(),count.toLocaleString('en-US'));
+ await snap('demo');await hit('[data-cart-crew="3"]');
+ assert.equal(await el('#crewArea').inputValue(),'3');
+ assert(await el('[name=task][value="cart:3"]').isVisible());
+ await hit('#cancel');
+ await hit('#project');await hit('#newShop');await el('#startWith').selectOption('carts');
+ await el('#newAmps').fill('350');await submit();
+ const sample=await read();
+ assert.equal(sample.bays[2].cart.qty,3);
+ assert.equal(sample.shop.personnel.workers[0].at,'cart:3');
+ await snap('sample');
+ await hit('#project');await hit('#newShop');await hit('[data-mode=hard]');
+ await el('#newAmps').fill('280');await submit();
+ await hit('[data-add=mill]');
+ const starter=await read();
+ assert.equal(starter.shop.transport,'cart');
+ assert(starter.shop.personnel.workers[0].tasks.includes('cart:1'));
+ await open();
+ const batch=el('[data-cart-batch="1"]');
+ await batch.fill('0');await submit();assert(await batch.isVisible());
+ await batch.fill('1');await submit();
+ assert.equal((await read()).bays[0].cartBatch,1);
+ await open();await choose('belt');
+ const price=mainBeltPrice+branchPrice-.6*cartPrice;
+ assert((await el('#transportQuote').innerText()).includes(price.toLocaleString('en-US')));
+ await snap('quote');await submit();
+ const paid=await read();
+ assert.equal(paid.shop.transport,'belt');
+ assert.equal(careerStatus(starter).cash-careerStatus(paid).cash,price);
+ await hit('#undo');assert.equal((await read()).shop.transport,'cart');
+ await hit('#redo');await page.reload({waitUntil:'domcontentloaded'});await el('#toggle').waitFor();
+ assert.equal((await read()).shop.transport,'belt');
+ await page.setViewportSize({width:390,height:844});
+ await hit('#drawer');await open();await choose('cart');
+ assert(await el('#modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ await snap('phone');await submit();assert.equal((await read()).shop.transport,'cart');
+ assert.deepEqual(errors,[]);
+ console.log('PASS · cart assignments, batch edits, conveyor quote, charged once, cancel, undo, saved upgrade, mobile switch')
+}finally{await browser.close()}

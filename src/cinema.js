@@ -190,7 +190,7 @@ export function cinema({view,icon,exit,hide}){
        // During a manual mill cycle the actor moves from the skid to the
        // vise and controls. Follow the actor until the next aisle walk.
        const engine=worker.to==null&&view.engines.get(worker.at);
-       const actor=engine&&!engine.m.auto&&(engine.worker||engine.attendant?.root);
+       const actor=engine&&!engine.m.auto&&(engine.passer?.visible?engine.passer:engine.worker||engine.attendant?.root);
        const spot=actor?.visible?actor.position:crewPose(view.plan,worker);
        if(!target)target={x:spot.x,z:spot.z};
        const k=1-Math.exp(-dt*9);

@@ -170,6 +170,8 @@ export function roster(ctx,focus){
    $('duties').onchange=e=>{
      const k=taskKey(e.target.value);w.all=false;
      w.tasks=e.target.checked?[...w.tasks,k]:w.tasks.filter(v=>v!==k);
+     if(e.target.checked&&typeof k==='number'&&s.transport==='cart'&&!staff('cart:'+k).length)
+       w.tasks.push('cart:'+k);
      totals()
    };
    $('removeWorker').onclick=()=>{

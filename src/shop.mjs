@@ -131,7 +131,7 @@ export function insert(p,m,i){
    const capacity=trayLayout(m).capacity;
    fresh.tray=emptyTray(Math.min(capacity,m.tray?.size??capacity))
  }
- delete fresh.headDoor;delete fresh.conveyor;
+ delete fresh.headDoor;delete fresh.conveyor;delete fresh.cart;
  retime(fresh);
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);
  if(p.shop.personnel)assignCrew(p);

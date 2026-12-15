@@ -1,5 +1,7 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
+import {handCall,setHandCall} from './cell-pass.mjs';
+import {advanceCart,cartOwns,onGauge} from './carts.mjs';
 import {advanceRail,railReleased,riding,backSeconds,returnHome} from './rail.mjs';
 import {routePlan} from './process-route.mjs';
 import {gateHold,handLoading} from './handling.mjs';
@@ -108,10 +110,14 @@ function arrivals(lane,delta){
 
 function obstructed(fleet,self,[x,z]){
  for(const other of fleet){
-   if(other===self||Math.abs(other.pos[1]-z)>=spacing-eps)continue;
+   if(other===self||cartOwns(other.lane,other.item)||Math.abs(other.pos[1]-z)>=spacing-eps)continue;
    // At minimum shop width, the two parallel tracks by the packing
    // desks have 631 mm centres. The pallets are 590 mm wide.
    const gap=Math.max(x,other.pos[0])>other.lane.out+.6 ? .63 : spacing;
+   // A retrofit can put several stationary fixtures at one release
+   // point. Let the oldest serial clear first, then restore spacing.
+   if(self?.lane===other.lane&&self.item.n<other.item.n&&
+      Math.abs(other.pos[0]-self.pos[0])<gap-eps&&Math.abs(other.pos[1]-self.pos[1])<spacing-eps)continue;
    if(Math.abs(other.pos[0]-x)<gap-eps)return true
  }
  return false
@@ -122,7 +128,17 @@ function move(fleet,unit,dt,ready){
  // Once a load has left the guarded stations the highway runs independently.
  if(lane.hold&&item.t<rail.finish(item))return false;
  if(rail?.mill&&!item.t&&(state.back||state.items.some(a=>riding(rail,a))))return false;
+ if(cartOwns(lane,item))return false;
  let time=item.t+dt;
+ if(lane.collectAt!=null&&!(item.h&&lane.first>=0))time=Math.min(time,lane.collectAt);
+ // Do not roll a fixture into the next station without its handler.
+ for(const v of lane.times)if(v.pass&&item.t<v.begin-eps){
+   const attending=handCall(lane.m);
+   if(item.h&&lane.first>=0&&v.pass.start>=lane.times[lane.first].stop-eps)break;
+   if(attending?.a!==item||!lane.tender)time=Math.min(time,Math.max(item.t,v.pass.start));
+   else time=Math.min(time,v.begin);
+   break
+ }
  // Roll up to the next unstaffed station, or hold the current operation
  // at its exact progress if the shift ended partway through it.
  for(const stage of lane.unstaffed)if(item.t<stage.stop-eps){
@@ -164,15 +180,17 @@ function step(p,lanes,delta,ready){
  for(const lane of lanes){
    const {m,state}=lane;
    lane.hold=lane.rail&&gateHold(m);
+   lane.tender=!!workerFor(p,m.id);
    lane.unstaffed=lane.times.filter((_,j)=>!finishReady(p.shop,m,j));
+   if(lane.collectAt!=null)advanceCart(p,lane,delta);
    if(!m.tray)arrivals(lane,delta);
-   for(const item of state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)});
+   for(const item of state.items)if(!cartOwns(lane,item))fleet.push({lane,item,pos:lane.position(item.t,item.h)});
    if(m.tray){
      lane.blocked=lane.hold||lane.exchange>0&&tenderAway(p.shop,m);
      lane.pending=[];
      for(const item of m.tray.loads){
        if(item.waiting)lane.pending.push(item);
-       else fleet.push({lane,item,pos:lane.position(item.t,item.h)})
+       else if(!cartOwns(lane,item))fleet.push({lane,item,pos:lane.position(item.t,item.h)})
      }
      lane.due=!lane.blocked&&lane.pending.length?-lane.pending[0].t:Infinity
    }
@@ -236,7 +254,7 @@ function step(p,lanes,delta,ready){
 
 function modelLane(p,m,i){
  let plan=plans.get(m);
- const key=[i,p.width,p.depth,p.bays.length,p.shop.personnel?.flex,m.auto,m.tray?.size,m.size,m.job,m.material,m.outside,m.inspection,
+ const key=[i,p.width,p.depth,p.bays.length,p.shop.personnel?.flex,p.shop.transport,m.auto,m.tray?.size,m.size,m.job,m.material,m.outside,m.inspection,
    m.assembly,m.route,m.finishing.map(v=>v?.staffed),p.bays.map(v=>v.outside)].join('/');
  if(plan?.key!==key){
    plan={...routePlan(p,m,i),key,state:{items:[]}};
@@ -245,7 +263,26 @@ function modelLane(p,m,i){
  if(m.conveyor)plan.state=m.conveyor;
  return plan
 }
-const laneFor=(p,m,i)=>liveBelts.get(p)?.conveyors.find(l=>l.m===m)??modelLane(p,m,i);
+export const laneFor=(p,m,i)=>liveBelts.get(p)?.conveyors.find(l=>l.m===m)??modelLane(p,m,i);
+// A transfer starts only when the machine tender has returned from
+// the cut and any Swiss bin exchange has cleared the receiving shelf.
+export function prepareHands(p){
+ for(const [i,m] of p.bays.entries()){
+   setHandCall(m,null);
+   if(!p.shop.transport||m.auto||m.seconds>eps||!m.route.length)continue;
+   const list=m.tray?.loads??m.conveyor?.items;
+   if(!list?.length)continue;
+   const lane=laneFor(p,m,i);
+   if(lane.rail)continue;
+   for(const a of list){
+     if(a.waiting||a.n>m.done||a.h&&lane.first>=0&&a.t>=lane.times[lane.first].stop-eps)continue;
+     const v=lane.times.find(v=>a.t<v.stop-eps);
+     if(!v)continue;
+     if(v.pass&&a.t>=v.pass.start-eps&&a.t<v.begin-eps)setHandCall(m,{a,pass:v.pass});
+     break
+   }
+ }
+}
 export function inspectionQueue(p){
  let count=sumLots(p.shop.shipping,'check');
  if(!p.shop.personnel?.flex)return count;
@@ -255,6 +292,7 @@ export function inspectionQueue(p){
    const lane=laneFor(p,m,i),after=lane.times.at(-1)?.stop??lane.exchange;
    for(const a of items){
      if(a.waiting||a.t<after||a.t>=lane.gate+lane.dwell-eps||a.h&&lane.first>=0)continue;
+     if(lane.collectAt!=null&&!(m.cart?.from===m.route.length&&m.cart.ids.includes(a.n)))continue;
      count+=a.qty?a.qty-(lane.first>=0?a.bad:0)-(a.checked||0):1
    }
  }
@@ -272,6 +310,7 @@ export function timeAtPost(p,key,startedOnly=false){
    const {begin,stop}=final?{begin:lane.gate,stop:lane.gate+lane.dwell}:lane.times[j];
    for(const a of items){
      if(a.waiting||a.h&&lane.first>=0&&(final||j>lane.first))continue;
+     if(cartOwns(lane,a)&&!(final&&onGauge(m,a)))continue;
      if((startedOnly?a.t>begin+eps:a.t>=begin-eps)&&a.t<stop-eps)left=Math.min(left,stop-a.t)
    }
  }
@@ -293,10 +332,17 @@ export function nextInspection(p){
      if(arrival>eps)next=Math.min(next,arrival)
    }
    for(const a of items){
-     if(a.waiting)continue;
+     if(a.waiting||cartOwns(lane,a))continue;
      const held=a.h&&lane.first>=0;
      for(const [j,v] of lane.times.entries()){
        if(held&&j>lane.first)break;
+       if(v.pass&&a.t<v.stop-eps){
+         if(a.t<v.pass.start-eps)next=Math.min(next,v.pass.start-a.t);
+         else if(a.t<v.begin-eps){
+           if(handCall(m)?.a===a&&workerFor(p,m.id))next=Math.min(next,v.begin-a.t)
+         }else next=Math.min(next,v.stop-a.t);
+         break
+       }
        if(!finishStaffed(m,j)||a.t>=v.stop-eps)continue;
        if(a.t<v.begin-eps)next=Math.min(next,v.begin-a.t);
        break
@@ -323,7 +369,7 @@ export function advanceTraffic(p,delta,ready){
      const wait=!m.auto&&tenderAway(p.shop,m);
      m.tray.settle=wait?Math.min(seatingSeconds+returnSeconds,m.tray.settle):Math.max(0,m.tray.settle-delta)
    }
-   if(!(m.tray.loads.length||m.tray.picks.length||m.tray.back)||lines.some(l=>l.m===m))continue;
+   if(!(m.tray.loads.length||m.tray.picks.length||m.tray.back||m.cart?.from>=0)||lines.some(l=>l.m===m))continue;
    lines.push(modelLane(p,m,i))
  }
  if(lines.length)step(p,lines,delta,ready);

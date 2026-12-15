@@ -4,6 +4,7 @@ import {hallLighting} from './night.js';
 import {warmupSeconds,warmRemaining} from './shift.mjs';
 import {machineState,spindleStart} from './machine-state.mjs';
 import {warehouseRack} from './warehouse-rack.js';
+import {handCall} from './cell-pass.mjs';
 import {warehouseColumns,warehouseSpot,rackPitch,rackCode} from './warehouse-layout.mjs';
 import {storageTrip} from './warehouse.mjs';
 import {cartCrew} from './materials.mjs';
@@ -31,7 +32,8 @@ import {finalGate} from './dock.js';
 import {available} from './shipping.mjs';
 import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
-import {packingSpot,packZ} from './pack-layout.mjs';
+import {packingSpot,packZ,deliveryRuns} from './pack-layout.mjs';
+import {cellRollers} from './cart-floor.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {routePlan} from './process-route.mjs';
@@ -380,7 +382,7 @@ export class View{
   if(id===this.selection)return;
   this.selection=id;this.highlight(null);this.surface()
  }
- // The slots touch the two through routes. A side conveyor is only active when finishing is requested.
+ // Use the same roller runs for rendering and first-person collision.
  reset(p,selected,fit=false,delta=0){
    const blanks=!fit&&selected==null&&this.blankShot;
    closeBlanks(this);
@@ -424,9 +426,11 @@ export class View{
    this.guide=add(guide.done());this.guide.visible=false;
    wall(airX+.03,-D/2+airZ,4.294,1.659,2.33,'air');
    add(services(p,wall,moving));waste(p,this,add,moving,wall);
-   const end=p.bays.length?center(p,p.bays.length-1)+.466:back+3.993;
-   wall(out,(back+end)/2,.932,end-back);wall((out+W/2)/2,back,W/2-out+.8,.964);
-   wall((out+W/2)/2,back+vendor,W/2-out,.93);
+   if(p.shop.transport!=='cart'){
+     const end=p.bays.length?center(p,p.bays.length-1)+.466:back+3.993;
+     wall(out,(back+end)/2,.932,end-back)
+   }
+   for(const [left,right,z] of deliveryRuns(p))wall((left+right)/2,z,right-left,.894);
    this.flags?.forEach(v=>v.el.remove());this.flags=[];
    const flag=(x,y,z,label,id,missing)=>{
       const el=document.createElement('button');el.className='stationAlert';el.hidden=true;
@@ -450,7 +454,7 @@ export class View{
    p.bays.forEach((m,i)=>{
     const z=center(p,i),spec=installed(m),hw=spec.w/2;
     b.at(mx,z);
-    const cover=cell(b,m),cut=roundStock(m)?turning(m):milling(m);
+    const cover=cell(b,m,p),cut=roundStock(m)?turning(m):milling(m);
     cut.root.position.set(mx,0,z);add(cut.root);
     cut.root.traverse(o=>o.castShadow=false);
     const engine={cover,cut,m};
@@ -479,7 +483,8 @@ export class View{
     wall(mx,z,spec.w+.076,spec.d+.377,spec.h+.22,m.id);
     wall(mx+.584,z-1.53,.917,2.671,1.538,m.id);
     if(m.press)wall(mx-.93,z-2.356,1.838,1.153,1.51,m.id);
-    wall(mx+3.949+hw/2,z,7.936-hw,.916,.953,m.id);
+    const [lo,hi]=cellRollers(p,m);
+    wall((lo+hi)/2,z,hi-lo,.916,.953,m.id);
     if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
     else{
       wall(mx-3.683,z,1.859,1.332,1.238,m.id);
@@ -493,7 +498,7 @@ export class View{
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
         const worker=workerFor(p,m.id);
-        o.visible=!!worker&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
+        o.visible=!!worker&&!handCall(m)&&(p.shop.personnel?.flex||!handLoading(m)&&cartCrew(p.shop,m)!=='operator');
         if(!o.visible)return;
         operator.dress(worker);
         o.position.set(X,0,Z);

@@ -44,6 +44,7 @@ export function tasksFor(p){
  if(s.shipping.sorter.manual||manualStaging(s.shipping))add('sort','Lot staging');
  for(const m of p.bays){
    if(!m.auto)add(m.id,'Machine tending',m);
+   if(s.transport==='cart')add('cart:'+m.id,'Push shop cart',m);
    if(roundStock(m)&&!barRobot(m))add('bar:'+m.id,'Bar cart & magazine',m);
    add('round:'+m.id,'In-process inspection',m,true);
    if(!m.tank.auto)add('coolant:'+m.id,m.oil?'Oil top-up':'Coolant check & top-up',m,true);
@@ -149,7 +150,7 @@ function readTimes(source={}){
  return output
 }
 const validKey=k=>Number.isSafeInteger(k)&&k>0&&k<=1e8||typeof k==='string'&&
- /^(?:driver|sort|saw|qc:0|pack:outside|(?:bar|round|coolant|pack):\d{1,9}|finish:\d{1,9}:\d)$/.test(k);
+ /^(?:driver|sort|saw|qc:0|pack:outside|(?:bar|round|coolant|pack|cart):\d{1,9}|finish:\d{1,9}:\d)$/.test(k);
 export function readTaskRoster(a,p){
  if(!Array.isArray(a.workers)||a.workers.length>250||!Number.isSafeInteger(a.next)||a.next<1||a.next>1e9)invalid();
  const r=p.shop.personnel=team();

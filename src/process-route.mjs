@@ -1,4 +1,6 @@
 // Physical route clocks shared by the simulation, live view and previews.
+import {handStroke} from './cell-pass.mjs';
+import {cellRollers} from './cart-floor.mjs';
 import {railPlan} from './rail.mjs';
 import {swissRobot,millRail} from './handling.mjs';
 import {exchangeSeconds,shelfOffset,rollerOffset} from './outfeed.mjs';
@@ -66,13 +68,14 @@ export function routePlan(p,m,i){
  let cursor=exchange,prev=start+(exchange?rollerOffset:0);
  const times=m.route.map((k,j)=>{
    const x=stageX(j,n,m),program=qc(k)?inspectionProgram(m,k):null;
-   const begin=cursor+(x-prev)/beltSpeed;
+   const pass=p.shop.transport&&!handling&&!m.auto?handStroke(m,cursor,prev,x):null;
+   const begin=pass?pass.end:cursor+(x-prev)/beltSpeed;
    const staffed=m.finishing?.[j]?.staffed;
    const handle=handling&&!staffed?2.45:0;
    const duration=program?program.duration:finishSeconds(staffed);
    cursor=begin+duration+2*handle;
    prev=x;
-   return {x,begin,stop:cursor,program,handle,duration}
+   return {x,begin,stop:cursor,program,handle,duration,pass}
  });
  const staffedQC=!!p.shop.personnel?.flex&&!m.outside;
  const final=m.outside?null:finalProgram(m,staffedQC),dwell=final?.duration??0;
@@ -89,6 +92,7 @@ export function routePlan(p,m,i){
  const rail=handling?railPlan(start,times,first,mill):null;
  const lead=.355,total=Math.max(mill?m.cycle:0,offset+cursor+1.03,offset+(rail?.returnAt||0));
  const end=held=>!held?period:first>=0?times[first].stop+.78:atGate+dwell;
+ const exitX=p.shop.transport==='cart'?cellRollers(p,m)[1]-.23:out;
 
  // Reserve the QC stop until the side transfer has returned, even when
  // the pallet itself is several metres off the belt at a measuring table.
@@ -100,10 +104,10 @@ export function routePlan(p,m,i){
    if(t<0)return [start,z+sites(m).belt[2]*(1-ease(t+beltTime,33.22,beltTime))];
    if(t<exchange)return [start+rollerOffset*ease(t,.48,1.26),z+shelfOffset*(1-ease(t,1.07,1.85))];
    for(const v of times){
-     if(t<v.begin)return [v.x-(v.begin-t)*beltSpeed,z];
+     if(t<v.begin)return [v.pass?v.pass.fixture(t):v.x-(v.begin-t)*beltSpeed,z];
      if(t<v.stop)return [v.x,z]
    }
-   if(t<travel)return [out-(travel-t)*beltSpeed,z];
+   if(t<travel)return [Math.min(exitX,out-(travel-t)*beltSpeed),z];
    if(t<atGate)return [out,z-(t-travel)*beltSpeed];
    if(t>=handoff)return [stopX,stopZ];
    let d=Math.max(0,t-atGate-dwell)*beltSpeed;
@@ -116,6 +120,9 @@ export function routePlan(p,m,i){
  }
 
 
- return {m,z,out,exchange,rail,first,start,mill,offset,times,final,staffedQC,dwell,atGate,period,lead,total,position,end,
+ // The exit shelf is downstream of every in-cell process. Only the
+ // interdepartmental segment changes when the shop buys conveyors.
+ const collectAt=p.shop.transport==='cart'?Math.min(travel-.005,cursor+.43):null;
+ return {m,z,out,exchange,rail,first,collectAt,start,mill,offset,times,final,staffedQC,dwell,atGate,period,lead,total,position,end,
    gate:final?atGate:Infinity,inspect:first>=0||!!final,cartX,cartZ,stopX,stopZ,handoff,drop}
 }

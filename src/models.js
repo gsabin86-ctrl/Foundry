@@ -3,7 +3,8 @@ import * as T from 'three';
 import {person} from './people.js';
 import {cabinet,magazine} from './cabinetry.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {mx,out} from './shop.mjs';
+import {mx} from './shop.mjs';
+import {cellRollers} from './cart-floor.mjs';
 
 const ink=0x192e43,nav=0x253e58,rubber=0x1f2b35,alu=0x9eb0bd,snow=0xf3f6f6,steel=0x5e7587,dark=0x30475a,blue=0x176adb,orange=0xff9324,gold=0xffbf2a,mint=0x11bf9f,aqua=0x34edcb;
 const shapes={box:new T.BoxGeometry(),round:new RoundedBoxGeometry(1,1,1,2,.067),fold:new RoundedBoxGeometry(1,1,1,1,.016),cyl:new T.CylinderGeometry(.5,.5,1,28),disc:new T.CylinderGeometry(.5,.5,1,48),ball:new T.SphereGeometry(.5,14,10)};
@@ -136,7 +137,7 @@ export function belt(b,x1,x2,z){
  }
 }
 export function worker(variant=0){return person(variant).root}
-export function cell(b,m){
+export function cell(b,m,p){
  const {w}=machineSize(m),cover=body(b,m);chips(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{
@@ -149,7 +150,12 @@ export function cell(b,m){
     b.box(landing+s*.297,.373,.83,.073,.74,.073,steel)
   }
  }
- belt(b,w/2,out-mx-.383,0);
+ const [,end]=cellRollers(p,m);
+ belt(b,w/2,end-mx,0);
+ if(p?.shop?.transport==='cart'){
+   b.fold(end-mx-.016,.881,0,.036,.163,.797,gold);
+   for(const sign of [-1,1])b.box(end-mx-.016,.965,sign*.288,.034,.011,.133,dark)
+ }
  return cover
 }
 export function crate(b,x,y,z,s=.64){

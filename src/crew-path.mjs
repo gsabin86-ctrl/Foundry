@@ -6,6 +6,8 @@ import {packZ,packExit,packingBelts} from './pack-layout.mjs';
 import {packLanes} from './shipping.mjs';
 import {sortX,sortZ} from './sort-motion.mjs';
 import {qcActive} from './qc.mjs';
+import {cartAisleX,cartBayZ,cartPickupX,tightRail,sampleX} from './cart-floor.mjs';
+import {cartHome,cartPose} from './cart-path.mjs';
 
 // The front of each cell opens onto a common aisle. Walk around the
 // pallet or magazine stand before joining that aisle. Units are metres.
@@ -48,7 +50,7 @@ function production(p,id,w){
 // Each post leads out to a pedestrian aisle. The last point is a common
 // junction. crewPath trims the common stretch so coworkers do not retrace
 // their steps when moving between two stations in the same department.
-function station(p,id,w){
+function post(p,id,w){
  if(typeof id!=='string'||id==='saw'){
    const yaw=id==null?Math.PI:id==='saw'?sawBay(p)===0?-.673:-Math.PI/2:0;
    return {path:production(p,id,w),yaw}
@@ -74,7 +76,12 @@ function station(p,id,w){
    return {yaw,zone:row<0?north:row===2?overflow:south,path:[seat,...path]}
  }
  const i=p.bays.findIndex(m=>m.id===num),m=p.bays[i],z=bayZ(p,i);
- if(!m)return station(p,null,w);
+ if(!m)return post(p,null,w);
+ if(kind==='cart'){
+   const pose=cartPose(p,m);
+   return {yaw:pose.yaw+(pose.turn||0),path:[cartHome(p,m)],pose}
+ }
+ if(kind==='round'&&p.shop.transport==='cart')return {zone:east,path:[[sampleX(p),z+.704]]};
  if(kind==='round')return {yaw:Math.PI/2,zone:east,path:[[out+.829+.704,z],[patrol,z]]};
  if(kind==='finish'){
    const x=stageX(+j,m.route.length,m);
@@ -86,7 +93,8 @@ function station(p,id,w){
    const path=[[x,z+side*1.172]];
    // Bypass the row of tool cabinets across from the finishing stations.
    const bypass=far?5.984:.812;
-   if(far||!millRail(m)&&!swissRobot(m))path.push([x,z+side*1.682],[bypass,z+side*1.682],[bypass,exit]);
+   const cross=z+side*(!far&&p.shop.transport==='cart'?1.166:1.682);
+   if(far||!millRail(m)&&!swissRobot(m))path.push([x,cross],[bypass,cross],[bypass,exit]);
    else path.push([x,exit]);
    path.push([aisle,exit]);
    return {yaw:far?Math.PI:0,path}
@@ -97,6 +105,7 @@ function station(p,id,w){
  const exit=z+barStand.z+.807;
  return {path:[[x,z+d],[x,exit],[aisle,exit]]}
 }
+const station=(p,id,w)=>({...post(p,id,w),id});
 
 // Walk around the rollers through the shipping and outsourcing doors.
 // The warehouse aisle connects to the far side of packing behind the
@@ -134,8 +143,49 @@ function passage(p,a,b){
  }
  return path
 }
-function routeFor(p,a,b){
- const route=a.path.concat(passage(p,a,b),b.path.reverse());
+// In a cart shop the east side of production is open all the way to
+// the QC door. Follow the operator face past the local rollers. On a
+// guarded line use the strip beyond the fence, or the rear service face.
+function cartExit(p,s){
+ const Z=packZ(p),front=Z+4.196,lane=cartAisleX(p),dock=out+.19;
+ const [x,z]=s.path[0],{id,path,zone}=s;
+ if(zone===east)return [...path,[lane,z]];
+ if(id==='qc:0')return [...path.slice(0,-1),[dock,front]];
+ if(zone===overflow){
+   const run=packingBelts(p)[1],end=run.z+run.d/2+.46;
+   return [...path,[path.at(-1)[0],end],[lane,end]]
+ }
+ if(zone===south&&packingBelts(p).length){
+   // The return spur blocks the near side of packing in a deep shop.
+   return [...path,...passage(p,s,{zone:north}),[dock,Z-2.47]]
+ }
+ if(zone===north||zone===south)return [...path,[dock,path.at(-1)[1]]];
+ const [kind,key]=String(id).split(':'),num=typeof id==='number'?id:Number(key);
+ const i=p.bays.findIndex(m=>m.id===num),m=p.bays[i];
+ if(s.pose&&z<Z+5.3)return path;
+ if(m&&(!millTender(m)||kind==='cart'||kind==='finish')){
+   const base=bayZ(p,i),exit=base+cartBayZ(m);
+   if(s.yaw===Math.PI)return [[x,z],[x,base-1.682],[lane,base-1.682]];
+   // Pass a parked deck on the fixture side for manual cells, or on
+   // the cabinet side where the sliding robot occupies the fixture face.
+   const rail=cartBayZ(m)>2,tight=tightRail(p,m);
+   const turn=base+(tight?1.665:rail?3.34:1.166);
+   const handle=cartPickupX(m,p)-1.05;
+   if(kind==='finish'&&x>handle&&!tight)return [[x,z],[x,base+1.166],[lane,base+1.166]];
+   return [[x,z],[x,exit],[handle,exit],[handle,turn],[lane,turn]]
+ }
+ return [...path,[aisle,front],[dock,front]]
+}
+function openPath(p,a,b){
+ const left=cartExit(p,a),right=cartExit(p,b);
+ const [x]=left.at(-1),[u]=right.at(-1);
+ if(x!==u){
+   const Z=packZ(p),turn=[[out+.19,Z+4.66],[cartAisleX(p),Z+5.37]];
+   left.push(...(x===out+.19?turn:turn.reverse()))
+ }
+ return trim(left.concat(right.reverse()))
+}
+function trim(route){
  const result=[];
  for(const point of route){
    const [x,z]=point;
@@ -144,6 +194,16 @@ function routeFor(p,a,b){
    if(x!==result.at(-1)?.[0]||z!==result.at(-1)?.[1])result.push(point)
  }
  return result
+}
+function routeFor(p,a,b){
+ const carts=p.shop.transport==='cart';
+ // Keep the west aisle available for short trips between neighbours.
+ // Bring the walker to the actual handle even after the cart has moved.
+ if(carts&&(a.pose||b.pose||a.zone===east||b.zone===east))return openPath(p,a,b);
+ const normal=trim(a.path.concat(passage(p,a,b),b.path.slice().reverse()));
+ if(!carts)return normal;
+ const open=openPath(p,a,b);
+ return distance(open)<distance(normal)-1e-6?open:normal
 }
 export function crewPath(p,from,to,w){
  return routeFor(p,station(p,from,w),station(p,to,w))
@@ -171,7 +231,7 @@ function face(from,to,t){
 }
 export function crewPose(p,w){
  const start=station(p,w.at,w),[x,z]=start.path[0];
- if(w.to==null)return {x,z,yaw:start.yaw??0,walk:0,stride:0};
+ if(w.to==null)return {x,z,yaw:start.yaw??0,walk:start.pose?.walk??0,stride:start.pose?.stride??0};
  const finish=station(p,w.to,w),route=routeFor(p,start,finish);
  const total=distance(route),t=w.walk,end=w.travel;
  const a=Math.min(.24,end/2);

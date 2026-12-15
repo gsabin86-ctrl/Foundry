@@ -45,7 +45,9 @@ function check(p,n,outsourcing){
      if(overflow)assert(incoming[2][0]-out>=.63)
    }
    if(outside){assert.equal(yaw,Math.PI);assert(!overflow)}
-   if(!i)assert.equal(yaw,0);
+   // In a narrow cart shop the first column is the only one. The
+   // vendor sits on the near side and the customer sits opposite.
+   if(!i&&(!outsourcing||p.shop.transport!=='cart'))assert.equal(yaw,0);
    const dx=x+.275*sin,dz=z+.275*cos,hx=overflow?.725:.91,hz=overflow?.91:.725;
    const desk={i,dx,dz,hx,hz};
    for(const other of desks)assert(clear(desk,other));
@@ -88,7 +90,8 @@ function check(p,n,outsourcing){
 // Minimum depth at every lane count, including a vacated floor. A live
 // outside route reserves one shared desk. A residual lot needs that same
 // desk even if every machine has already returned to customer production.
-const p=emptyFloor(initial());
+for(const transport of ['belt','cart']){
+const p=emptyFloor(initial());p.shop.transport=transport;
 p.depth=p.minDepth=40;p.shop.autoWC=false;p.shop.wc=12;
 for(let n=0;n<=20;n++){
  if(n)assert(insert(p,unit('swiss',p.next)));
@@ -111,4 +114,5 @@ for(let n=0;n<=20;n++){
    }
  }
 }
-console.log('PASS · separate vendor and customer cartons, packing desks, return conveyors and amenities at all widths and 0–20 lanes.');
+}
+console.log('PASS · cart and conveyor shops, separate vendor and customer cartons, packing desks, return conveyors and amenities at all widths and 0–20 lanes.');

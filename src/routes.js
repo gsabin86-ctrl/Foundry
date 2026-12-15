@@ -1,3 +1,8 @@
+import {handCall} from './cell-pass.mjs';
+import {workerFor} from './presence.mjs';
+import {person} from './people.js';
+import {workCart} from './work-cart.js';
+import {cartDisplay} from './carts.mjs';
 import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
 import {beltTime,ease,depositTime} from './transfer.mjs';
@@ -30,6 +35,7 @@ function rejectBox(b,x,z){
 }
 export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  const plan=routePlan(p,m,i);
+ if(p.shop.transport==='cart')workCart(p,m,i,b,scene,moving,add,wall,flag);
  const {z,out,exchange,first,start,mill,offset,times,final,dwell,atGate,period,lead,total,position,
    cartX,cartZ,stopX,stopZ,handoff,drop}=plan;
  times.forEach((v,j)=>{
@@ -41,6 +47,13 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
  });
  const state=laneState(scene,m,offset,period),tray=m.tray;
  const millRobot=mill&&!!plan.rail;
+ const tender=times.some(v=>v.pass)?person(m.id):null;
+ if(tender){
+   tender.root.visible=false;tender.root.name='In-cell transfer · '+m.id;
+   const engine=scene.engines?.get(m.id);
+   if(engine)engine.passer=tender.root;
+   add(tender.root)
+ }
  const work=millRobot?millHandling(plan,state,add,wall):tray&&(tray.size>1||tray.loads.some(a=>a.size>1))?
    swissOutfeed(plan,p,b,add,wall,scene.engines?.get(m.id)):null;
  const holdPiece=workpiece(m);
@@ -178,15 +191,35 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    }
    const landing=mill&&m.seconds<offset&&state.sent===m.done&&
      !items.some(a=>a.t<.43);
-   for(const [n,o] of assigned)if(!items.some(a=>a.n===n)&&!(landing&&n===m.done+1)){
+   const waiting=landing&&{n:m.done+1,t:m.seconds-offset,h:false};
+   const shown=cartDisplay(p,plan,waiting?[...items,waiting]:items);
+   // A cart retains the serial in inventory while the part is physically
+   // away from the rollers. Release the old rendering at pickup.
+   for(const [n,o] of assigned)if(!shown.some(a=>a.n===n)){
      o.visible=false;o.serial=null;assigned.delete(n)
    }
-   const waiting=landing&&{n:m.done+1,t:m.seconds-offset,h:false};
-   const task=render(waiting?[...items,waiting]:items);
+   const task=render(shown);
    if(millRobot)work.pose(task);
    else if(work){
      const bin=exchange&&items.find(a=>a.t<exchange);
      work.pose(bin?assigned.get(bin.n):placing,phase,bin?bin.t:null,scene.time||0,task,scene.layers.flow)
+   }
+   if(tender){
+     const pass=handCall(m),worker=pass&&workerFor(p,m.id);
+     tender.root.visible=!!worker;
+     if(worker){
+       // Hand the existing tender to the short roller stroke. Keep
+       // one visible employee even when final QC is behind schedule.
+       const engine=scene.engines.get(m.id);
+       if(engine.worker)engine.worker.visible=false;
+       if(engine.attendant)engine.attendant.root.visible=false;
+       const a=pass.pass.at(pass.a.t),hold=a.touch;
+       tender.dress(worker);
+       tender.root.position.set(a.x,0,z+a.z);tender.root.rotation.y=a.yaw;
+       const hand=d=>hold?[.193*d,.843+.198*hold,-.104-.487*hold]:undefined;
+       tender.pose({time:scene.time,walk:a.walk,stride:a.stride,bend:.369*hold,
+         stepX:hold?1:0,stepZ:hold?0:-1,left:hand(-1),right:hand(1),look:.21+.34*hold})
+     }
    }
    if(waiting&&!active(p.shop,m))carrier(waiting.n).visible=false;
  }

@@ -1,4 +1,5 @@
 import {Parts} from './models.js';
+import {sampleX} from './cart-floor.mjs';
 import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
 import {inspectionMachine,workpiece} from './inspection.js';
@@ -121,7 +122,7 @@ function sampleBench(b,m,x,z){
 // The travelling worker is drawn by the shared crew system until arrival.
 // Each covered nest gets a local measuring pose only while it is occupied.
 function samplePosts(p,scene,moving,wall,b){
- const s=p.shop,x=out+.829;
+ const s=p.shop,x=sampleX(p),carts=s.transport==='cart';
  p.bays.forEach((m,i)=>{
    const post='round:'+m.id;
    if(!coversPost(s,post))return;
@@ -130,11 +131,12 @@ function samplePosts(p,scene,moving,wall,b){
    wall(x,z,.759,.882,1.295,'qc');
    const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
    const piece=workpiece(m);piece.position.set(x,seat,z);
-   piece.rotation.y=Math.PI/2;
+   piece.rotation.y=carts?0:Math.PI/2;
    moving(piece,o=>{o.visible=!!pending()&&scene.layers.flow});
    const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
    who.root.add(gage.tool);who.root.visible=false;
-   who.root.position.set(x+.704,0,z);who.root.rotation.y=Math.PI/2;
+   who.root.position.set(carts?x:x+.704,0,carts?z+.704:z);
+   who.root.rotation.y=carts?0:Math.PI/2;
    moving(who.root,o=>{
      const worker=workerFor(p,post);
      o.visible=!!worker;

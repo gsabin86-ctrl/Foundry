@@ -1,10 +1,21 @@
-# Foundry · Revision AC
+# Foundry · Revision AD
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Move parts between departments
+
+Choose **My shops → New shop → Creative → Shop carts · mill to final QC**. Enter 350 A and create the shop. Press Play to watch Maya push three deburred plates from VM-03 to the inspection room. **Cinema → Machinist** follows a named employee. The offline example is **Shop carts.foundry.json**.
+
+Inside a cell, the machine operator or process robot handles the work on the local fixtures. The shop cart picks up after the last station. A customer order goes to final QC, then packing or an assembly hold. An outsourced order goes directly to outside packing. The empty cart returns to its own cell.
+
+- In **Shop utilities → Part transport**, check the pickup queue, load, destination, deliveries and crew time. Set **Parts / trip** for mills and turning centers. A Swiss cart carries one separated tray or bin. When cutting ends, the last short batch waits for the remaining pieces to finish their in-cell steps.
+- In **Personnel**, check **Push shop cart** for each cell an employee covers. A machinist can push their own cart or share the work with a floater. The trip and empty return count as work. The walk to the handle counts as walking. Loads wait when the handler is busy or off shift. A full exit can eventually hold up production.
+- New careers and empty Creative shops start with carts. Existing saves and the original demo keep their conveyors. To try the upgrade, select **Conveyors** in Part transport. Fixed runs automate deliveries and close some walking shortcuts. Local outfeeds, chip conveyors and packing equipment stay in place.
+- The game prices a cart at $450 per cell and the conveyor system at $48,000 plus $12,000 per cell. Career credits 60% of equipment replaced. Existing belts from earlier versions have no resale value. Creative switches are free. Routes follow marked aisles, with a shared delivery point at QC. Catwalk construction and dynamic collision avoidance are outside the current simulation.
 
 ## Share a shift across cells
 
@@ -489,7 +500,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

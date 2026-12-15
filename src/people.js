@@ -415,13 +415,14 @@ export function person(variant=0){
      const pinch=packing?.pinch&&i;
      const side=g.sides[i];
      let geometry=pinch?(g.pinch??=precisionGrip(wardrobe[id])):side.hand;
-     if(barGrip){
+     const onBar=barGrip&&(!barGrip.rightOnly||i);
+     if(onBar){
        const grips=side.grips??=new Map();
        if(!grips.has(barGrip.radius))grips.set(barGrip.radius,stockGrip(wardrobe[id],s,barGrip.radius));
        geometry=grips.get(barGrip.radius)
      }
      if(geometry!==hand.geometry){hand.geometry=geometry;hand.updateMorphTargets()}
-     if(barGrip){
+     if(onBar){
        hand.position.fromArray(target);hand.rotation.set(0,0,0);
        hand.morphTargetInfluences[0]=clamp(barGrip.closed,0,1)
      }else if(packing){
@@ -442,7 +443,7 @@ export function person(variant=0){
          hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
        }
      }
-     const wrist=(barGrip?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
+     const wrist=(onBar?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
      const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
      solve(upper,lower,shoulder,wrist,pole,.337,.287);
      const hip=new V(.091*s,0,0).applyQuaternion(pelvis.quaternion).add(pelvis.position);

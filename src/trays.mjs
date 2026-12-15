@@ -78,6 +78,7 @@ export function credit(s,m,count,size=1,inspected=0){
 // On sale or changeover, move the remaining work to its original lot
 // before its machine and routing disappear from the layout.
 export function clearTrays(s,m,route=m){
+ delete m.cart;
  if(m.conveyor){
    const count=m.conveyor.pending;
    delete m.conveyor;

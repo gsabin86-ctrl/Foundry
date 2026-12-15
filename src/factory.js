@@ -1,6 +1,7 @@
 import {cribBay,cribSpots,receivingCounter} from './tool-layout.mjs';
 import {packingCount,outsourceActive} from './shipping.mjs';
-import {packZ,packingSpot,packingBelts,vendor} from './pack-layout.mjs';
+import {packZ,packingSpot,packingBelts,deliveryRuns,vendor} from './pack-layout.mjs';
+import {cartAisleX,cartBayZ,cartPickupX} from './cart-floor.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX,sawOrders,sawStation,sawLayout} from './drive.mjs';
 import {shell,doorway} from './hall.js';
 import {airX,airZ,drums} from './amenities.js';
@@ -107,7 +108,8 @@ export function slab(p,layers,chosen,hover){
  function chevron(x,z,r,color,size=.33){
    c.save();c.translate(x,z);c.rotate(r);c.scale(size,size);c.fillStyle=tint(color);c.beginPath();c.moveTo(-.72,-1);c.lineTo(.02,-1);c.lineTo(.89,0);c.lineTo(.02,1);c.lineTo(-.72,1);c.lineTo(.12,0);c.closePath();c.fill();c.restore()
  }
- const Z=packZ(p),benches=packingCount(p);
+ const Z=packZ(p),benches=packingCount(p),carts=p.shop.transport==='cart';
+ const lane=carts?cartAisleX(p):out;
  rect(0,0,W,D,'#dce1e4');
  border(0,0,W-.446,D-.446,'#f7fafa',.071);
  for(let i=0;i<p.bays.length;i++){
@@ -136,10 +138,20 @@ export function slab(p,layers,chosen,hover){
     rect(-5.79,z,4.551,1.227,'#f7e9c6');
     for(let i=0;i<2;i++)line(raw,z+.654*(i?1:-1),-3.503,z+.654*(i?1:-1),'#ee9a0a',.07,[.38,.19]);
     for(let x=raw+.844;x<-3.73;x+=1.148)chevron(x,z,0,'#dd8b00',.31);
-    for(let x=1.26;x<out-.31;x+=1.45)chevron(x,z+.982,0,'#0f9c85',.243);
-    line(.64,z+1.386,out-.74,z+1.386,'#23aa90',.056);
-    text(m.outside?'OUTSIDE PROCESSING':'CUSTOMER SHIPPING',3.294,z+1.638,.288,m.outside?'#7142ba':'#247769');
-    if(!layers.access)text(m.route.map(k=>steps[k].abbr).join('  ›  ')||'DIRECT',3.294,z+1.991,.221,'#455969',6.283185,5.943);
+    const mark=m.outside?'#7142ba':'#247769';
+    if(carts){
+      const x=cartPickupX(m,p),y=z+cartBayZ(m);
+      // Mark the parking footprint, leaving the cross-aisle open.
+      border(x,y,1.176,.749,mark,.05,[.19,.063]);
+      text('CART  '+tag(m),x,y,.163,mark,0,1.052);
+      for(let r=x+.968;r<lane-.61;r+=1.04)chevron(r,y,0,mark,.197);
+      if(!layers.access)text(m.outside?'OUTSIDE PROCESSING':'CUSTOMER SHIPPING',3.837,z+1.058,.227,mark)
+    }else{
+      for(let x=1.26;x<out-.31;x+=1.45)chevron(x,z+.982,0,'#0f9c85',.243);
+      line(.64,z+1.386,out-.74,z+1.386,'#23aa90',.056);
+      text(m.outside?'OUTSIDE PROCESSING':'CUSTOMER SHIPPING',3.294,z+1.638,.288,mark);
+      if(!layers.access)text(m.route.map(k=>steps[k].abbr).join('  ›  ')||'DIRECT',3.294,z+1.991,.221,'#455969',6.283185,5.943)
+    }
    }
    if(layers.access){
     const space=(x,z,w,d,color,title)=>{
@@ -159,7 +171,9 @@ export function slab(p,layers,chosen,hover){
    rect(-.55,z+.57,5.187,1.299,'#fff7f4');border(-.55,z+.57,5.187,1.299,'#e1927f',.052);
    text('−   REMOVE BAY',-.55,z+.574,.487,'#b0412a')
  }
- rect(raw,0,2.283,D-.331,'#afbcc5');rect(out,0,1.992,D-.336,'#b3c6cb');
+ rect(raw,0,2.283,D-.331,'#afbcc5');
+ if(!carts)rect(out,0,1.992,D-.336,'#b3c6cb');
+ else rect(lane,(Z+4.82+D/2-.24)/2,1.012,D/2-Z-5.06,'#b3c6cb');
  rect((raw-W/2)/2,Z,W/2+raw,2.282,'#afbcc5');rect((out+W/2)/2,Z,W/2-out,1.992,'#b3c6cb');
  if(layers.flow){
    const j=sawBay(p),orders=sawOrders(p);
@@ -184,12 +198,18 @@ export function slab(p,layers,chosen,hover){
  const a=layers.flow?'#f6ae1c':'#eef3f4',b=layers.flow?'#09af92':'#eef3f4';
  for(const t of [-1,1]){
    line(raw+t*1.11,-D/2+.14,raw+t*1.11,D/2-.19,a,.108);
-   line(out+t*.962,-D/2+.14,out+t*.962,D/2-.19,b,.107);
+   if(carts)line(lane+t*.512,Z+4.82,lane+t*.512,D/2-.24,b,.056,[.38,.26]);
+   else line(out+t*.962,-D/2+.14,out+t*.962,D/2-.19,b,.107);
    line(-W/2,Z+t*1.11,raw-1.085,Z+t*1.11,a,.108);
    line(out+.952,Z+t*.958,W/2,Z+t*.958,b,.107)
  }
  for(let z=Z+1.696;z<D/2-.4;z+=1.58){
-   chevron(raw,z,Math.PI*.5,a,.465);chevron(out-.704,z,-Math.PI*.5,b,.223)
+   chevron(raw,z,Math.PI*.5,a,.465);
+   if(!carts)chevron(out-.704,z,-Math.PI*.5,b,.223);
+   else if(z>Z+4.84){
+     chevron(lane-.178,z,-Math.PI*.5,b,.148);
+     chevron(lane+.178,z,Math.PI*.5,b,.148)
+   }
  }
  for(let x=-W/2+.736;x<raw-1.37;x+=1.377)chevron(x,Z,0,a,.401);
  for(let x=out+1;x<W/2-.27;x+=1.601)chevron(x,Z,0,b,.333);
@@ -208,9 +228,10 @@ export function slab(p,layers,chosen,hover){
  }
  const twoRows=benches&&packingSpot(p,benches-1).yaw!==0;
  text('SHIPPING',out+2.112,Z-(twoRows?2.51:1.972),twoRows?.321:.59,'#296762');
- // Painted pedestrian strip beside the outbound conveyor.
+ // In cart mode the open cart lane doubles as a crossing. The sampling
+ // benches move east, into the previous pedestrian strip.
  const walk=out+1.676,begin=Z+4.857,finish=D/2-.499;
- if(finish>begin+.35){
+ if(!carts&&finish>begin+.35){
    rect(walk,(begin+finish)/2,.981,finish-begin,night?'#34585b':'#b1d6cb');
    for(const sign of [-1,1])line(walk+sign*.49,begin,walk+sign*.49,finish,'#eff8ec',.044);
    for(let z=begin+.297;z<finish-.468;z+=pitch){
@@ -357,13 +378,17 @@ export function factory(p,over){
  shell(b,W,D);
  for(const side of [-1,1])doorway(b,side*W/2,Z+(side<0?.16:0),side<0);
  airPlant(b,p,over);doorway(b,W/2,Z+vendor,false,true);
- const end=p.bays.length?center(p,p.bays.length-1)+.466:Z+3.993;
  b.at(0,0);
- const beltParts=new Parts();belt(beltParts,0,end-Z,0);const vertical=beltParts.done();
- vertical.position.set(out,0,Z);vertical.rotation.y=-Math.PI/2;b.root.add(vertical);
- belt(b,out-.44,W/2,Z);belt(b,out+.43,W/2,Z+vendor);
+ if(p.shop.transport!=='cart'){
+   const end=p.bays.length?center(p,p.bays.length-1)+.466:Z+3.993;
+   const beltParts=new Parts();belt(beltParts,0,end-Z,0);const vertical=beltParts.done();
+   vertical.position.set(out,0,Z);vertical.rotation.y=-Math.PI/2;b.root.add(vertical)
+ }
+ for(const [left,right,z] of deliveryRuns(p)){
+   belt(b,left,right,z);
+   if(z===Z+vendor)b.box((left+right)/2,.712,Z+3.99,right-left,.163,.048,0x774ac4)
+ }
  packingReturn(b,p);
- b.box((out+W/2)/2,.712,Z+3.99,W/2-out,.163,.048,0x774ac4);
  return b.done()
 }
 export {lines} from './utilities.js';
