@@ -5,6 +5,7 @@ import {barShelves} from './bar-rack.js';
 import {handBar,seatedBar} from './bar-stage.js';
 import {barStand,stockPath,sawLayout} from './drive.mjs';
 import {sawing,sawStation,millDock,roundStock,rackX,rackZ} from './drive.mjs';
+import {blankCartPosition} from './mill-dock.js';
 import {center,tag} from './shop.mjs';
 import {work,metals} from './ops.mjs';
 import {blankFlow,sawCapacity,sawCycle,feedState} from './saw.mjs';
@@ -44,7 +45,11 @@ export function watchBlanks(view,id,mode,open,keepView=false){
    x=mill?millDock.x-.39:(pos?.x??rackX(p))+.41;
    z=mill?center(p,i)-.64:pos?.z??rackZ(p,i);
    span=mill?4.95:pos?4.64:5.32;y=mill?.59:pos?.726:.858;
-   yaw=mill?-.799:pos?.806:1.091;angle=mill?.686:pos?.432:.498
+   yaw=mill?-.799:pos?.806:1.091;angle=mill?.686:pos?.432:.498;
+   if(mill&&!m.auto){
+     const cart=blankCartPosition(m);
+     x=(millDock.x+cart.x)/2;z=center(p,i)+(millDock.z+cart.z)/2;y=.86
+   }
  }
  if(!keepView)view.frameArea(x,y,z,Math.max(infeed?vise?1.69:6.53:bar?5.21:mill?3.8:3.55,aspect*span),angle,yaw);
  const shot=view.blankShot={x,z,m,mill,open,bar,infeed,vise};

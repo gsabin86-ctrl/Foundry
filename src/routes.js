@@ -26,7 +26,7 @@ import {seat,top} from './probing.mjs';
 export {workpiece} from './inspection.js';
 import {stageX} from './shop.mjs';
 import {vendor} from './pack-layout.mjs';
-import {laneState,registerLane,routeCounts} from './conveyor.mjs';
+import {laneState,registerLane,routeCounts,directHandoff} from './conveyor.mjs';
 import {steps,active} from './ops.mjs';
 const steel=0x697f92,ink=0x1e3247,red=0xd82c40;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -219,7 +219,10 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    const enabled=active(p.shop,m),staff=preview||hasOperator(p.shop,m);
    const now=preview?sample.time+offset:m.seconds;
    sample.probe=null;
-   if(mill)sample.tending=scene.engines.get(m.id).run(now,enabled||preview,staff,preview);
+   if(mill){
+     const through=!preview&&directHandoff(p,{m,state,times});
+     sample.tending=scene.engines.get(m.id).run(now,enabled||preview,staff,preview,through)
+   }
    let task=null;
    for(const v of times){v.current=null;v.access=0}
    if(rejects)rejects.position.z=z-1.032;

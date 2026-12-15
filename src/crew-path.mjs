@@ -1,5 +1,6 @@
 import {machineSize} from './sizes.mjs';
 import {atWindow,windowX} from './tending.mjs';
+import {blankSource} from './transfer.mjs';
 import {bayZ,doorZ,home,swissRobot,millRail,millTender} from './handling.mjs';
 import {sawBay,sawLayout,roundStock,barStand,millDock} from './drive.mjs';
 import {ft,mx,out,positions,gateZ,stageX,labEntry} from './floor.mjs';
@@ -44,7 +45,10 @@ function production(p,id,w){
    const exit=z+barStand.z+.807;
    return [[x,z+d/2+.902],[x,exit],[aisle,exit]]
  }
- // Manual mill tending begins and ends at the blank tray.
+ if(!m.auto){
+   const [x,,pick]=blankSource(m),exit=z+machineSize(m).d/2+.902;
+   return [[mx+x,z+pick+.416],[mx+x,exit],[aisle,exit]]
+ }
  return [[millDock.x,z+.81],[millDock.x,z+1.168],[aisle,z+1.168]]
 }
 
@@ -216,6 +220,17 @@ function trim(route){
  return result
 }
 function routeFor(p,a,b){
+ // A staffed finishing bench shares the mill's front aisle. Avoid
+ // going via the warehouse when tending both sides of the same cell.
+ const [mill,bench]=typeof a.id==='number'?[a,b]:[b,a];
+ if(!mill.stop&&!bench.stop&&String(bench.id).startsWith('finish:'+mill.id+':')&&bench.yaw===0){
+   const m=p.bays.find(v=>v.id===mill.id);
+   if(m&&!roundStock(m)&&!m.auto&&!millRail(m)){
+     const [x,z]=bench.path[0],edge=mx+machineSize(m).w/2+.36;
+     const local=[...mill.path.slice(0,2),[edge,mill.path[1][1]],[edge,z],[x,z]];
+     return trim(mill===a?local:local.reverse())
+   }
+ }
  // A handoff ends at the receiving fixture. Follow the clear side
  // of the line directly to the next pick, panel, or pallet shuttle.
  if(a.stop||b.stop){

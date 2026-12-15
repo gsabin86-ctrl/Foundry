@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {millUnloadSeconds,beltTime,cycleSecond} from '../src/transfer.mjs';
+import {millUnloadSeconds,depositTime,cycleSecond} from '../src/transfer.mjs';
 import {crewStatus} from '../src/crew-status.mjs';
 import {initial,unit,insert,readPlan} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
@@ -28,24 +28,25 @@ const save=p=>readPlan(JSON.parse(JSON.stringify(p)));
 // must keep the original serial and leave it with exactly one carrier.
 for(const kind of ['mill','five']){
  let p=floor(kind),m=p.bays[0];
- const drop=cycleSecond(m,beltTime);
+ const drop=cycleSecond(m,depositTime);
  advance(p,(drop-.05)/60);
  assert(!handCall(m));
  advance(p,.1/60);
  assert.equal(handCall(m).a.n,1);
- assert(handCall(m).a.t>handCall(m).pass.pickup.start);
+ assert(handCall(m).a.t>handCall(m).pass.across);
  assert.equal(m.done,0);
  p=save(p);m=p.bays[0];
  assert.equal(handCall(m).a,m.conveyor.items[0]);
- advance(p,(m.cycle-m.seconds)/60);
- assert.equal(m.done,1);
+ assert.equal(m.done,0);
  assert.equal(handCall(m).a.n,1);
  const first=laneFor(p,m,0).times[0];
  advance(p,(first.pass.clear-m.conveyor.items[0].t)/60);
  const w=p.shop.personnel.workers[0];
  assert.equal(w.to,m.id);
+ assert(!handCall(m));
  close(m.conveyor.items[0].t,first.begin);
  advance(p,(w.travel+.1)/60);
+ assert.equal(m.done,1);
  close(m.seconds,.1);
  assert(!handCall(m));
  close(m.conveyor.items[0].t,first.begin);
@@ -78,7 +79,7 @@ for(const kind of ['mill','five']){
 // One qualified person has to actually move every piece, run the
 // staffed station, take the full cart to QC and pack the entire lot.
 for(const kind of ['mill','five','swiss','turn']){
- // Two gauges keep the shorter vertical mill busy through its unload request.
+ // The gauges must not prompt a trip too late to make the unload.
  const skip=kind==='mill'?floor(kind,['deburr','cmm','optical']):floor(kind);
  let p=save(skip),during=false,placed=false,held=false;
  for(let i=0;i<2000;i++){
@@ -101,7 +102,7 @@ for(const kind of ['mill','five','swiss','turn']){
    advance(p,1/60)
  }
  assert(during&&placed,kind+' should handle earlier work while cutting');
- if(kind==='mill')assert(held,'Unload must wait for a handoff already underway');
+ if(kind==='mill')assert(!held,'Do not start a carry that would delay the unload');
  advance(skip,2000/60);
  for(const plan of [skip,p]){
    const m=plan.bays[0],w=plan.shop.personnel.workers[0];
@@ -113,4 +114,4 @@ for(const kind of ['mill','five','swiss','turn']){
  }
  for(const k of ['work','walk','idle'])close(skip.shop.personnel.workers[0].time[k],p.shop.personnel.workers[0].time[k])
 }
-console.log('PASS · direct mill handoff, restart, four staffed machine types, mid-cut finishing, unload holds, saved trips and full lots');
+console.log('PASS · direct mill handoff, restart, four staffed machine types, mid-cut finishing, timely unloads, saved trips and full lots');

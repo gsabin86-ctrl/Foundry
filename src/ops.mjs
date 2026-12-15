@@ -145,6 +145,9 @@ function cuttingShift(s,m){
  // Only a started program can continue without its operator. Keep
  // actual presence for all handling, including the next Cycle Start.
  if(s.personnel&&freeCut(m))return true;
+ // The direct handoff can finish before the cycle counter rolls over.
+ // Its final seconds overlap the walk back from the first fixture.
+ if(s.personnel?.flex&&!m.auto&&m.conveyor?.sent>m.done&&!roundStock(m))return true;
  const call=handCall(m);
  return hasOperator(s,m)&&(m.auto||!call||call.a.n>m.done)&&!(s.personnel?.flex&&binInHand(m))
 }

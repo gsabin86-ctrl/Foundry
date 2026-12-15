@@ -38,6 +38,7 @@ import {packingSpot,packZ,deliveryRuns} from './pack-layout.mjs';
 import {cellRollers,sampleX} from './cart-floor.mjs';
 import {servicePanel} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
+import {blankCartPosition} from './mill-dock.js';
 import {routePlan} from './process-route.mjs';
 import {robotCell,handLoading,millTender,swissRobot} from './handling.mjs';
 import {stageX,outer,waste,routeLine,vendor} from './routes.js';
@@ -518,6 +519,11 @@ export class View{
     else{
       wall(mx-3.683,z,1.859,1.332,1.238,m.id);
       wall(millDock.x,z+millDock.z,1.24,.986,1.42,m.id);
+      if(m.auto===false){
+        const cart=blankCartPosition(m),right=cart.x+.5;
+        wall((millDock.x+right)/2,z+cart.crossZ,right-millDock.x,.88,1.14,m.id);
+        wall(cart.x,z+cart.z,1,.93,1.14,m.id)
+      }
       wall(mx+hw+.36,z+.66,.71,.493,1.044,m.id);
     }
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);

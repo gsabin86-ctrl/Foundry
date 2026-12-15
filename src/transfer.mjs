@@ -29,6 +29,9 @@ export const ease=(t,a,b)=>{
 };
 export const interpolate=(a,b,u)=>a+(b-a)*u;
 export const source=[-3.69,1.105,.394];
+// A staffed mill draws from the cart alongside the left door jamb.
+// The robot still reaches all the way to the pallet shuttle.
+export const blankSource=m=>m.auto===false?[-machineSize(m).w/2-.56,1.105,1.30]:source;
 export const tableDatum=.024;
 export function sites(m){
  const five=(m.kind??m)==='five';
@@ -42,7 +45,7 @@ export function walkProgress(t,a,b){
  return (u-r*.5)/(1-r)
 }
 function path(m){
- const {vise:v,belt:b}=sites(m),s=source,{w,d}=machineSize(m);
+ const {vise:v,belt:b}=sites(m),s=blankSource(m),{w,d}=machineSize(m);
  // A manual carry pivots the part. The rail keeps the billet square,
  // leaving room for the robot's elbow between carriage and guard.
  const high=1.396,aisle=Math.max(1.72,d/2+(m.auto===false?.574:.515));
@@ -50,7 +53,7 @@ function path(m){
  const clear=p=>[p[0],high,p[2]],carry=p=>[p[0],high,aisle];
  return [
    [0,clear(s),'Approach blank'],[.85,s,'Grip blank'],[1.27,s,'Lift blank'],
-   [2.05,clear(s),'Clear magazine'],[3.33,carry(s),'Carry to mill'],
+   [2.05,clear(s),'Clear magazine'],[m.auto===false?4.8-Math.max(0,w-2.62)*.23:3.33,carry(s),'Carry to mill'],
    [6.72,carry(v),'Enter open mill'],[7.97,clear(v),'Seat in vise'],[8.83,v,'Clamp vise'],
    [9.57,v,'Clear vise'],[10.18,clear(v),'Withdraw'],[11.28,carry(v),'Close doors'],
    [cutStart,park,'Machine part'],[22.94,park,'Open doors'],[24.15,carry(v),'Reach for part'],
@@ -58,11 +61,11 @@ function path(m){
    [26.6,v,'Lift from vise'],[27.23,clear(v),'Clear mill'],[28.24,carry(v),'Carry to outfeed'],
    [30.24,carry(b),'Position at outfeed'],[31.37,clear(b),'Set down part'],[seatTime,b,'Release part'],
    [releaseTime,b,'Clear part'],[33.12,clear(b),'Clear outfeed'],[34.14,carry(b),'Return to stock'],
-   [38.77,carry(s),'Reach over tray'],[loadTime,clear(s),'Approach blank']
+   [m.auto===false?37.65:38.77,carry(s),'Reach over tray'],[loadTime,clear(s),'Approach blank']
  ]
 }
 const paths=new Map();
-export function tendAt(m,t,slot=null){
+export function tendAt(m,t,slot=null,through=false){
  const id=machineSize(m).id+(m.auto===false?'-hand':'');
  if(!paths.has(id)){
    const mm=(sites(m).vise[2]-tableDatum)/millScale;
@@ -87,6 +90,13 @@ export function tendAt(m,t,slot=null){
    held:(t>=pickTime&&t<9.17)||(t>=26.21&&t<depositTime),
    stock:t<pickTime||t>=35.2,loaded:t>=9.17&&t<26.21,finished:t>=cutEnd,
    milling:t>=cutStart&&t<cutEnd,deposit:t>=depositTime};
+ // Walk round the right jamb without setting down and re-gripping a
+ // part bound for an open station. End exactly at the carry pose.
+ if(through&&t>=30.24&&t<=depositTime){
+   const u=walkProgress(t,30.24,depositTime);
+   a.tcp=[from[0],interpolate(1.396,1.185,u),interpolate(p[4][1][2],.716,u)];
+   a.stage='Carry to first station'
+ }
  if(slot&&t>28.24&&t<38.77){
    // Lift clear of the vise before moving the rail. Approach a slot
    // vertically and leave it vertically, then rejoin the empty return.

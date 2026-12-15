@@ -12,7 +12,7 @@ import {dueOrders,dueScrap,fleet,vacantPad} from './freight.mjs';
 import {packerPost,packerWalk,outsourceLot,pounds,planLoad} from './shipping.mjs';
 import {packerRoute} from './pack-layout.mjs';
 import {assigned} from './qc.mjs';
-import {laneFor} from './conveyor.mjs';
+import {laneFor,nearbyPickup} from './conveyor.mjs';
 import {localItems,transferAt} from './local-flow.mjs';
 import {cartOwns,onGauge} from './carts.mjs';
 import {handCall} from './cell-pass.mjs';
@@ -189,7 +189,10 @@ export function crewStatus(p){
      if(w.pick&&m)text=tag(m)+' · Walking to '+stopName(p,m,w.pick);
      else if(local)text=tag(m)+(m.seconds?' · Returning to mill':' · Returning to blanks');
      else text=watch?'Walking to watch '+tag(m):'Walking to '+taskTitle(p,t,m)
-   }else if(local)text=tag(m)+' · Available at '+stopName(p,m,w.stop);
+   }else if(local){
+     const next=nearbyPickup(p,m,w);
+     text=tag(m)+' · '+(next?'Waiting for '+stopName(p,m,w.stop)+' · '+Math.ceil(next.left)+' s':'Available at '+stopName(p,m,w.stop))
+   }
    else if(state==='working')text=activity(p,t,m);
    else text=watching?'Watching '+tag(m):t?'Available at '+t.title:'Available';
    const person={id:w.id,name:w.name,state,activity:text,watching,key,cell,eta:state==='walking'?Math.max(0,Math.ceil(duty.eta)):0};

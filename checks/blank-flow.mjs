@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {initial,unit,insert,readPlan} from '../src/shop.mjs';
+import {initial,unit,insert,readPlan,mx} from '../src/shop.mjs';
+import {sizes} from '../src/sizes.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance,work} from '../src/ops.mjs';
 import {orderMaterial,requestStock,freeStock,dispatch,shuttleSeconds} from '../src/materials.mjs';
@@ -9,9 +10,9 @@ import {blankFlow,sawDemand} from '../src/saw.mjs';
 import {blankPallet,blankSeat} from '../src/blank-pallet.js';
 import {sawPlacement} from '../src/saw-rack.js';
 import {placeMillStock} from '../src/mill-dock.js';
-import {pickTime} from '../src/transfer.mjs';
+import {pickTime,tendAt} from '../src/transfer.mjs';
 import {drawing,lengthYield} from '../src/workpieces.mjs';
-import {Matrix4,Vector3} from 'three';
+import {Box3,Matrix4,Vector3} from 'three';
 
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
 const close=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b);
@@ -251,30 +252,74 @@ for(const p of [shop('mill','five'),initial()]){
      const end=sawPlacement(p,m,1,x,z);
      close(end.x,rack.x-dx);close(end.y,rack.y+dy);close(end.z,rack.z-dz)
    }
+ }
+}
+
+// Follow the actual first blank into the hands or robot jaws. A staffed
+// mill has a docked cart beside the door, a robot picks at the lift.
+{
+ const p=shop('mill','five');
+ for(const [i,m] of p.bays.entries())for(const spec of sizes[m.kind])for(const auto of [false,true]){
+   Object.assign(m,{size:spec.id,auto});
    const scene={trays:new Map()};
-   placeMillStock(p,m,p.bays.indexOf(m),scene,()=>{});
+   placeMillStock(p,m,i,scene,()=>{});
    const tray=scene.trays.get(m.id);
    const incoming=tray.getObjectByName('Receiving pallet');
    const working=tray.getObjectByName('Pick pallet');
+   const cart=tray.getObjectByName('Blank cart');
+   assert.equal(!!cart,!auto);
+   const pickup=new Vector3(...tendAt(m,pickTime).tcp).add(new Vector3(mx,0,bayZ(p,i)));
+   if(cart){
+     tray.updateMatrixWorld(true);
+     const bounds=new Box3().setFromObject(cart);
+     assert(bounds.max.x<mx-spec.w/2-.038,'Cart must clear '+spec.label);
+     assert(bounds.max.z<pickup.z+.204,'Leave room to stand at the front seat')
+   }
    const shown=o=>o.visible?o.getObjectByName('Machined blanks').count:0;
    const seats=()=>[shown(incoming),shown(working)];
-   const a=m.stock;a.staged=12;
-   tray.update(pickTime-.01,3);
+   const a=m.stock;a.staged=12;a.transfer=0;
+   const blocks=working.getObjectByName('Machined blanks'),matrix=new Matrix4();
+   for(let n=12;n>=1;n--){
+     tray.update(pickTime-.01,n);
+     assert.deepEqual(seats(),[12,n]);
+     blocks.getMatrixAt(0,matrix);
+     const first=blocks.localToWorld(new Vector3().setFromMatrixPosition(matrix));
+     close(first.distanceTo(pickup),0);
+     tray.update(pickTime,n);
+     assert.deepEqual(seats(),[12,n-1])
+   }
    const target=working.position.clone();
-   assert.deepEqual(seats(),[12,3]);
+   if(cart)close(cart.position.x,target.x);
    close(incoming.position.z,millDock.z);
    assert(working.position.z-incoming.position.z>.86);
-   tray.update(pickTime,3);assert.deepEqual(seats(),[12,2]);
-   tray.update(20,1);assert.deepEqual(seats(),[12,0]);
-   assert(working.position.y<incoming.position.y-.5);
-   a.used=3;a.transfer=.5;tray.update(0,0);
+   // Neither the empty skid nor its replacement can teleport between
+   // the cart, cross transfer and the original forklift drop.
+   const prev=target.clone();
+   for(let t=pickTime;t<=20;t+=.05){
+     tray.update(t,1);
+     assert(working.position.distanceTo(prev)<.08);
+     prev.copy(working.position)
+   }
    assert.deepEqual(seats(),[12,0]);
-   close(incoming.position.z,(millDock.z+target.z)/2);
-   a.transfer=1;tray.update(0,0);
+   assert(working.position.y<incoming.position.y-.5);
+   a.used=12;prev.copy(incoming.position);
+   for(let j=0;j<=100;j++){
+     a.transfer=j/100;tray.update(0,0);
+     assert.deepEqual(seats(),[12,0]);
+     assert(incoming.position.distanceTo(prev)<.08);
+     prev.copy(incoming.position);
+     if(j===50){
+       if(auto)close(incoming.position.z,(millDock.z+target.z)/2);
+       else{
+         close(incoming.position.z,.094);
+         assert(incoming.position.x>0&&incoming.position.x<target.x)
+       }
+     }
+   }
    close(incoming.position.distanceTo(target),0);
    a.transfer=0;a.staged=0;tray.update(0,12);
    close(working.position.distanceTo(target),0);
    assert.deepEqual(seats(),[0,12])
  }
 }
-console.log('PASS · two saw lots, exact pickup, fork and shuttle reload, 120-blank buffer, 12/12/7 split, dock interlock and 80–200 ft lift paths');
+console.log('PASS · two saw lots, exact pickup, cart and shuttle reload across all mill sizes, 120-blank buffer, 12/12/7 split, dock interlock and 80–200 ft lift paths');

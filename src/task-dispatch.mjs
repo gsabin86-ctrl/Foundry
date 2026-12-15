@@ -1,4 +1,4 @@
-import {prepareHands,readyToLoad,laneFor} from './conveyor.mjs';
+import {prepareHands,readyToLoad,nearbyPickup} from './conveyor.mjs';
 import {handCall} from './cell-pass.mjs';
 import {freeCut,tendingBoundary} from './tending.mjs';
 import {prepareCarts,cartDemand,cartBoundary,cartFull} from './carts.mjs';
@@ -80,17 +80,15 @@ function coverage(p){
  for(const m of p.bays)m.stock.operator=here.has(m.id)
 }
 
-// Don't walk back to the glass just to turn around for a short
-// automatic operation. A real request can still interrupt this wait.
-function stayNearby(p,m,w){
- if(!freeCut(m))return true;
- const lane=laneFor(p,m,p.bays.indexOf(m));
- const stage=lane.times.find(v=>v.x===w.stop.x);
- const part=stage&&m.conveyor?.items.find(a=>a.t>=stage.begin-1e-8&&a.t<stage.stop-1e-8);
- if(!part)return false;
- const left=stage.stop-part.t;
- const trip=walkTime(p,{at:null,to:m.id,stop:w.stop});
- return left<=2*trip&&left+trip<tendingBoundary(m)
+// A qualified coworker may take a staffed finish at any time. The
+// machinist at the running mill must be able to make it back for unload.
+function canLeaveMill(p,w,key){
+ if(typeof w.at!=='number'||!String(key).startsWith('finish:'+w.at+':'))return true;
+ const m=cell(p,key);
+ if(roundStock(m)||!freeCut(m))return true;
+ const go=walkTime(p,{at:m.id,to:key,stop:w.stop});
+ const back=walkTime(p,{at:key,to:m.id});
+ return go+inspectionBoundary(p,key)+back<=tendingBoundary(m)+1e-8
 }
 
 function send(p,w,key){
@@ -132,7 +130,7 @@ export function assignTasks(p){
  if(onShift(s)){
    const open=team.filter(w=>!held.has(w)),requests=[];
    for(const key of calls)if(!occupied.has(key)){
-     const pool=open.filter(w=>w.tasks.includes(key)).sort((a,b)=>
+     const pool=open.filter(w=>w.tasks.includes(key)&&canLeaveMill(p,w,key)).sort((a,b)=>
        Number(b.at===key)-Number(a.at===key)||a.tasks.length-b.tasks.length);
      if(pool.length)requests.push({key,pool})
    }
@@ -170,7 +168,10 @@ export function assignTasks(p){
    for(const w of team)if(w.stop&&w.to==null){
      const m=p.bays.find(m=>m.id===w.at);
      if(!m){delete w.stop;continue}
-     if(calls.has(m.id)||!stayNearby(p,m,w))send(p,w,m.id)
+     const next=!calls.has(m.id)&&nearbyPickup(p,m,w);
+     if(next?.x===w.stop.x)continue;
+     if(next)w.pick={id:m.id,x:next.x};
+     send(p,w,m.id)
    }
  }
  coverage(p);

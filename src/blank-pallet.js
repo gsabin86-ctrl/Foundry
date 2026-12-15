@@ -42,17 +42,20 @@ function skid(){
  return b.done()
 }
 
-function placards(root){
+function placards(root,front){
  if(!globalThis.document)return ()=>{};
  const c=document.createElement('canvas');c.width=640;c.height=96;
  const g=c.getContext('2d'),map=new T.CanvasTexture(c);
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- const faces=new T.InstancedMesh(new T.PlaneGeometry(.70,.104),new T.MeshBasicMaterial({map}),2);
+ const faces=new T.InstancedMesh(new T.PlaneGeometry(.70,.104),new T.MeshBasicMaterial({map}),front?3:2);
  faces.userData.own=true;
  for(const [i,side] of [-1,1].entries()){
    const angle=new T.Euler(-Math.PI/4,side*Math.PI/2,0,'YXZ');
    faces.setMatrixAt(i,new T.Matrix4().makeRotationFromEuler(angle).setPosition(side*.429,.129,0))
  }
+ // On a docked cart the machine hides one side. Face a copy of the
+ // same live lot and count toward the machinist, below the first row.
+ if(front)faces.setMatrixAt(2,new T.Matrix4().makeTranslation(0,.065,.435));
  root.add(faces);
  return (m,n)=>{
    const alloy=metals[m.material];
@@ -73,8 +76,8 @@ function placards(root){
 
 // A skid persists when empty. Its owner decides whether the entire load
 // is at the saw, in the carriage or on a mill. Only seats are counted here.
-export function blankPallet(){
- const root=skid(),print=placards(root);
+export function blankPallet(front=false){
+ const root=skid(),print=placards(root,front);
  root.name='Blank pallet';
  const blocks=new T.InstancedMesh(new RoundedBoxGeometry(1,1,1,1,.042),
    new T.MeshStandardMaterial({metalness:.55,roughness:.36}),capacity);

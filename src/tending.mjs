@@ -1,5 +1,5 @@
 import {roundStock} from './drive.mjs';
-import {beltTime,cycleSecond,millUnloadSeconds} from './transfer.mjs';
+import {beltTime,depositTime,cycleSecond,millUnloadSeconds} from './transfer.mjs';
 
 // Real shop seconds. A mill needs hands through loading, Cycle Start and
 // the step clear of the pendant, then again as soon as the doors open.
@@ -11,7 +11,7 @@ export function freeCut(m,seconds=m.seconds){
  return !m.auto&&seconds>=start(m)-eps&&seconds<end(m)-eps
 }
 export function needsUnload(m){
- return !m.auto&&!roundStock(m)&&m.seconds>=end(m)-eps&&m.seconds<cycleSecond(m,beltTime)-eps
+ return !m.auto&&!roundStock(m)&&m.seconds>=end(m)-eps&&!(m.conveyor?.sent>m.done)&&m.seconds<cycleSecond(m,beltTime)-eps
 }
 export function tendingBoundary(m){
  if(m.auto)return Infinity;
@@ -20,6 +20,8 @@ export function tendingBoundary(m){
  if(m.seconds<a-eps)return a-m.seconds;
  if(m.seconds<b-eps)return b-m.seconds;
  if(!roundStock(m)){
+   const handoff=cycleSecond(m,depositTime);
+   if(m.seconds<handoff-eps)return handoff-m.seconds;
    const drop=cycleSecond(m,beltTime);
    if(m.seconds<drop-eps)return drop-m.seconds
  }

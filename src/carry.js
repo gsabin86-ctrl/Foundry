@@ -1,5 +1,5 @@
 import {features,top} from './probing.mjs';
-import {walkSaving} from './carry.mjs';
+import {walkFrom,walkSaving} from './carry.mjs';
 import {beltTime,cycleSecond,ease,interpolate as mix,walkProgress} from './transfer.mjs';
 
 // Input and destination reference the underside of the drawing. The TCP
@@ -44,7 +44,7 @@ function robotPose(pass,t,from,to,gripY){
 // and walks it down the operator side of the line. The return is empty.
 function humanPose(pass,t,from,to,gripY,m){
  const {arrive,close,across,align,release,clear,back,rear}=pass;
- const skip=walkSaving(m,pass),walk=skip?pass.windowWalk:pass.walk;
+ const skip=walkSaving(m,pass),walk=walkFrom(m,pass);
  const start=pass.start+skip,end=pass.end-skip;
  const u=pass.transit(t),z=from[2],x=mix(from[0],to[0],u);
  const pickup=ease(t,close+.226,across),place=ease(t,align,release-.317);

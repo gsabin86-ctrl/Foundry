@@ -1,7 +1,9 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
 import {handCall,setHandCall} from './cell-pass.mjs';
-import {freeCut} from './tending.mjs';
+import {freeCut,tendingBoundary} from './tending.mjs';
+import {walkTime} from './crew-path.mjs';
+import {cycleSecond,depositTime} from './transfer.mjs';
 import {walkSaving,handRemaining} from './carry.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits} from './workpieces.mjs';
@@ -96,11 +98,23 @@ export function laneState(scene,m,offset,period){
  return state
 }
 
-// A mill releases the pallet before the gripper returns home. A turned
-// part leaves on cutoff. Account for every release inside a long frame,
-// including the last piece, when production resets the clock to zero.
+export function directHandoff(p,lane){
+ const {m,state:s}=lane,first=lane.times[0]?.pass;
+ if(!first?.pickup||!p.shop.personnel?.flex||m.done>=m.target||s.sent!==m.done)return false;
+ const handoff=cycleSecond(m,depositTime);
+ if(m.seconds<handoff-2||m.seconds>handoff+1e-7)return false;
+ // A floor sample belongs to the inspector. An older part on the
+ // landing or at the first station keeps the usual buffer in service.
+ if(p.shop.qc.lanes.some(v=>v.id===m.id&&v.batch===m.batch&&v.pending)||
+    coversPost(p.shop,'round:'+m.id)&&floorPlan(p,m).next===m.done+1)return false;
+ return openFixture(lane,first,s.items,p)&&!s.items.some(a=>a.t<first.end-eps)
+}
+// Account for every release inside a long frame, including the last
+// piece, when production resets the clock to zero.
 function arrivals(p,lane,delta){
- const {m,state:s,offset}=lane;
+ const {m,state:s}=lane;
+ lane.direct=lane.tender&&directHandoff(p,lane);
+ const offset=lane.direct?cycleSecond(m,depositTime):lane.offset;
  const count=m.done-s.done,early=offset?m.cycle-offset:0;
  const tail=count&&m.seconds===0?Math.max(0,delta-count*m.cycle+s.seconds):m.seconds;
  // A floor sample has a single owner. Reserve its serial at discharge
@@ -122,9 +136,19 @@ function arrivals(p,lane,delta){
  s.done=m.done;s.held=m.held;s.seconds=m.seconds
 }
 
+// A mill fixture is not part of the conveyor queue. Only reserve a
+// belt position once the operator commits to loading that belt.
+const inCell=u=>u?.lane.delivery?.windowWalk&&u.item.t<u.lane.exit-eps;
 function obstructed(fleet,self,[x,z]){
  for(const other of fleet){
    if(other===self||cartOwns(other.lane,other.item)||Math.abs(other.pos[1]-z)>=spacing-eps)continue;
+   if(inCell(self)&&!inCell(other))continue;
+   if(inCell(other)&&self&&!inCell(self)){
+     const l=other.lane;
+     if(l.collectAt==null&&other.item.t>l.delivery.start+eps&&!(other.item.h&&l.first>=0)&&
+        Math.abs(x-l.exitX)<spacing-eps&&Math.abs(self.pos[1]-l.z)>=spacing-eps)return true;
+     continue
+   }
    // At minimum shop width, the two parallel tracks by the packing
    // desks have 631 mm centres. The pallets are 590 mm wide.
    const gap=Math.max(x,other.pos[0])>other.lane.out+.6 ? .63 : spacing;
@@ -156,8 +180,8 @@ function move(fleet,unit,dt,ready){
    const pass=call.pass,skip=walkSaving(lane.m,pass);
    if(item.t<=pass.start+eps)time+=skip;
    const clear=handoffEnd(lane,pass);
-   if(lane.machinist&&item.t<clear-eps&&time>=clear-eps&&item.n<=lane.m.done){
-     landed={id:lane.m.id,x:clear===pass.clear?pass.toX:pass.fromX};
+   if(lane.machinist&&item.t<clear-eps&&time>=clear-eps){
+     landed=landing(lane,pass);
      time=pass.end
    }else if(skip&&time>=pass.end-skip-eps){
      time=pass.end
@@ -214,7 +238,23 @@ function move(fleet,unit,dt,ready){
  return time>=end-eps
 }
 
-function openFixture(lane,pass,list){
+function openFixture(lane,pass,list,p){
+ if(pass===lane.delivery&&lane.mill&&pass.windowWalk&&lane.collectAt==null){
+   // Long routes end beside the main belt. Check traffic from the
+   // other cells as well as this one before lifting the last plate.
+   const occupied=(line,b)=>{
+     if(b.waiting||b.t<line.exit-eps)return false;
+     const [x,z]=line.position(b.t,b.h);
+     return Math.abs(z-lane.z)<spacing-eps&&Math.abs(x-lane.exitX)<spacing-eps
+   };
+   if(list.some(b=>occupied(lane,b)))return false;
+   if(lane.exitX>lane.out-spacing)for(const [i,m] of p.bays.entries()){
+     if(m===lane.m)continue;
+     const other=laneFor(p,m,i);
+     if(localItems(m).some(b=>occupied(other,b)))return false
+   }
+   return true
+ }
  const target=lane.times.find(v=>v.pass===pass);
  return !target||!list.some(b=>!b.waiting&&!b.routed&&b.t>=target.begin-eps&&b.t<=target.stop+eps)
 }
@@ -295,8 +335,9 @@ function step(p,lanes,delta,ready){
        // stance. A reserved sample or a blocked landing must wait for
        // its own later pickup. Keep this serial through the counter tick.
        const first=lane.times[0]?.pass??lane.delivery;
-       if(p.shop.personnel?.flex&&n>m.done&&first?.pickup&&lane.tender&&Math.abs(m.seconds-lane.offset)<1e-6&&
-          (first!==lane.delivery||!cartAway(m))&&openFixture(lane,first,s.items))
+       if(lane.direct&&n>m.done)item.t=first.across;
+       else if(p.shop.personnel?.flex&&n>m.done&&first?.pickup&&lane.tender&&Math.abs(m.seconds-lane.offset)<1e-6&&
+          (first!==lane.delivery||!cartAway(m))&&openFixture(lane,first,s.items,p))
          item.t=first.pickup.start;
        s.items.push(item)
      }
@@ -363,6 +404,40 @@ export function readyToLoad(s,m){
  const stocked=m.stock.local||m.stock.staged&&!millDockBusy(s.line.haul,m);
  return !!stocked&&!dry(m)&&!warming(s,m)&&!gateHold(m)&&stockFits(m)&&!cartFull(s,m)&&!rackFull(m)
 }
+function landing(lane,pass){
+ return {id:lane.m.id,x:handoffEnd(lane,pass)===pass.clear?pass.toX:pass.fromX}
+}
+// Only start an optional transfer if there is time to clear the fixture
+// AND get back to the mill. Use the actual return path around the guard.
+function fitsCut(p,lane,pass,w,delay=0){
+ const m=lane.m;
+ if(!pass.windowWalk||!freeCut(m)||!p.shop.personnel?.flex)return true;
+ const pick={id:m.id,x:pass.fromX};
+ let walk=pass.windowWalk.seconds;
+ if(w?.pick)walk=w.travel-w.walk;
+ else if(w?.stop?.id===m.id)walk=w.stop.x===pick.x?0:walkTime(p,{at:null,to:m.id,stop:w.stop,pick});
+ const carry=handoffEnd(lane,pass)-pass.arrive;
+ const back=walkTime(p,{at:null,to:m.id,stop:landing(lane,pass)});
+ return Math.max(delay,walk)+carry+back<=tendingBoundary(m)+eps
+}
+// A short automatic process can finish during the walk to its pickup.
+// Head there from the last handoff instead of visiting the mill twice.
+export function nearbyPickup(p,m,w){
+ if(!freeCut(m))return;
+ const lane=laneFor(p,m,p.bays.indexOf(m));
+ const list=m.conveyor.items,back=walkTime(p,{at:null,to:m.id,stop:w.stop});
+ let best;
+ for(const a of list){
+   const j=lane.times.findIndex(v=>a.t>=v.begin-eps&&a.t<v.stop-eps);
+   if(j<0||finishStaffed(m,j))continue;
+   const stage=lane.times[j],left=stage.stop-a.t;
+   if(left>2*back||best&&left>=best.left)continue;
+   const next=transferAt(lane,{...a,t:stage.stop});
+   if(!next||next.robot||next===lane.delivery&&cartAway(m)||!openFixture(lane,next,list,p))continue;
+   if(fitsCut(p,lane,next,w,left))best={id:m.id,x:next.fromX,left}
+ }
+ return best
+}
 // Take an available part to the next open station, including while a
 // closed machine cuts. Never preempt a carry when the spindle stops.
 export function prepareHands(p){
@@ -377,6 +452,7 @@ export function prepareHands(p){
    // Finish a carry already in hand, then load from the tray or index
    // the adjacent pallet before starting another trip into the line.
    const restart=readyToLoad(p.shop,m);
+   const worker=lane.mill&&!m.auto&&p.shop.personnel?.workers.find(w=>(w.to??w.at)===m.id);
    let next;
    for(const a of list){
      if(a.waiting||a.n>m.done&&a.t<=eps||a.routed||cartOwns(lane,a))continue;
@@ -385,7 +461,7 @@ export function prepareHands(p){
      if(a.t>pass.start+eps){next={a,pass};break}
      if(!canStart||restart)continue;
      // Do not pick up a second part for a fixture that is still occupied.
-     if(!openFixture(lane,pass,list))continue;
+     if(!openFixture(lane,pass,list,p)||!fitsCut(p,lane,pass,worker))continue;
      if(!next||!m.seconds&&a.n===m.done&&pass.start===0)next={a,pass}
    }
    if(next)setHandCall(m,next)

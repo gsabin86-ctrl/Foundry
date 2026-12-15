@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {defaultDemo} from '../src/shops.mjs';
-import {readPlan} from '../src/shop.mjs';
+import {readPlan,mx} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
 import {handCall} from '../src/cell-pass.mjs';
-import {millDock} from '../src/drive.mjs';
-import {pickTime,cycleSecond} from '../src/transfer.mjs';
+import {blankCartPosition} from '../src/mill-dock.js';
+import {pickTime,cycleSecond,millUnloadSeconds} from '../src/transfer.mjs';
 import {floor} from './people-floor.mjs';
 
-// The second plate empties the pick pallet while the prior plate is
+// The third plate empties the pick pallet while the prior plate is
 // waiting downstream. Twelve more blanks are already on the shuttle.
 const p=defaultDemo(),m=p.bays[2],w=p.shop.personnel.workers.find(w=>w.at===m.id);
 assert.equal(m.route[0],'cmm');
-m.stock.received-=m.stock.local-2;
-m.stock.local=2;
+const cart=blankCartPosition(m);
+assert.equal(m.stock.local,3);
 assert.equal(m.stock.staged,12);
 const scene=floor(p),sample=scene.samples[m.id],cmm=sample.times[0];
 const lane=scene.conveyors.find(l=>l.m===m);
@@ -21,9 +21,16 @@ const pallet=scene.trays.get(m.id).getObjectByName('Pick pallet');
 const position=o=>o.getWorldPosition(new Vector3());
 const dt=1/20;
 let last,serial,placed,measuring,walking,atStock,indexed,picked,loaded,nearby,released;
-// Skip the first cycle and its floor sample. Draw the actual outfeed
-// handoff, inspection, walk to the pallet and next load at 20 Hz.
-advance(p,(m.cycle+cycleSecond(m,30))/60);
+// The first plate goes for sampling. Its CMM check finishes too late for
+// another trip before the second unload. The machinist must be back.
+advance(p,(2*m.cycle-millUnloadSeconds+.1)/60);
+assert.equal(w.at,m.id);
+assert(!w.stop&&!w.to&&!handCall(m));
+assert(Math.abs(m.seconds-(m.cycle-millUnloadSeconds+.1))<1e-6);
+// On the third unload the CMM is open. Follow the part from the hand
+// at the mill into the very same grip on the way to the CMM.
+advance(p,(m.cycle-m.seconds+cycleSecond(m,30))/60);
+let previousCenter;
 for(let i=0;i<110/dt&&!released;i++){
  advance(p,dt/60);
  const person=scene.draw().get(w.id);
@@ -32,21 +39,27 @@ for(let i=0;i<110/dt&&!released;i++){
  if(last)assert(here.distanceTo(last)<.15,'The machinist jumped at '+p.shop.minutes*60+' s');
  last=here;
  const call=handCall(m);
- const parts=sample.pallets.filter(o=>o.serial===2&&o.visible&&o.payload.visible);
- if(call?.a.n===2&&call.a.t>=call.pass.close&&call.a.t<call.pass.release){
+ const parts=sample.pallets.filter(o=>o.serial===3&&o.visible&&o.payload.visible);
+ if(!serial&&sample.tending.held){
+   const [x,y,z]=sample.tending.tcp;
+   previousCenter=new Vector3(mx+x,y,lane.z+z);
+   assert.equal(parts.length,0)
+ }
+ if(call?.a.n===3&&call.a.t>=call.pass.close&&call.a.t<call.pass.release){
    assert.equal(parts.length,1);
+   if(!serial)assert(previousCenter.distanceTo(parts[0].partCenter())<.05,'Plate was staged or jumped at the outfeed');
    const grip=position(person.children[3]).lerp(position(person.children[10]),.5);
    assert(grip.distanceTo(parts[0].partCenter())<1e-6,'The plate must travel between the hands');
    serial=parts[0]
  }
  if(!serial)continue;
- assert(parts.length===1&&parts[0]===serial,'Exactly one copy of plate 2 must remain on the line');
+ assert(parts.length===1&&parts[0]===serial,'Exactly one copy of plate 3 must remain on the line');
  if(loaded){
    // After clearing deburr, collect the next plate from the CMM
    // without a detour back to the mill window or stock table.
    if(call?.pass===sample.delivery&&call.a.t>=call.pass.release){
-     if(call.a.n===1)nearby=true;
-     if(call.a.n===2)released=true
+     if(call.a.n===2)nearby=true;
+     if(call.a.n===3)released=true
    }
    if(nearby)assert(here.x>=cmm.x-.1,'Walked past a ready CMM pickup');
    continue
@@ -69,10 +82,10 @@ for(let i=0;i<110/dt&&!released;i++){
      }
    }
  }
- if(Math.abs(here.x-millDock.x)<.05)atStock=true;
+ if(Math.abs(here.x-cart.x)<.05)atStock=true;
  if(atStock&&!picked){
-   assert(!call||call.a.n===2&&call.a.t>=call.pass.release,'The next job at the pallet must be feeding the mill');
-   assert(Math.abs(here.x-millDock.x)<.10,'Walked away from the blanks empty-handed');
+   assert(!call||call.a.n===3&&call.a.t>=call.pass.release,'The next job at the pallet must be feeding the mill');
+   assert(Math.abs(here.x-cart.x)<.10,'Walked away from the blanks empty-handed');
    if(m.stock.transfer>0)indexed=true;
    if(m.seconds>=pickTime&&m.stock.local===12){
      assert.equal(pallet.userData.blankCount,11);

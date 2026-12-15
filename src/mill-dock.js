@@ -1,7 +1,7 @@
 import {Parts} from './models.js';
-import {center,tag} from './shop.mjs';
+import {center,tag,mx} from './shop.mjs';
 import {millDock} from './drive.mjs';
-import {ease,source,interpolate,pickTime} from './transfer.mjs';
+import {ease,source,blankSource,interpolate,pickTime} from './transfer.mjs';
 import {blankPallet,blankSeat} from './blank-pallet.js';
 import {batch} from './materials.mjs';
 
@@ -65,35 +65,108 @@ function stand(m){
  b.box(0,.759,.607,1.122,.034,.024,amber);
  b.glow(.411,.349,.607,.102,.025,.019,mint);
  if(globalThis.document){
-   b.sign(tag(m)+'    /    PICK',0,.581,.623,.874,.149,'white','#21343e');
+   b.sign(tag(m)+(m.auto?'    /    PICK':'    /    TRANSFER'),0,.581,.623,.874,.149,'white','#21343e');
    b.sign('RECEIVE',-.575,.819,drop,.697,.098,'white','#164679',-half);
    b.sign('EMPTIES',-.575,.209,drop,.655,.089,'white','#21343e',-half)
  }
  return b.done()
 }
 
+// The attendant picks from the front seat. Locate the cart by that seat
+// so its deck, the carrying pose and the Walk obstruction stay together.
+export function blankCartPosition(m){
+ const [x,,z]=blankSource(m),seat=blankSeat(m,0)[2];
+ return {x:mx+x,z:z-seat,crossZ:source[2]-seat}
+}
+
+// A right-angle transfer behind the cart bridges the gap to the lift.
+// The skid rolls sideways first, then straight out to the locked casters.
+function crossTransfer(dx,pick){
+ const b=new Parts(),start=.57,end=dx+.485,span=end-start;
+ for(const s of sides){
+   b.fold((start+end)/2,deck-.086,pick+s*.413,span,.099,.04,frame);
+   b.fold(dx+s*.421,.41,pick,.054,.82,.054,steel);
+   b.fold(dx+s*.421,.022,pick,.12,.044,.143,frame)
+ }
+ const n=Math.ceil(span/.094);
+ for(let i=0;i<n;i++){
+   const x=start+(i+.5)*span/n;
+   b.tube(x,deck-.032,pick,.064,.836,silver,'z');
+   for(const s of sides)b.tube(x,deck-.032,pick+s*.323,.064,.056,rubber,'z')
+ }
+ // A pair of narrow belts picks up the skid's two outside runners.
+ for(const s of sides)b.box(dx+s*.392,deck-.023,pick,.071,.046,.865,rubber);
+ const bridge=b.done();bridge.name='Pallet cross transfer';return bridge
+}
+
+function blankCart(m){
+ const b=new Parts();
+ if(globalThis.document)b.shadow(0,0,1.52,1.35);
+ for(const s of sides){
+   const x=s*.436;
+   for(const z of [-.337,.337]){
+     b.tube(x,.063,z,.126,.045,rubber,'x');
+     b.tube(x,.063,z,.079,.048,steel,'x');
+     b.tube(x,.063,z,.028,.074,silver,'x');
+     for(const side of sides)b.beam([x+side*.029,.063,z],[x+side*.029,.14,z-.024],.009,.039,steel);
+     b.tube(x,.145,z-.024,.082,.021,frame);
+     if(z>0)b.fold(x,.126,z+.04,.068,.011,.056,amber,.26);
+     b.fold(x,.52,z-.024,.048,.724,.048,blue)
+   }
+   b.fold(.482*s,deck-.049,0,.035,.092,.885,blue);
+   b.fold(.486*s,deck+.012,0,.026,.031,.86,steel);
+   b.box(.483*s,.222,0,.023,.062,.81,blue)
+ }
+ b.fold(0,.177,0,.972,.042,.842,frame);
+ b.fold(0,.204,0,.943,.012,.816,steel);
+ b.fold(0,.824,.396,.989,.134,.065,blue);
+ b.box(0,.874,.43,.964,.012,.004,amber);
+ for(let i=-4;i<=4;i++)b.tube(0,deck-.032,i*.099,.064,.937,silver,'x');
+ for(const s of sides)b.tube(s*.37,.732,.398,.026,.096,steel,'z');
+ b.tube(0,.732,.446,.026,.764,silver,'x');
+ b.tube(0,.732,.446,.033,.502,rubber,'x');
+ if(globalThis.document)b.sign(tag(m)+'    /    BLANKS',0,.816,.432,.65,.087,'white','#21343e');
+ const cart=b.done();cart.name='Blank cart';return cart
+}
+
 export function placeMillStock(p,m,i,scene,add){
  const z=center(p,i);
  const [,seatY,seatZ]=blankSeat(m,0),pick=source[2]-seatZ;
+ const cart=m.auto===false?blankCartPosition(m):null;
+ const dx=cart?cart.x-stationX:0;
  const tray=stand(m),elevator=new Parts();
  tray.position.set(stationX,0,z);tray.name=tag(m)+' pallet shuttle';
+ if(cart){
+   const trolley=blankCart(m);
+   trolley.position.set(dx,0,cart.z);
+   tray.add(crossTransfer(dx,pick),trolley)
+ }
  rollers(elevator,0,pick-.47,pick+.408,11);
  for(const s of sides){
    for(const end of [-.315,.459])elevator.tube(.552*s,-.084,end,.056,.094,steel);
-   elevator.fold(.504*s,-.043,pick+.285,.046,.116,.207,amber)
+   if(!cart||s<0)elevator.fold(.504*s,-.043,pick+.285,.046,.116,.207,amber)
  }
- const lift=elevator.done(),incoming=blankPallet(),active=blankPallet();
+ const lift=elevator.done(),incoming=blankPallet(!!cart),active=blankPallet(!!cart);
  lift.name='Empty skid lift';incoming.name='Receiving pallet';active.name='Pick pallet';
  tray.add(lift,incoming,active);
+ // Run the same path in reverse for overages and empty skids. Keep
+ // ownership with the one incoming pallet until the stock ledger flips.
+ function onDeck(pallet,u){
+   if(!cart){
+     pallet.position.set(0,deck,interpolate(drop,pick,ease(u,0,1)));
+     return
+   }
+   pallet.position.set(dx*ease(u,.33,.75),deck,interpolate(drop,pick,ease(u,0,.33))+
+     (cart.z-pick)*ease(u,.75,1))
+ }
  // Earlier shops could request several full loads in one trip. Keep
  // that historical balance separate from the next one-layer transfer.
  let reserve;
  tray.update=(t,count,preview=false)=>{
    const a=m.stock,staged=preview?0:a.staged;
-   const travel=staged&&!count?ease(a.transfer||0,0,1):0;
    incoming.visible=staged>0;
    if(incoming.visible){
-     incoming.position.set(0,deck,interpolate(drop,pick,travel));
+     onDeck(incoming,count?0:a.transfer||0);
      incoming.update(m,Math.min(staged,batch))
    }
    const extra=Math.max(0,staged-batch);
@@ -109,14 +182,15 @@ export function placeMillStock(p,m,i,scene,add){
    // that same blank from the deck the instant it enters the gripper.
    // Advance only the remaining seats, never refill from below.
    const picked=t>=pickTime&&count>0,last=count===1&&picked;
-   const down=last?ease(t,3.25,8.75):0;
-   const away=last?ease(t,9,18.5):0;
+   const down=last?ease(t,cart?9:3.25,cart?13.75:8.75):0;
+   const away=last?ease(t,cart?13.75:9,18.5):0;
    lift.position.y=interpolate(deck,lower,last?down-ease(t,19,24):0);
    active.visible=count>0||(!preview&&a.used>0&&!extra);
    if(active.visible){
      const parked=!count;
      const pos=parked?1:away;
-     active.position.set(0,parked?lower:interpolate(source[1]-seatY,lower,down),
+     if(cart&&!parked&&(!last||t<9))onDeck(active,last?interpolate(1,.33,ease(t,3.25,9)):1);
+     else active.position.set(0,parked?lower:interpolate(source[1]-seatY,lower,down),
        interpolate(pick,drop,pos));
      active.update(m,count,{picked,advance:picked?ease(t,3.4,11.4):0});
      if(last&&extra&&away>.02)active.visible=false

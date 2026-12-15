@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readPlan} from '../src/shop.mjs';
 import {cartFloor,defaultDemo} from '../src/shops.mjs';
-import {advance,active} from '../src/ops.mjs';
+import {advance,active,finishDefaults} from '../src/ops.mjs';
 import {laneFor,routeCounts} from '../src/conveyor.mjs';
 import {handCall} from '../src/cell-pass.mjs';
 import {shuttleSeconds} from '../src/materials.mjs';
@@ -80,6 +80,41 @@ for(const full of [false,true]){
  assert(!handCall(m));
  assert(first.a.t>=first.pass.release)
 }
+// With no final inspector, the queue can back all the way up to
+// deburr. On a long line another cell's plates can block the merge.
+// Neither queue should strand the machinist mid-handoff.
+for(const long of [false,true]){
+ let p=defaultDemo(),m=p.bays[2];
+ if(long){
+   m.route=['cmm','wash','blast','grind','deburr'];
+   m.finishing=m.route.map(finishDefaults)
+ }
+ m.target=26;m.every=0;
+ const qc=new Set();
+ for(const w of p.shop.personnel.workers)if(w.tasks.includes('qc:0')){
+   qc.add(w.id);w.tasks=w.tasks.filter(task=>task!=='qc:0')
+ }
+ advance(p,40);
+ assert(m.done>=18,'Fill the belt back to the last in-cell station');
+ assert.equal(routeCounts(p,m).pending,m.done);
+ const serials=m.conveyor.items.map(a=>a.n);
+ p=restore(p);m=p.bays[2];
+ assert.deepEqual(m.conveyor.items.map(a=>a.n),serials);
+ let previous,stuck=0;
+ for(let i=0;i<60;i++){
+   advance(p,1/60);
+   const hand=handCall(m);
+   stuck=hand&&hand.a===previous?.a&&hand.a.t===previous.t?stuck+1:0;
+   assert(stuck<15,'Do not hold a plate in front of deburr while waiting for final QC');
+   previous=hand&&{a:hand.a,t:hand.a.t}
+ }
+ assert.equal(routeCounts(p,m).pending,m.done);
+ for(const w of p.shop.personnel.workers)if(qc.has(w.id))w.tasks.push('qc:0');
+ advance(p,50);
+ assert.equal(m.done,26);
+ assert.deepEqual(routeCounts(p,m),{pending:0,held:0,released:26});
+ assert.equal(m.conveyor.items.length,0)
+}
 // The shared saw operator must still service this cell during cuts.
 // Repeated saw calls used to take every available cutting interval.
 {
@@ -88,4 +123,4 @@ for(const full of [false,true]){
  assert(mill.cart.elapsed>=3&&mill.cart.trips===0);
  assert(p.shop.personnel.workers.some(w=>w.time.by.saw>0&&w.time.by[mill.id]>0))
 }
-console.log('PASS · saved VM backlog, local and staged blank priority, full shelf and uninterrupted handoffs');
+console.log('PASS · saved VM backlog, local and staged blank priority, full shelf, QC recovery and uninterrupted handoffs');

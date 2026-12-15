@@ -98,9 +98,9 @@ for(const kind of ['mill','five'])for(const size of sizes[kind]){
      }
      last=person.position.clone();then=seconds;trail.push(last)
    }
-   // Four metres with the blank and a brisk empty return.
+   // Check the moving portions of the shorter walk from and to the cart.
    const rate=(a,b)=>trail[a*20].distanceTo(trail[b*20])/(b-a);
-   assert(rate(4,6)>1);assert(rate(35,38)>1);
+   assert(rate(5,6)>1);assert(rate(35,37)>1);
    return trail
  }
  const normal=walk(m.cycle),long=walk(900);
