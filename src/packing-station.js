@@ -6,6 +6,7 @@ import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath}
 import {ease,interpolate as mix} from './transfer.mjs';
 import {origin,center,pickX,releaseAt,packingMotion} from './pack-motion.mjs';
 import {packingActor} from './packing-actors.js';
+import {swissTray} from './swiss-tray.js';
 import {packingBox} from './packing-tray.js';
 import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot,manualStaging} from './shipping.mjs';
 import {sortPose,sortRoute,sortX,sortZ} from './sort-motion.mjs';
@@ -198,11 +199,24 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
  const active=()=>robot||staffed(s,'packer');
  const outfeed=new T.Group();scene.world.add(outfeed);
- let box,key,path,row;
+ let box,key,path,row,cart,cartJob;
  moving(root,(o,time)=>{
    const v=current(),cap=v?lotCapacity(c,v,outside?v:m):0,run=active();
    const n=(v?.filled||0)+Number(v?.pick>=releaseAt);
    for(let j=0;j<stock.length;j++)stock[j].visible=l.cartons>j*positions+index;
+   const [size,remaining,bin]=v?.cassettes?.[0]||[];
+   const inTray=size>1&&(!v.assembly||v.ready>v.filled);
+   if(cart)cart.visible=false;
+   if(inTray){
+     const job=v.id+'-'+v.batch+'-'+!!bin;
+     if(cartJob!==job){
+       if(cart)release(cart);
+       cartJob=job;cart=swissTray({...v.part,auto:!bin,id:v.id,batch:v.batch},true);root.add(cart);
+       cart.position.set(-.71,.953-cart.bottom,0);cart.rotation.y=-yaw
+     }
+     cart.visible=scene.layers.flow;
+     cart.fill(remaining-Number(v.pick>0),-1,0,1,size)
+   }
    if(v?.open&&cap){
      if(key!==v.open){
        if(box){release(row.root);release(box.root);release(box.piece)}
@@ -213,7 +227,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      if(path&&v.close<sendAt){
        path=null;root.add(box.root);box.root.position.set(center,origin,0);box.root.rotation.y=0
      }
-     row.update(v);row.root.visible=scene.layers.flow;
+     row.update(v);row.root.visible=scene.layers.flow&&!inTray;
      box.root.visible=scene.layers.flow;
      box.piece.visible=false;
      box.show(n,v.close/sendAt);
@@ -228,6 +242,12 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
    actor.update({...pick,time,active:run});
    if(pick?.piece&&scene.layers.flow){
      box.piece.position.set(...pick.piece);
+     if(inTray&&v.pick<.14){
+       const [dx,dz]=cart.pocket(remaining-1),u=1-ease(v.pick,0,.14);
+       box.piece.position.x+=u*(dx*Math.cos(yaw)-dz*Math.sin(yaw));
+       box.piece.position.z+=u*(dz*Math.cos(yaw)+dx*Math.sin(yaw));
+       box.piece.position.y+=.033*u+.064*Math.sin(Math.PI*u)
+     }
      box.piece.visible=true
    }
    const waiting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;

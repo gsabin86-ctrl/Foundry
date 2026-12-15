@@ -3,7 +3,7 @@ import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
 import {newShipping,release,perCarton} from './shipping.mjs';
-import {advance,freshJob} from './ops.mjs';
+import {advance,finishDefaults,freshJob} from './ops.mjs';
 import {hire} from './personnel.mjs';
 import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
@@ -78,6 +78,19 @@ export function packingFloor(){
  advance(p,80);
  s.line.packer=true;release(s.shipping,lathe.id,lathe.batch);
  advance(p,6/60);
+ return p
+}
+// One pin left to complete the first cassette. The second cassette
+// leaves short at the end of the same order and shares its carton.
+export function swissTrayFloor(auto=true,job=1){
+ const p=emptyFloor(initial());
+ p.name=!auto?'Swiss bins':job?'Swiss trays':'Swiss sleeves';
+ insert(p,unit('swiss',1,job));
+ const m=p.bays[0];
+ m.auto=auto;m.target=m.tray.size+3;m.every=0;m.outside=true;m.post=true;
+ m.route=job?['optical','wash']:['cmm','deburr'];m.finishing=m.route.map(finishDefaults);
+ m.stock=stockFor(m,false,true);
+ advance(p,(m.cycle*m.tray.size-2)/60);
  return p
 }
 // Two real vendor deliveries. The Swiss specialist stays by the bar

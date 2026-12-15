@@ -1,20 +1,21 @@
 import {climateReady} from './climate.mjs';
 import {finishStage} from './finish-line.js';
-import {cycleSecond,beltTime,sites,ease,depositTime} from './transfer.mjs';
-import {machineSize} from './sizes.mjs';
+import {beltTime,ease,depositTime} from './transfer.mjs';
+import {routePlan,quarantine} from './process-route.mjs';
+import {seatingSeconds,shelfOffset,returnSeconds} from './outfeed.mjs';
+import {outfeedPockets} from './rail.mjs';
+import {stationMotion,swissOutfeed,loadPocket,binLift} from './swiss-handling.js';
+import {swissTray} from './swiss-tray.js';
 import {hasOperator,onShift} from './materials.mjs';
-import {finalProgram,gateZ,holdZ} from './quality.js';
-import {roundStock} from './drive.mjs';
 import {inspectionMachine,workpiece} from './inspection.js';
-import {features,inspectionProgram,seat} from './probing.mjs';
+import {seat} from './probing.mjs';
 export {workpiece} from './inspection.js';
-import {center,mx,out,stageX} from './shop.mjs';
-import {loosePath,vendor} from './pack-layout.mjs';
-import {beltSpeed,laneState,registerLane} from './conveyor.mjs';
-import {steps,active,isQC} from './ops.mjs';
+import {stageX} from './shop.mjs';
+import {vendor} from './pack-layout.mjs';
+import {laneState,registerLane} from './conveyor.mjs';
+import {steps,active} from './ops.mjs';
 const steel=0x697f92,ink=0x1e3247,red=0xd82c40;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-const lerp=(a,b,t)=>a+(b-a)*t;
 export {yardWidth as outer} from './handling.mjs';
 export {waste} from './yard.js';
 export {vendor,stageX};
@@ -27,87 +28,44 @@ function rejectBox(b,x,z){
  b.sign('HOLD',0,.902,-1.329,.454,.105,'white','#9b2739',0,true)
 }
 export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
- const z=center(p,i),n=m.route.length;
- const mill=!roundStock(m),offset=mill?cycleSecond(m,beltTime):0;
- const first=m.route.findIndex(isQC),start=mx+(mill?sites(m).belt[0]:machineSize(m).w/2+.305);
- const times=[];let cursor=0,prev=start;
- m.route.forEach((k,j)=>{
-  const x=stageX(j,n,m),program=isQC(k)?inspectionProgram(m,k):null;
-  const finish=program?null:finishStage(p.shop,m,j,x,z,b,add,wall,flag);
-  const hold=program?program.duration:finish.length;
-  const update=program?inspectionMachine(x,z,k,(j+1)+'  '+steps[k].abbr,add):null;
-  cursor+=(x-prev)/beltSpeed;
-  times.push({x,begin:cursor,stop:cursor+hold,program,update,finish});
-  cursor+=hold;prev=x;
-  wall(x,z,program?1.15:1.083,program?1.34:1.147,program?2.39:2.27,m.id);
-  if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
+ const plan=routePlan(p,m,i);
+ const {z,out,exchange,first,start,mill,offset,times,final,dwell,atGate,period,lead,total,position,
+   cartX,cartZ,stopX,stopZ,handoff,drop}=plan;
+ times.forEach((v,j)=>{
+   const {x,program}=v,k=m.route[j];
+   if(program)v.update=inspectionMachine(x,z,k,(j+1)+'  '+steps[k].abbr,add);
+   else v.finish=finishStage(p.shop,m,j,x,z,b,add,wall,flag,plan.rail&&x<plan.rail.end);
+   wall(x,z,program?1.15:1.083,program?1.34:1.147,program?2.39:2.27,m.id);
+   if(j===first){rejectBox(b,x,z);wall(x,z-1.032,.967,.749,.94,m.id)}
  });
- const piece=workpiece(m),holdPiece=workpiece(m);
- piece.visible=holdPiece.visible=false;
- add(holdPiece);
- if(first>=0)holdPiece.position.set(times[first].x,seat,z-1.032);
- const final=m.outside?null:finalProgram(m),dwell=final?.duration??0;
- const path=loosePath(p,m,gateZ,holdZ);
- const travel=(out-prev)/beltSpeed+cursor;
- const atGate=travel+(z-path[0][1])/beltSpeed;
- const length=path.reduce((sum,[x,y],i)=>i?sum+Math.hypot(x-path[i-1][0],y-path[i-1][1]):0,0);
- const period=atGate+dwell+length/beltSpeed;
- // Only the part travels down the last spur into the narrow blue tote.
- // The locating fixture stays at the roller stop during that transfer.
- const [cartX,cartZ]=path.at(-1),[stopX,stopZ]=path.at(-2);
- const handoff=m.assembly&&!m.outside?Infinity:period-Math.hypot(cartX-stopX,cartZ-stopZ)/beltSpeed;
- const drop=seat+features(m).base-.953;
- const lead=.355,total=Math.max(mill?m.cycle:0,offset+cursor+1.03);
- const state=laneState(scene,m,offset,period);
- const end=held=>!held?period:first>=0?times[first].stop+.78:atGate+dwell;
-
- // Reserve the QC stop until the side transfer has returned, even when
- // the pallet itself is several metres off the belt at a measuring table.
- function position(t,held){
-   if(held&&first>=0&&t>=times[first].stop){
-     const f=clamp((t-times[first].stop)/.78);
-     return [times[first].x,z-1.032*f*f*(3-2*f)]
-   }
-   if(t<0)return [start,z+sites(m).belt[2]*(1-ease(t+beltTime,33.22,beltTime))];
-   for(const v of times){
-     if(t<v.begin)return [v.x-(v.begin-t)*beltSpeed,z];
-     if(t<v.stop)return [v.x,z]
-   }
-   if(t<travel)return [out-(travel-t)*beltSpeed,z];
-   if(t<atGate)return [out,z-(t-travel)*beltSpeed];
-   if(t>=handoff)return [stopX,stopZ];
-   let d=Math.max(0,t-atGate-dwell)*beltSpeed;
-   for(let j=1;j<path.length;j++){
-     const [x,y]=path[j-1],[x1,y1]=path[j],span=Math.hypot(x1-x,y1-y);
-     if(d<span)return [lerp(x,x1,d/span),lerp(y,y1,d/span)];
-     d-=span
-   }
-   return path.at(-1)
+ const state=laneState(scene,m,offset,period),tray=m.tray;
+ const work=tray&&(tray.size>1||tray.loads.some(a=>a.size>1))?
+   swissOutfeed(plan,p.shop,b,add,wall,scene.engines?.get(m.id)):null;
+ const holdPiece=workpiece(m);
+ holdPiece.visible=false;add(holdPiece);
+ const checkEnd=first>=0?times[first].stop:atGate+dwell;
+ const pallets=[],assigned=new Map();
+ function fixture(size=tray?.size,bin=!m.auto){
+   const o=size>1?swissTray({...m,auto:!bin}):workpiece(m);
+   o.bin=bin;
+   o.visible=false;add(o);return o
  }
-
- // Stable mesh ownership until delivery. Reuse the carrier on a later
- // trip and share the job geometry. Previews borrow a separate fixture.
- const pallets=[piece],assigned=new Map();
- add(piece);
- function duplicate(){
-   const o=piece.clone();
-   o.payload=o.children.at(-1);o.visible=false;add(o);
-   return o
- }
- function carrier(n){
+ pallets.push(fixture());
+ function carrier(n,size=1,bin=false){
    if(!assigned.has(n)){
-     let o=pallets.find(o=>o.serial==null);
-     if(!o){o=duplicate();pallets.push(o)}
+     let o=pallets.find(o=>o.serial==null&&!!o.fill===(size>1)&&(!o.fill||o.bin===bin));
+     if(!o){o=fixture(size,bin);pallets.push(o)}
      o.serial=n;assigned.set(n,o)
    }
    return assigned.get(n)
  }
- let demo;
+ let demo,loading;
  const sample=scene.samples[m.id]={
-   pallets,time:0,probe:null,times,total,offset,
+   work,pallets,time:0,probe:null,times,total,offset,
    inspection(j){
-     const objects=[demo??=duplicate()];
+     const objects=[demo??=fixture()];
      for(const [i,step] of times.entries())if(j===-3||i===j)objects.push(...(step.finish?step.finish.objects:[step.update.bridge]));
+     if(work?.arm&&(j===-3||times[j]?.handle))objects.push(work.arm.root);
      return objects
    },
    duration(j){if(j===-4)return dwell;if(j===-3)return total;const v=times[j];return v.stop-v.begin+lead+Math.min(v.begin,lead)},
@@ -115,7 +73,8 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
      if(j===-4)this.time=atGate+clamp(phase)*dwell;
      else this.time=j===-3?phase*total-offset:Math.max(0,times[j].begin-lead)+clamp(phase)*this.duration(j);
      for(const o of pallets)o.visible=false;
-     render([{n:0,t:this.time,h:false}],true)
+     if(loading)loading.visible=false;
+     render([{n:0,t:this.time,h:false,qty:tray?.size,size:tray?.size,bad:0}],true)
    }
  };
 
@@ -126,12 +85,29 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
    if(mill)sample.tending=scene.engines.get(m.id).run(now,enabled||preview,preview||hasOperator(p.shop,m),preview);
    for(const v of times)v.current=null;
    for(const item of items){
-     const {n,t,h}=item,o=preview?(demo??=duplicate()):carrier(n);
+     const {n,t,h,qty,bad,size}=item,o=preview?(demo??=fixture()):carrier(n,size,!!item.bin);
      const [x,y]=position(t,h);
      o.visible=live;o.payload.visible=!mill||t>=depositTime-beltTime-1e-8;
-     o.position.set(x,seat,y);
+     o.position.set(x,seat+(t<exchange&&t>=0?binLift(t):0),y);
      const u=t>handoff?ease(t,handoff,period):0;
-     o.payload.position.set((cartX-stopX)*u,.062*Math.sin(u*Math.PI)-drop*u*u,(cartZ-stopZ)*u);
+     const fall=o.fill?seat+o.bottom-.953:drop;
+     o.payload.position.set((cartX-stopX)*u,.062*Math.sin(u*Math.PI)-fall*u*u,(cartZ-stopZ)*u);
+     if(o.fill){
+       // One representative piece rises to the existing gauge datum.
+       // Other pockets remain on the indexed tray through finishing.
+       const count=qty-(!h&&t>=checkEnd?bad:0);
+       const stage=times.find((v,j)=>(v.handle||v.program||['grind','deburr'].includes(m.route[j]))&&t>=v.begin&&t<v.stop);
+       const gauge=stage||final&&t>=atGate&&t<atGate+dwell;
+       const lift=stage?.handle?stationMotion(stage,t-stage.begin).lift:gauge?clamp(Math.min(t-(stage?.begin??atGate),(stage?.stop??atGate+dwell)-t)/.38):0;
+       o.fill(count,gauge?Math.max(0,count-1):-1,lift,1,size);
+       if(!preview&&bad&&!h&&t>=checkEnd&&t<checkEnd+.78){
+         // Pull the flagged piece aside while the accepted pockets travel on.
+         const f=ease(t-checkEnd,0,.78);
+         holdPiece.visible=live;
+         holdPiece.position.set(first>=0?times[first].x:out+quarantine*f,
+           seat+.087*Math.sin(f*Math.PI),first>=0?z-1.032*f:position(atGate,false)[1])
+       }
+     }
      if(h&&first>=0&&t>=times[first].stop)continue;
      if(!live&&!final)continue;
      for(const v of times)if(live&&t>=v.begin&&t<v.stop)v.current={o,elapsed:t-v.begin};
@@ -143,32 +119,64 @@ export function routeLine(p,m,i,b,scene,moving,add,wall,flag){
        scene.gateQC?.pose(final.kind,live?pose:null)
      }
    }
+   let task=null;
    // Each station has one controller, even with many pallets on the line.
    for(const v of times){
      const a=v.current;
+     const motion=a&&a.o.fill&&v.handle?stationMotion(v,a.elapsed):null;
+     if(motion?.inward)task={object:a.o,motion};
+     const process=motion?motion.process:(a?a.elapsed*v.duration/(v.stop-v.begin):0);
+     const action=motion&&(motion.taking||motion.returning)?{
+       stage:motion.taking?'Load from tray':'Return to pocket',caption:'Robot transfer',contact:false,axes:{}
+     }:null;
      if(v.program){
-       const probe=a?v.program.at(a.elapsed):null;
-       if(probe)sample.probe=probe;
+       const probe=a&&!action?v.program.at(process):null;
+       if(a)sample.probe=action||probe;
        v.update(v.program.kind,probe)
      }else{
-       const r=v.finish.update(a?a.elapsed/(v.stop-v.begin):null,preview,a?.o);
-       if(a)sample.probe=r
+       const r=v.finish.update(a?process/v.duration:null,preview,a?.o,motion?.open);
+       if(a)sample.probe=action||r
      }
    }
+   if(preview)work?.pose(null,null,null,0,task,true,sample.time);
+   return task
  }
  function draw(){
    if(demo)demo.visible=false;
-   const items=state.items;
+   const items=tray?[...state.items,...tray.loads.filter(a=>!a.waiting)]:state.items;
+   const unreleased=(tray?.held||0)+(tray?.loads.reduce((sum,a)=>sum+(a.t<checkEnd?a.bad:0),0)??0);
+   holdPiece.visible=scene.layers.flow&&first>=0&&m.held>unreleased+state.items.filter(a=>a.h).length;
+   if(first>=0)holdPiece.position.set(times[first].x,seat,z-1.032);
+   let placing=null,phase=null;
+   if(tray){
+     const held=tray.loads.find(a=>a.waiting);
+     const size=held?.size??tray.size;
+     const clear=items.every(a=>a.t>=exchange+.43);
+     if(loading)loading.visible=false;
+     if(size>1&&clear&&(held||tray.count||m.done<m.target)){
+       const bin=held?!!held.bin:!m.auto;
+       if(!loading||loading.bin!==bin)loading=fixture(size,bin);
+       sample.loading=placing=loading;
+       loading.visible=scene.layers.flow;
+       loading.position.set(start,seat,z+(exchange?shelfOffset:0));
+       const total=outfeedPockets(m,held);
+       phase=m.auto?total.phase:held?seatingSeconds+held.t:
+         tray.count&&tray.settle>0?seatingSeconds+returnSeconds-tray.settle:null;
+       loadPocket(loading,total.visible,size,phase)
+     }
+   }
    const landing=mill&&m.seconds<offset&&state.sent===m.done&&
      !items.some(a=>a.t<.43);
    for(const [n,o] of assigned)if(!items.some(a=>a.n===n)&&!(landing&&n===m.done+1)){
      o.visible=false;o.serial=null;assigned.delete(n)
    }
    const waiting=landing&&{n:m.done+1,t:m.seconds-offset,h:false};
-   render(waiting?[...items,waiting]:items);
+   const task=render(waiting?[...items,waiting]:items);
+   if(work){
+     const bin=exchange&&items.find(a=>a.t<exchange);
+     work.pose(bin?assigned.get(bin.n):placing,phase,bin?bin.t:null,scene.time||0,task,scene.layers.flow)
+   }
    if(waiting&&!active(p.shop,m))carrier(waiting.n).visible=false;
-   holdPiece.visible=scene.layers.flow&&first>=0&&m.held>items.filter(a=>a.h).length;
  }
- registerLane(scene,{m,state,out,offset,dwell,position,end,render:draw,inspect:first>=0||!!final,
-   gate:final?atGate:Infinity},()=>onShift(p.shop)&&climateReady(p.shop))
+ registerLane(p,scene,{...plan,state,render:draw},()=>onShift(p.shop)&&climateReady(p.shop))
 }

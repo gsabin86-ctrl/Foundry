@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import {initial,out,pitch} from '../src/shop.mjs';
 import {packZ} from '../src/pack-layout.mjs';
 import {gateZ} from '../src/quality.js';
-import {Shops} from '../src/shops.mjs';
+import {swissTrayFloor,Shops} from '../src/shops.mjs';
 import {advance} from '../src/ops.mjs';
 import {climateDefaults} from '../src/climate.mjs';
 import {routeLine} from '../src/routes.js';
 import {Parts} from '../src/models.js';
 
+// Keep the one-piece fixture available alongside batch transfers.
+function individual(){
+ const p=initial();
+ for(const m of p.bays)if(m.tray)m.tray.size=1;
+ return p
+}
 // Use the shop's actual optical station and pallets. Only the 2D label
 // textures on the inspection equipment need a canvas in this Node check.
 const noop=()=>{};
@@ -42,7 +48,7 @@ function reopen({p,s}){
 // The default SL-02 cuts off a pin every ten seconds. The first is on
 // the common belt when the second leaves the receptacle.
 {
- const p=initial(),m=p.bays[1];
+ const p=individual(),m=p.bays[1];
  m.target=2;
  const running=line(p),{tick,s}=running,sample=s.samples[m.id];
  assert.equal(tick(9.75).length,0);
@@ -63,7 +69,7 @@ function reopen({p,s}){
  assert(!demo.visible&&lead.visible);
  const rebuilt=reopen(running);
  samePositions(rebuilt.tick(),both);
- const other=initial();other.bays[1].target=2;
+ const other=individual();other.bays[1].target=2;
  samePositions(line(other).tick(20.25),both);
  rebuilt.s.layers.flow=false;
  assert.equal(rebuilt.tick(1).length,0);
@@ -77,7 +83,7 @@ function reopen({p,s}){
 
 // Reject the trailing pin while the good one is en route to packing.
 {
- const p=initial(),m=p.bays[1];
+ const p=individual(),m=p.bays[1];
  m.target=m.every=2;
  const {tick}=line(p);
  tick(10);
@@ -93,7 +99,7 @@ function reopen({p,s}){
 // Final QC is closed. Queue an entire order, rebuild the scene, restore
 // climate control and wait for the day shift to clear the lab.
 {
- const p=initial(),m=p.bays[1];
+ const p=individual(),m=p.bays[1];
  Object.assign(m,{target:6,every:0,route:[],finishing:[],outside:false});
  p.shop.minutes=1438;p.shop.qc.hvac=false;
  const running=line(p),{tick}=running;
@@ -120,7 +126,7 @@ function reopen({p,s}){
 // Fill the rollers all the way back to the cell. Extra cutoffs wait
 // without stacking geometry. When the room recovers every pin gets a turn.
 {
- const p=initial(),m=p.bays[1];
+ const p=individual(),m=p.bays[1];
  Object.assign(m,{target:44,every:0,route:[],finishing:[],outside:false});
  p.shop.qc.hvac=false;
  const running=line(p),stopped=running.tick(460);
@@ -143,7 +149,7 @@ function reopen({p,s}){
 // Time two cutoffs so the sleeve joins the shipping belt as the pin
 // arrives from the next bay. Both jobs must reach the same gauge bench.
 {
- const p=initial(),[sleeve,pin]=p.bays;
+ const p=individual(),[sleeve,pin]=p.bays;
  for(const m of [sleeve,pin])Object.assign(m,{target:1,every:0,route:[],finishing:[],outside:false,inspection:'direct'});
  sleeve.seconds=sleeve.cycle-pin.cycle-pitch/1.72;
  const {tick,s}=line(p,[],[0,1]),seen=new Set(),bench=packZ(p)+gateZ;
@@ -159,6 +165,30 @@ function reopen({p,s}){
    if(inspecting.length)seen.add(inspecting[0].id)
  }
  assert.equal(seen.size,2);assert.equal(tick().length,0)
+}
+// All robot operations belong to the same carriage. A separate worker
+// loads the intermediate staffed station from the other side of the lane.
+{
+ const p=swissTrayFloor(true,0),m=p.bays[0];
+ m.route=['cmm','wash','deburr'];
+ m.finishing=[null,{staffed:true,assigned:true,wage:26},{staffed:false,assigned:true,wage:26}];
+ const {tick,s}=line(p,[],[0]);
+ const sample=s.samples[m.id],arm=sample.work.arm,stations=sample.times;
+ tick(0);
+ assert.equal(sample.loading.filled,15);
+ assert.equal(sample.loading.capacity,16);
+ assert.equal(sample.inspection(-3).filter(o=>o===arm.root).length,1);
+ const atHome=arm.carriage.position.x;
+ const [check,manual,deburr]=stations;
+ assert(!manual.handle&&manual.finish.objects[2].rotation.y===Math.PI);
+ tick(4.4+check.begin+1.4);near(arm.carriage.position.x,check.dock);
+ assert.equal(sample.probe.caption,'Robot transfer');
+ tick(deburr.begin-check.begin);
+ near(arm.carriage.position.x,deburr.dock);
+ assert(deburr.finish.objects[0].position.y>1);
+ tick(deburr.stop-deburr.begin+5);
+ near(arm.carriage.position.x,atHome);
+ assert.equal(m.done,17);assert.equal(m.tray.count,1)
 }
 delete globalThis.document;
 console.log('PASS · overlapping Swiss cutoffs, frame skips, flow visibility, save and restore, individual rejects and final QC queues');

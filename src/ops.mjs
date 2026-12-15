@@ -1,3 +1,7 @@
+import {advanceTraffic} from './conveyor.mjs';
+import {pickupSlots,rackFull,seatingSeconds} from './outfeed.mjs';
+import {trayLayout} from './tray-layout.mjs';
+import {emptyTray,readTray,collectCutoff,credit} from './trays.mjs';
 import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
 import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
@@ -6,9 +10,9 @@ import {assignCrew,crewBoundary,stepCrew,served,readPersonnel} from './personnel
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
-import {readCareer,settleCareer,noteSale,stationPrices,costs} from './career.mjs';
+import {readCareer,settleCareer,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
-import {readShipping,robotPacking,packRobotPrice,packRobotAmps,accept,laneDefaults,sackSize} from './shipping.mjs';
+import {readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {amenityShift} from './pack-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
 import {canTransfer,shuttleSeconds,barLoaders,barLoadSeconds,perBar,refill,driveOK,dispatch,readMaterials,runHaul,serve,operatorCount,wages,shortages,stateKey,hasOperator,onShift} from './materials.mjs';
@@ -48,7 +52,7 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {timing:3,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 // Revision S used fixed sheet times per drawing and alloy. Upgrade those
@@ -125,6 +129,7 @@ export function withOps(raw,target,n,flag){
      v.timedMill?(revT[m.size]??revT[m.kind]):sheetTimes[m.kind]:revT[m.kind];
    m.timing=3;
    retime(m,m.cycle===oldTime?.[m.job][m.material]);
+   if(m.kind==='swiss')m.tray=readTray(m,v.tray);
    if(m.kind==='swiss'&&v.headDoor!=null){
      if(!['open','reset'].includes(v.headDoor))bad();
      m.headDoor=v.headDoor
@@ -149,9 +154,9 @@ export function runHours(s,m){
  }
  return h
 }
-export const active=(s,m)=>stockFits(m)&&hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
+export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&hasOperator(s,m)&&!dry(m)&&m.stock.local>0&&!stopped(s,m)&&m.done<m.target&&(s.minutes%1440)<runHours(s,m)*60;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
-export function freshJob(m){m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
+export function freshJob(m){if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
  const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
  let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,crew=s.support+operatorCount(p),pay=wages(p),equipment=driver?s.manualPrice:s.autoPrice;
@@ -238,6 +243,15 @@ export function advance(p,mins){
    const today=s.minutes%1440,shift=hours(s)*60;
    const boundary=(today<shift?shift:1440)-today;
    if(boundary>1e-8)step=Math.min(step,boundary);
+   // Do not cut past the last vacant receiver position while the arm
+   // is away. At capacity, retry as soon as a pickup can clear a slot.
+   for(const m of p.bays)if(m.auto&&m.tray?.size>1&&m.done<m.target){
+     const free=pickupSlots-m.tray.picks.length;
+     if(free<=0){
+       const pick=m.tray.picks[0];
+       step=Math.min(step,(pick.t>0?Math.max(.001,seatingSeconds-pick.t):.4)/60)
+     }else if(free*m.cycle>m.seconds+1e-6)step=Math.min(step,(free*m.cycle-m.seconds)/60)
+   }
    const loaders=barLoaders(p);
    for(const m of loaders){
      const left=(1-m.stock.transfer)*barLoadSeconds;
@@ -291,7 +305,7 @@ function advanceCells(p,mins,loaders){
      if(a.transfer>=1-1e-8){a.transfer=1;refill(s,m)}
      continue
    }
-   if(stopped(s,m)||!stockFits(m))continue;
+   if(rackFull(m)||stopped(s,m)||!stockFits(m))continue;
    if(m.hopper>0)m.age+=mins;
    if(!m.stock.local||!m.auto&&!m.stock.operator)continue;
    if(m.done>=m.target||dry(m))continue;
@@ -307,17 +321,25 @@ function advanceCells(p,mins,loaders){
    if(!count)continue;
    const sample=staffed>0&&samplePart(p,m,first,count);
    const inspect=m.route.some(isQC)||!m.outside;
+   const force=m.force;
    let held=inspect&&m.every?Math.floor((m.done+count)/m.every)-Math.floor(m.done/m.every):0;
    if(inspect&&m.force){if(!m.every||(m.done+1)%m.every)held++;m.force=false}
    // A sampled defect is held once even if the lane also has final QC.
    if(!inspect&&sample?.fail){held++;m.force=false}
-   m.done+=count;m.held+=held;
+   if(m.tray){
+     for(let i=0;i<count;i++){
+       const serial=++m.done;
+       const reject=inspect?force&&i===0||m.every&&serial%m.every===0:sample?.fail&&serial===sample.part;
+       collectCutoff(m,reject,Math.max(0,(first-start)*60+i*m.cycle))
+     }
+   }else m.done+=count;
+   m.held+=held;
    if(!m.auto)served(s,m.id,end);
    addChips(s,m,count*getJob(m)[4]);
    s.processed+=count;s.hold+=held;
-   accept(s,m,count-held);
-   if(!m.outside&&s.career&&s.career.mode!=='creative')noteSale(s,m,count-held)
+   if(!m.tray)credit(s,m,count-held)
  }
+ advanceTraffic(p,mins*60,staffed>0&&climateReady(s));
  // Continue cutting any bar already in the spindle during a top-off.
  // A newly seated bar can feed production only on the next interval.
  for(const m of loaders){

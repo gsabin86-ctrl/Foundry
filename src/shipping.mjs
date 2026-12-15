@@ -1,3 +1,4 @@
+import {trayLayout} from './tray-layout.mjs';
 import {cartonDefaults,cartonCapacity,cartonSeat} from './carton-fit.mjs';
 import {sortRoute} from './sort-motion.mjs';
 export {padZ} from './sort-motion.mjs';
@@ -48,7 +49,8 @@ export const occupied=c=>c.slots.filter(Boolean).length;
 export const sumLots=(c,key)=>c.lots.reduce((n,v)=>n+v[key],0);
 const packState=()=>({open:null,filled:0,pick:0,close:0,pad:-1});
 const design=m=>m?{kind:m.kind,job:m.job,material:m.material}:null;
-export function accept(s,m,count){
+const finished=m=>m.done>=m.target&&!m.tray?.loads.length&&!m.tray?.count;
+export function accept(s,m,count,size=1){
  if(!count)return;
  const c=s.shipping,unitLb=m.unitLb||parts(m),lots=m.outside?c.outsource.lots:c.lots;
  let v=lots.find(a=>a.id===m.id&&a.batch===m.batch&&a.unitLb===unitLb&&
@@ -58,7 +60,16 @@ export function accept(s,m,count){
    v={...packState(),...route,part:design(m),id:m.id,batch:m.batch,unitLb,dims:envelope(m),seal:0,ready:0};
    lots.push(v)
  }
- v.closed=m.done>=m.target;
+ // Track removable cassettes separately from carton capacity. A tray can
+ // feed several cartons or share a carton with the next tray of this lot.
+ if(size>1||v.cassettes){
+   if(!v.cassettes){
+     const loose=v.ready-v.filled+(v.check||0)+(v.hold||0);
+     v.cassettes=loose?[[1,loose]]:[]
+   }
+   v.cassettes.push(size>1&&m.auto===false?[size,count,true]:[size,count])
+ }
+ v.closed=finished(m);
  if(m.outside){
    // Historical vendor counts include everything routed here. Only the
    // difference between that count and this queue has left the door.
@@ -126,7 +137,7 @@ function assignOutside(o,bays){
    const m=bays.find(m=>m.id===v.id&&m.batch===v.batch&&m.outside&&(m.unitLb||parts(m))===v.unitLb);
    // An orphaned cart can use the editable shop carton if the old
    // station size was too small. Existing boxes retain their own fit.
-   v.closed=!m||m.done>=m.target;
+   v.closed=!m||finished(m);
    v.packSize=m?.packSize??'shop'
  }
 }
@@ -227,7 +238,10 @@ function workBench(s,lots,m,index,left,offShift){
      if(v.filled>=v.ready)return;
      const sec=packSeconds(l,robot),dt=Math.min(left,(1-v.pick)*sec);
      v.pick+=dt/sec;left-=dt;
-     if(v.pick>=1-1e-9){v.filled++;v.pick=0}
+     if(v.pick>=1-1e-9){
+       v.filled++;v.pick=0;
+       if(v.cassettes?.length&&--v.cassettes[0][1]===0)v.cassettes.shift()
+     }
    }
  }
 }
@@ -267,12 +281,12 @@ export function serveDock(s,seconds,benches=1,bays,offSeconds=0,travel=()=>8){
  // A final reject, deleted cell or job change can close a previously
  // staged pallet even if no more accepted pieces reach the bench.
  if(bays)for(const a of c.slots)if(a&&!a.final&&
-   !bays.some(m=>m.id===a.id&&m.batch===a.batch&&!m.outside&&m.done<m.target)&&
+   !bays.some(m=>m.id===a.id&&m.batch===a.batch&&!m.outside&&!finished(m))&&
    !c.lots.some(v=>v.id===a.id&&v.batch===a.batch))a.final=true;
  if(!l.queue&&!o.queue&&!c.sorter.trip)return;
  if(bays)for(const v of c.lots){
    const m=bays.find(m=>m.id===v.id&&m.batch===v.batch);
-   v.closed=!m||m.outside||m.done>=m.target||(m.unitLb||parts(m))!==v.unitLb||m.inspection!==v.inspection||m.assembly!==v.assembly
+   v.closed=!m||m.outside||finished(m)||(m.unitLb||parts(m))!==v.unitLb||m.inspection!==v.inspection||m.assembly!==v.assembly
  }
  if(bays)assignOutside(o,bays);
  const lanes=benches?packLanes({shop:s,bays:bays||[]}):[];
@@ -426,6 +440,17 @@ export function readShipping(raw,p,validate,flag){
    const v={...route,...lot(a),part,open:a.open?readCarton(a.open):null,filled:n(a.filled??0,0,a.ready,true),
       pick:n(a.pick??0,0,1),close:n(a.close??0,0,1),pad:n(a.pad??-1,-1,5,true),ready:n(a.ready,0,1e12,true),
       dims:dims?.map(x=>n(x,.001,1e5))??null,closed:flag(a.closed??(!m||m.outside||m.done>=m.target)),seal:n(a.seal??0,0,a.ready,true)};
+   if(a.cassettes!=null){
+     if(part?.kind!=='swiss'||!Array.isArray(a.cassettes))bad();
+     v.cassettes=a.cassettes.map(slot=>{
+       const bin=slot?.[2]===true;
+       if(!Array.isArray(slot)||slot.length!==(bin?3:2))bad();
+       const size=n(slot[0],bin?2:1,bin?25:trayLayout(part).capacity,true);
+       const qty=n(slot[1],1,size===1?1e7:size,true);
+       return bin?[size,qty,true]:[size,qty]
+     });
+     if(v.cassettes.reduce((sum,q)=>sum+q[1],0)!==v.ready-v.filled+(v.check||0)+(v.hold||0))bad()
+   }
    if(outside&&(!v.ready||!v.id||!v.batch||!part||!dims||v.pad>=0||!['shop','compact','large'].includes(v.packSize)))bad();
    const cap=lotCapacity(c,v,outside?v:m),dest=c.slots[v.pad];
    if(v.filled>cap||v.open&&!cap||!v.open&&(v.filled||v.pick||v.close)||v.open&&!v.ready||

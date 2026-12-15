@@ -40,11 +40,6 @@ function blast(b){
    nozzle(.241,.089,.092,seal);nozzle(.311,.065,.066,steel);nozzle(.363,.046,.041,ivory);
    b.tube(x,1.936,-.024,.056,.125,black)
  }
- for(const side of sides){
-   const x=-.078+side*.195;
-   for(const [z,d,c] of [[.569,.202,graphite],[.584,.18,steel],[.598,.153,black],[.607,.114,seal]])
-     b.tube(x,1.155,z,d,.024,c,'z')
- }
  // Dust collector outlet and retaining bands.
  b.tube(.225,2.241,-.194,.324,.18,steel);
  for(const y of [2.175,2.306])b.tube(.225,y,-.194,.347,.019,iron);
@@ -146,12 +141,7 @@ function wash(b){
    b.tube(.173*side,2.306,-.237,.148,.032,blue)
  }
  b.tube(0,2.256,-.237,.049,.358,iron,'x');
- b.fold(-.231,1.138,.561,.299,.184,.037,iron);
- for(const x of [-.302,-.16]){
-   b.tube(x,1.139,.593,.108,.045,black,'z');
-   b.tube(x,1.139,.619,.09,.012,ivory,'z');
-   b.box(x,1.142,.628,.006,.059,.005,0xbf252a,0,0,x*7)
- }
+
 }
 
 const processes={blast,grind,coat,deburr,wash};
@@ -218,6 +208,20 @@ export function finishingStation(b,k,x,z,idx,staff,add){
    b.soft(.298,1.641+side*.174,.583,.043,.059,.089,seal)
  }
  b.tube(.298,1.641,.623,.029,.371,silver);
+ // Glove ports and gauges move with the access door.
+ if(k==='blast') for(const side of sides){
+   const x=-.078+side*.195;
+   for(const [z,d,c] of [[.569,.202,graphite],[.584,.18,steel],[.598,.153,black],[.607,.114,seal]])
+     b.tube(x,1.155,z,d,.024,c,'z')
+ }
+ if(k==='wash'){
+   b.fold(-.231,1.138,.561,.299,.184,.037,iron);
+   for(const x of [-.302,-.16]){
+     b.tube(x,1.139,.593,.108,.045,black,'z');
+     b.tube(x,1.139,.619,.09,.012,ivory,'z');
+     b.box(x,1.142,.628,.006,.059,.005,0xbf252a,0,0,x*7)
+   }
+ }
  b=frame;
  // Flush control fascia with a status strip, buttons and mushroom stop.
  b.fold(.416,1.642,.568,.187,.544,.039,graphite);
@@ -246,11 +250,12 @@ export function finishingStation(b,k,x,z,idx,staff,add){
      b.box(.284*side,.444,.802,.063,.839,.055,graphite)
    }
  }
- return {leaf,head,update(open,lift,phase){
+ return {leaf,head,update(open,lift,phase,tray=false){
     leaf.position.y=1.022*open;
     head.position.y=-lift;
     if(head.spin)head.spin(phase);
     effect.visible=nozzle&&lift>.005;
-    effect.position.set(x+.021*Math.sin(phase*274),.012*Math.cos(phase*112),z)
+    effect.scale.y=tray?2.55:1;
+    effect.position.set(head.position.x+.021*Math.sin(phase*274),1.421*(1-effect.scale.y)+.012*Math.cos(phase*112),head.position.z)
  }}
 }

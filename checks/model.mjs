@@ -3,6 +3,7 @@ import {airX,drums} from '../src/amenities.js';
 import {gap,road} from '../src/handling.mjs';
 
 import {initial,readPlan} from '../src/shop.mjs';
+import {trayGood} from '../src/trays.mjs';
 import {advance,getJob,capacity} from '../src/ops.mjs';
 import {dispatch,shortages} from '../src/materials.mjs';
 import {schedule,onDeck,sackSlot} from '../src/freight.mjs';
@@ -14,7 +15,8 @@ function check(p){
  assert([r,s.run,l.haul,s.freight.move].filter(Boolean).length<=1);
  eq(l.packed,c.sent+staged(c));
  eq(l.queue,sumLots(c,'hold')+sumLots(c,'ready')+sumLots(c,'check'));
- eq(s.processed,s.hold+s.vendor+l.packed+l.queue);
+ const inTrays=p.bays.reduce((sum,m)=>sum+(m.tray?trayGood(m.tray):0),0);
+ eq(s.processed,s.hold+s.vendor+l.packed+l.queue+inTrays);
  assert(c.slots.every(a=>!a||a.count>0&&a.boxes.length<=12&&a.boxes.reduce((n,q)=>n+q,0)===a.count));
  for(const stack of s.freight.stacks)assert(stack.length<=3&&stack.every(v=>v.grade===stack[0].grade));
  if(r){

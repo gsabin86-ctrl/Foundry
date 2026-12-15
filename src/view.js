@@ -1,3 +1,5 @@
+import {outfeedPockets} from './rail.mjs';
+import {exchangeSeconds} from './outfeed.mjs';
 import {machineState} from './machine-state.mjs';
 import {warehouseRack} from './warehouse-rack.js';
 import {warehouseColumns,warehouseSpot,rackPitch,rackCode} from './warehouse-layout.mjs';
@@ -95,7 +97,7 @@ export class View{
    }
    if(!this.walk&&e.button>2)return;
    if(this.study){this.study.drag=[e.clientX,e.clientY,e.shiftKey||e.button>0];this.canvas.setPointerCapture(e.pointerId);return}
-   this.rounds=false;this.following=false;
+   this.trayFollow=null;this.rounds=false;this.following=false;
    this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
    this.drag={x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button>0,dist:0};
   });
@@ -209,10 +211,10 @@ export class View{
  }
  fit(top=false){
   closeBlanks(this);closeTools(this);
-  this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
+  this.trayFollow=null;this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
  zoom(k,x,y){
-   this.rounds=false;this.following=false;
+   this.trayFollow=null;this.rounds=false;this.following=false;
    const before=x!=null?this.floorPoint(x,y):null;
    this.scale=clamp(this.scale*k,Math.min(.64,this.scale),Math.max(3.6,this.D/6,this.scale*this.span/1.06));
    if(before){this.camera();const after=this.floorPoint(x,y);if(after)this.target.add(before.sub(after));this.confine()}
@@ -317,6 +319,7 @@ export class View{
    this.frameArea(drop.x,Math.max(2.59,drop.y+.5),drop.z,Math.max(6.84,5.91*this.width/this.height),.518,-.69)
  }
  setLayers(layers){
+  if(!layers.flow)this.trayFollow=null;
   this.layers=layers;this.yard.visible=true;this.surface();this.syncPipes();
   this.delta=0;this.shifts.forEach(o=>o.visible=layers.flow);this.sim.forEach(f=>f(this.time));
   this.renderer.shadowMap.needsUpdate=true
@@ -336,6 +339,7 @@ export class View{
    closeBlanks(this);
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
+   if(this.plan!==p)this.trayFollow=null;
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=delta;
    this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
    if(this.world)release(this.world);
@@ -423,7 +427,7 @@ export class View{
     }
     if(robotCell(m))guarding(p,m,i,this,add,moving,wall);
     if(!roundStock(m))attendants(m,z,engine,this,add);
-    else if(!m.auto){
+    else if(!m.auto&&(!m.tray||m.tray.size===1&&!m.tray.loads.some(a=>a.size>1))){
       const X=mx+hw-.46,Z=z+spec.d/2+.902;
       const operator=person(m.id);
       engine.worker=moving(operator.root,(o,t)=>{
@@ -515,6 +519,30 @@ export class View{
  yardView(){this.frameArea(-this.W/2-11.6,.8,-this.D/2+7.54,Math.max(33,25.4*this.width/this.height),.678,.72)}
  storageView(){this.frameArea(-this.W/2-9.41,1.31,-this.D/2+15.34+(this.plan.shop.freight.pads-1)*.74,Math.max(13,10.71*this.width/this.height),.544,1.094)}
  chipView(m){this.frameArea(mx+(m.press?-.227:1.09),.828,center(this.plan,this.plan.bays.indexOf(m))-2.268,6.172,.759,Math.PI+.38)}
+ watchTray(m){
+   const i=this.plan.bays.indexOf(m);
+   const bin=!m.auto&&m.tray.size>1;
+   this.frameArea(mx+installed(m).w/2+.44,1.05,center(this.plan,i)+(bin?.65:.05),bin?2.65:2.23,bin?.92:1.05,bin?1.18:1.1);
+   this.trayFollow={id:m.id,n:m.tray.loads.at(-1)?.n??null}
+ }
+ followTray(dt){
+   const f=this.trayFollow,s=this.samples[f.id],m=this.plan.bays.find(v=>v.id===f.id);
+   if(!s||!m?.tray||this.walk||this.following||!this.layers.flow){this.trayFollow=null;return}
+   f.n??=m.tray.loads[0]?.n??null;
+   if(f.n==null){if(m.done===m.target)this.trayFollow=null;return}
+   const load=m.tray.loads.find(a=>a.n===f.n);
+   if(!load){this.trayFollow=null;return}
+   const tray=s.pallets.find(o=>o.serial===f.n);
+   if(!tray||load.waiting)return;
+   const side=this.width>700&&this.selection?330:0;
+   const span=Math.max(3.17,2.42*this.width/this.height)*this.width/(this.width-side);
+   const shift=side*span/this.width*.5;
+   const x=tray.position.x+tray.payload.position.x,z=tray.position.z+tray.payload.position.z;
+   // Stay on this serial through every station and stop at the handoff.
+   const hand=load.bin&&load.t<exchangeSeconds;
+   const yaw=hand?1.13:-.27;
+   this.trackPose(dt,x+Math.cos(yaw)*shift,1.19,z-Math.sin(yaw)*shift,span,hand?.81:.57,yaw)
+ }
  watch(m,j){
    const i=this.plan.bays.indexOf(m);
    this.frameArea(stageX(j,m.route.length,m),1.477,center(this.plan,i),4.176,.237,.054)
@@ -783,6 +811,7 @@ export class View{
     requestAnimationFrame(time=>this.render(time));return
   }
   updateBlanks(this);
+  if(this.trayFollow)this.followTray(dt);
   const cargo=this.plan.shop.freight,rig=cargo.rig;
   const pose=this.truckPose||this.haulerPose,follow=this.following&&pose&&!this.walk;
   const h=this.plan.shop.line.haul,source=h&&this.plan.bays.find(m=>m.id===h.id);
@@ -811,10 +840,16 @@ export class View{
    else this.target.z=walker.position.z
   }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
-  hud.classList.toggle('tracking',!!follow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
-  const label=this.following?'End follow':this.barTrip?'Follow delivery':'Follow forklift',button=document.getElementById('followText');
+  hud.classList.toggle('tracking',!!follow||!!this.trayFollow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
+  const label=this.following||this.trayFollow?'End follow':this.barTrip?'Follow delivery':'Follow forklift',button=document.getElementById('followText');
   if(button.textContent!==label)button.textContent=label;
-  if(pose){
+  if(this.trayFollow){
+   const m=this.plan.bays.find(m=>m.id===this.trayFollow.id),a=m.tray.loads.find(a=>a.n===this.trayFollow.n);
+   const {seated,behind}=outfeedPockets(m,a?.waiting?a:null);
+   const label=a&&!a.waiting?a.qty+(a.size===1?' on fixture':a.bin?' in bin':' on tray'):
+     seated+' / '+(a?.size??m.tray.size)+(behind?' · '+behind+' at pickup':' at cell');
+   document.getElementById('tripState').textContent=tag(m)+' · '+label
+  }else if(pose){
    const r=this.plan.shop.run,chipJob=r&&this.plan.bays.find(m=>m.id===r.id);
    let status=pose.label;
    if(cargo.move)status+=' · '+(cargo.move.placed?'Empty':cargo.move.kg+' kg');

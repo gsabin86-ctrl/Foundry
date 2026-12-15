@@ -1,3 +1,5 @@
+import {binInHand} from './outfeed.mjs';
+import {clearTrays} from './trays.mjs';
 import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issueJob,deposit,removeStored,pendingReturns} from './warehouse.mjs';
 import {fitsMachine} from './sizes.mjs';
 import {assignCrew,crewNeeded,served} from './personnel.mjs';
@@ -77,6 +79,7 @@ export function archiveLot(p,m){
  if(busyLot(p,m))throw Error('Finish the transfer before closing this work order');
  const a=m.stock;
  clearLot(p,m);
+ clearTrays(p.shop,m);
  const balance=a.received-(a.returned||0);
  if(balance>a.used)p.shop.archive.push({id:m.id,batch:m.batch,material:m.material,kind:m.kind,job:m.job,method:a.method,diameter:a.diameter,...Object.fromEntries(Object.keys(lot()).map(k=>[k,a[k]])),received:balance})
 }
@@ -130,7 +133,7 @@ const neededBars=m=>Math.max(0,Math.ceil((m.target-m.done-m.stock.local)/perBar(
 function assignCart(p,m){
  const s=p.shop;
  if(!onShift(s))return 'powered';
- if(ownLoader(s,m))return 'operator';
+ if(ownLoader(s,m)&&!binInHand(m))return 'operator';
  const busy=p.bays.filter(v=>roundStock(v)&&!ownLoader(s,v)&&v.stock.transfer>0).length;
  return busy<s.support?'support':'powered'
 }
@@ -145,7 +148,7 @@ const availableLoaders=s=>Math.max(0,s.support-Number(s.line.haul?.crew==='suppo
 // empty pockets, after the lift has withdrawn from this particular rack.
 export function canLoadBar(s,m){
  const a=m.stock,h=s.line.haul;
- return roundStock(m)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
+ return roundStock(m)&&(!binInHand(m)||a.transfer>0)&&a.staged>0&&m.done+a.local<m.target&&stockFits(m)&&
    onShift(s)&&(ownLoader(s,m)||availableLoaders(s)>0&&!s.personnel?.workers.some(w=>w.to===m.id))&&barSlots(m)>0&&!gateHold(m)&&
    !(h?.id===m.id&&h.source==='round')
 }
@@ -451,6 +454,8 @@ export function shortages(p){
  }
  if(!driveOK(s)&&(p.bays.length||s.freight.rig||s.freight.jobs.length||dueOrders(c)||dueScrap(p)||s.parked.length))ret.push(['crew','Forklift needs a driver']);
  if(!l.cartons&&!pack&&(l.queue||left.length))ret.push(['pack','Out of shipping cartons']);
+ for(const m of p.bays)if(m.done===m.target&&binInHand(m)&&!hasOperator(s,m))
+   ret.push([s.personnel?'personnel':'crew','Bay '+(1+p.bays.indexOf(m))+' needs an operator for the last bin']);
  for(const m of left){
   if(!stockFits(m)){ret.push(['stock','Bay '+(1+p.bays.indexOf(m))+' requires a new lot · '+drawing(m).stock]);continue}
   const coming=s.personnel?.workers.some(w=>w.to===m.id);

@@ -1,3 +1,4 @@
+import {binInHand} from './outfeed.mjs';
 import {walkTime} from './crew-path.mjs';
 import {roundStock,sawOrders} from './drive.mjs';
 import {sawDemand,sawCapacity} from './saw.mjs';
@@ -115,6 +116,7 @@ export function crewNeeded(p,key){
  if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some(m=>
    (m.stock.remnant>0||m.stock.square>0)&&m.stock.cut<sawCapacity&&sawDemand(p,m).blanks>0));
  const m=p.bays.find(v=>v.id===key);
+ if(m&&binInHand(m))return true;
  if(!m||m.done>=m.target||!stockFits(m)||gateHold(m))return false;
  const a=m.stock,h=l.haul;
  if(roundStock(m)){
@@ -132,7 +134,7 @@ export function crewNeeded(p,key){
 function busy(p,id){
  if(id==='saw')return p.shop.line.cutTime>1e-8;
  const m=p.bays.find(m=>m.id===id),h=p.shop.line.haul;
- return m.stock.transfer>0||!m.auto&&m.seconds>1e-8||
+ return binInHand(m)||m.stock.transfer>0||!m.auto&&m.seconds>1e-8||
    h?.id===id&&h.crew==='operator'&&h.picked
 }
 export function served(s,id,when){

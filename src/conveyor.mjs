@@ -1,6 +1,11 @@
 // Route clocks are in shop seconds. A carrier owns its clock from release
 // to handoff, independent of the next cycle, visibility and camera previews.
-export const beltSpeed=1.72;
+import {advanceRail,railReleased} from './rail.mjs';
+import {routePlan} from './process-route.mjs';
+import {hasOperator,cartCrew} from './materials.mjs';
+import {seatingSeconds,returnSeconds} from './outfeed.mjs';
+import {credit} from './trays.mjs';
+const liveBelts=new WeakMap(),plans=new WeakMap();
 const spacing=.73,eps=1e-8;
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e7;
 export function readPhases(phases){
@@ -28,6 +33,14 @@ export function readPhases(phases){
 
 export function laneState(scene,m,offset,period){
  const key=[m.kind,m.batch,m.job,m.material].join('/'),old=scene.armPhases.get(m.id);
+ if(m.tray){
+   // V saves may have already-credited one-piece animations in flight.
+   // Keep those as visual-only fixtures. New loads live in the shop plan.
+   const legacy=old?.key===key?old.items.filter(a=>a.n<=m.done-m.tray.count):[];
+   const state={key,done:m.done,held:m.held,sent:m.done,seconds:m.seconds,items:legacy,exceptions:[]};
+   if(legacy.length)scene.armPhases.set(m.id,state);else scene.armPhases.delete(m.id);
+   return state
+ }
  if(old?.key===key&&old.done<=m.done&&old.held<=m.held&&old.sent<=m.done+Number(offset>0&&m.seconds>=offset))return old;
  const state={key,done:m.done,held:m.held,sent:m.done,seconds:m.seconds,items:[],exceptions:[]};
  const time=typeof old==='number'?old*(period+offset)-offset:0;
@@ -68,6 +81,7 @@ function obstructed(fleet,self,[x,z]){
 }
 function move(fleet,unit,dt,ready){
  const {lane,item}=unit,{gate,dwell}=lane;
+ if(lane.blocked&&item.t<lane.exchange)return false;
  let time=item.t+dt;
  if(!ready&&item.t<gate+dwell)time=Math.min(time,Math.max(item.t,gate-.58));
  const end=lane.end(item.h);
@@ -84,57 +98,109 @@ function move(fleet,unit,dt,ready){
    }
    time=lo;pos=lane.position(time,item.h)
  }
+ const old=item.t;
  unit.pos=pos;item.t=time;
+ railReleased(lane,item,old);
  return time>=end-eps
 }
 
-function step(lanes,delta,ready){
+function step(p,lanes,delta,ready){
  const fleet=[];
  for(const lane of lanes){
-   arrivals(lane,delta);
-   for(const item of lane.state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)})
+   const {m,state}=lane;
+   if(!m.tray)arrivals(lane,delta);
+   for(const item of state.items)fleet.push({lane,item,pos:lane.position(item.t,item.h)});
+   if(m.tray){
+     lane.blocked=lane.exchange>0&&(!hasOperator(p.shop,m)||!!m.stock.transfer||cartCrew(p.shop,m)==='operator');
+     lane.pending=[];
+     for(const item of m.tray.loads){
+       if(item.waiting)lane.pending.push(item);
+       else fleet.push({lane,item,pos:lane.position(item.t,item.h)})
+     }
+     lane.due=!lane.blocked&&lane.pending.length?-lane.pending[0].t:Infinity
+   }
  }
  // Leading carriers move first. Downstream progress takes precedence
  // over new launches when a full belt backs up into a machine lane.
  fleet.sort((a,b)=>a.pos[1]-b.pos[1]||b.pos[0]-a.pos[0]);
+ const robots=lanes.filter(l=>l.rail&&(l.m.tray.loads.length||l.m.tray.picks.length||l.m.tray.back));
  let elapsed=0;
  do{
-   // Skip idle spans between releases in a long frame.
-   if(!fleet.length)elapsed=Math.min(delta,...lanes.map(l=>l.state.sent<l.last?Math.max(elapsed,l.due):delta));
-   const dt=Math.min(.16,delta-elapsed);
+   const due=Math.min(...lanes.map(l=>l.m.tray||l.state.sent<l.last?l.due:Infinity));
+   if(!robots.length&&!fleet.length)elapsed=Math.min(delta,Math.max(elapsed,due));
+   const dt=Math.min(!robots.length&&fleet.length<=1&&due>delta?Infinity:.16,delta-elapsed);
    elapsed+=dt;
    for(let i=0;i<fleet.length;){
-     const u=fleet[i];
+     const u=fleet[i],{lane,item}=u;
      if(!move(fleet,u,dt,ready)){i++;continue}
-     const items=u.lane.state.items;
-     items.splice(items.indexOf(u.item),1);fleet.splice(i,1)
+     const batch=item.qty!=null;
+     const items=batch?lane.m.tray.loads:lane.state.items;
+     items.splice(items.indexOf(item),1);fleet.splice(i,1);
+     if(batch)credit(p.shop,item.bin?{...lane.m,auto:false}:{...lane.m,auto:true},item.qty-item.bad,item.size)
    }
+   for(const lane of robots)lane.due=advanceRail(lane,elapsed,dt);
    for(const lane of lanes){
      const {m,state:s}=lane;
-     if(s.sent>=lane.last||lane.due>elapsed+eps)continue;
+     if((!m.tray&&s.sent>=lane.last)||lane.due>elapsed+eps)continue;
      const pos=lane.position(0,false);
-     // Backlog is the difference between the released and launched
-     // serials. No extra meshes are allocated until a slot is available.
      if(obstructed(fleet,null,pos))continue;
-     const n=++s.sent,forced=s.exceptions[0]===n;
-     if(forced)s.exceptions.shift();
-     const h=!!(lane.inspect&&(forced||m.every&&n%m.every===0||n>m.done&&m.force));
-     const item={n,t:0,h},unit={lane,item,pos};
-     s.items.push(item);fleet.push(unit);
-     move(fleet,unit,Math.min(dt,Math.max(0,elapsed-lane.due)),ready);
-     lane.due+=m.cycle
+     let item;
+     const age=Math.min(dt,Math.max(0,elapsed-lane.due));
+     if(m.tray){
+       item=lane.pending.shift();item.waiting=false;item.t=0;
+       lane.due=lane.pending.length?-lane.pending[0].t:Infinity
+     }else{
+       // The serial difference keeps extra individual parts off a full belt.
+       const n=++s.sent,forced=s.exceptions[0]===n;
+       if(forced)s.exceptions.shift();
+       const h=!!(lane.inspect&&(forced||m.every&&n%m.every===0||n>m.done&&m.force));
+       item={n,t:0,h};s.items.push(item);lane.due+=m.cycle
+     }
+     const unit={lane,item,pos};fleet.push(unit);
+     move(fleet,unit,age,ready)
    }
- }while(elapsed<delta-eps)
+ }while(elapsed<delta-eps);
+ for(const lane of robots)for(const pick of lane.m.tray.picks)if(pick.t<0)pick.t=0;
+ for(const lane of lanes)if(lane.m.tray)for(const item of lane.pending){
+   item.t=lane.blocked?Math.max(-seatingSeconds,item.t):Math.min(0,item.t+delta)
+ }
 }
 
-export function registerLane(scene,lane,ready){
+// Production drives the same carriers that the renderer draws. A shop
+// advanced without a renderer uses the same distances and stage durations.
+export function advanceTraffic(p,delta,ready){
+ const view=liveBelts.get(p);
+ const lines=view?view.conveyors.slice():[];
+ for(const [i,m] of p.bays.entries()){
+   if(!m.tray)continue;
+   if(m.tray.settle>0){
+     const wait=!m.auto&&(!hasOperator(p.shop,m)||!!m.stock.transfer||cartCrew(p.shop,m)==='operator');
+     m.tray.settle=wait?Math.min(seatingSeconds+returnSeconds,m.tray.settle):Math.max(0,m.tray.settle-delta)
+   }
+   if(!(m.tray.loads.length||m.tray.picks.length||m.tray.back)||lines.some(l=>l.m===m))continue;
+   let plan=plans.get(m);
+   const key=[i,p.width,p.depth,p.bays.length,m.auto,m.tray.size,m.size,m.job,m.material,m.outside,m.inspection,
+     m.assembly,m.route,m.finishing.map(v=>v?.staffed),p.bays.map(v=>v.outside)].join('/');
+   if(plan?.key!==key){
+     plan={...routePlan(p,m,i),key,state:{items:[]}};
+     plans.set(m,plan)
+   }
+   lines.push(plan)
+ }
+ if(lines.length)step(p,lines,delta,ready);
+ if(view)view.trafficAdvanced=true
+}
+
+export function registerLane(p,scene,lane,ready){
  if(!scene.conveyors){
    const lines=scene.conveyors=[];
+   liveBelts.set(p,scene);
    scene.sim.push(()=>{
      if(scene.study)return;
-     step(lines,scene.delta||0,ready());
-     // One locating stop on the shared belt, hence one QC owner. Reserve
-     // that stop even while the transfer head draws the part sideways.
+     // Direct pose studies and isolated transfer tests can move a gripper
+     // without ticking production. Never count a live frame twice.
+     if(!scene.trafficAdvanced)step(p,lines,scene.delta||0,ready());
+     scene.trafficAdvanced=false;
      const previous=scene.gateQC?.owner;
      if(scene.gateQC)scene.gateQC.owner=null;
      for(const line of lines)line.render();

@@ -1,0 +1,341 @@
+import assert from 'node:assert/strict';
+import {initial,insert,readPlan,unit} from '../src/shop.mjs';
+import {emptyFloor,Shops,swissTrayFloor} from '../src/shops.mjs';
+import {advance,freshJob} from '../src/ops.mjs';
+import {archiveLot,shortages,stockFor,switchLot} from '../src/materials.mjs';
+import {editTrays,emptyTray,seatingSeconds,trayGood} from '../src/trays.mjs';
+import {carriageX,outfeedPockets,riding} from '../src/rail.mjs';
+import {binInHand,exchangeSeconds} from '../src/outfeed.mjs';
+import {swissTray} from '../src/swiss-tray.js';
+import {trayLayout} from '../src/tray-layout.mjs';
+import {routePlan} from '../src/process-route.mjs';
+import {perCarton,release} from '../src/shipping.mjs';
+import {startCareer,bookChange,careerStatus,salePrice} from '../src/career.mjs';
+
+const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
+function reopen(p){
+ const storage={getItem(){return this.data??null},setItem(key,value){this.data=value}};
+ assert(new Shops(storage).save(p,{}));
+ const book=new Shops(storage);
+ assert(!book.recovery);
+ const q=book.current.plan;
+ assert.deepEqual(q.bays[0].tray,p.bays[0].tray);
+ return q
+}
+function job(target,options={},career=false){
+ const base=emptyFloor(initial());
+ if(career)assert(startCareer(base,'medium').ok);
+ const p=structuredClone(base);
+ assert(insert(p,unit('swiss',1,options.job??1)));
+ const m=p.bays[0];
+ Object.assign(m,{target,every:0,stock:stockFor(m,false,true),...options});
+ p.shop.shipping.auto=false;
+ if(career)assert(bookChange(base,p).ok);
+ return p
+}
+function tick(p,seconds){
+ advance(p,seconds/60);
+ const s=p.shop;
+ const wip=p.bays.reduce((n,m)=>n+(m.tray?trayGood(m.tray):0),0);
+ assert.equal(s.processed,s.hold+wip+s.vendor+s.line.queue+s.line.packed);
+ return p.bays[0]
+}
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6);
+
+// Check the actual rendered centers as well as the nominal pocket grid.
+// Wider drawings need a four-by-four cassette, even with a 25-part order.
+for(const [index,capacity] of [16,25,16].entries()){
+ const p=job(25,{job:index,outside:true}),m=p.bays[0];
+ const layout=trayLayout(m),tray=swissTray(m),side=Math.sqrt(capacity);
+ assert.equal(layout.capacity,capacity);assert.equal(m.tray.size,capacity);
+ tray.fill(capacity);
+ assert.equal(tray.filled,capacity);
+ const pitch=tray.pocket(1)[0]-tray.pocket(0)[0];
+ close(tray.pocket(side)[1]-tray.pocket(0)[1],pitch);
+ assert(pitch>2*tray.partRadius);
+ const centers=[];
+ for(let i=0;i<capacity;i++){
+   const [x,z]=tray.pocket(i),center=tray.partCenter(undefined,i);
+   close(center.x,x);close(center.z,z);
+   for(const other of centers)assert(center.distanceTo(other)>2*tray.partRadius);
+   centers.push(center)
+ }
+ tick(p,capacity*m.cycle);
+ assert.equal(m.tray.loads[0].qty,capacity);
+ const q=reopen(p);
+ q.bays[0].tray.size=capacity+1;
+ assert.throws(()=>copy(q));
+ q.bays[0].tray.size=capacity;
+ q.bays[0].tray.loads[0].size=capacity+1;
+ assert.throws(()=>copy(q))
+}
+
+// Lose the operator both just after cutoff and halfway to the rollers.
+// Neither the clock nor reopening the shop can finish the handoff.
+{
+ let p=job(7,{auto:false,outside:true});
+ tick(p,7*p.bays[0].cycle);
+ for(const wait of [0,seatingSeconds+exchangeSeconds/2]){
+   const m=wait?tick(p,wait):p.bays[0],load=m.tray.loads[0],t=load.t;
+   assert(load.bin&&binInHand(m));assert.equal(load.waiting,!wait);
+   if(wait)close(t,exchangeSeconds/2);
+   m.stock.operator=false;
+   tick(p,180);
+   assert.equal(p.shop.vendor,0);assert.equal(p.shop.shipping.outsource.queue,0);
+   assert(shortages(p).some(([key])=>key==='crew'));
+   p=reopen(p);
+   close(p.bays[0].tray.loads[0].t,t);
+   p.bays[0].stock.operator=true
+ }
+ p.shop.line.packer=false;tick(p,180);
+ assert(!binInHand(p.bays[0]));assert.equal(p.shop.vendor,7);
+ assert.deepEqual(p.shop.shipping.outsource.lots[0].cassettes,[[25,7,true]]);
+ p=reopen(p);p.shop.line.packer=true;tick(p,180);
+ const o=p.shop.shipping.outsource;
+ assert.equal(o.queue,0);assert.equal(o.boxes,1);assert.equal(o.last.qty,7)
+}
+
+// A partially filled cassette can expand into a hand bin. Switching back
+// with 18 parts must release that bin before the next 16-pocket cassette.
+{
+ function mode(p,auto){
+   const q=structuredClone(p);
+   q.bays[0].auto=auto;editTrays(p,q);
+   return reopen(q)
+ }
+ let p=job(34,{job:0,outside:true});
+ p.shop.line.packer=false;
+ const cycle=p.bays[0].cycle;
+ tick(p,9*cycle);p=mode(p,false);
+ assert.equal(p.bays[0].tray.size,25);assert.equal(p.bays[0].tray.count,9);
+ tick(p,9*cycle);p=mode(p,true);
+ const tray=p.bays[0].tray;
+ assert.equal(tray.size,16);assert.equal(tray.count,0);
+ assert.deepEqual(tray.loads.map(a=>[a.size,a.qty,a.bin]),[[25,18,true]]);
+ tick(p,16*cycle);p=mode(p,false);
+ assert.equal(p.bays[0].tray.size,25);
+ tick(p,180);p=reopen(p);
+ assert.deepEqual(p.shop.shipping.outsource.lots[0].cassettes,[[25,18,true],[16,16]]);
+ p.shop.line.packer=true;tick(p,360);
+ assert.equal(p.shop.shipping.outsource.last.qty,34)
+}
+
+// One shared rail travels from pickup to inspection and washing. Two
+// completed pins wait in the pickup rack during service and return.
+{
+ let p=swissTrayFloor(),m=p.bays[0];
+ const {rail,times}=routePlan(p,m,0);
+ const pos=()=>carriageX(rail,m.tray);
+ close(pos(),rail.home);
+ tick(p,2+seatingSeconds+times[0].begin/2);
+ assert(pos()>rail.home&&pos()<times[0].dock);
+ const onRail=pos();
+ p=reopen(p);m=p.bays[0];close(pos(),onRail);
+ tick(p,1.55);
+ close(pos(),times[0].dock);
+ tick(p,15.5);
+ close(pos(),times[1].dock);
+ assert.deepEqual(m.tray.picks,[{n:26,t:0},{n:27,t:0}]);
+ assert.equal(outfeedPockets(m).seated,0);
+ tick(p,3);
+ assert(m.tray.back&&pos()<rail.end&&pos()>rail.home);
+ const returning=pos();
+ p=reopen(p);m=p.bays[0];close(pos(),returning);
+ tick(p,5);close(pos(),rail.home);
+ assert.equal(outfeedPockets(m).seated,1);
+ assert.equal(m.tray.picks[0].n,27);
+ tick(p,180);assert.equal(p.shop.vendor,28)
+}
+
+// Stress one rail across a mixed route. Short transfers back up rather
+// than creating another gripper, overfilling the rack, or losing a part.
+{
+ const route=['cmm','wash','deburr','optical','coat'];
+ const p=job(20,{route,outside:true,finishing:route.map((_,i)=>[0,3].includes(i)?null:
+   {staffed:i===1,assigned:true,wage:25})});
+ const m=p.bays[0];m.tray.size=2;
+ const {rail,times}=routePlan(p,m,0);
+ assert(!times[1].handle&&times[2].handle);
+ let full=false;
+ for(let i=0;i<1700;i++){
+   tick(p,.5);
+   if(m.tray.picks.length===6)full=true;
+   assert(m.tray.picks.length<=6);
+   const loads=m.tray.loads.filter(a=>riding(rail,a));
+   assert(loads.length<=1);
+   if(loads.length||m.tray.back)assert(!m.tray.picks.some(a=>a.t>0))
+ }
+ assert(full);assert.equal(p.shop.vendor,20);
+ assert.equal(copy(p).shop.shipping.outsource.last.qty,20)
+}
+
+// A real route with inspection and washing. The cart must stay empty
+// until physical delivery, even if the shop is reopened at each stage.
+{
+ let p=reopen(swissTrayFloor());
+ const path=routePlan(p,p.bays[0],0);
+ const cartons=p.shop.line.cartons;
+ let m=tick(p,1.9);
+ assert.equal(m.done,24);
+ assert.equal(m.tray.count,24);assert.equal(m.tray.loads.length,0);
+ assert.equal(p.shop.vendor,0);assert.equal(p.shop.line.cartons,cartons);
+ tick(p,.1);
+ assert.equal(m.done,25);assert.equal(m.tray.count,0);
+ assert.equal(m.tray.loads[0].qty,25);assert(m.tray.loads[0].waiting);
+ p=reopen(p);
+ const halfway=path.times[1].begin+1;
+ m=tick(p,seatingSeconds+halfway);
+ close(m.tray.loads[0].t,halfway);
+ assert(!m.tray.loads[0].waiting);
+ p=reopen(p);
+ m=tick(p,path.period-halfway-.05);
+ assert.equal(m.tray.count,Math.floor((seatingSeconds+path.period-.05)/m.cycle),'Next tray fills during transport');
+ assert.equal(p.shop.vendor,0);assert.equal(p.shop.line.cartons,cartons);
+ tick(p,.1);
+ assert.equal(p.shop.vendor,25);
+ assert.equal(p.shop.shipping.outsource.queue,25);
+ assert.deepEqual(p.shop.shipping.outsource.lots[0].cassettes,[[25,25]]);
+ tick(p,3*m.cycle-path.period-seatingSeconds);
+ assert.equal(m.done,28);
+ assert.equal(m.tray.loads[0].qty,3);assert.equal(m.tray.count,0);
+ assert.equal(p.shop.shipping.outsource.lots[0].closed,false);
+ p=reopen(p);tick(p,180);
+ const s=p.shop,o=s.shipping.outsource;
+ assert.equal(s.vendor,28);assert.equal(o.queue,0);
+ assert.equal(o.boxes,1);assert.equal(o.last.qty,28);
+ assert.equal(s.line.cartons,cartons-1);
+ tick(copy(p),600)
+}
+
+// A mixed tray still leaves on cutoff 25. Only passed pieces become
+// billable, and every one still needs a final release before assembly.
+{
+ let p=job(26,{assembly:true,every:17,force:true},true);
+ const m=tick(p,26*p.bays[0].cycle),rate=salePrice(m);
+ assert.equal(m.held,2);
+ assert.deepEqual(m.tray.loads.map(a=>[a.n,a.qty,a.bad]),[[25,25,2],[26,1,0]]);
+ assert.equal(careerStatus(p).pending,0);
+ p=reopen(p);tick(p,720);
+ const s=p.shop,c=s.shipping;
+ assert.equal(c.inspected,24);assert.equal(c.lots[0].hold,24);
+ assert.deepEqual(c.lots[0].cassettes,[[25,23],[25,1]]);
+ assert.equal(c.lots[0].ready,0);assert.equal(s.line.packed,0);
+ assert.equal(careerStatus(copy(p)).pending,24*rate);
+ release(c,m.id,m.batch);tick(p,300);
+ assert.deepEqual(c.slots[0].boxes,[24]);assert(c.slots[0].final);
+ c.auto=true;c.request=true;
+ p=copy(p);tick(p,2400);
+ assert.equal(p.shop.shipping.sent,24);
+ assert.equal(careerStatus(copy(p)).pending,0);
+ assert.equal(careerStatus(p).revenue,24*rate)
+}
+
+// A 100-piece carton can take four trays. A tray must not close a lot.
+{
+ const p=job(100,{outside:true}),s=p.shop,c=s.shipping;
+ const m=p.bays[0],cartons=s.line.cartons;
+ assert.equal(perCarton(c,m),100);
+ tick(p,m.cycle*99);
+ assert.equal(c.outsource.boxes,0);assert.equal(s.vendor,75);
+ assert.equal(m.tray.count,24);assert.equal(c.outsource.lots[0].filled,75);
+ tick(p,m.cycle+240);
+ assert.equal(c.outsource.boxes,1);assert.equal(c.outsource.last.qty,100);
+ assert.equal(s.line.cartons,cartons-1)
+}
+
+// Running dry leaves the open tray at the Swiss. Its duplicate and
+// a fresh lot inherit the setting but never the previous work.
+{
+ let p=job(70,{outside:true}),m=p.bays[0];
+ m.tray.size=12;
+ m.stock.local=m.stock.received=7;m.stock.round=0;m.stock.autoStage=false;
+ tick(p,600);
+ assert.equal(m.tray.count,7);assert.equal(p.shop.vendor,0);
+ p=reopen(p);m=p.bays[0];
+ assert(insert(p,m));
+ assert.deepEqual(p.bays[1].tray,emptyTray(12));
+ assert.equal(m.tray.count,7);
+ switchLot(p,m,m.material,m.job,true);freshJob(m);
+ assert.deepEqual(m.tray,emptyTray(12));
+ assert.equal(p.shop.vendor,7);
+ assert.equal(copy(p).shop.shipping.outsource.lots[0].batch,m.batch-1)
+}
+
+// A revised transfer size closes the old tray with its original capacity.
+// Shortening the order to exactly the current output also frees a partial.
+{
+ let p=job(60,{outside:true});
+ tick(p,180);
+ const q=structuredClone(p);
+ q.bays[0].tray.size=5;editTrays(p,q);
+ p=copy(q);
+ assert.deepEqual(p.bays[0].tray.loads.map(v=>[v.size,v.qty]),[[25,18]]);
+ const m=tick(p,70);
+ assert.equal(p.shop.vendor,23);assert.equal(m.tray.count,2);
+ const short=structuredClone(p);
+ short.bays[0].target=m.done;editTrays(p,short);
+ p=reopen(short);tick(p,180);
+ assert.equal(p.shop.shipping.outsource.last.qty,25)
+}
+
+// A route edit preserves all work under its previous destination. At
+// cutoff 51 there is one tray on the cart, one en route and one new pin.
+{
+ const p=job(52,{every:13,outside:true,route:['optical'],finishing:[null]});
+ p.shop.line.packer=false;
+ const m=tick(p,51*p.bays[0].cycle);
+ assert.equal(m.tray.loads.length,1);assert.equal(m.tray.count,1);
+ assert.equal(p.shop.vendor,24);
+ const changed=structuredClone(p);
+ changed.bays[0].outside=false;editTrays(p,changed);
+ const q=copy(changed);
+ assert.equal(q.shop.vendor,48);assert.equal(q.shop.hold,3);
+ assert.equal(q.shop.shipping.outsource.queue,48);
+ assert.equal(trayGood(q.bays[0].tray),0);
+ // The final lone pocket fails. It cannot open a new carton or a sale.
+ tick(q,60);
+ assert.equal(q.shop.vendor,48);assert.equal(q.shop.hold,4);
+ assert.equal(q.shop.line.queue,0);assert.equal(q.shop.shipping.lots.length,0);
+ assert.equal(copy(q).bays[0].tray.loads.length,0)
+}
+
+// Reject malformed pocket counts, duplicated serials and delivery
+// records that could otherwise create unearned stock on a reload.
+{
+ const p=job(60,{outside:true});
+ p.shop.line.packer=false;
+ tick(p,505);
+ const invalid=fn=>{
+   const q=structuredClone(p);
+   fn(q.bays[0].tray,q.shop.shipping.outsource.lots[0]);
+   assert.throws(()=>copy(q))
+ };
+ invalid(t=>t.size=26);
+ invalid(t=>t.count=25);
+ invalid(t=>t.loads.push({...t.loads[0]}));
+ invalid(t=>t.loads[0].bad=1);
+ invalid(t=>t.loads[0].qty=26);
+ invalid((t,v)=>v.cassettes[0][1]--);
+ assert.deepEqual(copy(p).bays[0].tray,p.bays[0].tray)
+}
+
+// Old saves already credited their loose work. A delivery in progress
+// cleared on cell removal can never arrive a second time.
+{
+ const p=job(50,{outside:true});
+ const m=tick(p,255);
+ assert.equal(m.tray.loads.length,1);
+ archiveLot(p,m);p.bays.splice(0,1);
+ assert.equal(p.shop.vendor,25);
+ const removed=copy(p);tick(removed,180);
+ assert.equal(removed.shop.vendor,25);
+ assert.equal(removed.shop.shipping.outsource.last.qty,25);
+ const old=job(7,{outside:true});
+ tick(old,200);delete old.bays[0].tray;
+ const resumed=copy(old);
+ assert.deepEqual(resumed.bays[0].tray,emptyTray());
+ tick(resumed,200);
+ assert.equal(resumed.shop.vendor,7);
+ assert.equal(resumed.shop.shipping.outsource.boxes,1)
+}
+console.log('PASS · Swiss tray cutoffs, routing, holds, carton consolidation, changes, saves and career revenue');

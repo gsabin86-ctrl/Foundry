@@ -2,54 +2,18 @@ import {Parts} from './models.js';
 import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
 import {inspectionMachine,workpiece} from './inspection.js';
-import {features,inspectionProgram,seat} from './probing.mjs';
+import {features,seat} from './probing.mjs';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
 import {roundBay,floorWalker} from './quality-rounds.mjs';
 import {qcActive,assigned,currentSample} from './qc.mjs';
 import {onShift} from './materials.mjs';
 import {isQC} from './ops.mjs';
 import {ft,center,out,tag,pitch} from './shop.mjs';
-import {ease,interpolate,walkProgress} from './transfer.mjs';
+import {gateZ,positions,quarantine} from './process-route.mjs';
+export {gateZ,holdZ,finalProgram} from './process-route.mjs';
+import {ease,interpolate} from './transfer.mjs';
 
 const blue=0x214c72,ink=0x1b2d40,steel=0x758d9c,jade=0x19b8a6;
-const positions={direct:-1.286,optical:-2.804,cmm:-4.129},quarantine=-5.311;
-export const gateZ=2.19,holdZ=.76;
-
-// Final checks share a single, reversible transfer. Inspection dwell starts
-// only after the pallet reaches its locating stop on the side table.
-export function finalProgram(m){
- const kind=m.inspection,dx=positions[kind],shape=features(m);
- const program=kind==='cmm'?inspectionProgram(m,'cmm'):null;
- const travel=.37-dx*.59,dwell=program?.duration??(kind==='optical'?2.84:4.21);
- const duration=travel*2+dwell;
- const distance=kind==='direct'?0:positions.direct-dx-.34;
- const walkSeconds=distance/1.16+.26;
- return {kind,duration,at(t,reject=false){
-   const off=t-travel,u=Math.min(1,Math.max(0,off/dwell));
-   const checking=off>=0&&off<dwell;
-   const slide=ease(t,0,travel)-ease(t,travel+dwell,duration);
-   // Walk at a separate cadence from the pallet. The inspector is in
-   // place before the first check and stays there until it finishes.
-   const reach=walkProgress(t,.18,.18+walkSeconds);
-   const back=walkProgress(t,travel+dwell,travel+dwell+walkSeconds);
-   const step=reach-back;
-   const walk=distance*(reach+back);
-   const heading=distance?Math.PI*.5*(ease(reach,0,.18)-ease(reach,.74,1)-
-     ease(back,0,.18)+ease(back,.74,1)):0;
-   const base=program&&checking?program.at(off):null;
-   const capture=kind==='optical'&&u>.075&&u<.928;
-   const contact=kind==='direct'&&u>.496&&u<.568;
-   const stage=checking?(kind==='direct'?'Measure width':'Check profile'):off<0?'Transfer to final QC':
-     m.assembly?'Release to assembly':'Release to shipping';
-   const toHold=reject&&off>=dwell;
-   const destination=toHold?interpolate(quarantine,dx,slide):dx*slide;
-   const caption=base?'Point '+base.point+' of '+base.total:checking?kind==='direct'?(shape.round?'Calipers · nose OD':'Calipers · width'):'Optical comparator':'Pallet transfer';
-   const axes=base?base.axes:contact?{[shape.round?'OD':'Width']:shape.measure}:{};
-   return {stage:toHold?'Quarantine':stage,contact:contact||capture,...base,axes,caption,dx:destination,slide,u,step,walk,heading,
-     shape:checking?shape:null,capture,width:shape.measure*shape.scale,depth:shape.depth}
- }}
-}
-
 function lab(b,z,full,wall){
  const hand=out+positions.direct,left=full?out+positions.cmm-.686:hand-.839,right=hand+.837;
  const w=right-left,x=(left+right)*.5;

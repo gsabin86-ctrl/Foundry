@@ -1,18 +1,31 @@
-# Foundry · Revision V
+# Foundry · Revision W
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![Foundry Cinema tour, a Swiss gang indexing at the guide bushing and a machinist walking to the mill](Workshop%20preview.png)
+![One rail-mounted robot serving a Swiss lathe, divided hand bin, 25-pin tray and 16-sleeve tray at the CMM](Workshop%20preview.png)
 
-## Follow overlapping parts
+## Follow a Swiss order
 
-Turn **Flow** on and watch **SL-02** on the starting floor. The brass pin takes 10 seconds to turn and about 14½ seconds to reach outside packing. When the second pin comes out, the first is already on the common belt. Each fixture stays with its part through inline finishing and inspection. At packing, only the part moves into the assigned cart.
+Open **My shops → New shop → Creative**. Choose a starting floor, enter **200 A** for the example and press **Play**. Each example starts two seconds before the next cutoff.
 
-Pallets queue at merges and at final QC. If the shift ends or the room loses climate control, the line backs up. Further releases wait at the machine when the rollers fill. Restoring the room and staffing lets the queue drain. Hiding Flow leaves it running. Cycle previews pause live traffic and use a separate sample. Saving a shop preserves each carrier's progress.
+| Starting floor | At the Swiss | Next operations |
+| --- | --- | --- |
+| Swiss sleeves | 15 of 16 stainless sleeves | Rail robot, CMM and deburring |
+| Swiss trays | 24 of 25 brass pins | Rail robot, optical check and wash |
+| Swiss bins | 24 of 25 brass pins | Operator loads a divided bin, optical check and wash |
 
-The order ledger counts completed parts at the machine. Packing and final QC use their existing service times, so the displayed handoff and a count update can occur at different moments.
+Select a Swiss machine and choose **Watch tray** or **Watch bin** to follow the load. Drag, zoom or press **Esc** to stop following it. **Setup → Tending** switches the cell between attended and automated. Staffed finishing stations keep their own workers.
+
+- **One robot per automated cell** rides the linear rail alongside the rollers. It places each cutoff in an open pocket, follows the load to its automated stations and returns to the machine. New cutoffs wait in six separate pickup slots. A full rack pauses the Swiss until a slot opens. A staffed station along the rail loads from the opposite side.
+- **An attended cell** needs a Swiss operator. The operator takes each part from a receiving cup, seats it in an individual molded well and transfers the full bin to the rollers by its grips. The named crew system reserves that worker for the handoff, including the last bin of the order.
+- **Edit work order** sets the transfer quantity. The automated insert uses an 80 mm square working area with 8 mm of gripper clearance added to the largest finished diameter. Parts stand upright. The simulation fits five Ø6 mm pins or four Ø12 mm sleeves or bushings across each row. Those dimensions are game assumptions. The hand bin has 25 wells. Choose a smaller batch if needed or enter 1 for single-fixture flow.
+- **The last load leaves short**. A 28-pin job sends 25 and 3 to the same packing lot. Carton weight, volume and quantity limits still apply independently. The trays can share a carton or fill several cartons. Running out of stock midway through an unfinished order leaves the open tray in place.
+
+The machine counts every cutoff. The animation presents one representative part per load at an inline check or automated finishing station. Small parts enlarge at the fixture for visibility. Held pieces are excluded from the packing count. Accepted Swiss parts enter the packing or final-release queue at the physical handoff. Customer orders still incur the per-piece final QC service time. The downstream QC room and packing equipment remain independent of the cell robot.
+
+Loads queue at merges and final QC. Saving preserves the pickup queue, robot travel and parts in transit. Hiding **Flow** leaves the simulation running. Cycle previews pause live traffic and use a separate sample. Removing a machine, changing lots or changing shipping destinations closes out remaining work under the old order.
 
 ## Present and film a shop
 
@@ -394,7 +407,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

@@ -2,7 +2,7 @@
 // keeps a slow GPU or an irregular frame rate from changing the test result.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
+import {swissTrayFloor,sawLoadingFloor,packingFloor,shelfKey} from '../src/shops.mjs';
 import {packingSpot} from '../src/pack-layout.mjs';
 import {clock} from '../src/ops.mjs';
 import {initial} from '../src/shop.mjs';
@@ -54,23 +54,43 @@ async function open(plan,state){
  return {step,saved,close:()=>page.close()}
 }
 try{
+ const tray=await open(swissTrayFloor(),{running:true});
+ await tray.step(1900);
+ assert.equal((await tray.saved()).plan.bays[0].tray.count,24);
+ await tray.step(5300);
+ const transfer=await tray.saved();
+ assert.equal(transfer.plan.shop.vendor,0);
+ assert.equal(transfer.plan.bays[0].tray.loads[0].qty,25);
+ await tray.close();
+ const washin=await open(transfer.plan,transfer.state);
+ await washin.step(24000);
+ assert.equal((await washin.saved()).plan.shop.vendor,25);
+ await washin.step(32000);
+ const cart=await washin.saved();
+ assert.equal(cart.plan.shop.vendor,28);
+ assert.equal(cart.plan.shop.shipping.outsource.lots[0].cassettes[1][1],3);
+ await washin.step(150000);
+ const shipped=(await washin.saved()).plan.shop.shipping.outsource;
+ assert.equal(shipped.last.qty,28);assert.equal(shipped.boxes,1);
+ await washin.close();
+ console.log('PASS Swiss 24 / 25 pockets, resume at optical, 25 + 3 through wash and one carton');
  const shop=initial();
- shop.bays[1].target=2;
+ shop.bays[1].target=2;shop.bays[1].tray.size=1;
  const pins=await open(shop,{running:true,speed:4});
  await pins.step(5000);
  const {plan,state}=await pins.saved();
- const items=s=>s.phases.find(([id])=>id===shop.bays[1].id)[1].items;
- assert.deepEqual(items(state).map(a=>a.n),[1,2]);
- near(items(state)[0].t,10,'First pin at second release');
+ const items=p=>p.bays[1].tray.loads;
+ assert.deepEqual(items(plan).map(a=>a.n),[1,2]);
+ near(items(plan)[0].t,10,'First pin at second release');
  await pins.close();
  const resume=await open(plan,state);
  await resume.step(250);
- const resumed=items((await resume.saved()).state);
+ const resumed=items((await resume.saved()).plan);
  assert.equal(resumed.length,2);
  near(resumed[0].t,11,'Lead pin after reopening');
  near(resumed[1].t,1,'Following pin after reopening');
  await resume.step(1000);
- assert.deepEqual(items((await resume.saved()).state).map(a=>a.n),[2]);
+ assert.deepEqual(items((await resume.saved()).plan).map(a=>a.n),[2]);
  await resume.close();
  console.log('PASS two cutoffs at 4×, reload with both pallets, first handoff to packing');
  const p=sawLoadingFloor();

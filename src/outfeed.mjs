@@ -1,0 +1,9 @@
+// Seconds at 1×. A manual bin stays on the side shelf until its
+// operator has seated the last part and set it on the rollers.
+export const seatingSeconds=2.4,exchangeSeconds=3.45,returnSeconds=1.05;
+export const gripStart=1.11,gripEnd=1.80,pickupSlots=6;
+export const rackFull=m=>m.auto&&m.tray?.picks.length>=pickupSlots;
+export const shelfOffset=.627,rollerOffset=.566;
+export const binInHand=m=>!m.auto&&!!m.tray&&(
+  m.tray.settle>0||m.tray.loads.some(a=>a.size>1&&(a.waiting||a.t<exchangeSeconds))
+);

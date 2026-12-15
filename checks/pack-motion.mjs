@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {seatingSeconds} from '../src/trays.mjs';
+import {routePlan} from '../src/process-route.mjs';
 import {initial,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {advance,active} from '../src/ops.mjs';
@@ -66,7 +68,14 @@ for(const mode of modes){
  }
  assert.equal(tick(.05).pose,null);
  assert.equal(c.inspected,0);if(outside)assert.equal(m.done,0);
- const first=tick(.023);
+ let first=tick(.023);
+ if(outside){
+   // The packer cannot pick a Swiss part until its tray reaches the tote.
+   assert.equal(first.v,undefined);
+   const trip=routePlan(p,m,0).period+seatingSeconds;
+   assert.equal(tick(trip-.01).v,undefined);
+   first=tick(.01)
+ }
  assert.equal(first.v.ready,1);
  assert.equal(first.v.filled,0);
  assert.equal(c.inspected,Number(!outside));

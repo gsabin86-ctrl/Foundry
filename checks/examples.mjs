@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,sharedCrewFloor} from '../src/shops.mjs';
+import {emptyFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -20,6 +20,9 @@ function beforePickup(p,type,lead){
  advance(p,(item.pick-lead-r.time)/rigSeconds);
  if(r!==p.shop.freight.rig||r.time<item.start||r.time>=item.pick)throw Error('Check '+type+' pickup timing')
 }
+example(swissTrayFloor(),'Swiss trays');
+example(swissTrayFloor(false),'Swiss bins');
+example(swissTrayFloor(true,0),'Swiss sleeves');
 example(sharedCrewFloor(),'Shared crew');
 example(warehouseFloor(),'Blank reserve');
 example(packingFloor(),'Outside packing');
@@ -36,7 +39,7 @@ example(workpieceFloor(),'Workpiece library');
  // Wait for QC to release the last sleeve. Cutting time depends on the program.
  while((c.lots[0]?.ready??0)<100&&p.shop.minutes<360)advance(p,1/60);
  if(c.lots[0]?.filled!==99||c.lots[0].ready!==100)throw Error('Check packing demonstration');
- const resumed=readPlan(p);advance(resumed,2);
+ const resumed=readPlan(p);advance(resumed,10);
  const next=resumed.shop.shipping;
  if(next.slots[0]?.boxes[0]!==100||!next.lots[0]?.filled)throw Error('Check first carton transfer and restart');
  example(p,'First full carton')

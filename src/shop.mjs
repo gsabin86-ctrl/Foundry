@@ -1,3 +1,5 @@
+import {trayLayout} from './tray-layout.mjs';
+import {emptyTray} from './trays.mjs';
 import {machineSize,fitsMachine} from './sizes.mjs';
 import {drawing,minimumCycle} from './workpieces.mjs';
 import {commission} from './fluids.mjs';
@@ -109,6 +111,10 @@ export function insert(p,m,i){
  if(m.stock)stock.operator=m.stock.operator;
  const fresh={...m,spares:[],route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
   guard:'run',id:p.next++,stock,hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
+ if(m.kind==='swiss'){
+   const capacity=trayLayout(m).capacity;
+   fresh.tray=emptyTray(Math.min(capacity,m.tray?.size??capacity))
+ }
  delete fresh.headDoor;
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);
  if(p.shop.personnel)assignCrew(p);

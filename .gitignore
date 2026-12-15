@@ -26,6 +26,7 @@ checks/*
 !checks/finishing.mjs
 !checks/transfer.mjs
 !checks/conveyor.mjs
+!checks/swiss-trays.mjs
 !checks/examples.mjs
 !checks/fleet.mjs
 !checks/career.mjs
