@@ -498,7 +498,12 @@ body.walking #scene canvas{filter:none}
 #project svg:first-child{color:var(--blue);width:17px}
 #project.memoryOnly{border-color:var(--amber)}
 #shopList{display:grid;gap:8px;margin:16px 0 6px;max-height:45vh;overflow:auto;scrollbar-width:thin}
-.shopOptions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:17px 0 10px}
+.shopOptions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:17px 0 10px}
+@media(max-width:470px){
+ .shopOptions{grid-template-columns:1fr 1fr}
+ #resetDemo{grid-column:1/-1}
+}
+.demoTarget{overflow-wrap:anywhere}
 #modal .shopOptions button{margin:0;justify-content:center;width:auto;min-height:40px;padding:7px 9px}
 #modal .shopItem{color:var(--fg);width:100%;background:var(--tile);border:1px solid var(--bd);display:flex;gap:12px;text-align:left;padding:12px;justify-content:flex-start}
 #modal .shopItem:hover{background:var(--raised);border-color:var(--blue)}

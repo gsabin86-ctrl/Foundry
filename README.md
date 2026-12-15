@@ -1,8 +1,10 @@
-# Foundry · Revision AE
+# Foundry · Revision AF
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
+
+To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with five people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 

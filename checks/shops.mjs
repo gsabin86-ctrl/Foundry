@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {initial,readPlan,unit} from '../src/shop.mjs';
+import {startCareer} from '../src/career.mjs';
 import {advance} from '../src/ops.mjs';
 import {robotCell,gateHold} from '../src/handling.mjs';
 import {Shops,emptyFloor,shelfKey} from '../src/shops.mjs';
@@ -41,4 +42,48 @@ const q=emptyFloor(initial());assert.equal(readPlan(q).bays.length,0);assert.equ
 const blocked=new Shops({getItem:()=>null,setItem:()=>{throw Error('quota')}});
 assert.equal(blocked.save(initial(),{}),false);
 assert.equal(blocked.create(first),1);
-console.log('PASS · gate holds, open feeders, independent shops, legacy migration and collection backup')
+// Upgrade an older collection with a played demo and a different active shop.
+const prior=JSON.parse(store.get(shelfKey));delete prior.demoIndex;
+advance(prior.shops[0].plan,20);
+store.set(shelfKey,JSON.stringify(prior));
+b=new Shops(storage);
+const old=b.demo,custom=b.current;
+assert.equal(old,b.rows[0]);assert(old.plan.shop.minutes>0);
+old.history.push(initial());old.future.push(initial());
+b.resetDemo();
+assert.equal(b.current,b.demo);assert.equal(b.active,0);
+assert.equal(b.rows[1],custom);assert.equal(b.rows.length,2);
+assert.deepEqual(b.current.history,[old.plan]);assert.deepEqual(b.current.future,[]);
+assert.equal(b.current.plan.shop.processed,initial().shop.processed);
+assert.equal(b.current.plan.shop.minutes,0);
+assert.equal(b.current.plan.shop.personnel.workers.length,5);
+assert.equal(b.current.state.running,false);assert.equal(b.current.state.speed,1);
+assert.equal(b.current.state.tour,null);assert.equal(b.current.state.target,null);
+assert.equal(b.current.state.layers.flow,true);
+assert(b.save(b.current.plan,b.current.state));
+b=new Shops(storage);
+assert.equal(b.current,b.demo);assert.deepEqual(b.current.history,[]);
+assert.equal(b.current.state.running,false);
+const restored=b.demo;
+b.importData(b.exportData());
+assert.equal(b.demo,restored);assert.equal(b.rows.length,4);
+
+// Protect a renamed legacy floor or a career even if its title matches.
+// Once a dedicated demo exists, reuse it across restarts and imports.
+const career=emptyFloor(initial());assert(startCareer(career,'medium').ok);
+for(const plan of [{...initial(),name:'My first floor'},career]){
+ store.set(shelfKey,JSON.stringify({active:0,shops:[{plan}]}));
+ b=new Shops(storage);
+ assert.equal(b.demo,null);
+ const original=b.current;
+ b.resetDemo();
+ assert.equal(b.active,1);assert.equal(b.rows[0],original);
+ assert.notEqual(b.current.plan.name,original.plan.name);
+ assert.equal(b.current.history.length,0);
+ assert(b.save(b.current.plan,b.current.state));
+ b=new Shops(storage);assert.equal(b.demo,b.rows[1]);b.resetDemo();
+ assert.equal(b.rows.length,2);assert.equal(b.active,1);
+ assert.equal(b.rows[0].plan.name,plan.name);
+ assert.equal(b.rows[0].plan.shop.career.mode,plan.shop.career?.mode||'creative')
+}
+console.log('PASS · gate holds, independent shops, legacy migration, backups and isolated demo reset')

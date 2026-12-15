@@ -13,7 +13,7 @@ import {machineState} from './machine-state.mjs';
 import {cartStop} from './cart-path.mjs';
 import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,emptyFloor,cartFloor,plateFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
+import {Shops,cameraState,defaultDemo,emptyFloor,cartFloor,plateFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell,cellArms} from './handling.mjs';
@@ -321,31 +321,49 @@ function restoreShop(){
  }finally{restoring=false}
  playback();persist()
 }
-function switchShop(idx){
- if(!book.rows[idx]||idx===book.active)return;
+function leaveShop(){
  if(modal.open)modal.close();
  if(view.walk||film?.active)mode(false);
- persist();endTour();document.body.classList.remove('drawer');
+ persist();endTour();document.body.classList.remove('drawer')
+}
+function switchShop(idx){
+ if(!book.rows[idx]||idx===book.active)return;
+ leaveShop();
  book.active=idx;restoreShop();toast(plan.name+' · '+(saveOK?'Active shop':'Session only'))
+}
+function confirmDemoReset(){
+ const demo=book.demo,start=defaultDemo(),s=start.shop;
+ const staged=s.shipping.slots.reduce((n,lot)=>n+(lot?.count||0),0);
+ pop(demo?'Reset demo?':'Open the default demo?',`
+  <p class="demoTarget">${demo?`This replaces the layout, hires and production progress in <strong>${esc(demo.plan.name)}</strong> with the original demo.`:'Foundry will open a fresh demo in a separate shop.'} Your other shops stay as they are.</p>
+  <div class="summary"><strong>${start.bays.length} machines · ${s.personnel.workers.length} people · ${staged} parts staged for shipping</strong><br>Day 1 · 00:00:00 · Paused at 1×</div>
+  ${demo?'<p>Use Undo before reloading to recover the previous demo.</p>':''}`,demo?'Reset demo':'Open demo',()=>{
+    // Save the outgoing floor before replacing the demo, even if already active.
+    leaveShop();
+    book.resetDemo(start);restoreShop();
+    toast(saveOK?'Demo ready · Press Play to start':'Demo ready · Session only')
+  })
 }
 function shopList(){
  persist();
  pop('My shops',`<div class="shopOptions">
   <button class="primary" id="newShop" type="button">${icon('Plus')} New shop</button>
-  <button class="lightBtn" id="copyShop" type="button">${icon('Copy')} Duplicate</button></div>
+  <button class="lightBtn" id="copyShop" type="button">${icon('Copy')} Duplicate</button>
+  <button class="lightBtn" id="resetDemo" type="button">${icon('RotateCcw')} ${book.demo?'Reset demo':'Open demo'}</button></div>
   <p>${saveOK?'Switch shops to resume where you left off. Only the active shop runs.':'Session only. Use Save shop for each layout before leaving.'}</p>
   <div id="shopList">${book.rows.map(({plan:q},i)=>{
    const here=book.active===i;
    const total=q.bays.length,robots=q.bays.reduce((n,m)=>n+cellArms(m),0);
    return `<button class="shopItem ${here?'here':''}" type="button" data-shop="${i}" ${here?'aria-current="true"':''}>
     <span class="shopGlyph">${icon('Factory')}</span>
-    <span class="shopMeta"><b>${esc(q.name)}</b><small>${fmt(q.depth*q.width)} ft² · ${total} machine${total===1?'':'s'} · ${robots} cell robot${robots===1?'':'s'}</small><small>${modeName(q)} · ${clock(q.shop)} · ${fmt(q.shop.processed-q.shop.hold)} good</small></span>
+    <span class="shopMeta"><b>${esc(q.name)}</b><small>${fmt(q.depth*q.width)} ft² · ${total} machine${total===1?'':'s'} · ${robots} cell robot${robots===1?'':'s'}</small><small>${book.rows[i]===book.demo?'Demo':modeName(q)} · ${clock(q.shop)} · ${fmt(q.shop.processed-q.shop.hold)} good</small></span>
     ${here?'<span class="percent">Active</span>':icon('ChevronRight')}</button>`
   }).join('')}</div>
   <div class="shopButtons"><button type="button" id="editFloor" class="subtle">${icon('Settings2')} Rename or resize</button>
   <button type="button" id="saveAll" class="subtle">${icon('Download')} Save all shops</button></div>
   <p>${saveOK?'Saved in this browser. ':''}Save shop exports the active layout. Opening a file adds a separate shop.</p>`,'Done');
  click('newShop',()=>createShop(false));click('copyShop',()=>createShop(true));
+ click('resetDemo',confirmDemoReset);
  click('editFloor',dimension);
  click('saveAll',()=>{persist();download(book.exportData(),'Foundry shops');modal.close();toast('Exported '+book.rows.length+' shops')});
  all('[data-shop]').forEach(el=>el.onclick=()=>{const idx=Number(el.dataset.shop);if(idx===book.active)modal.close();else switchShop(idx)})
@@ -361,11 +379,11 @@ function createShop(copy,mode='creative'){
  const drafts={};
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
-   const next=presets[floor]?clone(drafts[floor]??=presets[floor]()):initial();
+   const next=presets[floor]?clone(drafts[floor]??=presets[floor]()):floor==='example'?defaultDemo():initial();
    if(floor==='empty'){
      emptyFloor(next);next.shop.transport='cart';
      if(mode==='creative')onePerson(next)
-   }else if(floor==='example')taskRoster(next);
+   }
    next.width=+$('newWidth').value;next.depth=+$('newDepth').value;next.grow=$('newGrow').checked;
    next.minDepth=next.depth;
    Object.assign(next.shop,{phase3:+$('newAmps').value,phase1:+$('newSingle').value,drops:+$('newDrops').value,truck:'staffed'});
@@ -511,7 +529,7 @@ function dimension(reason){
  <p>Remove an open bay on the floor. Auto-expand trims 20 ft per removal down to 40 ft. Fixed footprints keep the free space unmarked. Each bay reserves 20 ft of depth, plus a 20 ft strip for utilities and shipping. Width changes space outside the two main routes. Choose 80–200 ft wide and 40–420 ft deep.</p>
  <label class="check"><input type="checkbox" id="empty">Start empty with these dimensions</label>
  ${report(plan).slots>plan.bays.length?'<button type="button" class="lightBtn" id="trimBays">− Remove all open bays</button>':''}
- <button type="button" id="demo" class="subtle">${icon('RotateCcw')} Restore example shop</button>`,'Apply layout',()=>{
+ <button type="button" id="demo" class="subtle">${icon('RotateCcw')} ${book.demo?'Reset demo':'Open demo'}</button>`,'Apply layout',()=>{
    const name=validateShopName($('name'),book.active);if(!name)return false
    const next={...plan,name,width:+$('width').value,depth:+$('depth').value,grow:$('grow').checked};
    if(next.depth!==plan.depth||next.grow!==plan.grow){next.retired=0;next.minDepth=next.depth}
@@ -528,7 +546,7 @@ function dimension(reason){
  };
  for(const id of ['width','depth','empty'])$(id).oninput=update;
  if($('trimBays'))click('trimBays',()=>{modal.close();clearBays(true)});
- update();click('demo',()=>{const example=initial();taskRoster(example);example.name=plan.name;change(example,null,true);modal.close();document.body.classList.remove('drawer');toast('Example restored · Undo to return')})
+ update();click('demo',confirmDemoReset)
 }
 function help(){
  pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to append it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>

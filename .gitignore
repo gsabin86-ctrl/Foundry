@@ -59,6 +59,7 @@ checks/*
 !checks/people-floor.mjs
 !checks/staffing-ui.mjs
 !checks/workspace.mjs
+!checks/demo-reset.mjs
 !checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs

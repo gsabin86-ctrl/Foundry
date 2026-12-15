@@ -1,4 +1,4 @@
-import {onePerson,newWorker} from './task-catalog.mjs';
+import {onePerson,newWorker,taskRoster} from './task-catalog.mjs';
 import {readPhases,laneFor} from './conveyor.mjs';
 import {switchTransport,cartCapacity} from './carts.mjs';
 import {qcDefaults} from './qc.mjs';
@@ -263,6 +263,12 @@ function restoreLocal(raw){
  });
  return same?demoCrew(p):p
 }
+// A new browser and an explicit reset get the same floor and timed shift.
+export function defaultDemo(){
+ const plan=initial();
+ taskRoster(plan);
+ return plan
+}
 // Use one local write per save to keep the active index and its shop in sync.
 // The undo/redo stacks are session-only and never shared between projects.
 export class Shops{
@@ -272,19 +278,40 @@ export class Shops{
      const book=JSON.parse(storage.getItem(shelfKey));
      if(book?.shops?.length&&Array.isArray(book.shops)){
        this.rows=book.shops.map(q=>entry(restoreLocal(q.plan),cameraState(q.state)));
-       this.active=Number.isInteger(book.active)&&this.rows[book.active]?book.active:0
+       this.active=Number.isInteger(book.active)&&this.rows[book.active]?book.active:0;
+       if(Number.isInteger(book.demoIndex))this.demoIndex=book.demoIndex
      }
    }catch{this.recovery=true}
    if(!this.rows.length){
      for(const key of ['foundry-nightshift-layout-v6','foundry-shipping-layout-v6']){
        try{const prev=storage.getItem(key);if(prev){this.rows.push(entry(readPlan(JSON.parse(prev))));break}}catch{}
      }
-     if(!this.rows.length)this.rows.push(entry(initial()))
+     if(!this.rows.length)this.rows.push(entry(defaultDemo()))
    }
+   // Shops are append-only. Only the original first row can be the demo
+   // in a pre-marker save. Never nominate a duplicate or an imported shop.
+   this.demoIndex??=this.rows[0].plan.name==='Main workshop'?0:-1;
+   if(!this.demo)this.demoIndex=-1
  }
  get current(){return this.rows[this.active]}
+ get demo(){
+   const row=this.rows[this.demoIndex];
+   return row&&(row.plan.shop.career?.mode||'creative')==='creative'?row:null
+ }
+ resetDemo(plan=defaultDemo()){
+   const old=this.demo,fresh=entry(plan,cameraState({running:false}));
+   if(old){
+     plan.name=old.plan.name;
+     fresh.history.push(old.plan)
+   }else{
+     plan.name=this.unique(plan.name);
+     this.demoIndex=this.rows.length
+   }
+   this.rows[this.demoIndex]=fresh;
+   this.active=this.demoIndex
+ }
  exportData(){
-   return {format:'foundry-shops-v1',active:this.active,shops:this.rows.map(({state,plan})=>({plan,state}))}
+   return {format:'foundry-shops-v1',active:this.active,demoIndex:this.demoIndex,shops:this.rows.map(({state,plan})=>({plan,state}))}
  }
  importData(raw){
    if(raw?.format!=='foundry-shops-v1')return this.create(raw,{phases:raw?.phases});
