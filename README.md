@@ -1,16 +1,16 @@
-# Foundry · Revision S
+# Foundry · Revision T
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-![A machinist watching a mill, a Swiss guide bushing, a finishing cut and a flatbed pickup](Workshop%20preview.png)
+![Swiss headstock door open, an end mill roughing, Y2 back tools and a sorter carrying a carton](Workshop%20preview.png)
 
 ## Watch an operator through a complete cycle
 
 Open **Cycles → VM-03 · Operator · Full cycle**, then choose **Watch operator**. The camera stays in the aisle as the operator carries a blank to the vise, closes the doors, starts the cycle and steps over to the window. Use **Follow part** to return to the moving camera. **Unload** jumps to the end of the cut. **Watch robot** gives the same fixed view at automated mills.
 
-A mill's loading and unloading sequence takes about 30.5 seconds in total. Extra program time goes into machining. At 1× the operator walks the same route at the same pace on a 225-second cycle and a 15-minute cycle. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
+A mill's loading and unloading sequence takes about 30.5 seconds in total. At 1× the operator walks the same route at the same pace on a 78-second cycle and a 15-minute cycle. If you extend a work order past its calculated time, the machine waits at datum after machining. The full-cycle viewer can continue downstream past the end of the machine cycle to show where the part goes.
 
 ## Choose a machine size
 
@@ -27,9 +27,22 @@ Mill travel references come from the Haas [VF range comparison](https://legacy-a
 
 ## Read a cutting cycle
 
-**Watch cycle → Cutaway** shows the current operation, tool, feed in mm/min during engagement and spindle speed in rpm. Use the chapter buttons to compare rough stock against the final contour. Turning programs leave material for the finish insert. Mills step down through successive levels and leave 0.35 mm for the floor finish.
+Select **VM-03 → Watch cycle → Cutaway** on the example line. Use **Rapid**, **Rough**, **Finish** and **Drill** to compare operations. The cutaway covers the machine program. **Full cycle** includes loading, unloading and the rest of the route. The 1× clock is the same in both views.
 
-The program adds cutting time from path length and feed to the time for positioning, tool changes and handling. Changing alloy can change the minimum cycle in the work order. Opening an older save raises shorter cycles to the new minimum while preserving their completion fraction. For example, the titanium AS-121 bushing now takes 99 seconds. The rates are illustrative and unsuitable for programming a real machine.
+- **Rapid** shows the current speed of the fastest linear axis and its limit in inches per minute. Long moves reach the limit. Short moves brake earlier. B/C indexing has a separate angular speed.
+- **Rough** shows the actual tool, spindle rpm, programmed feed, axial depth per pass, width and estimated removal in cubic inches per minute. Slotting uses the full cutter width. The model accounts for entry and the overlap as a channel closes.
+- **Finish** takes the last 0.35 mm off the floor. **Drill** shows the drill feed and depth on Z. Turning feeds remain in mm/min.
+
+The AM-304 in 6061 starts with a 12 mm three-flute end mill at 8,100 rpm. The first 4.65 mm pass runs at 73.47 ipm, about 6.35 in³/min at full engagement. With handling, the VF-2 class completes one plate in 78 seconds. Different materials, tools, drawings and machine sizes can change the minimum. Older saved mills using the previous default time adopt the new program at the same fraction complete. Longer custom times are retained.
+
+| Mill class | Simulated XYZ rapid | Reference |
+| --- | ---: | --- |
+| VF-1 through VF-4 | 1,000 ipm | [Haas VF-2](https://legacy-aem.haascnc.com/mx/machines/vertical-mills/vf-series/models/small/vf-2.html) and [VF-4](https://legacy-aem.haascnc.com/content/haascnc/en/machines/vertical-mills/vf-series/models/medium/vf-4.html) |
+| VF-5 | 710 ipm | [Haas VF-5/40](https://legacy-aem.haascnc.com/content/haascnc/en/machines/vertical-mills/vf-series/models/medium/vf-5-40.html) |
+| VF-6 | 600 ipm | [Haas VF-6/40](https://www.haascnc.com/machines/vertical-mills/vf-series/models/large/vf-6-40.html) |
+| UMC-500 through UMC-1000 | 900 ipm | [Haas UMC-750](https://legacy-aem.haascnc.com/content/haascnc/en/machines/vertical-mills/universal-machine/models/umc-750.html) |
+
+Feed estimates use the [Harvey Performance milling equations](https://www.harveyperformance.com/in-the-loupe/speeds-and-feeds-101/) and interpolate slotting chip loads from the [H45AL-3](https://harveyperformance.widen.net/content/m7m2yi6qcz/pdf/SF_H45AL-3.pdf?u=d9orjt) and [HSV-4](https://harveyperformance.widen.net/content/zqprvdikb6/pdf/SF_HSV-4.pdf?u=d9orjt) tables. Drilling draws on the [Titan general-purpose carbide drill chart](https://harveyperformance.widen.net/content/dwbivm76w5/pdf/Titan_SF_GeneralPurposeDrills.pdf?u=d9orjt). The game assumes 4 m/s² linear acceleration, a common 8,100 rpm spindle limit and simplified entry, indexing and finish passes. These values are for simulation only.
 
 At the vendor flatbed the driver stops outside the trailer. The forks enter at deck height and lift the stock before withdrawing. On outbound visits the driver uses extending forks to reach the load, then retracts before turning. Older saved trips preserve their pickup and placement status.
 
@@ -45,6 +58,8 @@ At **1×**, one second in the shop takes one real second. The bottom-left clock 
 ## Walk up to a Swiss machine
 
 Select a Swiss lathe and choose **Walk here** to start at the window. The enclosure is 2.28 m tall, with a larger opening, two interior lights and higher controls. The cutting axis stays aligned with the bar magazine. The production screen now sits higher on the north wall. Select the good-part count in Build for a close-up.
+
+On a Swiss work order, choose **Open headstock door**. In Walk you can tap the physical door or use the nearby button. Opening the door holds that cell. Close it and choose **Restart after service**. An open door or pending restart is saved with the shop. To see the Z1 slide moving behind the cover, use **Watch cycle → Exterior → Open headstock door**. Preview controls leave the live door and work order alone.
 
 ## Trace power and air
 
@@ -159,6 +174,14 @@ The default cycle is 26 shop seconds for one piece, closure and transfer. Each a
 
 **Shipping** tracks up to 12 cartons per pallet. The payload includes parts, one tare per carton and one pallet tare. Sales use piece counts. Auto pickup responds to the staging threshold, a full staging area or a finished lot. Earlier saves keep their sealed cartons. New settings apply to the next box.
 
+## Sort sealed cartons by lot
+
+Open **Shipping → Lot staging**. Existing shops start on **Automatic**. Choose **Manual · one sorter**, set an hourly rate and assign the position. **Apply & view** takes you to the conveyor stop. **Staff & costs** also lets you fill or vacate the position. Packing and staging are separate jobs.
+
+One worker takes one sealed carton at a time to the pallet reserved for that work order and lot. The next sealed carton waits at its packing station. If the sorter is absent, a carton can reach the stop and wait there. A carried carton finishes its manual transfer before a switch to automatic handling. Staging counts increase when the carton lands on the pallet. **Auto pickup** controls dispatch of the truck independently.
+
+Try **My shops → New shop → Creative → Hand sorting · 2 lots**. Enter 200 A and press **Play**. Two mills have finished eight pieces each. Watch four cartons of four go to S01 and S02. The sorter starts at $23/hr and the belt moves at 0.65 m/s. Both are simulation assumptions.
+
 ## Feed the shared saw
 
 **Receiving** shows missing 12-foot lengths after accounting for the rack, outstanding orders, reserved remnants, cut blanks, forklift transfers and stock at the machine. Order missing lengths there. Sawing waits for put-away. Each completed cut adds one blank to the outfeed. A remnant stays with its work order.
@@ -185,7 +208,7 @@ Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open
 | Back work | Z2 pulls clear, X2 crosses, and the independent Y2 post indexes a 90° countersink. Z2 feeds the rotating bushing onto the tool to cut a 0.4 mm rear bore chamfer. |
 | Eject | X2 moves toward the operator and the subspindle drops the part into the receptacle feeding the conveyor. |
 
-The two front holders face the material from the X1/Y1 gang. They share the slide with the OD insert and parting blade. The independent back-working tools sit on the operator side.
+The two front holders face the material from the X1/Y1 gang. They share the slide with the OD insert and parting blade. The left-fed Swiss keeps the independent back-working bank low against the operator side of the casting. Its four upper stations sit parallel to the guide on the same horizontal centerline. On the bushing, Y2 raises the lower row 12.5 mm as X2 moves the subspindle across. The bank returns after Z2 clears. The [Star ECAS-20](https://starcnc.com/product/ecas-20/) provides a reference for independent backworking. Foundry uses a generic eight-position bank.
 
 This is a generic Swiss layout with simplified mounts and enlarged cutting geometry. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 
@@ -312,7 +335,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, the operator and service views, cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs` and `node checks/building.mjs` after building. The tests exercise size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, camera, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
 

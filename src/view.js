@@ -7,11 +7,11 @@ import {frameBarTrip,updateBlanks,closeBlanks,watchBlanks} from './blank-watch.j
 import {placeTools,showTools,closeTools,toolMotion} from './tool-stations.js';
 import {qcActive} from './qc.mjs';
 import {gateZ} from './quality.js';
-import {stagingPads,packingCount,outsourceActive} from './shipping.mjs';
+import {stagingPads,packingCount,outsourceActive,manualStaging} from './shipping.mjs';
 import {fleet,sackYard} from './freight.mjs';
 function footprint(p){
  const f=p.shop.freight;
- return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p)].join('|')
+ return [p.width,f.binSlots.join(','),f.pads,sackYard(p),qcActive(p),stagingPads(p),packingCount(p),outsourceActive(p),manualStaging(p.shop.shipping)].join('|')
 }
 import {attendants} from './attend.js';
 import {track} from './tracking.js';
@@ -139,7 +139,16 @@ export class View{
   });
   this.canvas.addEventListener('pointerup',e=>{
    if(this.study){this.study.drag=null;return}
-   const d=this.drag;this.drag=null;if(!d||this.walk||pinch.size>1||d.dist>5||d.pan)return;
+   const d=this.drag;this.drag=null;if(!d||pinch.size>1||d.dist>5||d.pan)return;
+   if(this.walk){
+     const engine=this.nearHead();
+     if(engine){
+       const r=this.canvas.getBoundingClientRect();
+       this.ray.setFromCamera(new T.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),this.player);
+       if(this.ray.intersectObject(engine.cover.hatch.hinge,true).length)this.onHead(engine.m.id)
+     }
+     return
+   }
    this.onSelect(this.pick(e.clientX,e.clientY))
   });
   this.canvas.addEventListener('lostpointercapture',e=>{pinch.delete(e.pointerId);this.drag=null;if(this.study)this.study.drag=null});
@@ -321,7 +330,7 @@ export class View{
    closeBlanks(this);
    const shot=!fit&&selected==null&&this.toolShot;
    closeTools(this);
-   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.engines=new Map();this.tenders=new Map();this.delta=0;
+   this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.delta=0;
    this.hits=[];this.walls=[];this.sim=[];this.shifts=[];
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -376,7 +385,14 @@ export class View{
     const cover=cell(b,m),cut=roundStock(m)?turning(m):milling(m);
     cut.root.position.set(mx,0,z);add(cut.root);
     cut.root.traverse(o=>o.castShadow=false);
-    const engine={cover,cut};
+    const engine={cover,cut,m};
+    if(cover.hatch){
+      engine.doorX=mx+cover.hatch.hinge.position.x;
+      engine.doorZ=z+cover.hatch.hinge.position.z;
+      engine.opening=Number(m.headDoor==='open');
+      this.doors.push(engine);
+      this.poseDoor(engine,engine.opening)
+    }
     this.engines.set(m.id,engine);
     this.sim.push(()=>cover.signal.set(machineState(p.shop,m).state));
     if(roundStock(m))this.sim.push(()=>{
@@ -462,7 +478,13 @@ export class View{
    this.frameArea((west+east)/2,.98,-this.D/2+3.055,Math.max((east-west)*1.16,9.48*this.width/this.height),.779,.236)
  }
  drumView(){this.frameArea(drums.x-.72,1.049,-this.D/2+pitch/2,Math.max(5.88,4.93*this.width/this.height),.616,-1.019)}
- dockView(){this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)}
+ dockView(rows=stagingPads(this.plan)){
+   if(manualStaging(this.plan.shop.shipping)){
+     const span=1.96*(rows-1);
+     this.frameArea(this.W/2+2.35,.8,-this.D/2+6.734+span/2-2.1,
+       Math.max(5.85+.66*span,(4.2+.93*span)*this.width/this.height),.73,.95)
+   }else this.frameArea(this.W/2+5.786,1.03,-this.D/2+8.39,Math.max(18.986,15.85*this.width/this.height),.73,.486)
+ }
  qualityView(){
    const full=qcActive(this.plan);
    this.frameArea(full?3.53:4.89,1.33,packZ(this.plan)+gateZ+.36,Math.max(full?7.56:4.75,4.89*this.width/this.height),.888,0)
@@ -522,6 +544,30 @@ export class View{
     this.canvas.focus({preventScroll:true})
    }
  }
+ nearHead(){
+   const {x,z}=this.player.position;
+   return this.doors.find(e=>z>e.doorZ&&Math.hypot(x-e.doorX-e.cover.hatch.reach/2,z-e.doorZ)<2.05)
+ }
+ doorClear(e,x,z){
+   // Keep the player clear of the swinging leaf, including its handle.
+   const h=e.cover.hatch,dx=x-e.doorX,dz=z-e.doorZ;
+   if(dz<-.18)return true;
+   if(e.opening>0&&e.opening<1)return Math.hypot(dx,dz)>h.reach+.21;
+   const s=Math.sin(-h.hinge.rotation.y),c=Math.cos(h.hinge.rotation.y);
+   const along=clamp(dx*c+dz*s,0,h.reach);
+   return Math.hypot(dx-c*along,dz-s*along)>.21
+ }
+ poseDoor(e,u){
+   e.cover.hatch.set(u);
+   e.cut.partition.cover.visible=u===0;
+   this.renderer.shadowMap.needsUpdate=true
+ }
+ moveDoor(e,u,dt,goal){
+   if(u===goal)return u;
+   u+=clamp(goal-u,-dt/1.05,dt/1.05);
+   this.poseDoor(e,u);
+   return u
+ }
  move(dt){
   const k=this.held,axis=(a,b)=>Number(!!k[a])-Number(!!k[b]);
   this.look+=axis('ArrowLeft','ArrowRight')*dt*1.94;
@@ -529,7 +575,7 @@ export class View{
   const g=dt*(k.ShiftLeft||k.ShiftRight?5.4:2.56)/Math.max(1,Math.hypot(a,b));
   const dx=g*(a*Math.cos(this.look)-b*Math.sin(this.look)),dz=-g*(a*Math.sin(this.look)+b*Math.cos(this.look));
   const d=-this.D/2+6.734,edge=-this.W/2;
-  const p=this.player.position,free=(x,z)=>((Math.abs(x)<this.W/2-.361&&Math.abs(z)<this.D/2-.399)||(x>-edge+.19&&x<-edge+13.22&&z-d>-14.425&&z-d<16.54)||(x>edge-15&&x<-edge+5&&z-d<-8.114&&z-d>-11.8)||(x<edge-1&&x>edge-10&&z-d<-7.891&&z-d>-10)||(x<=edge+.38&&x>=edge-.74&&Math.abs(z-d)<1.112)||(x<edge-.732&&x>edge-outer+.315&&z-d<17&&z-d>(x<edge-11.2?-14.71:-8.16)))&&!this.walls.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
+  const p=this.player.position,free=(x,z)=>((Math.abs(x)<this.W/2-.361&&Math.abs(z)<this.D/2-.399)||(x>-edge+.19&&x<-edge+13.22&&z-d>-14.425&&z-d<16.54)||(x>edge-15&&x<-edge+5&&z-d<-8.114&&z-d>-11.8)||(x<edge-1&&x>edge-10&&z-d<-7.891&&z-d>-10)||(x<=edge+.38&&x>=edge-.74&&Math.abs(z-d)<1.112)||(x<edge-.732&&x>edge-outer+.315&&z-d<17&&z-d>(x<edge-11.2?-14.71:-8.16)))&&this.doors.every(e=>!e.opening||this.doorClear(e,x,z))&&!this.walls.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
   if(free(p.x+dx,p.z))p.x+=dx;
   if(free(p.x,p.z+dz))p.z+=dz;
   this.feedback(p.x,p.z,this.look)
@@ -546,11 +592,22 @@ export class View{
   v.home=()=>Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
   v.home();
   const access=document.getElementById('cycleHead');
-  access.hidden=!robot&&!(machine&&engine.cut.partition);
-  const alternate=robot?m.auto?'Watch robot':'Watch operator':'View headstock';
+  // A preview can inspect a running slide. Its cover position never
+  // changes the live service hold or the floor's hinge position.
+  const showDoor=enclosure&&engine.cover.hatch;
+  access.hidden=!robot&&!((machine||enclosure)&&engine.cut.partition);
+  if(engine.cover.hatch&&(machine||enclosure)){
+    v.opening=0;
+    this.poseDoor(engine,0)
+  }
+  const alternate=robot?m.auto?'Watch robot':'Watch operator':showDoor?'Open headstock door':'View headstock';
   access.textContent=alternate;
   access.onclick=()=>{
     v.service=!v.service;
+    if(showDoor){
+      access.textContent=v.service?'Close headstock door':alternate;
+      v.frameKey=null;return
+    }
     if(!robot)engine.cut.partition.cover.visible=!v.service;
     access.textContent=v.service?robot?'Follow part':'Back to cutting area':alternate;
     v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
@@ -593,7 +650,7 @@ export class View{
   this.study=null;this.clock=null;
   this.roof.visible=this.walk;this.roof.endWall.visible=true;
   document.getElementById('cycleHead').onclick=null;
-  if(v.engine.cut.partition)v.engine.cut.partition.cover.visible=true;
+  if(v.engine.cover.hatch)this.poseDoor(v.engine,v.engine.opening);
   v.engine.cover.visible=true;
   for(const o of v.hidden||[])o.visible=true;
   if(v.engine.attendant)v.engine.attendant.root.visible=true;
@@ -612,7 +669,8 @@ export class View{
   const v=this.study,c=this.closeCamera;
   if(v.playing)v.phase=(v.phase+dt*v.speed/v.duration)%1;
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
-  const frameKey=[phase,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
+  if(v.enclosure&&engine.cover.hatch)v.opening=this.moveDoor(engine,v.opening,dt,Number(!!v.service));
+  const frameKey=[phase,v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
@@ -658,7 +716,7 @@ export class View{
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();
-  this.renderer.shadowMap.needsUpdate=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
+  this.renderer.shadowMap.needsUpdate||=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
   this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:inside?.48:v.robot?1.372:.876)
  }
  render(t){
@@ -669,6 +727,7 @@ export class View{
   const dt=Math.min(elapsed,.087);
   if(!this.world)return;
   if(this.study){this.renderStudy(elapsed);requestAnimationFrame(time=>this.render(time));return}
+  for(const e of this.doors)e.opening=this.moveDoor(e,e.opening,elapsed,Number(e.m.headDoor==='open'));
   this.packSample?.(dt);
   toolMotion(this,dt);
   if(this.walk){this.taskLight.intensity=0;this.move(dt)}

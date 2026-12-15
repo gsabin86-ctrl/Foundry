@@ -199,6 +199,50 @@ function decal(b,x,y,z){
  for(let j=0;j<4;j++)b.box(x-(j===3?.014:0),y+.003-j*.011,z+.003,j===3?.088:.114,.004,.002,rubber)
 }
 
+// The complete Z1 leaf turns around the knuckles by the feeder. All the
+// skin, gasket, latch and return flanges travel with it, including the
+// inner surface visible from the machine side of an open door.
+function headstockLeaf(frame,Parts,left,width,y,h,f){
+ const leaf=new Parts(),x=left+width/2,z=f+.078,pin=left+.026;
+ for(const s of sides){
+   frame.fold(x+s*(width/2-.026),y,f-.002,.05,h,.119,iron);
+   frame.fold(x,y+s*(h/2-.024),f-.002,width-.082,.047,.119,iron);
+   leaf.fold(x+s*(width/2-.046),y,f+.036,.022,h-.065,.049,steel);
+   leaf.fold(x,y+s*(h/2-.046),f+.036,width-.075,.021,.049,steel);
+   const hy=y+s*(h/2-.174);
+   frame.fold(left+.017,hy,f+.061,.031,.12,.035,iron);
+   leaf.fold(pin+.035,hy,z+.006,.071,.069,.015,steel);
+   frame.tube(pin,hy,z,.019,.145,black);
+   leaf.tube(pin,hy,z,.031,.072,steel);
+   for(const k of sides){
+     frame.tube(pin,hy+k*.054,z,.029,.031,silver);
+     fastener(leaf,pin+.034+k*.014,hy,z+.014,.009)
+   }
+ }
+ leaf.fold(x,y,f+.051,width-.022,h-.032,.024,rubber);
+ leaf.fold(x,y,f+.069,width-.016,h-.02,.023,white);
+ leaf.fold(x,y,f+.036,width-.109,h-.113,.018,silver);
+ for(const k of sides){
+   leaf.fold(x,y+k*.269,f+.021,width-.15,.025,.017,iron);
+   for(const s of sides)leaf.tube(x+s*(width/2-.101),y+k*.269,f+.011,.013,.009,steel,'z')
+ }
+ leaf.sign('Z1    /    HEADSTOCK',x,y-.296,f+.082,width-.195,.06,'#273540','');
+ const latch=left+width-.089;
+ leaf.soft(latch,y,f+.083,.061,.216,.018,rubber);
+ for(const dy of [-.074,.074])leaf.tube(latch,y+dy,f+.106,.026,.06,steel,'z');
+ leaf.soft(latch,y,f+.137,.033,.184,.033,black);
+ leaf.tube(latch,y-.129,f+.093,.032,.026,steel,'z');
+ leaf.fold(latch+.02,y-.129,f+.015,.072,.019,.018,iron);
+ slot(leaf,x,.762,f+.083,width-.161,5);
+ decal(leaf,x,y+h/2-.174,f+.083);
+ const panel=leaf.done(),hinge=new T.Group();
+ hinge.name='Z1 service door';hinge.position.set(pin,0,z);
+ panel.position.set(-pin,0,-z);hinge.add(panel);frame.root.add(hinge);
+ return {hinge,reach:width-.03,set(u){
+   hinge.rotation.y=-1.83*u*u*(3-2*u)
+ }}
+}
+
 export function cabinet(b,m,Parts){
  const {w,d,h,color,code,label}=installed(m),right=w/2,left=-right,f=d/2;
  const swiss=m.kind==='swiss',turn=m.kind==='turn',five=m.kind==='five',mill=!turn&&!swiss;
@@ -271,6 +315,7 @@ export function cabinet(b,m,Parts){
  const start=left+lip,end=right-side,mid=(start+end)/2;
  const H=top-.675,Y=.675+H/2;
  for(const [x,size] of [[left+lip/2,lip],[right-side/2,side]]){
+   if(swiss&&x<0)continue;
    front.fold(x,Y,f+.012,size-.005,H,.078,white);
    for(const a of sides)for(const v of sides)fastener(front,x+a*(size/2-.034),Y+v*(H/2-.029),f+.053,.014)
  }
@@ -279,19 +324,9 @@ export function cabinet(b,m,Parts){
    front.fold(left+.332,Y,f+.062,.493,.637,.021,0xd1d7db);
    slot(front,left+.33,Y-.253,f+.076,.363,7);
    front.soft(left+.508,Y+.132,f+.092,.023,.172,.051,carbon)
- }else if(swiss){
-   // The main door opens onto the guide bushing. Access the Z1 slide
-   // through a separate opaque panel at the bar feeder end.
-   const cx=left+lip*.5;
-   front.fold(cx,Y,f+.058,lip-.038,H-.042,.017,rubber);
-   front.fold(cx,Y,f+.072,lip-.05,H-.056,.019,white);
-   front.sign('Z1    /    HEADSTOCK',cx,Y-.296,f+.084,lip-.195,.06,'#273540','');
-   for(const dy of [-.437,.437])front.fold(left+.05,Y+dy,f+.086,.03,.158,.029,steel);
-   front.soft(start-.085,Y,f+.096,.051,.197,.033,black);
-   front.tube(start-.085,Y+.033,f+.118,.021,.02,steel,'z');
-   slot(front,cx,.762,f+.084,lip-.161,5)
- }else slot(front,left+lip/2,.736,f+.053,lip-.061,5);
- decal(front,left+lip/2,top-.174,f+.061);
+ }else if(!swiss)slot(front,left+lip/2,.736,f+.053,lip-.061,5);
+ if(!swiss)decal(front,left+lip/2,top-.174,f+.061);
+ const hatch=swiss?headstockLeaf(front,Parts,left,lip,Y,H,f):null;
  const twin=mill,doors=[];
  for(let i=0;i<(twin?2:1);i++){
    const width=(end-start)/(twin?2:1);
@@ -328,7 +363,7 @@ export function cabinet(b,m,Parts){
  }
  const signal=tower(front,right-.132,h,0);
  const cover=front.done();
- cover.signal=signal;
+ cover.signal=signal;cover.hatch=hatch;
  cover.open=value=>doors.forEach((o,i)=>o.position.x=(i?1:-1)*.58*value);
  cover.position.set(b.dx,0,b.dz);b.root.add(cover);
  return cover

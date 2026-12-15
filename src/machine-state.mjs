@@ -9,6 +9,7 @@ import {roundStock} from './drive.mjs';
 // Re-evaluate the actual machine each time, even when shop time is paused.
 const signal=(state,reason)=>Object.freeze({state,reason});
 const running=signal('production','Running'),unattended=signal('production','Lights out');
+const service=signal('alarm','Headstock door open');
 const open=signal('alarm','Gate open'),reset=signal('alarm','Restart needed');
 const mismatch=signal('alarm','Change stock · new lot'),coolant=signal('alarm','Coolant needed');
 const full=signal('alarm','Hopper full');
@@ -21,6 +22,7 @@ const feeder=signal('idle','Waiting for bar loading'),tray=signal('idle','Waitin
 export function machineState(s,m){
  // A top-off or delivery does not interrupt a cycle with usable stock.
  if(active(s,m))return onShift(s)?running:unattended;
+ if(m.kind==='swiss'&&m.headDoor==='open')return service;
  if(gateHold(m))return m.guard==='open'?open:reset;
  if(!stockFits(m))return mismatch;
  if(dry(m))return coolant;

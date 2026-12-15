@@ -1,6 +1,7 @@
 import {cartonSeat} from './carton-fit.mjs';
 import {ft,out,pitch} from './shop.mjs';
 import {packingCount,padZ,boxCount,sendAt,outsourceActive} from './shipping.mjs';
+import {sortX,stopZ,palletX,palletBase} from './sort-motion.mjs';
 
 // Local +Z is the operator side of the desk. Keep the first row on the
 // near side of the shipping belt, then use the opposite edge of that belt.
@@ -55,18 +56,38 @@ export function packingBelts(p){
  ]
 }
 
-export function cartonPath(p,index,pad){
+export function cartonPath(p,index,pad,manual=false){
  const {x,z,yaw,overflow}=packingSpot(p,index),Z=packZ(p);
  const start=overflow?[x,z-.21]:[x+(yaw?-.21:.21),z];
  const path=overflow?[start,[returnX,start[1]],[returnX,Z+turnZ],[out,Z+turnZ],[out,Z]]:
    [start,[start[0],Z]];
- const elbow=p.width*ft/2+1.086,staging=Z+3.686+padZ(pad);
+ const elbow=p.width*ft/2+sortX,staging=Z+3.686+padZ(pad);
+ if(manual)return [...path,[elbow,Z],[elbow,Z+3.686+stopZ]];
  return [...path,[elbow,Z],[elbow,staging],[elbow+1.752,staging]]
+}
+// The shared sort bench receives one sealed carton at 0.65 m/s.
+const speed=.65;
+export function sortTravel(p,index){
+ const points=cartonPath(p,index,0,true);
+ return points.slice(1).reduce((d,[x,z],i)=>d+Math.hypot(x-points[i][0],z-points[i][1]),0)/speed
 }
 
 // A compact transfer head lifts from the conveyor and sets the carton
 // down in its own pallet column. X and Z are offsets from the staging pad.
 export const pickupAt=.71;
+export function setSorting(c,manual,assigned,wage){
+ const t=c.sorter.trip;
+ if(!manual&&t){
+   if(t.time<=t.belt){
+     // Both routes use the same belt up to the manual stop. A carton
+     // waiting for staff can continue directly to the selected gantry.
+     const v=c.lots.find(v=>v.pad===t.pad);
+     v.close=sendAt+(1-sendAt)*pickupAt*t.time/(t.belt+(padZ(t.pad)-stopZ)/speed);
+     c.sorter.trip=null
+   }else assigned=true // Retain the outgoing clerk until the walk ends.
+ }
+ Object.assign(c.sorter,{manual,assigned,wage})
+}
 const blend=(a,b,u)=>a+(b-a)*u;
 function stroke(t,a,b){
  const u=Math.max(0,Math.min(1,(t-a)/(b-a)));
@@ -77,9 +98,9 @@ export function palletStroke(a,v){
  const [dx,base,dz]=cartonSeat(a,boxCount(a));
  const rise=stroke(u,.758,.799),shift=stroke(u,.799,.876);
  const down=stroke(u,.876,.94),clear=stroke(u,.94,.968),home=stroke(u,.968,1);
- const x=blend(1.086,2.86+dx,shift),z=dz*shift;
- const y=.94+.29*rise+(.055+base-1.23)*down;
+ const x=blend(sortX,palletX+dx,shift),z=dz*shift;
+ const y=.94+.29*rise+(palletBase+base-1.23)*down;
  const upper=y+(v?(v.open.height+17)/1000:0);
  const approach=stroke(u,.61,.7),engage=stroke(u,pickupAt,.758)*(1-clear);
- return {x,y,z,railX:blend(1.086,x,1-home),railZ:blend(-.595,z,approach*(1-home)),tip:blend(1.659,upper,engage)}
+ return {x,y,z,railX:blend(sortX,x,1-home),railZ:blend(-.595,z,approach*(1-home)),tip:blend(1.659,upper,engage)}
 }

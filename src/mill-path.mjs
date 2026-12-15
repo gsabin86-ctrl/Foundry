@@ -1,11 +1,10 @@
 // Program X/Y describe the drawing, in mm, with Y away from the operator.
 // Scene +Y is up. The stock and tool train are magnified together 2:1.
-import {timeCuts,materialRate} from './cut-time.mjs';
+import {millScale,cutData,flutes,rapidLimit,traverse,removal} from './mill-rates.mjs';
 import {handlingSeconds} from './transfer.mjs';
-export const millScale=.002;
+export {millScale};
 const rad=Math.PI/180,tau=Math.PI*2,park=112.5,pivot=79;
 const clamp=x=>Math.max(0,Math.min(1,x));
-function ease(v){v=clamp(v);return v*v*(3-2*v)}
 const lerp=(x,y,t)=>x+(y-x)*t;
 const centers=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]];
 function ellipse(x,y,rx,ry=rx,c=0){
@@ -81,7 +80,10 @@ const recipes={
  ]
 };
 export function millFeatures(m){return recipes[m.kind][m.job??0]}
-export const millTools=m=>millFeatures(m).tools;
+export function millTools(m){
+ const [end,drill]=millFeatures(m).tools;
+ return [end.replace('carbide',flutes(m)+'-flute carbide'),drill]
+}
 
 // Resolve machine X/Y/Z after B and C rotate the part about the actual
 // pivot. The spindle remains vertical. Positive Z is above the flat blank.
@@ -92,81 +94,91 @@ function frame(c){
  return {X:rx*Math.cos(b)-pivot*Math.sin(b),Y:ry,
     Z:pivot*(Math.cos(b)-1)+rx*Math.sin(b),B,C}
 }
-// Rough full-width slots in depth steps, retaining a thin floor for the
-// last cut. A straight slot returns above the work, while a closed contour
-// can step down at the same XY position. All interpolated cutting moves
-// run at constant path speed. Only clear rapid moves use the ease curve.
+// Compile the actual block times. The spindle starts during the first
+// positioning move. Every engagement begins at full spindle speed, and
+// the spindle stops at an integral turn before the changer takes over.
 function timeline(m){
- const {paths,holes}=millFeatures(m),grade=materialRate(m);
- const blocks=[];
- let done=0,at={X:0,Y:0,Z:park,B:0,C:0},tool=0;
+ const {paths,holes}=millFeatures(m),speeds=cutData(m,paths[0],holes[0]);
+ const blocks=[],motors=[],rapidIPM=rapidLimit(m);
+ let clock=0,done=0,at={X:0,Y:0,Z:park,B:0,C:0},tool=0;
  const move=(seconds,target,stage,params={})=>{
+   if(seconds<=0)return;
    const to={...at,...target};
-   blocks.push({seconds,from:at,to,stage,tool,done,...params});
+   blocks.push({seconds,start:clock,end:clock+=seconds,from:at,to,stage,tool,done,...params});
    at=to
  };
  const rapid=(target,stage,params={})=>{
-   // Limit even an eased rapid to 150 mm/s or 90 degrees/s on rotary axes.
-   const time=Math.max(.45,...Object.keys(target).map(k=>Math.abs(target[k]-at[k])/('BC'.includes(k)?60:100)));
-   move(time,target,stage,params)
+   const motion=traverse(at,{...at,...target},rapidIPM);
+   move(motion.seconds,target,stage,{motion,...params})
  };
+ const feed=(target,stage,rate,length,params)=>{
+   move(length*60/rate,target,stage,{rate,length,...params})
+ };
+ const start=rpm=>motors.push({start:clock,rpm,ramp:.18+rpm/7100});
  const exchange=()=>{
-   move(3.8,{Z:park},'Exchange tool',{exchange:true});tool=1-tool
+   const motor=motors[tool],turns=(clock-motor.start)*motor.rpm/60;
+   motor.stop=motor.start+Math.ceil(turns)*60/motor.rpm+motor.ramp;
+   move(motor.stop-clock,{},'Orient spindle');
+   move(2.8,{},'Exchange tool',{exchange:true});tool=1-tool
  };
- const rpm=Math.round(3400*grade),drillRpm=Math.round(1780*grade);
+ const approach=(z,rate,info)=>{
+   // End G00 in air. The last millimetre into the stock is a feed move.
+   rapid({Z:z+1},'Approach stock',info);
+   const motor=motors[tool];
+   move(motor.start+motor.ramp-clock,{},'Spindle up to speed',info);
+   feed({Z:z},'Feed to entry',rate,1,info)
+ };
+ start(speeds.rpm);
  for(const [i,c] of paths.entries()){
    const pos=frame(c),slot=c.type==='slot',count=c.levels.length;
    for(const [pass,depth] of c.levels.entries()){
      const finish=pass===count-1,previous=pass?c.levels[pass-1]:0;
-     const info={op:i,pass,finish,rpm};
+     const info={op:i,pass,finish},step=depth-previous;
      if(!pass||slot){
-       rapid({...pos,Z:pass||i?20:38},'Position table',info);
-       rapid({Z:-previous},'Approach stock',info)
+       rapid({...pos,Z:pass||i?20:38},'Position table',{...info,chapter:!pass&&!i?'Rapid':null});
+       approach(-previous,speeds.plunge,info)
      }
-     move(0,{Z:-depth},finish?'Enter floor allowance':'Step down',{...info,
-        plunge:true,length:depth-previous,rate:78*grade});
+     feed({Z:-depth},finish?'Enter floor allowance':'Step down',speeds.plunge,step,{...info,plunge:true});
      const [X,Y]=c.trace(1);
      const label=(finish?'Finish ':'Rough ')+(slot?'slot':c.type==='pocket'?'recess':'channel');
-     move(0,{X,Y},label+(finish?' floor':' · '+(pass+1)+'/'+(count-1)),{...info,
-       chapter:i===0&&(finish||!pass)?finish?'Finish':'Rough':null,
-       mill:true,length:c.length,rate:(finish?285:425)*grade});
+     feed({X,Y},label+(finish?' floor':' · '+(pass+1)+'/'+(count-1)),
+       finish?speeds.finish:speeds.rough,c.length,{...info,mill:true,docMM:step,
+       chapter:i===0&&(finish||!pass)?finish?'Finish':'Rough':null});
      if(!finish&&slot)rapid({Z:20},'Clear slot',{...info,swept:true})
    }
    done++;
    rapid({Z:i===paths.length-1?park:20},'Retract spindle')
  }
  exchange();
+ start(speeds.drillRpm);
  for(const [i,c] of holes.entries()){
    const pos=frame(c),j=paths.length+i;
    const index=pos.B!==at.B||pos.C!==at.C;
    const entry=c.diameter*.5*Math.abs(Math.tan(pos.B*rad));
    rapid({...pos,Z:park},index?'Index trunnion':'Position table');
-   rapid({Z:pos.Z+entry},'Approach stock');
-   move(0,{Z:pos.Z-c.depth},c.angle?'Drill inclined hole':'Drill blind hole',
-     {op:j,plunge:true,length:c.depth+entry,rate:147*grade,rpm:drillRpm,chapter:i===0?'Drill':null});
+   approach(pos.Z+entry,speeds.drill);
+   feed({Z:pos.Z-c.depth},c.angle?'Drill inclined hole':'Drill blind hole',
+     speeds.drill,c.depth+entry,{op:j,plunge:true,chapter:i===0?'Drill':null});
    done++;
    rapid({Z:park},'Retract spindle')
  }
  exchange();
  rapid({X:0,Y:0,Z:park,B:0,C:0},'Return to datum');
- const target=(m.kind==='five'?[360,305,400]:[225,215,250])[m.job??0];
- const duration=timeCuts(blocks,Math.max(target,m.cycle||0),handlingSeconds)-handlingSeconds;
+ // Whole-second rounding and extra time requested on an order are spent
+ // parked at datum. No scaling of cutter, changer, rapid or tending times.
+ const duration=Math.max(Math.ceil(clock+handlingSeconds),m.cycle||0)-handlingSeconds;
+ const dwell=duration-clock;
+ move(dwell,{},'At datum',{chapter:dwell>=1?'Dwell':null});
  const [first,last]=blocks.filter(b=>b.exchange);
- // Ramp to a whole turn across each tool window so the holder keys line
- // up at the changer. Ramps occur entirely in air, clear of the material.
- const motor=(start,stop,rpm)=>{
-   const ramp=.4,turns=Math.round((stop-start-ramp)*rpm/60);
-   return {start,stop,ramp,rpm:60*turns/(stop-start-ramp)}
- };
- return {blocks,duration,first,last,motors:[motor(0,first.start,rpm),motor(first.end,last.start,drillRpm)]}
+ return {blocks,duration,first,last,motors,rapidIPM,tools:millTools(m)}
 }
 for(const recipe of Object.values(recipes).flat())for(const c of recipe.paths){
- const rough=c.depth-.35,count=Math.max(1,Math.ceil(rough/(.36*c.diameter)));
+ const rough=c.depth-.35,count=Math.max(1,Math.ceil(rough/(.5*c.diameter)));
  c.levels=Array.from({length:count},(_,i)=>rough*(i+1)/count).concat(c.depth)
 }
 const programs=new Map();
 export function millProgram(m){
- const key=[m.kind,m.job??0,m.material,m.cycle].join('/');
+ const key=[m.kind,m.size,m.job??0,m.material,m.cycle].join('/');
  if(!programs.has(key)){
    if(programs.size>128)programs.clear();
    programs.set(key,timeline(m))
@@ -186,11 +198,12 @@ function spindle({start,stop,ramp,rpm},t){
 export function millPose(phase,m=false){
  if(typeof m==='boolean')m={kind:m?'five':'mill',job:0};
  const spec=millFeatures(m),five=m.kind==='five',u=clamp(phase);
- const {blocks,duration,motors,last}=millProgram(m),time=u*duration;
+ const {blocks,duration,motors,last,tools,rapidIPM}=millProgram(m),time=u*duration;
  const s=blocks.find(q=>time<=q.end)||blocks.at(-1);
- const t=clamp((time-s.start)/s.seconds),mix=s.rate?t:ease(t);
+ const elapsed=time-s.start,t=clamp(elapsed/s.seconds),rapid=!!s.motion;
+ const mix=rapid?s.motion.linear.at(elapsed):t,tilt=rapid?s.motion.rotary.at(elapsed):t;
  const axes={};
- for(const a of five?['X','Y','Z','B','C']:['X','Y','Z'])axes[a]=lerp(s.from[a],s.to[a],mix);
+ for(const a of five?['X','Y','Z','B','C']:['X','Y','Z'])axes[a]=lerp(s.from[a],s.to[a],'BC'.includes(a)?tilt:mix);
  const c=spec.cuts[s.op];
  if(s.mill)[axes.X,axes.Y]=c.trace(t);
  const toolIndex=s.exchange&&t>.5?1-s.tool:s.tool;
@@ -198,9 +211,13 @@ export function millPose(phase,m=false){
  const {spin,rpm}=spindle(motors[toolIndex],time);
  const {X,Y,Z,B,C}=axes;
  const depth=c?.levels?clamp(-Z/c.depth):s.plunge?mix:0;
+ const feedRate=s.rate||0;
  return {axes,table:[-X*millScale,0,Y*millScale],tip:Z*millScale,tilt:five?-B*rad:0,rotate:five?C*rad:0,
-   tool:spec.tools[toolIndex],toolIndex,spin,contact,stage:s.stage,progress:clamp(time/last.start),
+   tool:tools[toolIndex],toolIndex,spin,contact,stage:s.stage,progress:clamp(time/last.start),
    surface:c?frame(c).Z*millScale:0,done:s.done,op:s.op,travel:s.mill?t:s.swept?1:0,depth,
    pass:s.pass,finish:s.finish,plunge:s.plunge?t:s.mill||s.swept?1:0,
-   rpm:Math.round(rpm),feedRate:contact?s.rate:0,exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
+   rpm:Math.round(rpm),feedRate,rapid,rapidIPM,ipm:(rapid?s.motion.linear.speed(elapsed)*60:feedRate)/25.4,
+   rotaryDps:rapid?s.motion.rotary.speed(elapsed):0,
+   docMM:s.docMM||0,widthMM:s.mill?c.diameter:0,mrr:contact?removal(c,s,t):0,
+   exchange:s.exchange?t:null,returning:s.exchange&&s.tool===1}
 }

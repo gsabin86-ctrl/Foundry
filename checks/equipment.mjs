@@ -20,7 +20,7 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV S');
+ assert.equal(await el('#revision').innerText(),'REV T');
  assert.equal(await el('#machines select option').count(),17);
  await pick('#size-swiss','sl8');await hit('[data-add=swiss]');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
@@ -43,21 +43,49 @@ try{
  for(const name of ['Rough ID','Finish ID','Rough OD','Finish OD']){
    await chapter(name);assert.match(await el('#cycleTool').textContent(),/mm\/min.*rpm/i)
  }
+ await chapter('Back work');assert.equal(await el('#axisY2').innerText(),'12.50');
  const stamp=await el('#cycleStamp').textContent();
  await hit('#cycleHead');await frame();
  assert.equal(await el('#cycleStamp').textContent(),stamp);
- await hit('#cycleClose');
+ const choose=label=>el('#cycleModes button').filter({hasText:label}).click();
+ await choose('Exterior');await hit('#cycleHead');await frame();
+ assert.equal(await el('#cycleHead').innerText(),'Close headstock door');
+ assert.equal(await el('#cycleStamp').textContent(),stamp);
+ await hit('#cycleHead');await hit('#cycleClose');
+ await hit('#serviceDoor');assert.equal(find(await read(),id).headDoor,'open');
+ await hit('#visit');await hit('#walkDoor');
+ assert.equal(find(await read(),id).headDoor,'reset');
+ await page.waitForTimeout(1150);
+ await hit('#walkDoor');assert.equal(find(await read(),id).headDoor,undefined);
+ await hit('#exit');
  await pick('#size-mill','vf6');await hit('[data-add=mill]');
  const mill=(await read()).bays.find(m=>m.size==='vf6');
  assert(mill);await hit('#showProcess');await hit('#cyclePlay');
  assert.equal(await el('#cycleHead').textContent(),'Watch operator');
  await hit('#cycleHead');await chapter('Cut');
  assert.equal(await el('#cycleHead').textContent(),'Follow part');
- await chapter('Unload');await hit('#cycleClose');
+ await chapter('Unload');await choose('Cutaway');await chapter('Rapid');
+ assert.match(await el('#cycleCut').innerText(),/Rapid 600 \/ 600 ipm/);
+ await chapter('Rough');assert.match(await el('#cycleCut').innerText(),/Feed .* ipm .*mm deep.*mm wide.*in³\/min/);
+ await chapter('Finish');assert.match(await el('#cycleCut').innerText(),/0\.35 mm deep/);
+ await hit('#cycleClose');
+ await hit('[data-system=shipping]');assert.equal(await el('#stageMode').inputValue(),'auto');
+ await pick('#stageMode','manual');await el('#stageWage').fill('31');await hit('#modalActions .primary');
+ await hit('[data-system=crew]');assert(await el('#sortHere').isChecked());
+ await el('#sortHere').uncheck();await hit('#modalActions .primary');
+ const sorter=(await read()).shop.shipping.sorter;
+ assert.deepEqual([sorter.manual,sorter.assigned,sorter.wage],[true,false,31]);
+ await hit('[data-system=shipping]');await el('#stageAssigned').check();await hit('#viewDock');
  await page.reload({waitUntil:'domcontentloaded'});await el('#toggle').waitFor();
  const restored=await read();
  assert.equal(find(restored,id).size,'sl38');assert.equal(find(restored,id).job,2);
  assert.equal(find(restored,mill.id).size,'vf6');
+ assert.deepEqual(restored.shop.shipping.sorter,{manual:true,assigned:true,wage:31,trip:null});
+ await hit('#project');await hit('#newShop');await pick('#startWith','sorting');
+ await el('#newAmps').fill('200');await hit('#modalActions .primary');
+ const demo=await read(),trip=demo.shop.shipping.sorter.trip;
+ assert.equal(trip.time,trip.belt);assert.equal(trip.pad,0);
+ assert.equal(await el('#toggle').getAttribute('aria-label'),'Resume motion');
  assert.deepEqual(errors,[]);
- console.log('PASS · 17 size choices, incompatible bar and short cycle blocked, ID/OD chapters and rates, service access, operator view and saved sizes')
+ console.log('PASS · size and stock limits, Y2 back work, service door and Walk, live rates and depth, attended staging and reload')
 }finally{await browser.close()}

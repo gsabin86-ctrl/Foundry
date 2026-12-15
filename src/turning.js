@@ -1,7 +1,7 @@
 import {ease} from './transfer.mjs';
 import {chapters} from './cut-time.mjs';
 import {swissPartition} from './swiss-enclosure.js';
-import {rearPost} from './rear-post.js';
+import {rearPost,rearOutlet} from './rear-post.js';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
@@ -56,10 +56,6 @@ function spindle(q){
    flange(b,-.18,.105,8,.68);
    b.tube(-.18,0,0,.165,.018,seal,'x');
    revolve(b,alloy,[[-.181,.083],[-.171,.081],[-.166,.075],[-.166,r+.004],[-.169,r],[-.184,r]],10,6,.068);
-   // Retainer and grease port on the fixed guide support.
-   b.tube(-.32,.127,.229,.038,.023,brass,'z');
-   b.tube(-.32,.127,.246,.031,.016,slate,'z');
-   b.tube(-.32,.127,.256,.023,.005,carbon,'z');
  }else{
    b.soft(-.961,-.074,0,.726,.82,.823,white);
    b.soft(-.683,-.009,.413,.131,.65,.034,steel);
@@ -202,8 +198,9 @@ function receiver(q){
  b.box(.51,-.226,0,.188,.05,.43,slate);
  b.box(.498,-.194,0,.205,.023,.419,steel);
  const saddle=new Parts();
- saddle.fold(.509,-.285,.146,.203,.049,.805,iron);
- for(const dx of [.446,.562]){
+ // Keep the bridge behind the chute even at the shortest pickup.
+ saddle.fold(.543,-.285,.146,.122,.049,.805,iron);
+ for(const dx of [.509,.575]){
    saddle.box(dx,-.256,.146,.04,.014,.79,steel);
    for(let i=0;i<13;i++)socket(saddle,dx,-.25,-.209+i*.06,.009,'y')
  }
@@ -478,7 +475,7 @@ function stock(q,color){
    work.rotation.x=a.detached&&q.swiss?a.subAngle:angle;work.rotation.z=-a.fall*.028;
    const follow=a.discharge;
    const y=q.swiss?-.326+q.radius-.047*follow:-(.333-q.radius*.88)-.047*follow;
-   const z=q.swiss?a.receiveZ+.018*a.fall+.146*follow:.033*a.fall+.24*follow;
+   const z=q.swiss?a.receiveZ+.018*a.fall+.125*follow:.033*a.fall+.24*follow;
    work.position.set(a.xTip,a.fall*a.fall*y,z);
    work.visible=!a.detached||follow<.995;
    const end=a.detached?a.end:a.xTip-q.length;
@@ -551,19 +548,21 @@ function bed(q){
  }
  // A profiled receiving pan under the sub-spindle or extending catcher.
  const span=q.swiss?q.length+.051:.369;
+ // Low lips clear the X2 carriage when Z2 returns to the casting.
+ const lip=q.swiss?.046:0;
  tray.box(0,-.358,.04,span,.022,.406,alloy,-.215);
- for(const a of [-1,1])tray.box(a*span/2,-.316,.04,.017,.11,.408,steel,-.215);
- tray.box(0,-.266,-.144,span,.123,.019,iron);
- tray.box(0,-.203,-.139,span+.018,.013,.032,steel);
+ for(const a of [-1,1])tray.box(a*span/2,-.316-lip/2,.04,.017,.11-lip,.408,steel,-.215);
+ tray.box(0,-.266-lip*.75,-.144,span,.123-lip*.75,.019,iron);
+ tray.box(0,-.203-lip*1.125,-.139,span+.018,.013,.032,steel);
  for(const dx of [-1,1]){
-   tray.box(dx*span*.5,-.261,.04,.024,.015,.415,alloy,-.215);
-   socket(tray,dx*(span*.5-.023),-.22,-.134,.013,'z');
+   tray.box(dx*span*.5,-.261-lip,.04,.024,.015,.415,alloy,-.215);
+   socket(tray,dx*(span*.5-.023),-.22-lip,-.134,.013,'z');
  }
- for(let k=0;k<10;k++)tray.box((k-4.5)*.022,-.271,-.133,.009,.067,.003,carbon);
+ for(let k=0;k<10;k++)tray.box((k-4.5)*span*.09,-.271-lip*.75,-.133,.009,.067,.003,carbon);
  tray.box(0,-.383,.265,span*.626,.041,.271,iron);
- for(let j=-3;j<=3;j++)tray.box(j*.034,-.356,.081,.011,.009,.256,iron,-.215);
+ for(let j=-3;j<=3;j++)tray.box(j*span*.122,-.356,.081,.011,.009,.256,iron,-.215);
  const pan=tray.done();pan.name='Parts chute';b.root.add(pan);
- if(q.swiss)pan.scale.z=.63;
+ if(q.swiss)pan.scale.z=.54;
  return {root:b.done(),update(a){
    pan.position.set(chute,q.swiss?.02:0,q.swiss?q.dropZ:.24*(1-a.catchZ)**2)
  }}
@@ -575,9 +574,9 @@ function spray(q,m){
  if(q.swiss){
    // The oil line is fixed to the guide support, clear of the gang.
    aim.set(q.base,0,0);
-   path=new T.CubicBezierCurve3(new v(-.296,.137,.241),new v(-.209,.169,.252),new v(-.189,.147,.161),new v(-.184,.096,.101));
-   b.tube(-.311,.137,.229,.047,.035,slate,'z');
-   b.tube(-.306,.137,.241,.04,.039,brass,'x')
+   path=new T.CubicBezierCurve3(new v(-.202,.211,.153),new v(-.158,.211,.158),new v(-.164,.147,.161),new v(-.184,.096,.101));
+   b.tube(-.238,.211,.153,.047,.017,slate,'x');
+   b.tube(-.216,.211,.153,.04,.032,brass,'x')
  }else{
    // Route around the largest swept radius of the turret during indexing,
    // then return to the active station just ahead of the tool faces.
@@ -636,9 +635,9 @@ function spray(q,m){
    if(backJet){
      backJet.visible=a.back&&running;
      if(backJet.visible){
-       const z=q.oppositeOffset;
-       direction.set(a.xTip-q.length-.146,q.bore-.026,.024);
-       backJet.position.set(.146,.026,z-.024).addScaledVector(direction,.5);
+       const {x,y,z}=rearOutlet;
+       direction.set(a.xTip-q.length-x,q.bore+a.backDepth-y,-z);
+       backJet.position.set(x,y,a.subY+z).addScaledVector(direction,.5);
        backJet.scale.y=direction.length();
        backJet.quaternion.setFromUnitVectors(up,direction.normalize())
      }
@@ -677,8 +676,10 @@ function swissCamera(q,phase){
  const od=ease(t,q.select.start,q.select.end)-ease(t,q.collect.start,q.part.start);
  const rear=ease(t,q.pull.start,q.cross.end)-ease(t,q.reset.start,q.reset.end);
  const eject=ease(t,q.open.start-.7,q.eject.end)-ease(t,q.reset.start,q.reset.end);
- return {inside:true,x:-.10-.017*od+.337*rear+.055*eject,z:.262*rear+.066*eject,
-   tilt:.069+.244*od-.11*rear,yaw:-.393+.076*od+.107*rear,height:.675-.204*od-.101*rear+.18*eject}
+ const near=q.rear?ease(t,q.rear.approach.start,q.rear.approach.end)-ease(t,q.rear.retract.start,q.rear.retract.end):0;
+ const target=q.rear?q.rearTool.z:q.dropZ;
+ return {inside:true,x:-.10-.017*od+.337*rear-.205*near+.055*eject,z:target*rear+(q.dropZ-target)*eject,
+   tilt:.069+.244*od-.11*rear,yaw:-.149-.06*od-.051*rear,height:.675-.204*od-.101*rear+.18*eject}
 }
 export function turning(m){
  const root=new T.Group(),q=turningSpec(m);
@@ -696,7 +697,7 @@ export function turning(m){
    frame.update(a);main.update(a,angle);sub?.update(a);rear?.update(a);tool.update(a);work.update(a,angle);coolant.update(a,seconds,running,phase);
    // Axis travels use the local machine origins. X1 reads diameter.
    const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
-     Y2:-.045*a.backLift/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
+     Y2:a.backY/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
    return {stage:a.stage,axes,contact:a.contact&&running,tool:a.tool,toolIndex:a.toolIndex,feedRate:running?a.feedRate:0,rpm:running?a.rpm:0}
  }
  update(0,0,false);

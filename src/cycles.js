@@ -6,7 +6,7 @@ const el=id=>document.getElementById(id);
 const orientation={
   mill:'X / Y table   ·   Z spindle',
   five:'X / Y slides   ·   Z spindle   ·   B / C trunnion',
-  swiss:'X1 / Y1 main gang   ·   Z1 sliding headstock',
+  swiss:'Z1 headstock   ·   X2 / Z2 sub   ·   Y2 back tools',
   turn:'Fixed headstock   ·   X / Z turret'
 };
 const instruments={direct:'Hand gauges',optical:'Optical comparator',cmm:'Bridge CMM'};
@@ -36,9 +36,21 @@ export function cycles(ctx){
    const r=result||{stage:v.phase>.5?'Release pallet':'Locate pallet'},g=el('cycleAction');
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
+   const mill=!!r.rapidIPM;
    const tool=el('cycleTool'),label=[r.tool||r.feature,
-     r.feedRate>0&&Math.round(r.feedRate)+' mm/min',
+     !mill&&r.feedRate>0&&Math.round(r.feedRate)+' mm/min',
      r.rpm>0&&Math.round(r.rpm)+' rpm'].filter(Boolean).join(' · ');
+   const cut=el('cycleCut');
+   const rate=!mill?'':r.rapid?[
+     (r.ipm>0||!r.rotaryDps)&&'Rapid '+Math.round(r.ipm)+' / '+r.rapidIPM+' ipm',
+     r.rotaryDps>0&&'Index '+fmt(r.rotaryDps)+'°/s'
+   ].filter(Boolean).join(' · '):r.feedRate>0?[
+     'Feed '+fmt(r.ipm)+' ipm',
+     r.widthMM>0&&fmt(r.docMM)+' mm deep × '+r.widthMM+' mm wide',
+     r.contact&&'≈ '+fmt(r.mrr)+' in³/min'
+   ].filter(Boolean).join(' · '):'Rapid limit '+r.rapidIPM+' ipm';
+   if(cut.textContent!==rate)cut.textContent=rate;
+   cut.hidden=!rate;
    if(tool.textContent!==label)tool.textContent=label;
    tool.hidden=!label;
    const probe=r.point?('Point '+r.point+' of '+r.total):'';

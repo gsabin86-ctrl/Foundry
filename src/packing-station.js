@@ -1,13 +1,15 @@
 import * as T from 'three';
 import {Parts,release} from './models.js';
-import {staffed} from './materials.mjs';
+import {staffed,onShift} from './materials.mjs';
 import {tag} from './shop.mjs';
 import {packingSpot,packingBelts,cartonPath,pickupAt,palletStroke,outsourcePath} from './pack-layout.mjs';
 import {ease,interpolate as mix} from './transfer.mjs';
 import {origin,center,pickX,releaseAt,packingMotion} from './pack-motion.mjs';
 import {packingActor} from './packing-actors.js';
 import {packingBox} from './packing-tray.js';
-import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot} from './shipping.mjs';
+import {packLanes,robotPacking,stationLot,lotCapacity,sendAt,cellName,outsourceActive,outsourceLot,manualStaging} from './shipping.mjs';
+import {sortPose,sortRoute,sortX,sortZ} from './sort-motion.mjs';
+import {doorZ} from './handling.mjs';
 
 const navy=0x192b3e,rail=0x4a6375,steel=0xa6b6c0,bright=0xd9e3e7,teal=0x009984,
   yellow=0xfba925,rubber=0x1f2b34,blue=0x1773cf,pi=Math.PI;
@@ -153,16 +155,29 @@ function dispatchPath(p,i,v){
      o.position.set(x+Math.max(0,d-(bend-z)),mix(origin,.906,ease(d,0,.33)),Math.min(bend,z+d))
    }
  }
- const pad=v.pad;
- const points=cartonPath(p,i,pad),a=p.shop.shipping.slots[pad];
+ const pad=v.pad,c=p.shop.shipping,manual=manualStaging(c);
+ const points=cartonPath(p,i,pad,manual),a=c.slots[pad];
  const yaw=packingSpot(p,i).yaw;
  const segments=[];let distance=0;
- for(let j=1;j<points.length-1;j++){
+ for(let j=1;j<points.length-Number(!manual);j++){
    const [x,z]=points[j-1],[tx,tz]=points[j],length=Math.hypot(tx-x,tz-z);
    segments.push({x,z,tx,tz,length,start:distance});distance+=length
  }
  return (o,u)=>{
-   if(u>=pickupAt){
+   if(manual){
+     const trip=c.sorter.trip;
+     // Keep other sealed cartons at their own bench until the shared
+     // outfeed is clear. A moving carton and the clerk share one pose.
+     if(trip?.pad===pad&&trip.time<sortRoute(trip).place){
+       const held=sortPose(trip).carton;
+       if(held){
+         o.position.set(p.width*.1524+held.x,held.y,doorZ(p)+held.z);
+         o.rotation.y=held.yaw;return
+       }
+       u=pickupAt*trip.time/trip.belt
+     }else u=0
+   }
+   if(!manual&&u>=pickupAt){
      const {x,y,z}=palletStroke(a,v);
      o.position.set(p.width*.1524+x,y,points.at(-1)[1]+z)
    }else{
@@ -215,7 +230,8 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      box.piece.position.set(...pick.piece);
      box.piece.visible=true
    }
-   show(v,n,cap,!run?'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
+   const waiting=!outside&&manualStaging(c)&&v?.close>=sendAt&&c.sorter.trip?.pad!==v.pad;
+   show(v,n,cap,!run?'NO OPERATOR':v?.close?!outside&&v.pad<0?'HOLD FOR LIFT':waiting?'SORT QUEUE':v.close>=sendAt?outside?'TO VENDOR':'TO STAGE '+cellName(v.pad):'SEALING':
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART')
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
@@ -224,6 +240,9 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
 }
 export function packingStations(p,scene,moving,wall,flag){
  const lanes=packLanes(p);
+ const s=p.shop,c=s.shipping;
+ if(manualStaging(c))flag(p.width*.1524+sortX,2.18,doorZ(p)+sortZ,'Lot sorter','shipping',
+   ()=>(!c.sorter.assigned||!onShift(s))&&(!!s.line.queue||!!c.sorter.trip||lanes.some(m=>m&&m.done<m.target)));
  if(outsourceActive(p))station(p,scene,moving,wall,flag,lanes,-1);
  for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack');
  for(let i=0;i<lanes.length;i++)station(p,scene,moving,wall,flag,lanes,i)

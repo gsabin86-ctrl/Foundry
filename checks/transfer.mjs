@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {tendAt,sites,loadTime,beltTime,depositTime,source,millTime,cycleSecond,handlingSeconds,inCycle} from '../src/transfer.mjs';
-import {millPose,millCutSeconds} from '../src/mill-path.mjs';
+import {minimumCycle} from '../src/workpieces.mjs';
+import {millPose,millCutSeconds,millScale} from '../src/mill-path.mjs';
+import {tableDatum} from '../src/transfer.mjs';
 import {seat,top} from '../src/probing.mjs';
 import {catalog,initial,mx,unit,insert} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
@@ -44,8 +46,22 @@ const noop=()=>{};
 for(const kind of ['mill','five'])for(const size of sizes[kind]){
  const p=initial(),m=p.bays.find(m=>m.kind===kind);
  Object.assign(m,{auto:false,size:size.id,route:[],outside:true});
+ m.cycle=minimumCycle(m);
  const duration=millCutSeconds(m);
  close(duration+handlingSeconds,m.cycle);
+ const stroke=(sites(m).vise[2]-tableDatum)/millScale;
+ const {rapidIPM}=millPose(0,m);
+ for(const [from,to] of [[4.67,6.59],[11.32,13.14],[22.79,24.5],[28.35,30.09]]){
+   let last=tendAt(m,from).table,peak=0;
+   for(let i=1;i<=Math.round((to-from)*100);i++){
+     const table=tendAt(m,from+i*.01).table;
+     peak=Math.max(peak,Math.abs(table-last)*stroke*6000/25.4);
+     assert(table>=0&&table<=1);
+     last=table
+   }
+   close(peak,rapidIPM);
+   close(Math.abs(tendAt(m,to).table-tendAt(m,from).table),1)
+ }
  const engine={cover:{open:noop},cut:{duration,update:(u,seconds)=>{
    close(seconds,u*engine.cut.duration);return {contact:false}
  }}};

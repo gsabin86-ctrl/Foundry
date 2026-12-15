@@ -1,10 +1,11 @@
-import {sites} from './transfer.mjs';
+import {sites,tableDatum} from './transfer.mjs';
 import {chapters} from './cut-time.mjs';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
 import {millPose,millProgram,millFeatures,millScale} from './mill-path.mjs';
+import {flutes} from './mill-rates.mjs';
 import {millStock} from './mill-stock.js';
 
 const graphite=0x202c35,rail=0x65737e,steel=0x91a0aa,bright=0xccd3d5,ink=0x10181e;
@@ -248,17 +249,18 @@ function fixture(five){
  return assembly
 }
 // Cross section of one tooth: cutting land, relieved flank and curved gullet.
-// The end mill carries four teeth. Each drill instead uses two deeper
+// The end mill carries three or four teeth. Drills use two deeper
 // flutes, and only the top-entry twist drill has a conical point.
-function cuttingEdges(diameter,drill,point){
- const teeth=drill?2:4,radius=diameter*.5*millScale,pointY=point*millScale;
+function cuttingEdges(diameter,drill,point,teeth){
+ const radius=diameter*.5*millScale,pointY=point*millScale;
+ const pitchScale=drill?1:4/teeth,helix=drill?.56:teeth===3?1:.68;
  const edge=drill?[[0,15],[.10,15],[.68,14.15],[.92,12.4],[1.19,8.5],[1.71,4.3],[2.04,4.15],[2.43,5.27],[2.91,9.56],[Math.PI,15]]:[[0,15],[.075,15],[.25,14.3],[.42,13.2],[.65,11.1],[.84,9.5],[1.04,8.9],[1.26,9],[1.45,10.3],[1.54,12.6],[Math.PI/2,15]];
  const points=[],index=[];
  for(let tooth=0;tooth<teeth;tooth++)for(let i=1;i<edge.length;i++){
    for(let j=0;j<=30;j++){
      const h=j*(drill?.062:.053)/30;
      for(const [a,r] of [edge[i-1],edge[i]]){
-       const angle=a+tooth*tau/teeth+h*(drill?.56:.68)/radius;
+       const angle=a*pitchScale+tooth*tau/teeth+h*helix/radius;
        const rr=radius*(r+(15-r)*Math.max(0,(j-26)/4))/15;
        const y=h+pointY*rr/radius*(1-j/30);
        points.push(Math.sin(angle)*rr,y,Math.cos(angle)*rr)
@@ -360,7 +362,7 @@ function spindle(five){
  hoses(b);
  return b.done()
 }
-function holder(profile){
+function holder(profile,teeth){
  const tool=new T.Group();
  const drill=profile.type==='hole',d=profile.diameter*millScale;
  // Drive dogs and tool flange turn with the spindle. Hold the cutter by
@@ -379,13 +381,14 @@ function holder(profile){
  tool.add(collet.done());
  const cutter=material(drill?0x90b6cb:0xe6b05e,.8,.215);
  cutter.side=T.DoubleSide;
- mesh(tool,cuttingEdges(profile.diameter,drill,profile.point||0),cutter);
+ mesh(tool,cuttingEdges(profile.diameter,drill,profile.point||0,teeth),cutter);
  return tool
 }
 // A two-pocket double-arm changer. Both holders are gripped at the
 // flange, lowered clear of the gauge line, interchanged and reseated.
 // Tool lengths share the same offset so the Z reference is continuous.
-function tooling(station,spec,top){
+function tooling(station,m,top){
+ const spec=millFeatures(m);
  const home=.225,reach=.297;
  const bay=new Parts(),arm=new Parts();
  for(const d of [-1,1]){
@@ -411,7 +414,7 @@ function tooling(station,spec,top){
  bay.box(-reach*1.5,.477,-.264,reach,.111,.471,rail);
  arm.tube(0,0,0,.103,.044,graphite);arm.tube(0,-.022,0,.082,.007,steel);
  for(let j=0;j<8;j++)arm.tube(.032*Math.sin(j*tau/8),-.026,.032*Math.cos(j*tau/8),.011,.005,ink);
- const housing=bay.done(),swing=arm.done(),tools=[holder(spec.paths[0]),holder(spec.holes[0])];
+ const housing=bay.done(),swing=arm.done(),tools=[holder(spec.paths[0],flutes(m)),holder(spec.holes[0],2)];
  station.add(housing,swing,...tools);
  housing.position.y=top+home;
  const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
@@ -451,6 +454,9 @@ function spray(root,color){
    mist.visible=pose.contact;
    if(!mist.visible)return;
    mist.position.y=pose.tip;
+   // Keep the coolant running through the skim, with fewer chips leaving
+   // the cutter as the remaining section of stock gets smaller.
+   chips.count=Math.min(84,Math.round(22*Math.sqrt(pose.mrr)));
    for(const [i,obj] of [misting,chips].entries()){
      for(let j=0;j<obj.count;j++){
        const f=(t*(2.3+(j%8)*.18)+j*.61371)%1;
@@ -478,13 +484,13 @@ export function milling(m){
  const root=new T.Group(),station=new T.Group(),pivot=new T.Group(),rotor=new T.Group();
  const color=metals[m.material].metal;
  const [frame,saddle,table,extend]=mount(five,color);
- root.add(station);station.position.set(-.133,0,.024);station.add(frame,saddle);saddle.add(table);table.add(pivot);pivot.add(rotor);
+ root.add(station);station.position.set(-.133,0,tableDatum);station.add(frame,saddle);saddle.add(table);table.add(pivot);pivot.add(rotor);
  const vise=fixture(five),dock=sites(m).vise;
  pivot.position.y=base;rotor.add(vise);
  const blank=new T.Group();blank.position.y=.158;rotor.add(blank);
  if(five)pivot.add(cradle());
  const stock=millStock(blank,m,color);
- const head=spindle(five),tools=tooling(station,millFeatures(m),base+.158);station.add(head);
+ const head=spindle(five),tools=tooling(station,m,base+.158);station.add(head);
  const liquid=new T.Group();station.add(liquid);liquid.position.y=base+.158;
  const flood=spray(liquid,color);
  root.traverse(o=>{o.castShadow=false});
@@ -503,7 +509,7 @@ export function milling(m){
    blank.visible=inVise||a.held;
    blank.rotation.y=inVise?0:a.yaw||0;
    vise.clamp(a?a.clamped:1);
-   saddle.position.z=pose.table[2]+(a?a.table*(dock[2]-.024):0);table.position.x=pose.table[0];
+   saddle.position.z=pose.table[2]+(a?a.table*(dock[2]-tableDatum):0);table.position.x=pose.table[0];
    pivot.rotation.z=pose.tilt;rotor.rotation.y=pose.rotate;
    head.position.y=base+.158+pose.tip;extend(pose.tip);
    tools(pose);stock(pose);

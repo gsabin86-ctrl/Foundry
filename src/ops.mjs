@@ -1,6 +1,6 @@
 import {machineSize} from './sizes.mjs';
 import {readTooling,cribLoad} from './tooling.mjs';
-import {stockFits,jobs,getJob,minimumCycle} from './workpieces.mjs';
+import {stockFits,jobs,getJob,retime} from './workpieces.mjs';
 import {sawCycle} from './saw.mjs';
 export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
@@ -47,9 +47,15 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {...(spec.travel?{timedMill:true}:{}),guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
+// Revision S used fixed sheet times per drawing and alloy. Upgrade those
+// defaults just once. Preserve longer cycles deliberately set by a player.
+const sheetTimes={
+ mill:[[225,257,225,313],[215,215,215,251],[250,250,250,293]],
+ five:[[360,360,360,360],[305,305,305,305],[400,400,400,400]]
+};
 export function withOps(raw,target,n,flag){
  const legacy=raw.version===1;
  if(!legacy&&![2,3,4,5,6,7].includes(raw.version))throw Error('Unknown shop format');
@@ -97,9 +103,13 @@ export function withOps(raw,target,n,flag){
    if(!['open','reset','run'].includes(m.guard))bad();
    m.seconds=v.seconds;m.fluid=v.fluid;
    if(m.phase===2||m.held>m.done||m.done>m.target||m.seconds>=m.cycle)bad();
-   // Keep fractional progress for legacy jobs that skipped roughing.
-   const minimum=minimumCycle(m);
-   if(m.cycle<minimum){m.seconds=m.seconds/m.cycle*minimum;m.cycle=minimum}
+   const oldTime=sheetTimes[m.kind]?.[m.job][m.material];
+   if(oldTime)m.timedMill=true;
+   retime(m,v.timedMill!==true&&m.cycle===oldTime);
+   if(m.kind==='swiss'&&v.headDoor!=null){
+     if(!['open','reset'].includes(v.headDoor))bad();
+     m.headDoor=v.headDoor
+   }
  });
  readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);

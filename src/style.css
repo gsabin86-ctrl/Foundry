@@ -148,6 +148,8 @@ dialog summary{cursor:pointer;font-weight:600;color:#32465b}
 dialog a{color:var(--blue)}
 #drawer,#closePanel{display:none}
 #walking>*{position:absolute;user-select:none;touch-action:none}
+#walkDoor{left:20px;top:74px;max-width:calc(100% - 200px);padding:10px 14px;color:var(--text);font-size:13px}
+@media(max-width:620px){#walkDoor{top:142px;left:12px;max-width:calc(100% - 24px)}}
 #exit{top:20px;left:20px;padding:10px 14px}
 #map{top:20px;right:20px;width:145px;height:145px;box-shadow:var(--shadow);border-radius:9px}
 .walkHelp{bottom:20px;left:50%;transform:translateX(-50%);padding:12px 18px;gap:19px;color:#fff;background:#102137da;border-radius:10px;font-size:13px;white-space:nowrap;pointer-events:none}
@@ -529,7 +531,7 @@ body.studying #stage{background:#121b23}
 #cycleUI #cycleClose{padding:0 15px;height:46px}
 .cycleTools,.cyclePicker{padding:5px;gap:2px}
 .cyclePicker select{width:clamp(222px,23vw,344px);font-size:14px;background:#1a2a36;color:#eef6fb;min-height:34px;border:1px solid #364955;padding:5px 8px;text-align:center}
-.cycleCaption{position:absolute;left:var(--edge);top:calc(62px + var(--edge));display:grid;gap:4px;padding:10px 14px;background:#09141cdc;border-radius:8px;border-left:3px solid var(--cycle);box-shadow:0 4px 20px #030b1433}
+.cycleCaption{max-width:calc(100% - 2 * var(--edge));overflow-wrap:anywhere;font-variant-numeric:tabular-nums;position:absolute;left:var(--edge);top:calc(62px + var(--edge));display:grid;gap:4px;padding:10px 14px;background:#09141cdc;border-radius:8px;border-left:3px solid var(--cycle);box-shadow:0 4px 20px #030b1433}
 .cycleCaption b{font-size:14px}.cycleCaption span,.cycleTip{font-size:12px;color:#b4c9d5}
 .cycleConsole{position:absolute;bottom:var(--edge);left:50%;transform:translateX(-50%);padding:14px 18px 11px;width:min(800px,calc(100% - 2 * var(--edge)))}
 .cycleReadout{line-height:1.5}.cycleReadout>div:first-child{flex:1}
@@ -650,6 +652,8 @@ input[readonly]{opacity:.72;cursor:default}
 .drawing svg{display:block;width:100%;margin:6px 0;background:linear-gradient(#7db1cb14 1px,transparent 1px),linear-gradient(90deg,#7db1cb14 1px,transparent 1px);background-size:13px 13px}
 .drawing text{fill:#d7f0ff;font-size:10px}
 .drawing figcaption{font-size:11px;color:#b5d4ea}
+#cycleCut{font-size:12px;color:#d5e4f1}
+.cycleCaption:has(#cycleCut:not([hidden])){width:425px}
 #cycleTool{color:#78e8d3;font-weight:650}
 #modal .qcHero .yardActions{grid-template-columns:repeat(3,1fr);margin:0}
 .climatePanel{margin:14px 0;border:1px solid var(--line);padding:14px;border-radius:10px;background:var(--pale);font-size:13px}

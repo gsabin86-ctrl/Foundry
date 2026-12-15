@@ -24,6 +24,12 @@ function check(s,m,state,reason){
 }
 {
  const p=initial(),s=p.shop,[swiss,,mill,five]=p.bays;
+ const now=swiss.seconds;
+ swiss.headDoor='open';check(s,swiss,'alarm',/Headstock/);
+ advance(p,1/60);assert.equal(swiss.seconds,now);assert(mill.seconds>0);
+ const opened=readPlan(structuredClone(p));check(opened.shop,opened.bays[0],'alarm',/Headstock/);
+ swiss.headDoor='reset';advance(p,1/60);assert.equal(swiss.seconds,now);check(s,swiss,'alarm',/Restart/);
+ delete swiss.headDoor;check(s,swiss,'production');
  // Changing an interlock while the shop clock is stopped still updates the lamp.
  five.guard='open';check(s,five,'alarm',/Gate/);
  five.guard='reset';check(s,five,'alarm',/Restart/);

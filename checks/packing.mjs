@@ -1,13 +1,30 @@
 import assert from 'node:assert/strict';
-import {emptyFloor} from '../src/shops.mjs';
+import {emptyFloor,sortingFloor} from '../src/shops.mjs';
 import {initial,readPlan,insert,unit} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
 import {accept,stagingPads,packingCount,cartonEvent,perCarton,cartonCapacity,cartonDefaults,packingIssue,
-  outsourceActive,outsourceLot,lotCapacity,manualCount,
+  outsourceActive,outsourceLot,lotCapacity,manualCount,manualStaging,padZ,sendAt,
   grossPallet,planLoad,payload,stagedBoxes,staged,serveDock} from '../src/shipping.mjs';
 import {serve,operatorCount,wages,shortages} from '../src/materials.mjs';
 import {startCareer,careerStatus} from '../src/career.mjs';
+import {setSorting,sortTravel} from '../src/pack-layout.mjs';
+import {cartonSeat} from '../src/carton-fit.mjs';
+import {sortRoute,sortPose,sortX,sortZ,stopZ,palletBase,palletX} from '../src/sort-motion.mjs';
 const reload=p=>readPlan(JSON.parse(JSON.stringify(p)));
+{
+ const p=reload(sortingFloor()),c=p.shop.shipping;
+ assert.equal(c.sorter.trip.time,c.sorter.trip.belt);
+ const cells=[];
+ for(let i=0;i<96;i++){
+   const n=stagedBoxes(c);
+   advance(p,1/60);
+   if(stagedBoxes(c)>n)cells.push(c.lastCell)
+ }
+ assert.deepEqual(cells,[0,1,0,1]);
+ assert.deepEqual(c.slots.filter(Boolean).map(a=>[a.id,a.count,a.boxes]),p.bays.map(m=>[m.id,8,[4,4]]));
+ assert.equal(p.shop.line.cartons,356);
+ assert.equal(reload(p).shop.shipping.sorter.trip,null)
+}
 {
  const p=emptyFloor(initial());
  assert.equal(packingCount(p),0);
@@ -303,4 +320,73 @@ function produce(p,qty){
  assert.equal(q.shop.line.cartons,359);
  assert.equal(careerStatus(q).pending,0);assert.equal(careerStatus(q).revenue,0)
 }
-console.log('PASS · carton fit, lot closeout, short packs, parallel benches, staffing, outside processing, reload and delivery')
+{
+ // A single clerk handles both lanes. Sealed cartons wait at individual
+ // benches once there is a carton at the end of the powered belt.
+ const p=bench('swiss',3),s=p.shop,c=s.shipping,l=s.line;
+ insert(p,unit('swiss',2));c.carton.pieces=1;
+ const old=structuredClone(p);delete old.shop.shipping.sorter;
+ assert(!manualStaging(reload(old).shop.shipping));
+ const pay=wages(p),staff=operatorCount(p);
+ setSorting(c,true,false,28);
+ for(const m of p.bays){
+   m.done=m.target=3;accept(s,m,3);s.processed+=3
+ }
+ for(const v of c.lots){v.check=0;v.ready=3}
+ serve(p,60);
+ assert(shortages(p).some(([id,msg])=>id==='shipping'&&msg.includes('sorter')));
+ assert.equal(wages(p),pay);assert.equal(operatorCount(p),staff);
+ assert.deepEqual(c.lots.map(v=>v.close),[sendAt,sendAt]);
+ assert.equal(l.cartons,358);
+ const q=c.sorter,t=q.trip;
+ assert.equal(t.pad,0);assert.equal(t.belt,sortTravel(p,0));assert.equal(t.time,t.belt);
+ assert.equal(staged(c),0);assert(!planLoad(s,'customer').any);
+ const auto=reload(p),a=auto.shop.shipping;
+ setSorting(a,false,false,28);
+ assert(!manualStaging(a));assert.equal(a.sorter.trip,null);
+ serve(auto,180);assert.equal(staged(a),6);assert.equal(auto.shop.line.cartons,354);
+ q.assigned=true;
+ assert.equal(wages(p),pay+28);assert.equal(operatorCount(p),staff+1);
+ serve(p,0,120);assert.equal(t.time,t.belt);assert.equal(staged(c),0);
+ const {place}=sortRoute(t);
+ serve(p,place-t.time-.1);
+ assert.equal(l.packed,0);assert.equal(l.queue,6);
+ assert.deepEqual(reload(p).shop.shipping.sorter,q);
+ const invalid=structuredClone(p);invalid.shop.shipping.sorter.trip.seat=3;
+ assert.throws(()=>reload(invalid),/shipping inventory/);
+ const mid=reload(p),b=mid.shop.shipping;
+ setSorting(b,false,true,28);assert(manualStaging(b));
+ serve(mid,25);assert(!manualStaging(b));serve(mid,180);assert.equal(staged(b),6);
+ serve(p,.11);assert.equal(l.packed,1);assert.equal(l.queue,5);
+ assert.equal(c.slots[0].id,p.bays[0].id);assert(!c.slots[1]);
+ const copy=reload(p);serve(p,400);
+ for(let i=0;i<400;i++)serve(copy,1);
+ assert.deepEqual(copy.shop.shipping.slots,c.slots);
+ assert.equal(q.trip,null);assert.equal(l.cartons,354);
+ assert.equal(l.queue,0);assert.equal(l.packed,6);
+ assert.deepEqual(c.slots.filter(Boolean).map(a=>[a.id,a.batch,a.count]),p.bays.map(m=>[m.id,m.batch,3]));
+ assert.equal(planLoad(s,'customer').r.pallets.length,2)
+}
+{
+ // Extend the walk to every cell, including both rows and both tiers.
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-5);
+ for(let pad=0;pad<6;pad++)for(let seat=0;seat<12;seat++){
+   const [dx,base,dz]=cartonSeat(null,seat);
+   const trip={seat,pad,base,belt:5,size:[360,260,180]};
+   const {lift,place,end}=sortRoute(trip);
+   const at=time=>sortPose({...trip,time});
+   const pick=at(lift).carton,put=at(place-.00001).carton;
+   near(pick.x,sortX);near(pick.y,.94);near(pick.z,stopZ);
+   near(put.x,palletX+dx);near(put.y,palletBase+base);near(put.z,padZ(pad)+dz);
+   assert(!at(place).carton);
+   const done=at(end);near(done.x,sortX);near(done.z,sortZ);near(Math.cos(done.yaw),1);
+   let prev=at(5);
+   for(let t=5.05;t<end;t+=.05){
+     const cur=at(t);
+     assert(Math.hypot(prev.x-cur.x,prev.z-cur.z)<=1.361*.05);
+     for(let i=0;i<6;i++)assert(Math.abs(cur.x-palletX)>.9||Math.abs(cur.z-padZ(i))>.89);
+     prev=cur
+   }
+ }
+}
+console.log('PASS · carton fit, lots, parallel benches, staffing, hand sorting, outside processing, reload and delivery')

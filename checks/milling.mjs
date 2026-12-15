@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {millPose,millProgram,millTools,millFeatures,millScale as mm} from '../src/mill-path.mjs';
 import {millStock,finishedMill} from '../src/mill-stock.js';
+import {handlingSeconds} from '../src/transfer.mjs';
+import {sizes} from '../src/sizes.mjs';
 
 const near=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<tol,a+' vs '+b);
 const area=ring=>Math.abs(ring.reduce((v,[x,y],i)=>{
@@ -68,7 +70,7 @@ function motion(m,s){
  assert.equal(floor.length,s.paths.length);
  for(const b of blocks)if(b.rate){
    near(b.length/b.seconds*60,b.rate);
-   assert(b.rate>10&&b.rate<=575);
+   assert(b.rate>10&&b.rate<=650*25.4);
    const p=millPose((b.start+b.end)/2/duration,m);
    near(p.feedRate,b.rate);assert(p.rpm>1000);
    if(b.mill){
@@ -88,7 +90,10 @@ function motion(m,s){
    const pose=millPose(i/samples,m),{axes,table,contact,tip}=pose;
    near(table[0]/mm,-axes.X);near(table[2]/mm,axes.Y);near(table[1],0);
    near(tip/mm,axes.Z);
-   for(const key of Object.keys(axes))assert(Math.abs(axes[key]-prev.axes[key])<1.6);
+   for(const key of Object.keys(axes)){
+     const max='BC'.includes(key)?50:pose.rapidIPM*25.4/60;
+     assert(Math.abs(axes[key]-prev.axes[key])<=max*duration/samples+1e-7)
+   }
    assert(pose.done>=prev.done&&pose.done<=prev.done+1);
    assert.equal(pose.tool,millTools(m)[pose.toolIndex]);
    if(pose.toolIndex!==prev.toolIndex){changes++;assert(pose.exchange!=null)}
@@ -132,9 +137,72 @@ for(const kind of ['mill','five'])for(let job=0;job<3;job++){
  for(const c of spec.paths){
    assert(c.levels.length>=2);
    near(c.levels.at(-1),c.depth);near(c.levels.at(-2),c.depth-.35);
-   assert(c.levels[0]<=.36*c.diameter)
+   assert(c.levels[0]<=.5*c.diameter)
  }
  names.add(spec.name);geometry(m,spec);motion(m,spec)
 }
 assert.equal(names.size,6);
-console.log('PASS · 6 mill programs, rough depths, finish allowances, cutting feeds, drill profiles, cutter sweeps, tool exchanges, indexed contact and trunnion clearance')
+
+const rapidLimits={mill:[1000,1000,1000,1000,710,600],five:[900,900,900]};
+for(const kind of ['mill','five'])for(const [i,{id:size}] of sizes[kind].entries()){
+ for(let job=0;job<3;job++)for(let material=0;material<4;material++){
+   const m={kind,size,job,material},s=millFeatures(m);
+   const {blocks,duration,rapidIPM,motors}=millProgram(m);
+   const pose=(b,t)=>millPose((b.start+t*b.seconds)/duration,m);
+   near(duration+handlingSeconds,Math.round(duration+handlingSeconds));
+   assert.equal(rapidIPM,rapidLimits[kind][i]);
+   const max=rapidIPM*25.4/60;
+   let peak=0,volume=0;
+   for(const b of blocks){
+     const mid=pose(b,.5);
+     assert(b.seconds>0&&mid.rpm<=8100);
+     assert.equal(mid.rapid,!!b.motion);
+     if(!mid.contact)near(mid.mrr,0);
+     if(b.motion){
+       // Check actual displacement, independently of the displayed rate.
+       const prev=pose(b,.49999),next=pose(b,.50001);
+       const velocity=key=>Math.abs(next.axes[key]-prev.axes[key])/(.00002*b.seconds);
+       const speed=Math.max(velocity('X'),velocity('Y'),velocity('Z'));
+       assert(!mid.contact&&!mid.feedRate&&speed<=max+1e-5);
+       if(kind==='five')assert(velocity('B')<=50.00001&&velocity('C')<=50.00001);
+       peak=Math.max(peak,speed);
+       near(speed*60/25.4,mid.ipm,.02);
+       if(b.stage==='Approach stock'){
+         assert(pose(b,.02).ipm<mid.ipm);
+         assert(pose(b,.98).ipm<mid.ipm)
+       }
+     }
+     if(!b.rate)continue;
+     near(mid.rpm,motors[b.tool].rpm);
+     near(mid.ipm*25.4,b.length*60/b.seconds);
+     if(!mid.contact){assert.equal(b.stage,'Feed to entry');continue}
+     if(b.mill){
+       const c=s.paths[b.op];
+       near(mid.docMM,c.levels[b.pass]-(c.levels[b.pass-1]||0));
+       near(mid.widthMM,c.diameter);
+       near(mid.mrr,mid.ipm*mid.docMM*mid.widthMM/(25.4**2));
+       assert(mid.tool.includes(([3,4,3,4][material])+'-flute'));
+       if(kind==='mill'&&job===0&&material===0&&!mid.finish){
+         near(mid.rpm,8100);near(mid.ipm,73.47,.01);near(mid.docMM,4.65);
+         near(mid.mrr,6.35,.01)
+       }
+     }
+     // Integrate the displayed rate, including the shrinking crescent
+     // when a path closes and the partial area during drill entry.
+     const n=256;
+     for(let j=0;j<n;j++)volume+=pose(b,(j+.5)/n).mrr*25.4**3*b.seconds/(60*n)
+   }
+   near(peak,max,.001);
+   near(volume,s.removed,.0005*s.removed);
+   const custom={...m,cycle:duration+handlingSeconds+300};
+   const longer=millProgram(custom);
+   near(longer.duration,duration+300);
+   for(const [i,b] of blocks.entries())if(b.motion||b.rate||b.exchange){
+     near(longer.blocks[i].start,b.start);near(longer.blocks[i].end,b.end)
+   }
+   const parked=millPose(1-100/longer.duration,custom);
+   assert(!parked.rapid&&!parked.ipm&&!parked.rpm&&!parked.contact);
+   assert.equal(parked.done,s.cuts.length)
+ }
+}
+console.log('PASS · 108 mill configurations, full rapid and feed timing, measured chip volume, dwell, cutter sweeps, tool exchanges and trunnion clearance')

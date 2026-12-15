@@ -394,12 +394,12 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
-   const h=sitting?.107:.961-.084*bend-.018*stride-.039*swing*swing;
-   pelvis.position.set(.02*sway,h,.067*bend);
+   const h=sitting?.107:.961-.084*bend-.018*stride-.039*swing*swing-squat;
+   pelvis.position.set(.02*sway,h,.067*bend-.24*squat);
    pelvis.rotation.set(-.21*bend,.058*swing,.028*sway);
    body.position.copy(pelvis.position);
    body.rotation.set(-.04-.73*bend+.005*Math.sin(time*2.45+id),packing?.5*turn:-.097*swing,.024*sway,'YXZ');

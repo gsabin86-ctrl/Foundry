@@ -8,6 +8,17 @@ import {sites} from '../src/transfer.mjs';
 import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
 
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
+{
+ const p=initial(),vf=p.bays[2],umc=p.bays[3];
+ delete vf.timedMill;delete umc.timedMill;
+ Object.assign(vf,{cycle:225,seconds:45});
+ Object.assign(umc,{cycle:501,seconds:100});
+ const current=copy(p),m=current.bays[2];
+ assert.equal(m.cycle,minimumCycle(m));assert.equal(m.seconds/m.cycle,.2);
+ assert.equal(current.bays[3].cycle,501);assert.equal(current.bays[3].seconds,100);
+ // A player can still request the old time on a new order.
+ m.cycle=225;assert.equal(copy(current).bays[2].cycle,225)
+}
 for(const [kind,profiles] of Object.entries(sizes)){
  assert.equal(unit(kind,1).size,defaults[kind]);
  let area=0,price=0;

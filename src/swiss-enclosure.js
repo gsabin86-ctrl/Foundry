@@ -23,7 +23,21 @@ export function swissPartition(m,centerline){
  }
  fixed.fold(-.326,-.495,0,.168,.213,front*1.92,iron);
  fixed.fold(-.283,-.005,front,.073,top-bottom,.057,iron);
- // Front and upper covers are removed only for the service cutaway.
+ // Carry the Z1 ways on the bed casting. The screw clears the channel
+ // between the raised rail seats. The near lip supports the fixed scale.
+ fixed.fold(-.705,-.392,0,.693,.185,.391,iron);
+ for(const side of [-1,1]){
+   fixed.fold(-.705,-.289,side*.121,.698,.046,.089,casting);
+   fixed.fold(-.705,-.269,side*.121,.695,.008,.062,liner);
+   fixed.fold(-.705,-.28,side*.181,.678,.07,.031,iron)
+ }
+ fixed.fold(-.705,-.341,.197,.664,.078,.023,casting);
+ for(let i=0;i<5;i++){
+   const x=-.986+i*.14;
+   socket(fixed,x,-.345,.21,.014,'z');
+   fixed.fold(x,-.421,.199,.023,.092,.022,iron)
+ }
+ // The inner guard is concealed with the moving service skin.
  shield.fold(mid,(bottom+top)/2,front-.009,width,top-bottom,.057,casting);
  shield.fold(mid,(bottom+top)/2,front+.023,width-.043,top-bottom-.045,.016,liner);
  shield.fold(mid,top-.025,0,width,.05,2*front,casting);

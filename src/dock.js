@@ -4,7 +4,10 @@ import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
 import {shippingX,palletBase} from './freight.mjs';
 import {out} from './shop.mjs';
-import {boxCount,lotName,cellName,padZ,sumLots,stagingPads} from './shipping.mjs';
+import {boxCount,lotName,cellName,padZ,sumLots,stagingPads,manualStaging} from './shipping.mjs';
+import {sortX,stopZ,palletX,sortPose} from './sort-motion.mjs';
+import {onShift} from './materials.mjs';
+import {person} from './people.js';
 import {cartonSeat,cartonSize} from './carton-fit.mjs';
 
 const white=0xf7fafb,slate=0x243a51,steel=0x586f84,mint=0x008a78,orange=0xf5b832;
@@ -84,6 +87,7 @@ function transferHead(add,x,z){
 }
 export function makeDock(p,add,wall){
  const b=new Parts(),e=p.width*.1524,d=doorZ(p),w=e*2,c=p.shop.shipping;
+ const manual=manualStaging(c),clerk=manual?person(4):null;
  b.at(e,d);
  // Paved cross aisle around the back wall, then the shipping apron.
  b.box(-w/2-2.372,-.252,-10.48,w+17.99,.479,4.35,0x8598a6);
@@ -104,7 +108,7 @@ export function makeDock(p,add,wall){
  const count=stagingPads(p),last=padZ(count-1),length=last+4.053;
  b.box(2.483,.003,last/2-.831,4.935,.029,last+3.962,0x405e71);
  b.sign('LOT STAGING',2.531,.034,last+1.897,4.649,.769,'#ffffff','#007f74',0,true);
- b.sign(count+' CELL'+(count===1?'':'S')+'  /  12 PER PALLET',2.531,.032,last+2.642,4.653,.515,'#ffffff','#405e71',0,true);
+ b.sign((manual?'HAND SORT':'AUTO')+'  /  '+count+' CELL'+(count===1?'':'S')+'  /  12 PER PALLET',2.531,.032,last+2.642,4.653,.515,'#ffffff','#405e71',0,true);
  const roller=(x,z,w,l)=>{
    b.box(x,.766,z,w,.185,l,slate);
    const vert=l>w;
@@ -114,12 +118,29 @@ export function makeDock(p,add,wall){
    }
  };
  roller(.552,-3.686,1.105,.941);
- roller(1.082,-4.116+(length+.43)/2,.902,length+.43);
- const legs=Math.ceil(length/1.54);
- for(let j=0;j<=legs;j++)b.box(1.08,.363,-3.648+j*(length-.315)/legs,.623,.72,.108,steel);
- wall(e+1.08,d-4.116+(length+.43)/2,.902,length+.43,1.2,'shipping');
+ const belt=manual?4.116+stopZ+.304:length+.43,center=-4.116+belt/2;
+ roller(sortX,center,.902,belt);
+ const legs=Math.ceil(belt/1.54);
+ for(let j=0;j<=legs;j++)b.box(sortX,.363,-3.86+j*(belt-.48)/legs,.623,.72,.108,steel);
+ wall(e+sortX,d+center,.902,belt,1.2,'shipping');
+ if(manual){
+   clerk.root.name='Lot sorter';add(clerk.root);
+   b.box(sortX,.944,stopZ+.302,.901,.091,.022,orange);
+   b.sign('HAND SORT',sortX,.767,stopZ+.308,.82,.144,'white','#007f74');
+   b.box(.507,.666,stopZ,.076,1.302,.062,slate);
+   b.fold(.507,1.333,stopZ,.137,.178,.118,steel);
+   b.box(.58,1.341,stopZ,.016,.105,.083,slate);
+   b.glow(.589,1.341,stopZ,.005,.074,.016,0x56d5aa);
+   // Mark the walking lane on the operator side of all six pallets.
+   for(const dx of [-.525,.525])b.box(sortX+dx,.024,last/2-.828,.046,.008,last+3.952,white);
+   for(let i=0;i<count;i++){
+     const z=padZ(i);
+     b.sign(cellName(i),sortX,.038,z,.79,.356,'white','#276788',0,true);
+     for(const side of [-1,1])b.box(sortX+.27,.027,z+side*.526,.27,.013,.038,orange,0,side*.58)
+   }
+ }
  const pads=c.slots.slice(0,count).map((a,i)=>{
-   const z=padZ(i),x=2.86;
+   const z=padZ(i),x=palletX;
    b.box(x,.023,z,2.172,.025,1.84,0x557c88);
    for(const side of [-1,1]){
      b.box(x,.044,z+.872*side,2.162,.035,.064,white);
@@ -128,23 +149,32 @@ export function makeDock(p,add,wall){
    b.sign(cellName(i),4.464,.054,z,1.492,.638,'white','#007f74',Math.PI/2,true);
 
    wall(e+x,d+z,2.172,1.84,1.235,'shipping');
-   const pad=pallet();add(pad.root);pad.lift=transferHead(add,e,z+d);return pad
+   const pad=pallet();add(pad.root);if(!manual)pad.lift=transferHead(add,e,z+d);return pad
  });
  add(b.done());
  return (r,path,pos)=>{
+   if(clerk){
+     const q=c.sorter,move=sortPose(q.trip);
+     clerk.root.visible=q.assigned&&onShift(p.shop)||!!move.carton;
+     if(clerk.root.visible){
+       clerk.root.position.set(e+move.x,.018,d+move.z);
+       clerk.root.rotation.y=move.yaw;
+       clerk.pose({...move.pose,time:p.shop.minutes*60})
+     }
+   }
    pads.forEach((pad,i)=>{
      const a=c.slots[i],incoming=c.lots.find(v=>v.pad===i);
-     pad.update(a);pad.lift(a,incoming);
+     pad.update(a);pad.lift?.(a,incoming);
      if(!a){
        if(incoming){
          pad.root.visible=true;pad.root.rotation.y=0;
-         pad.root.position.set(e+2.86,palletBase,d+padZ(i))
+         pad.root.position.set(e+palletX,palletBase,d+padZ(i))
        }
        return
      }
      const it=path?.items.find(t=>t.type==='order'&&t.index===i);
      const o=pad.root;o.rotation.y=0;
-     if(!it||r.time<it.pick)o.position.set(e+2.86,palletBase,d+padZ(i));
+     if(!it||r.time<it.pick)o.position.set(e+palletX,palletBase,d+padZ(i));
      else if(r.time>=it.place)o.position.set(it.dst[0]-e,it.dst[2],d+it.dst[1]+pos.truckZ);
      else{
        o.position.set(pos.x-e+pos.reach*Math.cos(pos.a),pos.l-.05,d+pos.z+pos.reach*Math.sin(pos.a));o.rotation.y=-pos.a

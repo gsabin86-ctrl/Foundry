@@ -1,4 +1,5 @@
 import {machineSize} from './sizes.mjs';
+import {millScale,rapidLimit,slideProfile} from './mill-rates.mjs';
 // A single reversible clock owns the part. Local X runs along the cell,
 // +Z faces the aisle. All targets are the centre of the 360 × 248 × 80 billet.
 export const pickTime=1.23,loadTime=40,seatTime=32.05,depositTime=32.1,releaseTime=32.48,beltTime=34.05;
@@ -27,6 +28,7 @@ export const ease=(t,a,b)=>{
 };
 export const interpolate=(a,b,u)=>a+(b-a)*u;
 export const source=[-3.69,1.105,.394];
+export const tableDatum=.024;
 export function sites(m){
  const five=(m.kind??m)==='five';
  return {vise:[-.133,five?1.23:1.112,five?.79:.693],belt:[machineSize(m).w/2+.36,1.226,.55]}
@@ -61,8 +63,11 @@ function path(m){
 const paths=new Map();
 export function tendAt(m,t){
  const id=machineSize(m).id+(m.auto===false?'-hand':'');
- if(!paths.has(id))paths.set(id,path(m));
- const p=paths.get(id),e=(a,b)=>ease(t,a,b);
+ if(!paths.has(id)){
+   const mm=(sites(m).vise[2]-tableDatum)/millScale;
+   paths.set(id,{p:path(m),slide:slideProfile(mm,rapidLimit(m))})
+ }
+ const {p,slide}=paths.get(id),e=(a,b)=>ease(t,a,b);
  let i=0;
  while(i<p.length-2&&p[i+1][0]<=t)i++;
  const [when,from,stage]=p[i],[end,to]=p[i+1];
@@ -71,7 +76,10 @@ export function tendAt(m,t){
  const tcp=from.map((x,j)=>interpolate(x,to[j],u));
  const first=e(.88,pickTime)-e(9.17,9.52),last=e(25.88,26.21)-e(depositTime,32.44);
  const door=e(4.82,6.58)-e(11.34,12.67)+e(22.95,24.13)-e(28.3,29.95);
- const table=e(4.67,6.59)-e(11.32,13.14)+e(22.79,24.5)-e(28.35,30.09);
+ // Run the Y slide at machine speed between the load and cut stations.
+ // Extra time stays parked at the handoff, outside the actual traverse.
+ const table=slide.at(t-4.67)-slide.at(t-13.14+slide.time)
+   +slide.at(t-22.79)-slide.at(t-30.09+slide.time);
  const clamped=e(8.84,9.14)-e(26.25,26.58);
  const cut=Math.min(1,Math.max(0,(t-cutStart)/(cutEnd-cutStart)));
  return {t,tcp,stage,door,table,clamped,cut,gap:.219-.039*(first+last),

@@ -20,6 +20,14 @@ const clamp=t=>Math.min(1,Math.max(0,t));
 const slide=(t,a,b)=>{const x=clamp((t-a)/(b-a));return x*x*(3-2*x)};
 const mix=(a,b,t)=>a+(b-a)*t;
 
+// X2 crosses the operator side of the casting. The first row is on the
+// guide centreline at home. Y2 raises the whole slide to select row two.
+const pitch=.08;
+const backStations=Array.from({length:8},(_,i)=>({
+  y:-Math.floor(i/4)*pitch,z:.262+(i%4)*pitch
+}));
+const rearTool=backStations[5]; // 90° countersink, lower row, second column
+
 export function profile(q,f){
  const path=q.form;
  for(let j=1;j<path.length;j++){
@@ -64,7 +72,7 @@ export function turningSpec(m){
     // below it, and the two main-facing sockets above it. Z1 feeds the bar.
     frontOffset:.154,frontPitch:.09,gangPitch:.088,drillZ:base+.024,
     // X2 crosses to the independent backworking post only after pickup.
-    oppositeOffset:.268,pitch:.095,subHome:.26,rearTip:.211,dropZ:.334,dropX:.416,
+    backStations,rearTool,subHome:.26,rearTip:.021,dropZ:.385,dropX:.389,
     edge:(d.edge||0)*scale,
     ops,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)};
  return Object.assign(q,program(q,m))
@@ -222,11 +230,12 @@ export function pathAt(q,phase){
      pickup=blade-clear;
      chuck=mix(q.subHome,gripAt,blade)+(q.dropX-gripAt)*clear+(q.subHome-q.dropX)*run(t,q.reset);
      const rear=q.rear;
-     subY=(rear?q.oppositeOffset:q.dropZ)*run(t,q.cross)-q.dropZ*run(t,q.reset);
+     subY=(rear?q.rearTool.z:q.dropZ)*run(t,q.cross)-q.dropZ*run(t,q.reset);
      if(rear){
-       subY+=(q.dropZ-q.oppositeOffset)*run(t,rear.align);
+       subY+=(q.dropZ-q.rearTool.z)*run(t,rear.align);
        const land=q.rearTip-bore+L-q.noseGrip;
-       backLift=clear-run(t,rear.align);
+       // Both cross axes index only with Z2 fully withdrawn.
+       backLift=run(t,q.cross)-run(t,rear.align);
        backDepth=q.edge*progress(t,rear.chamfer);
        chuck+=(land-q.dropX)*run(t,rear.approach)-backDepth+(q.dropX-land+q.edge)*run(t,rear.retract);
        const local=t-q.cross.start,span=rear.retract.end-q.cross.start;
@@ -254,7 +263,7 @@ export function pathAt(q,phase){
      const rear=q.rear;
      if(rear&&t<rear.align.start){
        toolIndex=axials+2;
-       stage=t<q.cross.end?'X2 · align back tools':t<rear.approach.end?'Z2 · approach':
+       stage=t<q.cross.end?'X2 / Y2 · index back tools':t<rear.approach.end?'Z2 · approach':
          back?'Chamfer rear bore':'Z2 · withdraw'
      }else stage=t<q.open.start?'X2 · move to parts chute':t<q.send.start?'Eject into chute':
        t<q.reset.start?'Slide to conveyor':'Return sub-spindle'
@@ -276,7 +285,7 @@ export function pathAt(q,phase){
     {X:2*x/scale,Z:swiss?-head/scale:(z-front)/scale};
  return {stage,axes,contact:rate>0,feedRate:rate,rpm:Math.round(rpm),toolIndex,tool:q.tools[toolIndex],
    feed,swept,pass,stroke,finish,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
-   head,gangY,subY,subAngle,back,backLift,backDepth,catchZ,receiveZ,discharge,
+   head,gangY,subY,subAngle,back,backY:-q.rearTool.y*backLift,backDepth,catchZ,receiveZ,discharge,
    neck,radius:passRadius(q,pass,swept),open:slide(t,q.stop,q.pull.end)-run(t,q.cross)}
 }
 

@@ -1,4 +1,6 @@
-import {cartonDefaults,cartonCapacity} from './carton-fit.mjs';
+import {cartonDefaults,cartonCapacity,cartonSeat} from './carton-fit.mjs';
+import {sortRoute} from './sort-motion.mjs';
+export {padZ} from './sort-motion.mjs';
 export {cartonDefaults,cartonCapacity};
 import {drawing} from './workpieces.mjs';
 import {climateReady} from './climate.mjs';
@@ -19,9 +21,8 @@ export function stagingPads(p){
  const occupiedThrough=c.lots.reduce((n,v)=>Math.max(n,(v.pad??-1)+1),c.slots.findLastIndex(Boolean)+1);
  let lanes=0;
  for(const m of p.bays)if(!m.outside)lanes++;
- return Math.min(6,Math.max(1,2*lanes,occupiedThrough))
+ return Math.min(6,Math.max(1,2*lanes,occupiedThrough,(c.sorter?.trip?.pad??-1)+1))
 }
-export const padZ=i=>-1.65+1.96*i;
 export const cellName=i=>'S'+String(i+1).padStart(2,'0');
 export const lotName=v=>(v.id?'WO-'+(6000+v.id):'Prior')+' · L'+String(v.batch).padStart(3,'0');
 export const palletMax=12;
@@ -38,6 +39,7 @@ export const lotCapacity=(c,v,m)=>v.dims?cartonCapacity(v.open||cartonFor(c,m),v
 export const splitCartons=(n,capacity)=>Array.from({length:Math.ceil(n/capacity)},(_,i)=>Math.min(capacity,n-i*capacity));
 export const newShipping=()=>({
  limits:limits(),carton:cartonDefaults(),slots:Array(6).fill(null),lots:[],trigger:4,auto:true,request:false,
+ sorter:{manual:false,assigned:true,wage:23,trip:null},
  outsource:{lots:[],queue:0,boxes:0,last:null},
  lastCell:-1,time:0,visits:0,sent:0,last:null,turn:0,busy:0,clock:0,inspected:0,released:0
 });
@@ -83,6 +85,10 @@ export function cartonFor(c,m){
 export const packSeconds=(l,robot)=>Math.min(robot?2.8:4,l.packSec*.75);
 export const sealSeconds=(l,robot)=>l.packSec-packSeconds(l,robot);
 export const sendAt=.38;
+// Leave the installed equipment in service until its last transfer ends.
+// A requested change can never send a second handler after a moving box.
+export const manualStaging=c=>!!c.sorter.trip||c.sorter.manual&&!c.lots.some(v=>v.close>sendAt);
+export const sorterStaffed=c=>manualStaging(c)&&c.sorter.assigned;
 export const packLanes=p=>{
  const lanes=p.bays.filter(m=>!m.outside);
  if(!lanes.length&&p.shop.line.queue)lanes.push(null);
@@ -98,6 +104,11 @@ function lotsAt(c,lanes,i){
 }
 function current(c,lots,m){
  // Finish a transfer in progress before starting a different lot.
+ const t=c.sorter.trip;
+ if(t&&t.time<sortRoute(t).place){
+   const moving=lots.find(v=>v.pad===t.pad);
+   if(moving)return moving
+ }
  return lots.find(v=>v.pad>=0)||lots.find(v=>v.pick||v.close)||lots.find(v=>pending(c,v,m))||lots.find(v=>v.ready)||lots[0]
 }
 export const stationLot=(c,lanes,i)=>current(c,lotsAt(c,lanes,i),lanes[i]);
@@ -172,6 +183,10 @@ function sendOutside(o,v){
  o.lots.shift();
  if(v.ready)o.lots.push(v)
 }
+function resetCarton(v){
+ v.seal=Math.max(0,(v.seal||0)-v.filled);
+ Object.assign(v,packState())
+}
 // 'ready' includes the pieces already in the open carton until it physically
 // reaches staging or leaves the outside door. Both routes share the supply
 // of empty cartons but only customer shipments use pads and earn revenue.
@@ -198,12 +213,15 @@ function workBench(s,lots,m,index,left,offShift){
        v.pad=destination(s,v);
        if(v.pad<0){v.close=Math.min(sendAt,v.close+left/sec);return}
      }
-     const dt=Math.min(left,(1-v.close)*sec);
+     // The staffed conveyor takes a single carton at a time. Other
+     // benches can seal their own cartons and wait at the merge.
+     const wait=!outside&&v.close<=sendAt&&(c.sorter.manual||c.sorter.trip);
+     const dt=Math.min(left,((wait?sendAt:1)-v.close)*sec);
      v.close+=dt/sec;left-=dt;
+     if(wait&&v.close>=sendAt-1e-9){v.close=sendAt;return {v,index,left}}
      if(v.close>=1-1e-9){
        if(outside)sendOutside(c.outsource,v);else stage(s,v,index);
-       v.seal=Math.max(0,(v.seal||0)-v.filled);
-       Object.assign(v,packState())
+       resetCarton(v)
      }
    }else{
      if(v.filled>=v.ready)return;
@@ -213,15 +231,45 @@ function workBench(s,lots,m,index,left,offShift){
    }
  }
 }
-export function serveDock(s,seconds,benches=1,bays,offSeconds=0){
+// 'left' is time remaining in this interval when each desk reaches
+// the merge. Sort oldest first and break simultaneous ties by pad.
+function sortCartons(s,ready,left,off,travel,bench){
+ const c=s.shipping,q=c.sorter;
+ while(q.trip||ready.length){
+   if(!q.trip){
+     if(!manualStaging(c))return;
+     const rank=a=>(a.v.pad-c.lastCell+5)%6;
+     ready.sort((a,b)=>b.left-a.left||rank(a)-rank(b));
+     const item=ready.shift(),{v,index}=item,pad=v.pad,a=c.slots[pad],seat=boxCount(a);
+     left=Math.min(left,item.left);
+     q.trip={pad,seat,size:sizeOf(v.open),base:cartonSeat(a,seat)[1],time:0,belt:travel(index)}
+   }
+   const trip=q.trip,{place,end}=sortRoute(trip),before=trip.time;
+   // A powered belt can bring the carton to the stop outside staffed
+   // hours. The actual lift and walk require the assigned clerk.
+   if(off||!q.assigned){
+     if(before<trip.belt)trip.time=Math.min(trip.belt,before+left);
+     return
+   }
+   trip.time=Math.min(end,before+left);
+   if(before<place&&trip.time>=place){
+     const v=c.lots.find(v=>v.pad===trip.pad),index=bench.find(v);
+     stage(s,v,index);resetCarton(v);
+     bench.run(index,left-(place-before))
+   }
+   if(trip.time<end)return;
+   left-=end-before;q.trip=null
+ }
+}
+export function serveDock(s,seconds,benches=1,bays,offSeconds=0,travel=()=>8){
  const c=s.shipping,l=s.line,o=c.outsource;
- if(!l.queue&&!o.queue&&!c.slots.some(a=>a&&!a.final))return;
+ if(!l.queue&&!o.queue&&!c.sorter.trip&&!c.slots.some(a=>a&&!a.final))return;
  // A final reject, deleted cell or job change can close a previously
  // staged pallet even if no more accepted pieces reach the bench.
  if(bays)for(const a of c.slots)if(a&&!a.final&&
    !bays.some(m=>m.id===a.id&&m.batch===a.batch&&!m.outside&&m.done<m.target)&&
    !c.lots.some(v=>v.id===a.id&&v.batch===a.batch))a.final=true;
- if(!l.queue&&!o.queue)return;
+ if(!l.queue&&!o.queue&&!c.sorter.trip)return;
  if(bays)for(const v of c.lots){
    const m=bays.find(m=>m.id===v.id&&m.batch===v.batch);
    v.closed=!m||m.outside||m.done>=m.target||(m.unitLb||parts(m))!==v.unitLb||m.inspection!==v.inspection||m.assembly!==v.assembly
@@ -231,7 +279,15 @@ export function serveDock(s,seconds,benches=1,bays,offSeconds=0){
  const desks=lanes.map((m,i)=>lotsAt(c,lanes,i));
  function pack(dt,off=false){
    if(dt<=1e-8)return;
-   desks.forEach((lots,i)=>{if(lots.length)workBench(s,lots,lanes[i],i,dt,off)});
+   const ready=[];
+   function run(i,span){
+     if(!desks[i]?.length)return;
+     const item=workBench(s,desks[i],lanes[i],i,span,off);
+     const t=c.sorter.trip;
+     if(item&&(item.v.pad!==t?.pad||t.time>=sortRoute(t).place))ready.push(item)
+   }
+   desks.forEach((_,i)=>run(i,dt));
+   if(c.sorter.trip||ready.length)sortCartons(s,ready,dt,off,travel,{run,find:v=>desks.findIndex(a=>a.includes(v))});
    if(o.queue)workBench(s,o.lots,null,-1,dt,off)
  }
  let left=seconds;
@@ -382,6 +438,23 @@ export function readShipping(raw,p,validate,flag){
    return v
  }
  c.lots=q.lots.map(a=>resume(a));
+ if(q.sorter!==undefined){
+   const a=q.sorter,r=c.sorter;
+   if(!a)bad();
+   r.manual=flag(a.manual);r.assigned=flag(a.assigned);r.wage=n(a.wage,1,150,true);
+   if(a.trip){
+     const t=a.trip,pad=n(t.pad,0,5,true),seat=n(t.seat,0,palletMax-1,true);
+     if(!Array.isArray(t.size)||t.size.length!==3||c.lots.some(v=>v.close>sendAt))bad();
+     r.trip={pad,seat,size:t.size.map(d=>n(d,1,3000,true)),base:n(t.base,.2085,4),belt:n(t.belt,.01,1e4)};
+     const {place,end}=sortRoute(r.trip);
+     r.trip.time=n(t.time,0,end);
+     if(t.time<place){
+       const v=c.lots.find(v=>v.pad===pad);
+       if(!v||v.close!==sendAt||boxCount(c.slots[pad])!==seat||t.base!==cartonSeat(c.slots[pad],seat)[1]||
+          t.size.some((d,j)=>d!==sizeOf(v.open)[j]))bad()
+     }
+   }
+ }
  // Layouts predating vendor packing have already sent every vendor part.
  // Do not re-pack those parts or retroactively charge them for cartons.
  if(q.outsource!==undefined){

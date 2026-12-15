@@ -1,7 +1,7 @@
 import {qcDefaults} from './qc.mjs';
 import {reserves} from './fluids.mjs';
 import {readPlan,initial,unit,insert} from './shop.mjs';
-import {newShipping,release} from './shipping.mjs';
+import {newShipping,release,perCarton} from './shipping.mjs';
 import {advance,freshJob} from './ops.mjs';
 import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} from './materials.mjs';
 import {newFreight,truckState,defaultBin} from './handling.mjs';
@@ -43,6 +43,21 @@ export function barDeliveryFloor(){
  requestStock(p,sleeve,2);advance(p,22);
  pin.stock.autoStage=true;
  orderMaterial(p,pin,16);advance(p,2+4.2/60);
+ return p
+}
+// Two finished lots of different plates, four pieces per carton. Run
+// the line up to shift handover with the first box at the conveyor stop.
+export function sortingFloor(){
+ const p=emptyFloor(initial()),s=p.shop,c=s.shipping;
+ c.sorter.manual=true;c.sorter.assigned=false;
+ for(const [kind,job] of [['mill',0],['five',1]]){
+   insert(p,unit(kind,p.next,job));
+   const m=p.bays.at(-1);
+   m.target=perCarton(c,m)*2;m.stock.autoStage=true;m.every=0;
+   orderMaterial(p,m,m.target,'buy')
+ }
+ advance(p,80);c.sorter.assigned=true;
+ p.name='Hand sorting';
  return p
 }
 // Collect both lots through the normal shop clock. The operator takes

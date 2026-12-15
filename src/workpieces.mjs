@@ -67,7 +67,22 @@ export function drawing(m){
  if(!part)throw Error('Unknown drawing for this machine');
  return part
 }
-export const minimumCycle=m=>drawing(m).cycle;
+// Machine travel rates can differ even on the same print. The catalogue
+// keeps the default-size row for each grade. Never include an operator's
+// optional extra dwell when computing the shortest possible program.
+export function minimumCycle(m){
+ const part=drawing(m);
+ return part.round||!m.size?part.cycle:Math.round(millCutSeconds({
+   kind:m.kind,size:m.size,job:m.job,material:part.grade
+ })+handlingSeconds)
+}
+export function retime(m,automatic){
+ const min=minimumCycle(m);
+ if(automatic||m.cycle<min){
+   m.seconds=m.seconds/m.cycle*min;
+   m.cycle=min
+ }
+}
 export const getJob=m=>drawing(m).row;
 export const stockFits=m=>!m.stock||(!m.stock.drawing||m.stock.drawing===drawing(m).code)&&
   (!turned(m)||m.stock.method==='buy'&&Math.abs(m.stock.diameter-drawing(m).barIn)<1e-6);

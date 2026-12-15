@@ -28,7 +28,7 @@ export const truckState=()=>({liftTimeVersion:1,routeVersion:1,run:null,parked:[
 export const binFields=()=>({press:false,hopper:0,sack:0,boxLimit:75,waiting:false,age:0,pressPrice:85000,pressAmps:16,boxPrice:1800,rate:.08});
 export const isAway=(s,m)=>s.run?.id===m.id&&s.run.picked&&!s.run.placed;
 export const robotCell=m=>m.auto&&(m.kind==='mill'||m.kind==='five');
-export const gateHold=m=>robotCell(m)&&(m.guard==='open'||m.guard==='reset');
+export const gateHold=m=>m.kind==='swiss'?!!m.headDoor:robotCell(m)&&(m.guard==='open'||m.guard==='reset');
 export const stopped=(s,m)=>gateHold(m)||(m.press?pendingBag(s,m):(s.run?.id===m.id&&!s.run.placed||m.hopper>=m.boxLimit));
 export const tagged=(s,m)=>s.run?.id===m.id;
 export const bagTotal=(p,j)=>mass(p.shop.bins[j].sealed+p.bays.reduce((sum,m)=>sum+(m.material===j?m.sack:0),0));

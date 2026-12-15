@@ -2,7 +2,8 @@ import {availableReturn,stored,storageTrip,clearLot,readWarehouse,returnJob,issu
 import {fitsMachine} from './sizes.mjs';
 import {drawing,stockFits,lengthYield} from './workpieces.mjs';
 import {sawCycle,sawDemand,blankBatch,sawCapacity,setupSeconds,flatCapacity} from './saw.mjs';
-import {newShipping,stagingPads,manualCount,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
+import {newShipping,stagingPads,manualCount,manualStaging,sorterStaffed,robotPacking,packLanes,stationLot,packingCount,serveDock,planLoad,packingIssue,sumLots,pounds,available,parts} from './shipping.mjs';
+import {sortTravel} from './pack-layout.mjs';
 import {startRecovery,dueOrders,dueScrap,fleet} from './freight.mjs';
 import {newFreight,readLiftTime,releaseTruck,gateHold} from './handling.mjs';
 import {tightBarRoute,roundStock,sawing,sawOrders,stockPath} from './drive.mjs';
@@ -398,20 +399,20 @@ export function serve(p,seconds,offSeconds=0){
      }
    }
  }
- serveDock(p.shop,seconds,packingCount(p),p.bays,offSeconds);
+ serveDock(p.shop,seconds,packingCount(p),p.bays,offSeconds,i=>sortTravel(p,i));
 }
 // Wage and headcount use assigned positions, including staffed operations
 // on otherwise automated lines. The crew works the shop's normal shifts.
-function positions(p,pay){
- let total=0;
+function positions(p,pay,s){
+ let total=sorterStaffed(s.shipping)?(pay?s.shipping.sorter.wage:1):0;
  for(const m of p.bays){
    if(!m.auto&&m.stock.operator)total+=pay?m.wage:1;
    for(const f of m.finishing||[])if(f?.staffed&&f.assigned)total+=pay?f.wage:1
  }
  return total
 }
-export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false);
-export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true);
+export const operatorCount=(p,s=p.shop)=>s.qc.people+(s.line.packer?manualCount(p):0)+Number(s.line.saw&&s.line.attendant)+Number(s.truck==='staffed'&&s.line.driver)+positions(p,false,s);
+export const wages=(p,s=p.shop)=>s.qc.people*s.qc.wage+s.support*s.supervisor+(s.truck==='staffed'&&s.line.driver?s.driver:0)+(s.line.saw&&s.line.attendant?s.line.sawWage:0)+(s.line.packer?s.line.packWage*manualCount(p):0)+positions(p,true,s);
 export function shortages(p){
  const s=p.shop,l=s.line,ret=[];
  const left=p.bays.filter(m=>m.done<m.target);
@@ -429,6 +430,8 @@ export function shortages(p){
  }
  if(!staffed(s,'attendant')&&left.some(m=>sawing(p,m)))ret.push(['stock','Saw needs an operator']);
  const c=s.shipping;
+ if(manualStaging(c)&&(!c.sorter.assigned||!onShift(s))&&(l.queue||left.some(m=>!m.outside)||c.sorter.trip))
+   ret.push(['shipping',onShift(s)?'Lot staging needs a sorter':'Lot staging resumes next shift']);
  if(!onShift(s)&&sumLots(c,'check'))ret.push(['qc','Final QC resumes next shift']);
  if(sumLots(c,'hold'))ret.push(['shipping','Assembly release needed']);
  const pack=packingIssue(s,p.bays);

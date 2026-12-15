@@ -1,5 +1,5 @@
 import {machineSize,fitsMachine} from './sizes.mjs';
-import {drawing} from './workpieces.mjs';
+import {drawing,minimumCycle} from './workpieces.mjs';
 import {commission} from './fluids.mjs';
 import {sackSize,parts,splitCartons,perCarton} from './shipping.mjs';
 import {startup,stockFor,perBar} from './materials.mjs';
@@ -35,6 +35,7 @@ export function unit(kind,id,index=0,size){
  let job=baseCell(kind,index);
  // The two smallest guide bushings take the 1/4 inch pin order.
  if(!fitsMachine({kind,size},drawing({...job,kind})))job=baseCell(kind,1);
+ if(spec.travel)job.cycle=minimumCycle({...job,kind,size:spec.id});
  return {...job,kind,id,size:spec.id,flow:spec.flow,amps:spec.amps,price:spec.price,
    auto:catalog[kind].auto,extra:1,post:false,finish:2}
 }
@@ -107,6 +108,7 @@ export function insert(p,m,i){
  if(m.stock)stock.operator=m.stock.operator;
  const fresh={...m,spares:[],route:[...m.route],finishing:structuredClone(m.finishing||[]),tank:m.tank?{...m.tank}:null,
   guard:'run',id:p.next++,stock,hopper:0,sack:0,age:0,waiting:false,done:0,seconds:0,held:0,batch:1,force:false};
+ delete fresh.headDoor;
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);return true
 }
 export function center(p,i){return -p.depth*ft/2+(i+1.5)*pitch}

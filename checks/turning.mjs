@@ -40,7 +40,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
  close(Math.cos(spindleAngle(q,1)),1);
  close(spindleAngle(q,0),0);
  if(q.swiss){
-   close(start.subY,end.subY);close(start.gangY,end.gangY);
+   close(start.subY,end.subY);close(start.gangY,end.gangY);close(start.backY,end.backY);
    if(q.axials)assert(q.frontPitch>q.radius+q.bore)
  }
  // Check the lathe feeds in seconds along each actual cutting path.
@@ -94,6 +94,11 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      close(a.axialZ,q.drillZ);
      close(a.axialY,a.gangY+q.frontOffset);
      if(!a.detached)close(a.subY,0);
+     if(!chamfer||!a.detached)close(a.backY,0);
+     if(a.backY>0&&a.backY<-q.rearTool.y){
+       assert(!a.contact&&a.detached);
+       close(a.chuck,q.dropX);close(a.grip,1)
+     }
      if(a.axial){
        const boring=q.ops[a.toolIndex].type==='bore';
        if(!boring)close(a.x,q.safe);
@@ -145,8 +150,8 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      if(a.back){
        assert(chamfer&&a.detached&&!a.axial);
        assert.equal(q.ops[a.toolIndex].type,'chamfer');
-       close(a.grip,1);close(a.backLift,1);
-       close(a.subY,q.oppositeOffset);
+       close(a.grip,1);close(a.backY,-q.rearTool.y);
+       close(a.subY,q.rearTool.z);
        close(a.xTip-q.length,q.rearTip-q.bore-a.backDepth);
        close(rotation,0);
        assert(Math.abs(a.subAngle-last.subAngle)>0)
@@ -235,7 +240,7 @@ for(const job of [0,1,2]){
  assert.equal(sub.parent,find('Subspindle'));
  close(scene.duration,q.duration);
  const chute=find('Parts chute');
- assert(chute.position.z>q.oppositeOffset,'The chute stays on the operator side');
+ assert(chute.position.z>q.rearTool.z,'X2 carries the part further toward the operator for ejection');
  const eject=pathAt(q,(q.fall.start+.18)/q.duration);
  close(eject.receiveZ,chute.position.z);close(eject.xTip-q.length/2,chute.position.x);
  assert(eject.xTip-q.length>q.rearTip,'The released part stays clear of the back tools');
@@ -244,6 +249,26 @@ for(const job of [0,1,2]){
  const tools=[find('Front drill'),find('Front reamer')||find('Front boring bar')].filter(Boolean);
  assert.equal(tools.length,q.axials);
  scene.root.updateMatrixWorld(true);
+ // The post touches the casting. All four stations in the upper row are
+ // level with the guide at home, with the lower four one Y2 pitch below.
+ const bank=q.backStations.map((station,i)=>station===q.rearTool?rear:find('Rear tool '+(i+1)));
+ const post=new Box3().setFromObject(slide.parent,true);
+ const frame=new Box3().setFromObject(find('Guide bushing casting'),true);
+ assert(Math.abs(frame.max.x-post.min.x)<.01);
+ const center=xyz(main)[1];
+ assert(post.min.z>.2&&post.max.z<.58&&post.max.y<center+.16);
+ assert.equal(bank.length,8);
+ for(const [i,tool] of bank.entries()){
+   assert.equal(tool.parent,slide);
+   const [,level,z]=xyz(tool);
+   close(level,center-(i<4?0:.08));
+   close(z,.262+i%4*.08);
+   const bounds=new Box3().setFromObject(tool,true);
+   assert(bounds.max.x>bounds.min.x&&bounds.max.x<=q.rearTip+1e-7)
+ }
+ const tray=new Box3().setFromObject(chute,true);
+ const bridge=new Box3().setFromObject(find('Z2 saddle'),true);
+ assert(tray.max.x<bridge.min.x-q.subHome+q.front-q.noseGrip,'The Z2 slide clears the pan even at pickup');
  for(const tool of tools){
    assert.equal(tool.parent,front);
    // The cutting lip is the leftmost point, facing the main spindle.
@@ -256,7 +281,7 @@ for(const job of [0,1,2]){
    const phase=i/1000,a=pathAt(q,phase),result=scene.update(phase,phase*scene.duration,true);
    scene.root.updateMatrixWorld(true);
    const [face,y,z]=xyz(work);
-   close(face,a.xTip);close(z,a.receiveZ+a.fall*.018+.146*a.discharge);
+   close(face,a.xTip);close(z,a.receiveZ+a.fall*.018+.125*a.discharge);
    close(xyz(main)[0]+.06,a.head);
    const [base,height,cross]=xyz(gang);
    close(base,q.base);close(height,xyz(main)[1]+a.gangY);close(cross,-a.x);
@@ -268,6 +293,10 @@ for(const job of [0,1,2]){
    close(xyz(sub)[0],a.chuck);close(xyz(sub)[2],a.subY);
    close(result.axes.X1,2*a.x/q.scale);close(result.axes.Y1,a.gangY/q.scale);close(result.axes.Z1,-a.head/q.scale);
    close(result.axes.X2,-a.subY/q.scale);close(result.axes.Z2,(a.chuck-q.subHome)/q.scale);
+   close(result.axes.Y2,a.backY/q.scale);
+   close(xyz(slide)[1]-center,a.backY);
+   close(xyz(rear)[1]-center,q.rearTool.y+a.backY);
+   close(xyz(rear)[2],q.rearTool.z);
    close(result.feedRate,a.feedRate);close(result.rpm,a.rpm);
    close(scene.partition.tube.position.x,a.head);
    if(a.axial&&(a.contact||face>=q.drillZ)){
@@ -288,10 +317,11 @@ for(const job of [0,1,2]){
    }
    if(a.back){
      const tool=xyz(rear);
+     close(result.axes.Y2,12.5);
      close(tool[1],y);close(tool[2],z);
      assert(Math.abs(tool[0]+apex-(face-q.length)-q.bore-a.backDepth)<1e-7);
      close(work.rotation.x,a.subAngle)
    }
  }
 }
-console.log('PASS · 6 turning paths and 3,003 Swiss model poses, ID and OD feeds, rough and finish stock, Y1 indexing, X2 chute and rear chamfer')
+console.log('PASS · 6 turning paths and 3,003 Swiss model poses, ID and OD feeds, rough and finish stock, Y1 gang, X2 chute and two-row Y2 index')

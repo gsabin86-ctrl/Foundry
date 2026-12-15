@@ -2,10 +2,11 @@ import {grossPallet,deckSpace,planLoad,occupied,padZ,payload,available,rigBase,c
 import {home,binOffset,binZ,stackZ,stackBase,stackPitch,newFreight,sackPath,pathFor,gap,mass,readLiftTime,flatbedHeight,forkLength} from './handling.mjs';
 import {stockPath} from './drive.mjs';
 import {shipSale} from './career.mjs';
-export {binZ};
+import {palletBase,palletX} from './sort-motion.mjs';
+export {binZ,palletBase};
 
 export const truckX=-18.48,deckY=flatbedHeight,deckSlot=j=>-6.33+2.49*j;
-export const shippingX=11.4,palletBase=.055;
+export const shippingX=11.4;
 export const palletZ=(r,i)=>.445+2.49*(i-(r.pallets.length-1)/2);
 export function sackSlot(r,i){
  const n=r.grades.length,start=-7.5+2.49*n,rows=Math.ceil(r.bags.length/2);
@@ -173,7 +174,7 @@ function yardPath(rig,legacy=false){
  }
  const arrive=t,initialZ=k.z,approach=segments.slice();
  rig.pallets.forEach((a,i)=>{
-   transfer({type:'order',index:a.index},[width+2.86,padZ(a.index),palletBase],[width+shippingX,palletZ(rig,i),deckY],'Load '+cellName(a.index)+' · WO-'+(6000+a.id))
+   transfer({type:'order',index:a.index},[width+palletX,padZ(a.index),palletBase],[width+shippingX,palletZ(rig,i),deckY],'Load '+cellName(a.index)+' · WO-'+(6000+a.id))
  });
  rig.grades.forEach((grade,i)=>{
   const pos=[-binOffset,binZ(grade,rig.binSlots),0],retire=rig.returns.includes(grade);

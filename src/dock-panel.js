@@ -1,10 +1,12 @@
-import {occupied,staged,boxCount,stagedBoxes,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg} from './shipping.mjs';
+import {occupied,staged,boxCount,stagedBoxes,sumLots,cellName,lotName,payload,available,grossPallet,planLoad,pounds,release,laneTypes,kg,manualStaging,sendAt} from './shipping.mjs';
+import {sortRoute} from './sort-motion.mjs';
+import {setSorting} from './pack-layout.mjs';
 import {schedule,onDeck,dueOrders,dueScrap,fleet} from './freight.mjs';
-import {driveOK,wantsStock} from './materials.mjs';
+import {driveOK,wantsStock,onShift} from './materials.mjs';
 import {callDue} from './handling.mjs';
 import {roundStock} from './drive.mjs';
 import {fmt,tag} from './shop.mjs';
-import {getJob,metals} from './ops.mjs';
+import {getJob,metals,hours,money} from './ops.mjs';
 
 const $=id=>document.getElementById(id),value=id=>+$(id).value;
 const lb=v=>fmt(v)+' lb',int=n=>Math.round(n).toLocaleString('en-US');
@@ -28,6 +30,19 @@ export function dockPanel(ctx,type,ui){
    const pick=planLoad(s,'customer');
    const loaded=r?.kind==='customer';
    const busy=loaded||c.request||!pick.any;
+   const q=c.sorter,t=q.trip,inHand=t&&t.time<sortRoute(t).place;
+   const waiting=c.lots.filter(v=>v.close===sendAt&&v.pad>=0).length-Number(!!inHand);
+   const activity=!t?'Waiting for cartons':!inHand?'Returning to belt':(t.time<t.belt?'On belt':'Sorting')+' → '+cellName(t.pad);
+   function apply(){
+     const n=structuredClone(p),a=n.shop.shipping;
+     a.trigger=value('shipTrigger');a.auto=$('autoPick').checked;
+     setSorting(a,$('stageMode').value==='manual',$('stageAssigned').checked,value('stageWage'));
+     for(const m of n.bays)if(!m.outside){m.inspection=$('gate'+m.id).value;m.assembly=$('asm'+m.id).checked}
+     held.forEach((v,i)=>{if($('release'+i).dataset.ok)release(a,v.id,v.batch)});
+     if(!change(n,ctx.id))return false;
+     toast(a.sorter.manual!==manualStaging(a)?'Staging changes after the current transfer':'Shipping routes applied');
+     return true
+   }
    pop('Shipping & staging',`<div class="summary dockSummary">
    ${title('Pickup cells',occupied(c)+' / '+(c.pads??6)+' occupied')}
    <div class="cellGrid">${c.slots.slice(0,c.pads??6).map((a,i)=>{
@@ -39,6 +54,15 @@ export function dockPanel(ctx,type,ui){
    ${title(fmt(staged(c))+' pcs in '+stagedBoxes(c)+' cartons · '+fmt(c.sent)+' pcs shipped',c.visits+' pickups')}
    ${pick.blocked&&!loaded?`<p class="loadWarning">${pick.blocked}. See Truck loads.</p>`:''}</div>
    <div class="yardActions">${button('viewDock',icon('Focus')+' View staging')+button('callOrders',icon('Truck')+(loaded?' Loading':c.request?' Queued':' Call flatbed'),true,busy)}</div>
+   <section class="binCard">
+    ${opt('stageMode','Lot staging',[['auto','Automatic · transfer heads'],['manual','Manual · one sorter']],q.manual?'manual':'auto')}
+    <div id="stageManual">
+     ${pair(check('stageAssigned','Assign each shift',q.assigned)+ints('stageWage','Sorter rate ($/hr)',q.wage,150,1))}
+     <div class="smallText" id="stagePay"></div>
+     <p>One sorter takes sealed cartons from the conveyor to the matching lot pallet. Other cartons wait at their packing stations.</p>
+    </div>
+    <div class="smallText" id="stageStatus"></div>
+   </section>
    <div class="between">${check('autoPick','Auto pickup',c.auto)}<button type="button" class="subtle" id="goWeights">Truck loads ${icon('ChevronRight')}</button></div>
    ${ints('shipTrigger','Preferred pickup threshold (1–6 cells)',c.trigger,6,1)}
    <p>Two cells per customer lane, up to six. Auto pickup also calls when all cells are occupied or a lot finishes packing.</p>
@@ -50,14 +74,19 @@ export function dockPanel(ctx,type,ui){
     <div class="between"><strong>${tag(m)} · ${getJob(m)[0]}</strong><span>${lotName(m)}</span></div>
     ${pair('<div>'+opt('gate'+m.id,'Final inspection',Object.entries(laneTypes),m.inspection)+'</div>'+check('asm'+m.id,'Divert to assembly',m.assembly))}
    </div>`).join('')||'<p>Add a machine with a customer route to edit this runway.</p>'}
-   <p>${fmt(c.inspected)} final checks · ${fmt(c.released)} released from assembly. Each pallet holds one work order and lot. A reserved cell reopens after departure.</p>`,'Apply shipping',()=>{
-     const n=structuredClone(p),a=n.shop.shipping;
-     a.trigger=value('shipTrigger');a.auto=$('autoPick').checked;
-     for(const m of n.bays)if(!m.outside){m.inspection=$('gate'+m.id).value;m.assembly=$('asm'+m.id).checked}
-     held.forEach((v,i)=>{if($('release'+i).dataset.ok)release(a,v.id,v.batch)});
-     change(n,ctx.id);toast('Shipping routes applied')
-   });
-   click('viewDock',()=>view(false));click('viewGate',()=>view(true));click('goWeights',()=>open('loads'));
+   <p>${fmt(c.inspected)} final checks · ${fmt(c.released)} released from assembly. Each pallet holds one work order and lot. A reserved cell reopens after departure.</p>`,'Apply shipping',apply);
+   let dirty=false;
+   function preview(){
+     const manual=$('stageMode').value==='manual',staff=$('stageAssigned').checked;
+     $('stageManual').hidden=!manual;
+     if(!manual&&!$('stageWage').validity.valid)$('stageWage').value=q.wage;
+     $('stagePay').textContent=staff?(onShift(s)?'On shift':'Off shift')+' · '+money(value('stageWage')*hours(s))+' labor/day':'No sorter assigned · cartons wait';
+     const changing=manual!==manualStaging(c)&&(t&&t.time>t.belt||c.lots.some(v=>v.close>sendAt));
+     $('stageStatus').textContent=changing?'Current transfer finishes before the switch.':manual?activity+' · '+waiting+' queued':'Transfer heads place cartons directly on lot pallets.';
+     if(dirty)$('viewDock').innerHTML=icon('Focus')+' Apply &amp; view'
+   }
+   preview();$('form').oninput=()=>{dirty=true;preview()};
+   click('viewDock',()=>{if(!dirty||$('form').reportValidity()&&apply())view(false)});click('viewGate',()=>view(true));click('goWeights',()=>open('loads'));
    click('callOrders',()=>request('customer'));
    held.forEach((v,i)=>click('release'+i,()=>{
     const el=$('release'+i);el.dataset.ok=el.dataset.ok?'':'1';el.textContent=el.dataset.ok?'✓ Release on apply':'Release to pack'
