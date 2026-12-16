@@ -1,6 +1,6 @@
 import {millPanel} from './mill-panel.js';
-import {machineSize} from './sizes.mjs';
-import {catalog,tag} from './shop.mjs';
+import {machineSize,sizes,defaults} from './sizes.mjs';
+import {catalog,tag,unit} from './shop.mjs';
 import {cycleSecond} from './transfer.mjs';
 import {getJob,metals,steps,isQC,finishStaffed} from './ops.mjs';
 const el=id=>document.getElementById(id);
@@ -31,8 +31,10 @@ export function cycles(ctx){
  function close(){
    if(!view.study)return;
    view.study.practice?.dispose();
-   view.endStudy();document.body.classList.remove('studying');
-   overlay.classList.remove('immersive');overlay.hidden=true;view.resize();source?.focus({preventScroll:true})
+   view.endStudy();document.body.classList.remove('studying','operating');
+   overlay.classList.remove('immersive');overlay.hidden=true;view.resize();
+   const back=source===el('simulator')&&!source.offsetWidth?el('moreTools'):source;
+   back?.focus({preventScroll:true})
  }
  function draw(v,result){
    const r=result||{stage:v.phase>.5?'Release part':'Locate part'},g=el('cycleAction');
@@ -145,15 +147,28 @@ export function cycles(ctx){
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
  function operate(id){
-   const m=view.plan.bays.find(q=>q.id===id);
-   if(!m||view.study?.practice)return;
+   if(view.study?.practice)return;
    if(!view.study)source=document.activeElement;
+   const choices=view.plan.bays.map(m=>({group:'Shop floor',floor:true,kind:m.kind,size:machineSize(m),m}));
+   // Only instantiate a library machine when it is picked. These practice
+   // jobs stay out of the shop plan, even in an empty career shop.
+   for(const kind of Object.keys(catalog)){
+     for(const size of sizes[kind])choices.push({group:'Library · '+catalog[kind].title,kind,size})
+   }
    document.body.classList.add('studying','operating');
    overlay.hidden=false;overlay.classList.remove('immersive');
-   const v=view.startStudy(m,-1,(_,pose)=>v.practice.draw(pose));
-   v.phase=0;v.playing=false;
-   v.practice=millPanel(v,icon,close);
-   view.clock=null;view.resize()
+   function select(index,focus){
+     view.study?.practice?.dispose();
+     const choice=choices[index];
+     const m=choice.m??=unit(choice.kind,-index-1,0,choice.size.id);
+     const v=view.startPractice(m,(_,pose)=>v.practice.draw(pose));
+     v.phase=0;v.playing=false;
+     v.practice=millPanel(v,icon,close,{choices,index,select,focus});
+     view.clock=null;view.resize()
+   }
+   const initial=view.plan.bays.length?view.plan.bays.findIndex(m=>m.id===id):
+     choices.findIndex(a=>a.size.id===defaults.mill);
+   select(Math.max(0,initial))
  }
  click('cycleOperate',()=>operate(view.study.m.id));
  function open(id,j){

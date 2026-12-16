@@ -1,6 +1,5 @@
 import {millControl} from './mill-control.mjs';
-import {machineSize} from './sizes.mjs';
-import {tag} from './shop.mjs';
+import {catalog,tag} from './shop.mjs';
 import {getJob,metals} from './ops.mjs';
 
 const hosted='https://haasvf2-web.vercel.app/';
@@ -68,10 +67,11 @@ function openGuest(panel,icon,back,exit){
  return guest
 }
 
-export function millPanel(v,icon,exit){
- const {m}=v,c=millControl(m),{blocks,duration}=c.program;
+export function millPanel(v,icon,exit,{choices,index,select,focus}){
+ const {m}=v,entry=choices[index];
+ const c=entry.control??=millControl(m),{blocks,duration}=c.program;
  const {axes}=c,swiss=m.kind==='swiss',turning=swiss||m.kind==='turn',five=m.kind==='five';
- const twin=!!machineSize(m).twin;
+ const twin=!!entry.size.twin;
  const names=swiss?axisNames.swiss:turning?axisNames.turn:axisNames.mill;
  const description=a=>names[a]+(c.diameterAxes.includes(a)?' · Ø':'');
  const panel=document.createElement('section');
@@ -82,9 +82,17 @@ export function millPanel(v,icon,exit){
  panel.innerHTML=`
   <div class="millBar">
     ${button('millExit',icon('ArrowLeft')+'<span>Shop floor</span>','Return to shop (Esc)')}
-    <strong>${tag(m)} <span>·</span> ${machineSize(m).label}</strong>
+    <div class="simPicker" role="group" aria-label="Machine simulator">
+     ${button('simPrev',icon('ChevronRight'),'Previous machine')}
+     <label class="simChoice">
+      <strong aria-hidden="true"><span class="simOrigin">${entry.floor?tag(m):'<span>Library</span><b>'+catalog[m.kind].family+'</b>'}</span><span class="simType">${catalog[m.kind].title} · </span>${entry.size.label}</strong>
+      ${icon('ChevronDown')}
+      <select id="simMachine" aria-label="Choose machine"></select>
+     </label>
+     ${button('simNext',icon('ChevronRight'),'Next machine')}
+    </div>
     <span class="millScope">${icon('Pause')} Shop paused</span>
-    ${m.kind==='mill'?button('vfLaunch','<b>Online VF-2</b><span>by neka-nat</span>'+icon('ArrowUpRight'),'Open the external practice simulator inside Foundry · Internet required'):''}
+    ${m.kind==='mill'?button('vfLaunch','<b><i>Online </i>VF-2</b><span>by neka-nat</span>'+icon('ArrowUpRight'),'Open the external practice simulator inside Foundry · Internet required'):''}
   </div>
   <div class="millView" role="group" aria-label="Practice camera">
    ${button('millCut',icon('Focus')+' Tool')}${button('millWide',icon('Expand')+' '+(swiss?'Gang':turning?(twin?'Turrets':'Turret'):'Machine'))}${!turning||swiss?button('millChange',icon('Rotate3d')+(swiss?' Headstock':' Changer')):''}
@@ -158,11 +166,32 @@ export function millPanel(v,icon,exit){
  document.getElementById('cycleUI').append(panel);
  const get=id=>panel.querySelector('#'+id);
  const listen=(id,fn)=>get(id).onclick=fn;
+ const picker=get('simMachine');
+ let group;
+ for(const item of choices){
+   if(group?.label!==item.group){
+     group=document.createElement('optgroup');
+     group.label=item.group;picker.append(group)
+   }
+   const name=catalog[item.kind].title+' · '+item.size.label;
+   const label=item.floor?tag(item.m)+' · '+name+' · '+getJob(item.m)[1]:name;
+   group.append(new Option(label,item.floor?'cell-'+item.m.id:item.size.id))
+ }
+ picker.selectedIndex=index;
+ picker.title=picker.selectedOptions[0].text;
+ picker.onchange=()=>{if(picker.selectedIndex!==index)select(picker.selectedIndex,picker.id)};
+ for(const [id,delta] of [['simPrev',-1],['simNext',1]]){
+   get(id).setAttribute('aria-label',get(id).title);
+   listen(id,()=>select((index+delta+choices.length)%choices.length,id))
+ }
+ get('millRate').value=c.override*100;
+ get('mdiCode').value=entry.code??'';
  const pressed=(el,on)=>el.setAttribute('aria-pressed',String(on));
  const job=getJob(m);
  get('millJob').textContent=job[1]+' · '+job[0]+' · '+metals[m.material].name;
  const wheel=get('millWheel'),lines=[...get('millLines').children];
- let guest=null,seconds=0,axis=axes[0],step=1,rotation=0,drag=null;
+ let guest=null,drag=null;
+ let {seconds=0,axis=axes[0],step=1,rotation=0}=entry;
  let statusKey='',prevIndex=-1,notice='';
  const refresh=()=>{v.frameKey=null;statusKey=''};
  const camera=key=>{
@@ -354,7 +383,8 @@ export function millPanel(v,icon,exit){
    if(c.mode==='mdi'&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();if(!e.repeat)run();return}
    if(e.target===code&&e.key!=='Escape')return;
    if(e.key==='Escape'){exit();return}
-   if(e.altKey||e.ctrlKey||e.metaKey)return;
+   if(e.altKey||e.ctrlKey||e.metaKey||e.target===picker)return;
+   if(e.code==='Space'&&e.target.closest('.simPicker'))return;
    if(c.mode==='jog'){
      if(axes.includes(e.key.toUpperCase()))selectAxis(e.key.toUpperCase());
      else if(['ArrowRight','ArrowUp','ArrowLeft','ArrowDown'].includes(e.key)){
@@ -366,7 +396,7 @@ export function millPanel(v,icon,exit){
    }
  }
  get('millExit').setAttribute('aria-label','Return to shop');
- get('millExit').focus({preventScroll:true});
+ get(focus||'millExit').focus({preventScroll:true});
  return {key,draw,
    get online(){return !!guest},
    get seconds(){return seconds},
@@ -378,9 +408,12 @@ export function millPanel(v,icon,exit){
      return pose
    },
    dispose(){
+     // Preserve only the practice registers and inputs while browsing.
+     // Returning to a running program requires an explicit Cycle start.
+     c.hold();
+     Object.assign(entry,{code:code.value,seconds,axis,step,rotation});
      guest?.remove();panel.remove();
      if(swiss)v.engine.cut.partition.cover.visible=true;
-     document.body.classList.remove('operating')
    }
  }
 }

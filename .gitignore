@@ -73,6 +73,7 @@ checks/*
 !checks/mdi.mjs
 !checks/practice.mjs
 !checks/practice-ui.mjs
+!checks/simulator-ui.mjs
 !checks/mill-panel.mjs
 !checks/vf2-online.mjs
 !checks/people-pose.mjs

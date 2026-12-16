@@ -1,4 +1,4 @@
-# Foundry · Revision AY
+# Foundry · Revision AZ
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -10,7 +10,11 @@ To restart the demo, click the shop name, choose **Reset demo** and confirm the 
 
 ## Operate a machine
 
-Select a work order on a machine or open it in **Cycles**, then choose **Operate mill** or **Operate lathe**. Foundry pauses the shop and puts a fresh practice blank in a copy of the selected setup. **Shop floor** restores your previous view and clock settings. Practice uses no inventory, earns no money and adds no parts to a live order.
+Open **Machine simulator** beside **Tool database** in the top bar. On smaller screens both buttons are in **Shop actions** (☰). The simulator starts with your selected machine or the first machine on the floor. An empty shop opens on a VF-2.
+
+Use **Previous machine** and **Next machine** or open the machine list to jump directly to a setup. Shop machines appear first with their work orders, followed by all 18 library models grouped by type. You can try library models without buying them or placing them on the floor. You can also enter the same simulator from a work order or **Cycles** with **Operate mill** or **Operate lathe**.
+
+Switching pauses a running program and keeps each machine’s practice position and MDI text for this visit. Use **Cycle start** to resume a held run. **Shop floor** ends the practice session and restores your previous view and clock settings. Practice uses no inventory, earns no money and adds no parts to a live order.
 
 Try **MT-04 → Operate mill → Jog** in the demo. Select **B**, choose **10** and tap **+** to tilt the table. Select **C** and tap **+** to rotate it. Press **B** in the **Home** row to return only the tilt axis. If the table needs more clearance, home **Z** first.
 
@@ -623,7 +627,7 @@ npm test
 npm run build
 ```
 
-With Playwright and Chrome, run `node checks/practice-ui.mjs` for the machine panels and MDI, then `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
+With Playwright and Chrome, run `node checks/simulator-ui.mjs` for the machine picker and empty-shop library, `node checks/practice-ui.mjs` for the machine panels and MDI, and `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
 
 For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/floor-ui.mjs`, `node checks/crew-ui.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, worker cards, lathe inspection assignments, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 

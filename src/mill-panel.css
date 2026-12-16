@@ -6,9 +6,37 @@ body.operating #stage #scene{inset:var(--mill-bar) var(--pendant) var(--mill-bot
 body.operating #cycleUI>:is(.cycleHeader,.cycleCaption,.cycleConsole),body.operating #cycleUI:after{display:none}
 #millPanel,#vfGuest{position:absolute;inset:0;color:#e7f0f8;--surface:#15202b;--rim:#344656;--dim:#a5b9c9;--mono:Consolas,"Courier New",monospace;font-size:14px}
 .millBar,.vfBar{position:absolute;inset:0 0 auto;height:var(--mill-bar);background:#101921;display:flex;align-items:center;gap:18px;padding:0 18px;border-bottom:1px solid var(--rim);pointer-events:auto}
-.millBar strong{font-size:16px;white-space:nowrap;letter-spacing:.01em}
-.millBar strong span{color:#7793aa}
-.millBar button:first-child{border-right:1px solid var(--rim)!important;border-radius:0!important;padding:0 19px 0 0}
+#cycleUI #millExit{border-right:1px solid var(--rim);border-radius:0;padding:0 19px 0 0}
+.simPicker{display:flex;align-items:center;min-width:0;gap:4px}
+#cycleUI .simPicker button{height:38px;min-width:36px;padding:0;color:#b9cddd}
+#simPrev svg{transform:rotate(180deg)}
+.simChoice{position:relative;margin:0;color:#e7f0f8;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;width:clamp(306px,25vw,376px);height:38px;background:#1a2c39;border:1px solid #375060;border-radius:9px;padding:0 11px}
+.simChoice:hover,.simChoice:focus-within{border-color:var(--cycle);background:#203745}
+.simChoice>svg{flex:none;color:var(--cycle);width:16px}
+.simChoice strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.simOrigin{font-size:13px;margin-right:10px;color:#77e6d7}
+#simMachine{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;color-scheme:dark;color:#e7f0f8;background:#142533}
+#vfLaunch i{font-style:normal}
+.simOrigin b{display:none}
+@media(max-width:940px){
+ #millPanel .millScope{display:none}
+ .simChoice{width:291px}
+}
+@media(max-width:640px){
+ #vfLaunch span,.simChoice .simType,.simOrigin span{display:none}
+ .simOrigin b{display:inline}
+ .simPicker{gap:1px}
+ .simChoice{width:218px;gap:5px;padding:0 8px}
+ .simChoice strong,.simOrigin{font-size:13px}
+ .simOrigin{margin-right:7px}
+ #cycleUI #vfLaunch{padding-inline:6px;gap:3px}
+}
+@media(max-width:475px){
+ #vfLaunch i{display:none}
+ #millPanel .millBar{gap:4px;padding-inline:5px}
+ #cycleUI .simPicker button{min-width:32px}
+ .simChoice{width:min(182px,calc(100vw - 178px))}
+}
 .millScope{color:var(--dim);display:flex;align-items:center;gap:6px;font-size:12px}
 .millScope svg{width:13px}
 #cycleUI #vfLaunch{margin-left:auto;background:#1b3039;border:1px solid #346061;color:#77e6d7;font-size:13px}
@@ -100,15 +128,13 @@ body.operating #cycleUI>:is(.cycleHeader,.cycleCaption,.cycleConsole),body.opera
 @media(max-width:760px){
  body.operating{--mill-bar:48px}
  .millBar,.vfBar{padding:0 10px;gap:8px}
- .millBar strong{font-size:13px}
-  .millScope,.millBar button:first-child span,.vfName{display:none}
- #cycleUI .millBar button:first-child{padding-right:7px}
+ #millExit span,.vfName{display:none}
+ #cycleUI #millExit{padding-right:7px}
  .millView{bottom:calc(var(--mill-bottom) + 8px);gap:1px;padding:3px}
  #cycleUI .millView button{padding-inline:8px;font-size:12px}
  .millView svg{width:15px}
  #cycleUI .vfBar button{height:34px;font-size:12px;padding-inline:7px;gap:3px}
 }
-@media(max-width:375px){#vfLaunch span{display:none}}
 @media(max-width:700px) and (orientation:portrait){
  body.operating{--pendant:0px;--mill-bottom:min(455px,60%)}
  .millDesk{top:auto;bottom:0;height:var(--mill-bottom);width:100%;border:0;border-top:1px solid var(--rim);padding:10px 13px;--gap:8px;gap:8px}

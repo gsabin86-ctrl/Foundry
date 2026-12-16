@@ -4,9 +4,8 @@
 #sidebarToggle svg{width:20px;height:20px}
 #sidebarToggle[aria-expanded=false],#moreTools[aria-expanded=true]{background:var(--pale);color:var(--blue)}
 #moreTools{display:none;margin-left:auto}
-#database{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 8px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;color:var(--quiet);white-space:nowrap}
-#database:hover,#database:focus-visible{background:var(--pale);color:var(--blue)}
-@media(min-width:1011px) and (max-width:1279px){#database span{display:none}}
+#actions :is(#database,#simulator){display:flex;align-items:center;justify-content:center;gap:7px;min-width:34px;min-height:34px;padding:7px 8px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;color:var(--quiet);white-space:nowrap}
+#actions :is(#database,#simulator):is(:hover,:focus-visible){background:var(--pale);color:var(--blue)}
 #mode .rule{height:18px;margin:0 3px}
 #mode #hideUI{padding-inline:9px}
 #mode button{padding-inline:15px}
@@ -18,20 +17,28 @@ body.cleanUI #scene canvas{cursor:none!important}
 @media(min-width:851px){
  body.sidebarClosed #library{display:none}
 }
-@media(max-width:1370px){
+@media(max-width:1679px){
  header{padding-inline:15px;gap:12px}
  header .titleRule{display:none}
  #shopName{max-width:10vw}
  #mode button{padding-inline:11px}
  #actions{gap:2px}
 }
-@media(max-width:1210px){
- .brand #revision{display:none}
+@media(max-width:1599px){
  #actions #save span{display:none}
  #actions #save{padding:6px 10px}
  #actions .rule{margin-inline:3px}
  #mode button{padding-inline:10px}
 }
+@media(min-width:1011px) and (max-width:1399px){
+ #actions{gap:1px}
+ #actions button:not(.primary){padding-inline:6px}
+ #actions #help{margin-left:0}
+ #actions :is(#database,#simulator){gap:4px;padding-inline:4px}
+ #mode button{padding-inline:9px}
+}
+@media(min-width:1011px) and (max-width:1279px){#database span{display:none}}
+@media(min-width:1011px) and (max-width:1129px){#simulator span{display:none}}
 @media(max-width:1100px){
  header .brand{font-size:21px;gap:6px}
  #shopName{max-width:8vw}
@@ -41,7 +48,7 @@ body.cleanUI #scene canvas{cursor:none!important}
 @media(max-width:1010px){
  #moreTools{display:flex}
  #actions{flex-wrap:wrap;width:min(280px,calc(100vw - 20px));justify-content:center}
- #database{flex-basis:100%;background:var(--pale);color:var(--blue)}
+ #actions :is(#database,#simulator){flex-basis:100%;background:var(--pale);color:var(--blue)}
  #actions{position:absolute;top:calc(100% + 7px);right:10px;background:var(--panel,#fff);border:1px solid var(--bd);border-radius:11px;padding:6px;gap:3px;box-shadow:0 8px 28px #0004}
  #actions #redo{display:flex}
  #actions #help{margin-left:0}
