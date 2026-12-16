@@ -67,6 +67,9 @@ checks/*
 !checks/tray-scale.mjs
 !checks/people-floor.mjs
 !checks/floor-ui.mjs
+!checks/mill-control.mjs
+!checks/mill-panel.mjs
+!checks/vf2-online.mjs
 !checks/people-pose.mjs
 !checks/lathe-scale.mjs
 !checks/staffing-ui.mjs

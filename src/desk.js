@@ -315,7 +315,8 @@ export function controls(ctx){
        ${robotCell(m)?`<div class="gateTools"><button id="seeGuard">${icon('ScanLine')} View cell</button><button id="changeGate" class="${guardHold(m)?'hold':''}">${m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate'}</button></div>`:''}
        ${barRobot(m)?`<button class="lightBtn" id="watchLoader">${icon('Eye')} Watch bar loader</button>`:''}
        ${m.kind==='swiss'?`<button class="lightBtn" id="serviceDoor">${icon('Wrench')} ${ctx.doorLabel(m)}</button>`:''}
-       <button class="primary wide" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
+       ${m.kind==='mill'?'<button class="primary wide" id="operateMill">'+icon('Gauge')+' Operate mill</button>':''}
+       <button class="${m.kind==='mill'?'lightBtn':'primary wide'}" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>
@@ -406,6 +407,7 @@ export function controls(ctx){
    if($('serviceDoor'))click('serviceDoor',()=>ctx.door(m.id));
    if($('watchTray'))click('watchTray',()=>ctx.watchTray(m));
    if($('trayTending'))click('trayTending',()=>{tab='setup';inspect();$('tending').focus()});
+   if($('operateMill'))click('operateMill',()=>ctx.operate(m.id));
    if($('watchLoader'))click('watchLoader',()=>ctx.blanks(m.id,'mill'));
    if($('seeGuard')){
      click('seeGuard',()=>ctx.cell(m.id));click('changeGate',()=>ctx.gate(m.id))

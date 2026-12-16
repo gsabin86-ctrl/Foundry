@@ -85,14 +85,14 @@ function lens(m,j,z){
 function changerShot(v,width,height,aspect){
  const {enclosure:side,handoff,engine}=v,short=height<=590;
  const beside=short||width>945&&aspect>1.29;
- const edge=short?Math.min(328,width*.4):beside?462:0;
- const reserved=short?194:beside?282:476;
+ const edge=v.practice?0:short?Math.min(328,width*.4):beside?462:0;
+ const reserved=v.practice?34:short?194:beside?282:476;
  const viewport=Math.max(short?145:210,height-reserved),fit=previewFit(v,aspect);
  const [span,rise,minimum,x,y]=side?[1.63,1.48,1.82,-installed(v.m).w/2+.19,.407]:
     handoff?[1.075,.52,.73,-.492,.089]:[1.48,1.19,1.57,-.54,.363];
  const frame=Math.max(minimum,span*height/(width-edge)/fit,rise*height/viewport/fit);
  v.target.set(mx+x,engine.cut.changerY+y,v.z+.024);
- return {inside:!side,height:frame,offsetX:-.47*edge,offsetY:short?30:beside?61:-46,
+ return {inside:!side,height:frame,offsetX:-.47*edge,offsetY:v.practice?0:short?30:beside?61:-46,
    lamp:side?[-.72,.43,-.34]:handoff?[-.036,-.28,.57]:[-.652,.41,.578]}
 }
 export class View{
@@ -904,6 +904,10 @@ export class View{
  }
  renderStudy(dt){
   const v=this.study,c=this.closeCamera;
+  // Practice owns a separate controller. The shop clock and its active
+  // workpiece remain frozen, just as they do during cycle previews.
+  if(v.practice?.online)return;
+  const practicePose=v.practice?.tick(dt);
   if(v.playing){
     const next=v.phase+dt*v.speed/v.duration;
     v.part=(v.part||0)+Math.floor(next);
@@ -911,11 +915,12 @@ export class View{
   }
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
   if(v.enclosure&&engine.cover.hatch)v.opening=this.moveDoor(engine,v.opening,dt,Number(!!v.service));
-  const frameKey=[phase,v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
+  const frameKey=[phase,practicePose?.spin,v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
-  if(machine||v.enclosure)result=engine.cut.findChange?
+  if(practicePose)result=engine.cut.update(phase,v.practice.seconds,true,null,null,0,practicePose);
+  else if(machine||v.enclosure)result=engine.cut.findChange?
     engine.cut.update(phase,phase*v.duration,true,null,null,v.part||0):
     engine.cut.update(phase,phase*v.duration,true);
   else{
@@ -973,7 +978,7 @@ export class View{
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();
-  this.renderer.shadowMap.needsUpdate||=v.playing||v.prevPhase!==phase;v.prevPhase=phase;
+  this.renderer.shadowMap.needsUpdate||=v.playing||!!v.practice||v.prevPhase!==phase;v.prevPhase=phase;
   this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:inside?.48:v.robot?1.372:.876)
  }
  render(t){

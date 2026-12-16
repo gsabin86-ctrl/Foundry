@@ -720,8 +720,7 @@ export function milling(m){
  const park=millPose(0,m);
  const findChange=u=>[first,last].some(b=>u*duration>b.retract&&u*duration<=b.end)?u:(first.retract-1.3)/duration;
  const magazineCover=station.getObjectByName('Magazine covers');
- return {root,duration,findChange,magazineCover,changerY:base+top+exchangeZ*millScale,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null,part=m.done??0){
-   const pose=millPose(phase,m,part);
+ return {root,duration,findChange,magazineCover,changerY:base+top+exchangeZ*millScale,chapters:chapters(blocks,duration),update(phase,seconds,running,a=null,warmElapsed=null,part=m.done??0,pose=millPose(phase,m,part)){
    if(warmElapsed!=null||a?.poweredDown){
      // Lift the spindle and stow the changer. Leave the saved sweep,
      // fixture orientation and held tool intact for the interrupted cut.

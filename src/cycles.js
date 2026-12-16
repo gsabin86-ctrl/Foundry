@@ -1,3 +1,4 @@
+import {millPanel} from './mill-panel.js';
 import {machineSize} from './sizes.mjs';
 import {catalog,tag} from './shop.mjs';
 import {cycleSecond} from './transfer.mjs';
@@ -29,6 +30,7 @@ export function cycles(ctx){
  click('cycleHide',hide);
  function close(){
    if(!view.study)return;
+   view.study.practice?.dispose();
    view.endStudy();document.body.classList.remove('studying');
    overlay.classList.remove('immersive');overlay.hidden=true;view.resize();source?.focus({preventScroll:true})
  }
@@ -102,6 +104,7 @@ export function cycles(ctx){
    if(old?.m===m&&j>=-2&&j<0&&old.j>=-2&&old.j<0){
      v.phase=old.phase;v.part=old.part;v.speed=old.speed;v.playing=old.playing
    }
+   el('cycleOperate').hidden=m.kind!=='mill';
    const modes=el('cycleModes');
    modes.replaceChildren();
    list.forEach((item,n)=>{
@@ -140,6 +143,18 @@ export function cycles(ctx){
    el('cyclePart').textContent=job[1]+' · '+job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
+ function operate(id){
+   const m=view.plan.bays.find(q=>q.id===id&&q.kind==='mill');
+   if(!m||view.study?.practice)return;
+   if(!view.study)source=document.activeElement;
+   document.body.classList.add('studying','operating');
+   overlay.hidden=false;overlay.classList.remove('immersive');
+   const v=view.startStudy(m,-1,(_,pose)=>v.practice.draw(pose));
+   v.phase=0;v.playing=false;
+   v.practice=millPanel(v,icon,close);
+   view.clock=null;view.resize()
+ }
+ click('cycleOperate',()=>operate(view.study.m.id));
  function open(id,j){
    if(!view.plan.bays.length)return ctx.toast('Add a machine to watch its cycle');
    source=document.activeElement;
@@ -178,6 +193,7 @@ export function cycles(ctx){
  addEventListener('keydown',e=>{
    if(!view.study)return;
    e.stopImmediatePropagation();
+   if(view.study.practice){view.study.practice.key(e);return}
    if(e.code==='KeyH'&&!e.ctrlKey&&!e.metaKey){if(!e.repeat)hide()}
    else if(e.key==='Escape'&&overlay.classList.contains('immersive'))hide();
    else if(e.key==='Escape')close();
@@ -186,5 +202,5 @@ export function cycles(ctx){
      e.preventDefault();load(idx+(e.key==='ArrowLeft'?-1:1))
    }
  },true);
- return {open,close}
+ return {open,close,operate}
 }

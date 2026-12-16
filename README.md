@@ -1,4 +1,4 @@
-# Foundry · Revision AW
+# Foundry · Revision AX
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -7,6 +7,21 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Operate a vertical mill
+
+Select the demo’s **VM-03** or any VF-1 through VF-6 on the floor, then choose **Operate mill** on its work order. The same button appears on vertical mills in **Cycles**. Foundry pauses the shop and puts a fresh practice blank in a copy of the selected setup. **Shop floor** returns to your previous view and clock settings. Practice uses no stock, earns no money and adds no parts to a live order.
+
+- **Cycle start** runs the selected part. **Feed hold** stops the program at its current position. Press **Cycle start** again to continue, or use Space to toggle. **Single block** stops at the end of each move.
+- The readout shows tool position in work coordinates, spindle speed, actual feed, current tool and program position. **Feed override** adjusts programmed feeds from 10% to 150%. Rapids, spindle speed and tool changes keep their own timing. The sequence shows named moves from Foundry’s simulation.
+- **Handle jog** is available with a fresh blank. Select an axis and a step in millimetres. Drag the handwheel, scroll over it or tap the negative and positive keys. X and Y move the table, Z moves the spindle. Manual travel stays in the air over the workpiece. **Spindle on** runs a simulated 1,000 rpm. **Program** parks the tool. **Reset** starts over with a fresh blank.
+- Use **Tool**, **Machine** and **Changer** to switch cameras without advancing the program. Drag to orbit, scroll or pinch to zoom.
+
+### Try the independent VF-2 simulator
+
+**Online VF-2** opens [neka-nat’s hosted simulator](https://haasvf2-web.vercel.app/) inside Foundry for a separate practice session. The [upstream project](https://github.com/neka-nat/haasvf2-web) provides the pendant, example NC programs, manual data input and offsets. Its menus are in Japanese and its control keys are in English. Use **Guide** in the top bar for a quick start. **Mill controls** closes the external session and returns to Foundry. Save any practice program you want to keep before leaving.
+
+Foundry works offline. Only the online option contacts the simulator host. It opens the author’s site without a referrer or shop parameters. The two simulations do not exchange work orders, programs or production results. The online option depends on the author’s service. Both views are for virtual practice only.
 
 ## Select people and equipment on the floor
 
@@ -589,6 +604,8 @@ npm ci
 npm test
 npm run build
 ```
+
+With Playwright and Chrome, run `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
 
 For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/floor-ui.mjs`, `node checks/crew-ui.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, worker cards, lathe inspection assignments, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
