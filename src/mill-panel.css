@@ -1,3 +1,14 @@
+#vfCredit{margin:14px 0 20px;padding:14px;border-radius:12px;background:var(--tile);border:1px solid var(--bd)}
+#vfCredit h3{margin:0;font-size:16px}
+#vfCredit p{color:var(--quiet);margin:4px 0 12px}
+#vfCredit a{text-underline-offset:3px}
+#vfCredit a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#vfCredit div{display:flex;gap:8px;flex-wrap:wrap}
+#vfCredit div a{display:inline-flex;align-items:center;justify-content:center;flex:1 0 auto;gap:6px;min-height:36px;padding:6px 10px;border:1px solid var(--bd);border-radius:8px;font-size:13px;font-weight:600;text-decoration:none}
+#vfCredit div a:hover{border-color:var(--blue);text-decoration:underline}
+#vfCredit div .primary{background:var(--tint);color:var(--cta);border-color:var(--tint)}
+#vfCredit svg{width:15px;height:15px}
+
 /* The practice camera has its own unobstructed space. Orbit and touch
    gestures stay on the canvas. Only the panel handles its controls. */
 #cycleUI #cycleOperate{background:#21635f;color:#cafff8;height:28px;font-size:12px}

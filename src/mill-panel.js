@@ -1,9 +1,8 @@
 import {millControl} from './mill-control.mjs';
 import {catalog,tag} from './shop.mjs';
 import {getJob,metals} from './ops.mjs';
+import {vf2} from './vf2.mjs';
 
-const hosted='https://haasvf2-web.vercel.app/';
-const project='https://github.com/neka-nat/haasvf2-web';
 const rotary=a=>a==='B'||a==='C';
 const unit=a=>rotary(a)?'°':' mm';
 const example={
@@ -26,6 +25,7 @@ const display=(node,value)=>{if(node.textContent!==String(value))node.textConten
 // The shop and the off-site practice machine have separate clocks and
 // workpieces. Only the explicit online action creates a browsing context.
 function openGuest(panel,icon,back,exit){
+ const {hosted,project}=vf2;
  const guest=document.createElement('div');
  guest.id='vfGuest';
  guest.innerHTML=`
@@ -34,7 +34,7 @@ function openGuest(panel,icon,back,exit){
    <div class="vfName"><b>VF-2 simulator</b> <a href="${project}" target="_blank" rel="noopener noreferrer">by neka-nat</a></div>
    <span class="vfScope">Separate practice · Shop paused</span>
    <button id="vfHelp" aria-expanded="false" aria-controls="vfGuide">${icon('CircleHelp')} Guide</button>
-   <a href="${hosted}" target="_blank" rel="noopener noreferrer" title="Open simulator in a new tab" aria-label="Open simulator in a new tab">${icon('ArrowUpRight')}</a>
+   <a href="${vf2.page}" target="_blank" rel="noopener noreferrer" title="Open HaasSim in a new tab" aria-label="Open HaasSim in a new tab">${icon('ArrowUpRight')}</a>
    <button id="vfExit">Shop floor</button>
   </div>
   <section id="vfGuide" hidden>

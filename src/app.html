@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Foundry · Revision AZ · Machine shop simulator</title>
+<title>Foundry · Revision BA · Machine shop simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'%3E%3Cpath fill='%2380f2db' d='M1 9 17 0l15 9-16 9z'/%3E%3Cpath fill='%2324968e' d='M1 11l14.8 8.5V36L1 27.5z'/%3E%3Cpath fill='%2348c3bc' d='M18 19.5 32 11v6.5L18 26zm0 9L31 20v7.5L18 36z'/%3E%3C/svg%3E">
 <meta name="description" content="Build and run a virtual CNC machine shop in Foundry. Plan cells, staff production, trace utilities and follow each workpiece through inspection and shipping.">
 <script>
@@ -17,7 +17,7 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
 <style>/*CSS*/</style></head><body>
 <header>
  <button id="sidebarToggle" aria-controls="library" aria-keyshortcuts="Control+B Meta+B"><i data-i="PanelLeft"></i></button>
- <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV AZ</small></div>
+ <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV BA</small></div>
  <i class="rule titleRule"></i><button id="project" title="Switch or manage shops"><i data-i="Factory"></i><span id="shopName"></span><i data-i="ChevronDown"></i></button>
  <nav id="mode" aria-label="Shop view">
   <button class="active" id="build" aria-pressed="true"><i data-i="Box"></i>Build</button>
@@ -36,7 +36,7 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
    <span>Machine simulator</span>
  </button>
  <button id="appearance" title="Switch to light mode" aria-label="Switch to light mode"><i data-i="Sun"></i></button><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-i="Undo2"></i></button><button id="redo" title="Redo (Ctrl Y)" aria-label="Redo"><i data-i="Redo2"></i></button>
- <i class="rule"></i><button id="open" title="Open layout" aria-label="Open layout"><i data-i="FolderOpen"></i></button><button id="save" class="primary" title="Save shop" aria-label="Save shop"><i data-i="Save"></i><span>Save shop</span></button><button id="help" title="Controls and help" aria-label="Controls and help"><i data-i="CircleHelp"></i></button></div>
+ <i class="rule"></i><button id="open" title="Open layout" aria-label="Open layout"><i data-i="FolderOpen"></i></button><button id="save" class="primary" title="Save shop" aria-label="Save shop"><i data-i="Save"></i><span>Save shop</span></button><button id="help" title="About Foundry, credits and controls" aria-label="About and help"><i data-i="CircleHelp"></i></button></div>
 </header>
 <main>
 <aside id="library">

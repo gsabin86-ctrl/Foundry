@@ -1,4 +1,4 @@
-# Foundry · Revision AZ
+# Foundry · Revision BA
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -40,6 +40,8 @@ Choose **MDI → Example → Check → Cycle start** for a short sequence specif
 Manual moves leave the practice blank intact. These controls use a limited simulation dialect, virtual references and simplified travel checks. They cannot validate code for real equipment.
 
 ### Try the independent VF-2 simulator
+
+Open **? → About & help → Open HaasSim** to use [HaasSim on CNC Toolbase](https://cnctoolbase.com/HaasSim/) in its own tab. [neka-nat](https://github.com/neka-nat) created the independent Haas VF-2 simulator. The CNC Toolbase page embeds the creator’s live deployment and includes links to the original site and source project.
 
 On vertical mills, **Online VF-2** opens [neka-nat’s hosted simulator](https://haasvf2-web.vercel.app/) inside Foundry for a separate practice session. The [upstream project](https://github.com/neka-nat/haasvf2-web) provides the pendant, example NC programs, manual data input and offsets. Its menus are in Japanese and its control keys are in English. Use **Guide** in the top bar for a quick start. **Mill controls** closes the external session and returns to Foundry. Save any practice program you want to keep before leaving.
 

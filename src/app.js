@@ -10,6 +10,7 @@ import {fitsWarehouse,nextWidth} from './warehouse.mjs';
 import {moveQuote,bookChange} from './career.mjs';
 import {cartPrice} from './transport-cost.mjs';
 import {cycles} from './cycles.js';
+import {vf2} from './vf2.mjs';
 import {machineState} from './machine-state.mjs';
 import {cartStop} from './cart-path.mjs';
 import {guardName,gateLabel} from './cells.js';
@@ -585,7 +586,16 @@ function dimension(reason){
  update();click('demo',confirmDemoReset)
 }
 function help(){
- pop('Using Foundry',`<h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to configure it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>
+ pop('Foundry · About &amp; help',`
+ <section id="vfCredit" aria-labelledby="vfCreditTitle">
+   <h3 id="vfCreditTitle">Haas VF-2 simulator</h3>
+   <p>Created by <a href="${vf2.author}" target="_blank" rel="noopener noreferrer">neka-nat</a> · <a href="${vf2.project}" target="_blank" rel="noopener noreferrer">GitHub project</a></p>
+   <div>
+     <a class="primary" href="${vf2.page}" target="_blank" rel="noopener noreferrer">Open HaasSim ${icon('ArrowUpRight')}</a>
+     <a href="${vf2.hosted}" target="_blank" rel="noopener noreferrer">Original simulator ${icon('ArrowUpRight')}</a>
+   </div>
+ </section>
+ <h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to configure it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>
  <h3>Part transport</h3><p>New empty shops start with one cart per machine. Carts pick up after the last operation in a cell. Employees take parts to final QC and then packing, or straight to outside packing for outsourced jobs. In Personnel, assign a worker to each cart or give one worker all tasks. Shop utilities → Part transport shows the cart load, the next stop and the assigned worker. Set a batch size for individual parts. Swiss machines send a tray at a time. The last partial load leaves when the order ends.</p>
  <p>Upgrade to Conveyors to move parts from the cell exit to QC and packing automatically. Workers walk around the fixed lines, which can slow down shared staff. Short machine outfeeds and packing equipment stay in place with either choice. Switch modes in Creative to compare travel and staffing without spending cash.</p>
  <p>Select a cell for Work order, Route and Setup. Add up to five stations in processing order. Set each finishing step to Automated or Staffed. A staffed step needs one assigned operator on each shift. Production in that line pauses outside staffed hours or if a position is empty. The eye button previews the selected operation. The first inspection diverts defects. Outside work goes to a shared packer at the purple door. Click Outsourcing to follow a carton. Choose the shop name to create, duplicate or switch shops. Alt+1 through Alt+9 switches by list position. Choose the floor area to resize the active shop. Save shop downloads an editable JSON layout. Open it with the folder button.</p>
