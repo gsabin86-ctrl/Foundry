@@ -1,7 +1,7 @@
 import {ease} from './transfer.mjs';
 import {chapters} from './cut-time.mjs';
 import {swissBed,swissReceiver,gangCarrier,mainCollet,guideBushing} from './swiss-hardware.js';
-import {swissPartition} from './swiss-enclosure.js';
+import {swissPartition,swissMount} from './swiss-enclosure.js';
 import {rearCasting,rearPost,rearOutlet} from './rear-post.js';
 import {groundMetal} from './finish.js';
 import * as T from 'three';
@@ -9,6 +9,7 @@ import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
 import {metals} from './ops.mjs';
 import {pathAt,turningSpec,profile,turnSection,spindleAngle} from './turning-path.mjs';
 import {warmSpindle} from './spindle-warmup.mjs';
+import {machineSize} from './sizes.mjs';
 
 const steel=0x8b9ba5,alloy=0xc8d1d6,iron=0x485761,slate=0x313e48,carbon=0x15222c,
  seal=0x0b1419,white=0xe3e9e9,brass=0xd6a664;
@@ -17,36 +18,34 @@ function mesh(g,c,metalness=.54,roughness=.34){
  const mat=groundMetal(new T.MeshStandardMaterial({color:c,metalness,roughness}),true);
  const o=new T.Mesh(g,mat);o.userData.own=true;return o
 }
-function spindle(q,units){
+function spindle(q,units,m){
  const b=new Parts(),slide=new Parts(),rotor=new Parts(),r=q.radius,guide=new Parts();
  if(q.swiss){
    // The guide stays on the frame. The main spindle and collet travel on Z.
+   const {trim}=swissMount(m),motor=-.828+trim/2,length=.331-trim;
    for(const z of [-.121,.121]){
-     b.box(-.706,-.251,z,.697,.031,.037,alloy);
-     slide.box(-.817,-.213,z,.219,.052,.071,iron)
+     b.box(-.706+trim/2,-.251,z,.697-trim,.031,.037,alloy);
+     slide.box(motor,-.213,z,Math.min(.219,length-.012),.052,.071,iron)
    }
-   b.tube(-.645,-.232,0,.034,.682,steel,'x');
-   for(let k=0;k<29;k++)b.tube(-.96+k*.021,-.232,0,.041,.009,iron,'x');
-   slide.soft(-.828,-.036,0,.331,.312,.347,white);
-   slide.box(-.822,-.167,0,.326,.022,.382,steel);
-   for(const x of [-.947,-.699])for(const y of [-.134,.068])socket(slide,x,y,.175,.014,'z');
-   slide.tube(-.819,0,0,.318,.296,white,'x');
-   for(let k=0;k<7;k++)slide.tube(-.968+k*.023,0,0,.326,.011,steel,'x');
+   b.tube(-.645+trim/2,-.232,0,.034,.682-trim,steel,'x');
+   for(let x=-.372;x>=-.961+trim;x-=.021)b.tube(x,-.232,0,.041,.009,iron,'x');
+   slide.soft(motor,-.036,0,length,.312,.347,white);
+   slide.box(motor+.006,-.167,0,length-.005,.022,.382,steel);
+   for(const x of [motor-length*.38,motor+length*.38])for(const y of [-.134,.068])socket(slide,x,y,.175,.014,'z');
+   slide.tube(motor+.009,0,0,.318,length-.035,white,'x');
+   for(let x=-.968+trim;x<Math.min(-.682,-.82+trim);x+=.023)slide.tube(x,0,0,.326,.011,steel,'x');
    slide.tube(-.659,0,0,.305,.043,slate,'x');
-   slide.tube(-.631,0,0,.268,.025,alloy,'x');
+   revolve(slide,alloy,[[-.6435,.134],[-.6185,.134],[-.6185,.028],[-.6435,.028]]);
    flange(slide,-.616,.105,8,.8);
-   slide.box(-.805,-.042,.174,.283,.144,.032,slate);
-   for(let j=0;j<5;j++)slide.box(-.808,-.089+j*.024,.193,.211,.011,.008,carbon);
-   const nose=[[-.62,.093],[-.586,.093],[-.58,.085],[-.572,.085],[-.569,.075],[-.545,.075],[-.538,.065]];
-   if(q.tf37)mainCollet(rotor,nose,q.mm);
-   else revolve(rotor,alloy,[...nose,[-.538,r*units]]);
-   flange(rotor,-.538,.055,8,.56);
+   slide.box(motor,-.042,.174,length-.027,.144,.032,slate);
+   for(let j=0;j<5;j++)slide.box(motor,-.089+j*.024,.193,length-.05,.011,.008,carbon);
+   mainCollet(rotor,q);
    // A fixed scale and pointer make the axial slide stroke legible.
-   b.box(-.713,-.226,.189,.612,.045,.014,iron);
-   b.box(-.713,-.219,.197,.592,.022,.004,alloy);
-   for(let k=0;k<=48;k++)b.box(-.999+k*.012,-.212,.2,.0015,k%5?.009:.017,.001,carbon);
-   slide.box(-.774,-.184,.19,.017,.054,.011,0xffae28);
-   slide.box(-.774,-.16,.195,.072,.014,.012,slate);
+   b.box(-.713+trim/2,-.226,.189,.612-trim,.045,.014,iron);
+   b.box(-.713+trim/2,-.219,.197,.592-trim,.022,.004,alloy);
+   for(let k=0;k<=(.576-trim)/.012;k++)b.box(-.423-k*.012,-.212,.2,.0015,k%5?.009:.017,.001,carbon);
+   slide.box(motor,-.184,.19,.017,.054,.011,0xffae28);
+   slide.box(motor,-.16,.195,.072,.014,.012,slate);
    b.soft(-.318,-.018,-.018,.101,.468,.432,slate);
    b.box(-.267,-.024,.007,.013,.439,.415,steel);
    b.box(-.318,-.26,-.018,.146,.044,.492,slate);
@@ -54,20 +53,11 @@ function spindle(q,units){
    for(const y of [-.168,-.085,.084,.167])socket(b,-.319,y,.22,.019,'z');
    for(const z of [-.18,.18])for(const y of [-.2,.164])socket(b,-.26,y,z,.017);
    // The front face carries the bushing and the recessed Y2 bank.
-   if(q.tf37)revolve(b,iron,[[-.262,.182],[-.24,.182],[-.24,.026],[-.262,.026]]);
-   else b.tube(-.251,0,0,.364,.022,iron,'x');
+   const opening=q.holding.guide.head*.0005+.002;
+   revolve(b,iron,[[-.262,.182],[-.24,.182],[-.24,opening],[-.262,opening]]);
    flange(b,-.24,.153,12,.8);
    rearCasting(guide,q);
-   if(q.tf37)guideBushing(guide,q);
-   else{
-     revolve(guide,0xa9b5bf,[[-.266,.202],[-.227,.202],[-.225,.199],[-.225,.193],[-.204,.193],[-.199,.188],[-.199,.137],[-.202,.134],[-.202,.109]]);
-     flange(guide,-.198,.161,12,1.15);
-     guide.tube(-.197,0,0,.255,.013,carbon,'x');
-     revolve(guide,steel,[[-.195,.122],[-.186,.122],[-.181,.117],[-.181,.096],[-.178,.093],[-.178,.084]]);
-     flange(guide,-.18,.105,8,.68);
-     guide.tube(-.18,0,0,.165,.018,seal,'x');
-     revolve(guide,alloy,[[-.181,.083],[-.171,.081],[-.166,.075],[-.166,r+.004],[-.169,r],[-.184,r]],10,6,.068);
-   }
+   guideBushing(guide,q);
  }else{
    b.soft(-.961,-.074,0,.726,.82,.823,white);
    b.soft(-.683,-.009,.413,.131,.65,.034,steel);
@@ -166,12 +156,12 @@ function frontBlock(q){
 // Its bridge reaches around the stock, leaving the subspindle independent.
 function swissGang(q,seat){
  const saddle=new Parts(),z=q.safe,top=q.frontOffset+q.frontPitch+.091;
- const lift=top-.335,extension=q.tf37?lift+.02:0;
+ const lift=q.holding.lift*q.scale,extension=lift?lift+.02:0;
  saddle.fold(.044,.039-extension/2,-.288,.106,.614+extension,.064,slate);
  for(const x of [.009,.077]){
    saddle.box(x,.039-extension/2,-.248,.022,.596+extension,.019,steel);
    saddle.box(x,.039-extension/2,-.239,.015,.581+extension,.005,alloy);
-   for(let i=q.tf37?-2:0;i<10;i++)socket(saddle,x,-.214+i*.056,-.235,.008,'z')
+   for(let i=-Math.round(extension/.056);i<10;i++)socket(saddle,x,-.214+i*.056,-.235,.008,'z')
  }
  saddle.tube(.043,.039-extension/2,-.247,.019,.589+extension,iron);
  for(const y of [.015,.184])seat.box(.044,y,-.237,.099,.068,.033,iron);
@@ -490,15 +480,21 @@ function stock(q,color,units,offset){
  }}
 }
 
-function bed(q,units,offset){
- const b=new Parts(),tray=new Parts(),rails=new Parts(),w=q.swiss?1.941:2.857,d=q.swiss?.504:.765;
- b.soft(0,-.542,-.121,w,.164,2*d-.35,slate);
+function bed(q,units,offset,spec){
+ // Fit the tray, splash panels and ways to the inside of each cabinet.
+ // Keep the central conveyor and spindle coordinates fixed.
+ const b=new Parts(),tray=new Parts(),rails=new Parts();
+ const w=q.swiss?spec.w-.19:2.857,depth=q.swiss?spec.d/2-.106:.691;
+ const edge=q.swiss?Math.min(.389,depth-.018):.389;
+ const width=q.swiss?Math.min(.658,2*depth):1.18;
+ b.soft(0,-.542,q.swiss?Math.max(-.121,width/2-depth):-.121,w,.164,width,slate);
  for(let side of [-1,1]){
    // Keep the underside of the parting holder clear at full Y1 travel.
    const slope=q.swiss&&side<0?.36:.54;
-   b.box(0,-.44,side*.241,w,.025,.318,steel,-side*slope);
-   b.box(0,-.386,side*.389,w,.017,.039,alloy);
-   for(let k=0;k<9;k++)b.tube(w*(k-4)/10,-.37,side*.387,.018,.014,iron)
+   const shrink=.389-edge;
+   b.box(0,-.44+shrink*.2,side*(.241-shrink/2),w,.025,.318-shrink/Math.cos(slope),steel,-side*slope);
+   b.box(0,-.386,side*edge,w,.017,.039,alloy);
+   for(let k=0;k<9;k++)b.tube(w*(k-4)/10,-.37,side*(edge-.002),.018,.014,iron)
  }
  b.box(0,-.461,0,w,.014,.272,seal);
  for(const side of [-1,1]){
@@ -515,10 +511,10 @@ function bed(q,units,offset){
    b.soft(edge+side*span/2,-.283,-.066,span,.06,.221,iron)
  }
  // End the Swiss headstock ways before the downward Y1 stroke.
- const mid=q.swiss?-.64:0,spanX=q.swiss?.66:w;
- b.soft(mid,-.283,-.289,spanX,.06,.184,iron);
- for(const z of [-.323,-.23])b.box(mid,-.246,z,spanX-.024,.025,.039,alloy);
- const depth=q.swiss?.616:.691;
+ const spanX=q.swiss?Math.min(.66,w/2-.31):w,mid=q.swiss?-.31-spanX/2:0;
+ const way=q.swiss?Math.min(.289,depth-.094):.289;
+ b.soft(mid,-.283,-way,spanX,.06,.184,iron);
+ for(const z of [-way-.034,-way+.059])b.box(mid,-.246,z,spanX-.024,.025,.039,alloy);
  for(let j=0;j<10;j++){
    const x=(j-4.5)*w/10;
    b.box(x,-.008,-depth,w/10-.002,q.swiss?.896:1.338,.054,steel);
@@ -688,7 +684,7 @@ function swissCamera(q,phase){
  const near=q.rear?ease(t,q.cross.start-.18,q.rear.chamfer.start)-ease(t,q.rear.retract.start,q.open.end):0;
  // Look across the gap between the two faces at pickup so the larger
  // spindle nose leaves the short bushing visible through parting.
- const pickup=q.tf37?ease(t,q.collect.start-.56,q.collect.end)-ease(t,q.part.end,q.cross.end):0;
+ const pickup=Math.min(1,q.holding.lift/12.5)*(ease(t,q.collect.start-.56,q.collect.end)-ease(t,q.part.end,q.cross.end));
  const target=q.rear?q.rearTool.z:q.dropZ;
  return {inside:true,x:-.10-.017*od+.337*rear-.205*near+.055*eject,z:target*rear+(q.dropZ-target)*eject,
    tilt:.069+.244*od-.11*rear,yaw:-.149-.06*od-.051*rear-.17*pickup,height:.675-.204*od-.101*rear+.18*eject}
@@ -698,7 +694,7 @@ export function turning(m){
  // Convert programmed tool and material coordinates to metres at the
  // guide. The Swiss bed, carriage and spindle housing are already metric.
  const units=.001/q.scale,offset=q.swiss?-.24*(1-units):-.548+.55*units;
- const frame=bed(q,units,offset),main=spindle(q,units),work=stock(q,metals[m.material].metal,units,offset);
+ const frame=bed(q,units,offset,machineSize(m)),main=spindle(q,units,m),work=stock(q,metals[m.material].metal,units,offset);
  const tool=tooling(q,units),coolant=spray(q,m),sub=q.swiss?swissReceiver(q,profile(q,.09),units,offset):null;
  if(!q.swiss)main.root.position.x=-.094;
  const cutting=new T.Group(),centerline=new T.Group();

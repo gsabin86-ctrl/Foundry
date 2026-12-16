@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {sizes,machineSize,fitsMachine,defaults} from '../src/sizes.mjs';
+import {feederSpan} from '../src/swiss-workholding.mjs';
 import {unit,initial,insert,readPlan,air,mx,stageX} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {drawing,minimumCycle} from '../src/workpieces.mjs';
@@ -9,6 +10,10 @@ import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
 
 const copy=p=>readPlan(JSON.parse(JSON.stringify(p)));
 const near=(a,b)=>assert(Math.abs(a-b)<1e-9,a+' vs '+b);
+assert.deepEqual(sizes.swiss.map(({w,d})=>[w,d]),[
+ [1.865,.795],[1.84,.97],[2.12,1.22],[2.52,1.382],[2.52,1.382]
+]);
+for(const s of sizes.swiss)near(feederSpan(s),5.165+s.w/2);
 {
  const p=initial(),vf=p.bays[2],umc=p.bays[3];
  delete vf.timing;delete umc.timing;
@@ -75,7 +80,10 @@ for(const [kind,profiles] of Object.entries(sizes)){
    }
    const saved=copy(p);
    assert.deepEqual(saved.bays.map(m=>m.size),Array(3).fill(spec.id));
-   assert(spec.w*spec.d>area&&machinePrice(p.bays[0])>price);
+   // The larger spindle option uses the same L32 enclosure.
+   if(spec.id==='sl38')near(spec.w*spec.d,area);
+   else assert(spec.w*spec.d>area);
+   assert(machinePrice(p.bays[0])>price);
    area=spec.w*spec.d;price=machinePrice(p.bays[0]);
    if(kind==='swiss'&&spec.bar<12.7){
      const m=p.bays[0];

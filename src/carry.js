@@ -50,7 +50,10 @@ function humanPose(pass,t,from,to,gripY,m){
  const pickup=ease(t,close+.226,across),place=ease(t,align,release-.317);
  const taking=ease(t,close,close+.226),setting=ease(t,release-.317,release);
  const turn=rear?ease(t,align,release-.426):0;
- const reach=rear?Math.max(1.18,to[2]-z-.595):Math.max(.794,.47+to[2]-z);
+ // Step in with the far row of the reject drawer so the wrist stays
+ // within the same reach as the nest, even on a low tray.
+ const dz=to[2]-z;
+ const reach=rear?Math.max(1.18,dz-.595):Math.max(.794+Math.min(0,dz),.47+dz);
  const move=mix(.794,1.157,pickup);
  const face=rear?-Math.PI+Math.atan2(.104,to[2]-z-reach):0;
  const destX=to[0]-(rear?.104:0);

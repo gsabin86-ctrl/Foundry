@@ -1,5 +1,4 @@
 import {machineSize} from './sizes.mjs';
-import {machineState} from './machine-state.mjs';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {mx,tag,center} from './shop.mjs';
@@ -151,7 +150,7 @@ function guardTender(p,m,i,scene,add,moving,wall){
    if(scene.delta>0)slide+=Math.sign(target-slide)*Math.min(Math.abs(target-slide),scene.delta*1.36);
    o.position.set(L-.089,0,z+gateZ-smooth(slide)*gateW)
  });
- gateSignal(front,L,z,edge,h,p.shop,m,moving,arm.front);
+ gateSignal(front,L,edge,h,m,scene);
  const shutter=new Parts();
  panel(shutter,0,0,1.14,.958,1.349);
  const hatch=shutter.done();
@@ -166,7 +165,7 @@ function guardTender(p,m,i,scene,add,moving,wall){
  add(guard);add(screen)
 }
 
-function gateSignal(b,x,z,edge,h,s,m,moving,screens,face=false){
+function gateSignal(b,x,edge,h,m,scene,face=false){
  const lensColor=gateHold(m)?0xff7348:0x65f0b5;
  if(face){
    b.box(x,1.135,edge+.091,.158,.346,.123,iron);
@@ -177,24 +176,11 @@ function gateSignal(b,x,z,edge,h,s,m,moving,screens,face=false){
    b.glow(x-.156,1.204,edge,.018,.064,.099,lensColor);
    b.tube(x-.169,1.087,edge,.085,.062,0xd74622,'x')
  }
- b.tube(x,h+.169,edge,.041,.354,black);
- b.tube(x,h+.383,edge,.122,.246,black);
- const led=new Parts();
- led.glow(0,0,0,.128,.061,.128,0xffffff);
- const lamp=led.done(),lens=lamp.children[0];
- const levels={alarm:[.463,0xff3025],idle:[.385,0xffda0e],production:[.307,0x17ff66]};
- screens.push(lamp);
- let last;
- moving(lamp,o=>{
-   const {state}=machineState(s,m);
-   if(last===state)return;
-   last=state;
-   o.visible=state!=='off';
-   if(!o.visible)return;
-   const [height,color]=levels[state];
-   o.position.set(x,h+height,z+edge);
-   lens.setColorAt(0,new T.Color(color));lens.instanceColor.needsUpdate=true
- })
+ // Seat the foot on the fixed top track. The lamp belongs to the
+ // fence so the whole assembly leaves the frame in a cell cutaway.
+ const cx=x+(face?.076:-.061),cz=edge-.04,top=h+(face?.086:.095);
+ b.box(cx,top+.008,cz,.151,.016,.151,iron);
+ scene.engines.get(m.id).cover.signal.mountGate(b,cx,top+.016,cz)
 }
 
 // Keep the side entrance on the machine side of the slide. The leaf
@@ -222,10 +208,15 @@ function railGate(b,L,z,h,d,bar,m,scene,moving,wall,screens){
  post(b,pocket,to,h);
  wall(pocket,z+(to+d)/2,.083,d-to,h,m.id);
  if(m.guard!=='open')wall(track,z+(from+to)/2,.083,w,h,m.id);
- // The Swiss casting closes the inlet. A hand-loaded mill instead
- // passes its part through the slot above the output rollers.
+ // Close the gap between a shallow cabinet and the start of the track.
+ // Stay outside the roller and tray opening on the smallest machines.
  if(bar){
-   b.box(L,h/2,from,.062,h,.078,bright)
+   b.box(L,h/2,from,.062,h,.078,bright);
+   const edge=Math.max(.458,machineSize(m).d/2);
+   if(from-edge>.09){
+     panel(b,L,(edge+from)/2,from-edge,.132,h,true);
+     wall(L,z+(edge+from)/2,.062,from-edge,h,m.id)
+   }
  }else beltWindow(b,L,z,from,h,m,wall,true)
 }
 
@@ -262,7 +253,7 @@ function guardRail(p,m,i,scene,add,moving,wall){
    b.sign('CART LOAD',mid,.645,d+.04,.818,.128,'#14212e','#ffca2a')
  }
  post(b,R,d,h);
- if(!shared)gateSignal(b,front,z,d,h,p.shop,m,moving,screens,true);
+ if(!shared)gateSignal(b,front,d,h,m,scene,true);
  b.sign(bar?'TRAY CELL':'PROCESS CELL',front+pitch/2,1.443,d+.041,
    Math.min(.93,pitch-.095),.205,'#14212e','#ffca2a');
  b.box((front+R)/2,.018,d+.076,width,.03,.034,bright);

@@ -1,4 +1,5 @@
-import {catalog,unit,tag,fmt,report} from './shop.mjs';
+import {catalog,unit,tag,fmt,report,ft} from './shop.mjs';
+import {feederSpan} from './swiss-workholding.mjs';
 import {capacity,money,steps} from './ops.mjs';
 import {robotPacking} from './shipping.mjs';
 import {need} from './fluids.mjs';
@@ -31,6 +32,7 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
    <img alt="" src="${image}">
    <div><small>Bay ${index+1} · ${family}${source?' · Copy of '+tag(source):''}</small>
     <strong id="purchaseModel"></strong><span id="purchaseSpec"></span>
+    <div id="purchaseFootprint"></div>
    </div>
   </div>
   <div id="purchaseConfig">
@@ -86,6 +88,8 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
    const spec=machineSize(q);
    $('purchaseModel').textContent=title+' · '+spec.label;
    $('purchaseSpec').textContent=envelopeLabel(spec);
+   $('purchaseFootprint').textContent='Body '+fmt(spec.w/ft)+' × '+fmt(spec.d/ft)+' ft · '+fmt(spec.w*spec.d/ft**2)+' ft²'+
+     (q.kind==='swiss'?'\n'+fmt(feederSpan(spec)/ft)+' ft wide with bar feeder':'');
    $('purchaseLightsRow').hidden=!q.auto;
    quote=purchaseQuote(plan,q,index);
    submit.disabled=!quote.ok;

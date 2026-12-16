@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {millLayout} from './mill-path.mjs';
 import {catalog,tag,installed} from './shop.mjs';
+import {swissFeeder} from './swiss-workholding.mjs';
 
 const black=0x10161c,rubber=0x1d252d,carbon=0x273341,iron=0x44505c,steel=0x9eaab4,
  silver=0xc8d0d6,white=0xe7ebec,ivory=0xf3f4ef,seal=0x151b20,amber=0xf7b316;
@@ -237,8 +238,7 @@ function lidSpill(w,d,x){
  geometry.setIndex(indices);
  return geometry
 }
-function tower(b,w,h,d){
- const x=w/2-.132,z=0;
+function mountTower(b,x,h,z){
  b.tube(x,h+.028,z,.129,.056,carbon);b.tube(x,h+.117,z,.04,.175,steel);
  b.tube(x,h+.19,z,.116,.026,black);
  for(const [key,c] of lenses){
@@ -250,40 +250,60 @@ function tower(b,w,h,d){
  const lamp=new T.Mesh(lampGeometry,signals.idle.lens);
  lamp.userData.sharedGeometry=true;
  const halo=new T.Sprite(signals.idle.halo);
- const glow={alphaMap:haloMap,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-   toneMapped:false,userData:{beacon:true}};
  const bloom=new T.Sprite(new T.SpriteMaterial(glow));
+ bloom.userData.own=true;
+ bloom.visible=lamp.visible=false;
+ lamp.position.set(x+b.dx,h,z+b.dz);
+ lamp.add(halo,bloom);b.root.add(lamp);
+ return {lamp,halo,bloom,h}
+}
+const glow={alphaMap:haloMap,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+ toneMapped:false,userData:{beacon:true}};
+// The CNC and its gate share one state, including during a paused
+// interlock change. Only the CNC has a lid to reflect light onto.
+function tower(b,w,h,d){
+ const x=w/2-.132,lights=[mountTower(b,x,h,0)];
  const spill=new T.Mesh(lidSpill(w,d,x),new T.MeshBasicMaterial(glow));
- bloom.userData.own=spill.userData.own=true;
- bloom.visible=spill.visible=false;
- lamp.add(halo,bloom,spill);b.root.add(lamp);lamp.visible=false;
- let darkness=0;
+ spill.userData.own=true;spill.visible=false;
+ lights[0].lamp.add(spill);
+ let darkness=0,current='off';
  return {
+   mountGate(parts,x,h,z){lights.push(mountTower(parts,x,h,z))},
    set(state){
-     if(state==='off'){lamp.visible=false;return}
+     if(current===state)return;
+     current=state;
      const signal=signals[state];
-     if(lamp.visible&&lamp.material===signal.lens)return;
-     lamp.visible=true;lamp.position.set(x,h+signal.height,z);
-     lamp.material=signal.lens;halo.material=signal.halo;
-     bloom.material.color.copy(signal.lens.color);
+     for(const {lamp,halo,bloom,h} of lights){
+       lamp.visible=state!=='off';
+       if(!lamp.visible)continue;
+       lamp.position.y=h+signal.height;
+       lamp.material=signal.lens;halo.material=signal.halo;
+       bloom.material.color.copy(signal.lens.color)
+     }
+     if(state==='off')return;
      spill.material.color.copy(signal.lens.color);
      spill.position.y=-signal.height
    },
    night(amount){
      if(darkness===amount)return;
      darkness=amount;
-     bloom.visible=spill.visible=amount>0;
-     bloom.material.opacity=.57*amount;
+     for(const {bloom} of lights){
+       bloom.visible=amount>0;
+       bloom.material.opacity=.57*amount
+     }
+     spill.visible=amount>0;
      spill.material.opacity=.43*amount
    },
    frame(cam,unitsPerPixel){
      // A small, depth-tested bloom stays legible in the floor overview.
      // The lens dimensions do not change with the zoom.
-     halo.position.set(0,0,.068).applyQuaternion(cam.quaternion);
-     halo.scale.setScalar(Math.max(.38+.09*darkness,unitsPerPixel*(32+4*darkness)));
-     if(darkness){
-       bloom.position.copy(halo.position);
-       bloom.scale.setScalar(Math.max(1.56,unitsPerPixel*66))
+     for(const {halo,bloom} of lights){
+       halo.position.set(0,0,.068).applyQuaternion(cam.quaternion);
+       halo.scale.setScalar(Math.max(.38+.09*darkness,unitsPerPixel*(32+4*darkness)));
+       if(darkness){
+         bloom.position.copy(halo.position);
+         bloom.scale.setScalar(Math.max(1.56,unitsPerPixel*66))
+       }
      }
    }
  }
@@ -488,7 +508,7 @@ export function cabinet(b,m,Parts){
 // coaxial with the spindle. The open reserve bed slopes toward it.
 export function magazineBed(m){
  const r=m.stock.diameter*.0254/2;
- const x=m.kind==='turn'?-3.48:-3.27;
+ const x=m.kind==='turn'?-3.48:swissFeeder.x;
  const spindle=1.247,slope=.092,low=spindle-r;
  return {x,spindle,slope,low}
 }
@@ -504,7 +524,7 @@ export function magazine(b,m){
    }
    b.fold(x,.537,.253,.245,.698,.024,white);slot(b,x,.279,.269,.172,5)
  }
- b.fold(mid,1.054,0,3.79,.291,.86,carbon);
+ b.fold(mid,1.054,0,swissFeeder.width,.291,.86,carbon);
  const end=mid+1.855,spout=-installed(m).w/2+.018;
  if(m.kind==='turn')b.tube((spout+end)/2,spindle,0,.147,spout-end,steel,'x');
  b.tube(end+.016,spindle,0,.187,.032,iron,'x');

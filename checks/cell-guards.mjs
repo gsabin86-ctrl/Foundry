@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {Box3,Matrix4,Vector3} from 'three';
+import {Box3,Matrix4,Vector3,PerspectiveCamera} from 'three';
+import {Parts,body} from '../src/models.js';
 import {initial,mx} from '../src/shop.mjs';
 import {sizes,machineSize} from '../src/sizes.mjs';
 import {routePlan} from '../src/process-route.mjs';
@@ -15,7 +16,8 @@ function cell(kind,options={},route=['wash','cmm','deburr'],staffed=[]){
  const p=initial(),i=p.bays.findIndex(a=>a.kind===kind),m=p.bays[i];
  Object.assign(m,{auto:true,route,finishing:route.map((_,j)=>({staffed:staffed.includes(j),assigned:true})),...options});
  const plan=routePlan(p,m,i),{z,rail}=plan;
- const scene={tenders:new Map(),guardScreens:new Map(),delta:0};
+ const cover=body(new Parts(),m);
+ const scene={engines:new Map([[m.id,{cover}]]),tenders:new Map(),guardScreens:new Map(),delta:0};
  const walls=[],objects=[];
  const add=o=>objects.push(o);
  guarding(p,m,i,scene,add,(o,f)=>{add(o);f(o)},(x,oz,w,d)=>walls.push([x,oz-z,w,d]));
@@ -24,6 +26,36 @@ function cell(kind,options={},route=['wash','cmm','deburr'],staffed=[]){
  const screens=scene.guardScreens.get(m.id)||[];
  assert.equal(!!screens.length,!!rail);
  assert.equal(!!objects.length,robotCell(m));
+ const lamps=[];
+ for(const o of objects)o.traverse(item=>{if(item.isMesh&&item.material.userData.beacon)lamps.push(item)});
+ assert.equal(lamps.length,Number(robotCell(m)),'One gate tower per guarded cell, even on shared rails');
+ if(lamps.length){
+   const [gate]=lamps,cnc=cover.children.find(o=>o.material?.userData.beacon),camera=new PerspectiveCamera();
+   assert.equal(gate.geometry,cnc.geometry);
+   assert.equal(gate.geometry.type,'CylinderGeometry');
+   assert((millTender(m)?scene.tenders.get(m.id).front:screens).includes(gate.parent));
+   const colors=[0x17ff66,0xffda0e,0xff3025];
+   for(const [i,state] of ['production','idle','alarm'].entries()){
+     cover.signal.set(state);
+     assert(gate.visible&&cnc.visible);
+     assert.equal(gate.material,cnc.material);
+     assert.equal(gate.material.color.getHex(),colors[i]);
+     assert(gate.position.z>z+1.5&&gate.position.z<z+2.31);
+     const top=millTender(m)?2.251:2.242;
+     assert(Math.abs(gate.position.y-top-.239-i*.093)<1e-6);
+     for(const night of [0,1]){
+       cover.signal.night(night);cover.signal.frame(camera,.03);
+       assert.equal(gate.children.length,2,'No lid reflection floating above a fence');
+       for(const [j,sprite] of gate.children.entries()){
+         assert(sprite.isSprite&&sprite.material.userData.beacon);
+         assert.equal(sprite.visible,j===0||!!night);
+         assert(sprite.material.color.equals(gate.material.color));
+         assert(sprite.scale.equals(cnc.children[j].scale))
+       }
+     }
+     cover.signal.set('off');assert(!gate.visible&&!cnc.visible)
+   }
+ }
  if(rail){
    const {right}=bounds(m,plan);
    for(const x of [rail.home-.38,rail.end+.38]){
@@ -38,13 +70,17 @@ function cell(kind,options={},route=['wash','cmm','deburr'],staffed=[]){
    for(const screen of screens){
      screen.updateMatrixWorld();
      screen.traverse(o=>{
-       if(!o.geometry)return;
+       if(!o.geometry||o.isSprite)return;
        o.geometry.computeBoundingBox();
        for(let j=0;j<(o.isInstancedMesh?o.count:1);j++){
          if(o.isInstancedMesh){o.getMatrixAt(j,mat);mat.premultiply(o.matrixWorld)}
          else mat.copy(o.matrixWorld);
          box.copy(o.geometry.boundingBox).applyMatrix4(mat);
-         if(kind==='swiss')assert(box.min.x>mx+.835,'Guard crosses Swiss headstock or magazine');
+         if(kind==='swiss'){
+           // The gate track and feet overhang toward the aisle only.
+           const {w,d}=machineSize(m),overhang=box.min.z>z+d/2+.28?.12:.02;
+           assert(box.min.x>=mx+w/2-overhang,'Guard crosses Swiss enclosure or magazine')
+         }
          assert(box.min.z>=z+.445||box.max.z<=z-.445||box.max.y<.658||box.min.y>1.50)
        }
      })
@@ -63,6 +99,11 @@ for(const kind of ['swiss','mill','five']){
  assert(cell(kind,{...options,guard:'reset'}).blocked(x,1.09))
 }
 cell('swiss',{auto:false,barRobot:true});
+for(const {id:size,d} of sizes.swiss){
+ const c=cell('swiss',{size,job:1,guard:'open'}),x=c.leaf.position.x;
+ if(d<1.2)assert(c.blocked(x,.62),'Compact enclosure meets the rail gate');
+ assert(!c.blocked(x,1.1),'Side entrance stays clear')
+}
 cell('swiss',{tray:{size:1,loads:[],picks:[]}});
 cell('swiss',{tray:{size:1,loads:[{size:16}],picks:[]}});
 cell('swiss',{},[]);
@@ -97,4 +138,4 @@ for(const kind of ['mill','five'])for(const {id:size} of sizes[kind]){
  }
  assert(plan.start<limit&&mx+machineSize(m).w/2<limit)
 }
-console.log('PASS · Swiss and mill process guards, tray changeover, belt clearance, Walk gates and hand-tended mills');
+console.log('PASS · Swiss and mill process guards, synchronized gate towers, tray changeover, belt clearance, Walk gates and hand-tended mills');

@@ -11,6 +11,7 @@ import {printView} from './drawing.js';
 import {warmupSeconds,warmWindow,warmRemaining,lightsOut} from './shift.mjs';
 import {machineState,spindleStart} from './machine-state.mjs';
 import {sizes,machineSize,envelopeLabel,fitsMachine} from './sizes.mjs';
+import {swissWorkholding,feederSpan} from './swiss-workholding.mjs';
 import {roundStock} from './drive.mjs';
 import {moveDuties} from './task-catalog.mjs';
 import {roster,stationLabel} from './roster.js';
@@ -488,8 +489,11 @@ export function controls(ctx){
     function preview(){
       const q=read(),size=machineSize(q),fit=fitsMachine(q,drawing(q));
       const trade=isCareer(p)&&size.id!==c.id;
+      const kitSize=swissWorkholding[size.id];
       $('sizeInfo').innerHTML='<b>'+envelopeLabel(size)+'</b>'+title('Enclosure',fmt(size.w/ft)+' × '+fmt(size.d/ft)+' ft')+
-        title('Floor area',fmt(size.w*size.d/ft**2)+' ft²')+
+        title('Enclosure area',fmt(size.w*size.d/ft**2)+' ft²')+
+        (kitSize?title('Width with feeder',fmt(feederSpan(size)/ft)+' ft')+
+          title('Collets / guide',kitSize.collet.name+' / '+kitSize.guide.name):'')+
         title(size.travel?'XYZ rapid limit':'Z rapid limit',fmt(Math.round(size.travel?rapidLimit(q):turnLimits(q).rapidIPM))+' ipm')+title('Part to part',seconds(cycleTimes(q).cycle))+(trade?title('After 60% resale',money(size.price-c.price*.6)):'');
       $('sizeWarning').hidden=fit;
       $('sizeWarning').textContent=fit?'':'The current lot needs '+drawing(m).stock+'. Choose a compatible order or a larger capacity.';

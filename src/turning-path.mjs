@@ -1,5 +1,6 @@
 import {turnRate,turnLimits} from './turn-rates.mjs';
 import {machineSize} from './sizes.mjs';
+import {swissWorkholding} from './swiss-workholding.mjs';
 import {travel,position as run,velocity,spindle,shiftSpeed,profileCuts,landMM} from './turn-motion.mjs';
 // Axial stations in mm from the front face, with *diameters* in mm.
 // The drawing, blank, turning pass, transfer, and inspection use these same
@@ -73,14 +74,14 @@ export function turningSpec(m){
  const ops=operations(d,swiss,roller,rougher),cutoff=ops.findIndex(op=>op.type==='cutoff');
  const length=lengthMM*scale,kerf=ops[cutoff].size*scale,cut=swiss?-.16:-.317;
  const base=cut+kerf/2,front=base+length;
- const tf37=swiss&&machineSize(m).bar===32;
- const q={...shape,tf37,length,boreMM:d.bore,bore:d.bore*scale/2,diameterMM,scale,
+ const holding=swiss?swissWorkholding[machineSize(m).id]:null;
+ const q={...shape,holding,length,boreMM:d.bore,bore:d.bore*scale/2,diameterMM,scale,
     cut,base,front,tilt:swiss?0:-.44,roller,kerf,safe:swiss?.128:.179,
     // Five radial pockets. Finish is at Y1 zero, rough is one pitch up
     // and cutoff one pitch down. End-working sockets share the Y1 slide.
     // Keep the axial bank clear of the larger pickup nose while Y1
     // indexes and Z2 closes. Its additional travel is part of the rapid.
-    frontOffset:.154+(tf37?12.5*scale:0),frontPitch:.09,gangPitch:.088,drillZ:base+.024,
+    frontOffset:.154+(swiss?holding.lift*scale:0),frontPitch:.09,gangPitch:.088,drillZ:base+.024,
     // X2 crosses to the independent backworking post only after pickup.
     backStations,rearTool,subHome:.26,rearTip:.021,dropZ:.385,dropX:.389,
     edge:(d.edge||0)*scale,

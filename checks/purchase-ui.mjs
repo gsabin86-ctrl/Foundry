@@ -34,7 +34,7 @@ try{
   const shot=async name=>{if(process.env.CAPTURE_PURCHASE)await page.screenshot({path:'checks/aj-'+name+'.png'})};
   const fits=async()=>assert(await el('#modal').evaluate(o=>o.scrollWidth<=o.clientWidth+1),'Purchase dialog too wide');
   await page.goto(url,{waitUntil:'domcontentloaded'});await el('#shopClock').waitFor();
-  assert.equal(await el('#revision').innerText(),'REV AS');
+  assert.equal(await el('#revision').innerText(),'REV AT');
   const before=await read();
   if(mobile){
     await hit('#drawer');await hit('[data-add=mill]');
@@ -58,6 +58,12 @@ try{
   }else{
     await el('[data-add=swiss]').dragTo(el('#scene'),{targetPosition:{x:435,y:355}});
     await el('#purchase').waitFor();
+    const dimensions=()=>el('#purchaseFootprint').innerText();
+    const large=await dimensions();
+    assert.match(large,/ft²\s+.*ft wide with bar feeder/);
+    await pick('#purchaseSize','sl8');assert.notEqual(await dimensions(),large);
+    await pick('#purchaseSize','sl38');assert.equal(await dimensions(),large);
+    await pick('#purchaseSize','sl32');
     await hit('#purchasePump');await pick('#purchaseLoader','robot');await submit();
     assert.equal(await el(primary).innerText(),'Confirm purchase');
     await hit('#purchaseEdit');assert(await el('#purchasePump').isChecked());

@@ -25,7 +25,7 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV AS');
+ assert.equal(await el('#revision').innerText(),'REV AT');
  assert.equal(await el('#machines select option').count(),17);
  await pick('#size-swiss','sl8');await purchase('swiss');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
@@ -42,7 +42,12 @@ try{
  };
  await report(m);await pick('#metal','1');await report({...m,material:1});
  await hit('#cancel');
- await hit('[data-tab=setup]');await pick('#machineSize','sl38');await hit('#cellSave');
+ await hit('[data-tab=setup]');
+ assert.match(await el('#sizeInfo').innerText(),/TF15 \/ TD10/);
+ assert.match(await el('#sizeInfo').innerText(),/Width with feeder/);
+ await pick('#machineSize','sl38');
+ assert.match(await el('#sizeInfo').innerText(),/TF43 \/ STM38/);
+ await hit('#cellSave');
  assert.equal(find(await read(),id).amps,machineSize({kind:'swiss',size:'sl38'}).amps);
  await hit('[data-tab=job]');await hit('#editJob');await pick('#part','2');await hit('#modalActions .primary');
  await hit('[data-tab=setup]');await pick('#machineSize','sl12');

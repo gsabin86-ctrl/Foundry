@@ -370,10 +370,19 @@ function checkSleeve(mesh,head,shank,length,bore){
  close(outer,head/1000);close(tail,shank/1000);
  close(reach,length/1000);close(inner,bore/1000)
 }
+const references={
+ sl8:[['TF15',21,15,64],['TD10',20.5,16,59]],
+ sl12:[['TF16',21,16,64],['SD125R',21.8,18,60]],
+ sl20:[['TF25',35,25,77],['TD25NS',34,28,82]],
+ sl32:[['TF37SP',47,36.98,92],['TD32',48,42,82]],
+ sl38:[['TF43',53,42.95,92],['STM38',54,48,82]]
+};
 // Check the assembled scene graph too. A correct relative depth alone
 // would also pass if the drill slid into a stationary bar.
-for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
- const m={kind:'swiss',job,material},q=turningSpec(m),scene=turning(m);
+let poses=0;
+for(const spec of sizes.swiss)for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
+ if(job!==1&&spec.bar<12.7)continue;
+ const m={kind:'swiss',size:spec.id,job,material},q=turningSpec(m),scene=turning(m);
  const find=name=>scene.root.getObjectByName(name);
  const xyz=o=>o.matrixWorld.elements.slice(12,15);
  const unit=.001/q.scale,toX=x=>-.24+(x+.24)*unit;
@@ -451,11 +460,16 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  }
  const tray=new Box3().setFromObject(chute,true);
  const saddle=find('Z2 saddle'),body=find('Subspindle housing'),collet=find('Subspindle collet');
- const mainJaws=main.getObjectByName('TF37SP'),pickup=collet.getObjectByName('TF37SP'),guide=find('TD32');
+ const [[type,...dims],[guideType,...guideDims]]=references[spec.id];
+ const mainJaws=main.getObjectByName(type),pickup=collet.getObjectByName(type),guide=find(guideType);
  const land=[10,3.6,9.5][job];
- checkSleeve(mainJaws,47,36.98,92,q.mm);
- checkSleeve(guide,48,42,82,q.mm);
- checkSleeve(pickup,47,36.98,92,land+.36);
+ checkSleeve(mainJaws,...dims,q.mm);
+ checkSleeve(guide,...guideDims,q.mm);
+ checkSleeve(pickup,...dims,land+.36);
+ const bed=new Box3().setFromObject(find('Turning mechanism').parent.children[0],true);
+ assert(bed.min.x>=-spec.w/2+.09&&bed.max.x<=spec.w/2-.09,'Bed fits side panels');
+ assert(bed.min.z>=-spec.d/2+.076&&bed.max.z<spec.d/2,'Bed fits rear liner and doors');
+ assert(new Box3().setFromObject(main,true).min.x>=-spec.w/2+.09,'Headstock clears feeder side');
  close(xyz(guide)[0]+.001,toX(q.cut-q.kerf/2));
  close(xyz(mainJaws)[0],xyz(main)[0]-.538);
  const bridge=new Box3().setFromObject(saddle,true);
@@ -480,6 +494,7 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  let apex=-Infinity;for(let k=0;k<tip.count;k++)apex=Math.max(apex,tip.getX(k));
  for(let i=0;i<=1000;i++){
    const phase=i/1000,a=pathAt(q,phase),result=scene.update(phase,phase*scene.duration,true);
+   poses++;
    scene.root.updateMatrixWorld(true);
    const [face,y,z]=xyz(work);
    close(face,toX(a.xTip));close(z,(a.receiveZ+a.fall*.018+.125*a.discharge)*unit);
@@ -537,18 +552,29 @@ for(const [job,material] of [[0,1],[1,1],[1,2],[2,1],[2,3]]){
  }
  // Sample the two short, simultaneous Y1/Z2 moves separately. A coarse
  // sweep of a long job can skip the closest approach of the axial bank.
+ const nose=find('Pickup spindle nose'),vertices=nose.geometry.attributes.position;
+ const radiusAt=depth=>{
+   let radius=0;
+   // Revolved segments have two vertices per angular sample. Include
+   // the wider endpoint of any segment overlapping the axial tool bank.
+   for(let i=0;i<vertices.count;i+=2){
+     if(Math.min(vertices.getX(i),vertices.getX(i+1))*unit>depth)continue;
+     for(const j of [i,i+1])radius=Math.max(radius,Math.hypot(vertices.getY(j),vertices.getZ(j))*unit)
+   }
+   return radius
+ };
  for(const block of [q.collect,q.returnZ])for(let i=0;i<=32;i++){
    const t=block.start+block.seconds*i/32;
    scene.update(t/q.duration,t,true);scene.root.updateMatrixWorld(true);
    const bank=frontBounds.clone().translate(local).translate(new Vector3(...xyz(gang)));
    const [x,y]=xyz(pickup);
    if(bank.max.x>x){
-     const radius=bank.max.x-x<.015?.028:bank.max.x-x<.038?.030:.032;
+     const radius=Math.max(dims[0]*.0005,radiusAt(bank.max.x-x));
      assert(bank.min.y>y+radius,'Pickup nose clears the axial bank')
    }
  }
  scene.update(q.part.start/q.duration,q.part.start,true);scene.root.updateMatrixWorld(true);
- checkSleeve(pickup,47,36.98,92,land);
+ checkSleeve(pickup,...dims,land);
  close(xyz(pickup)[0]+q.noseGrip*unit,xyz(work)[0]);
  close(xyz(mainJaws)[0],xyz(main)[0]-.538);
  if(q.rear){
@@ -584,4 +610,4 @@ for(const kind of ['swiss','turn']){
  assert.deepEqual(scene.update(phase,time,true),live);
  close(work.rotation.x,angle)
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, 5,005 Swiss poses, TF37SP and TD32 dimensions, pickup clearance, housing scale, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')
+console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, '+poses+' Swiss poses, all five collet and guide sets, pickup clearance, enclosure fit, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')

@@ -1,5 +1,6 @@
-// Class references are capacities in mm. Enclosures (m), prices and loads
-// describe the game cells, not install drawings or manufacturer ratings.
+// Capacities in mm, enclosure dimensions in metres. The Swiss plan sizes
+// exclude the external feeder, service access and chip handling. Window
+// heights, prices and loads are for the game. See README for references.
 function profile(id,label,w,d,h,amps,flow,k,capacity){
  return {id,label,w,d,h,amps,flow,price:k*1000,...capacity}
 }
@@ -14,9 +15,9 @@ function mill(label,travel,w,d,h,amps,flow,k){
 }
 export const sizes={
  swiss:[
-   swiss(8,2.13,1.22,2.17,14,3,108),swiss(12,2.15,1.23,2.20,17,4,128),
-   swiss(20,2.19,1.24,2.23,21,5,157),swiss(32,2.25,1.25,2.28,26,6,190),
-   swiss(38,2.46,1.41,2.36,31,7,225)
+   swiss(8,1.865,.795,2.17,14,3,108),swiss(12,1.84,.97,2.20,17,4,128),
+   swiss(20,2.12,1.22,2.23,21,5,157),swiss(32,2.52,1.382,2.28,26,6,190),
+   swiss(38,2.52,1.382,2.28,31,7,225)
  ],
  turn:[
    turn(6,41,2.99,1.73,2.05,26,3,86),turn(8,64,3.15,1.8,2.12,32,4,115),

@@ -1,4 +1,4 @@
-# Foundry · Revision AS
+# Foundry · Revision AT
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -313,7 +313,7 @@ Try **My shops → New shop → Creative → Blank reserve · 2 mills**. Set the
 
 ## Read the tower lights
 
-A powered CNC has one illuminated lens. The cell gate tower, production board and machine inspector use the same signal. Select a machine to see the reason on its work order.
+A powered CNC has one illuminated lens. Its gate tower uses the same three lenses, active color and night glow. A shared robot enclosure gets a single gate tower. The production board and machine inspector follow that same signal. Select a machine to see the reason on its work order.
 
 | Lens | Machine state | Examples |
 | --- | --- | --- |
@@ -435,7 +435,19 @@ The two front holders face the material from the X1/Y1 gang. They share a slide 
 
 Build, Walk, Cinema and Watch Cycle share one Swiss assembly. The subspindle housing, saddle, rails and gang carrier use the scale of the enclosure. The collet, tools and workpiece keep their drawing dimensions. The saddle follows Z2 while the spindle crosses on X2. The bed and the bracket for the receiving chute leave the chip conveyor clear.
 
-The 32 mm Swiss uses the [L32 standard workholding](https://marucit.com/products/l32.html) as a scale reference. Its [TF37SP collets](https://pronix-tools.com/more-machine-models-collets-guide-bushes/) have a 47 mm head and a 36.98 mm shank over 92 mm overall. Its [TD32 guide bushing](https://selicatooling.com/guide-bushings/) measures 48 mm at the head, 42 mm at the shank and 82 mm overall. The main collet and guide fit the incoming bar. The pickup collet fits the turned diameter. The surrounding spindle noses, housings and clearances are visual estimates.
+The main collet and guide fit the incoming bar. The pickup collet fits the turned diameter. The simulated housings and seats fit around those parts. **Purchase** and **Setup** show the body dimensions and area separately from the overall width with the 12 ft bar feeder. Reserve extra room for the chip system, pump, guarding and service access. Each cell retains its 20 ft lane and raised viewing window.
+
+The table gives head diameter, shank diameter and overall length in mm for each tool. The last column gives the nominal enclosure width and depth in mm. It excludes projecting controls, external equipment and open doors.
+
+| Capacity | Workholding reference | Main and pickup collets | Guide bushing | Body on floor |
+| --- | --- | --- | --- | --- |
+| 8 mm | [Star SL-10](https://starcnc.com/product/sl-10/) | [TF15](https://f-britsch.com/wp-content/uploads/2022/08/STAR-SL-10.pdf#page=2) · 21 / 15 / 64 | TD10 · 20.5 / 16 / 59 | 1,865 × 795 |
+| 12 mm | [Citizen L12-X](https://marucit.com/products/l12.html) | TF16 · 21 / 16 / 64 | SD125R · 21.8 / 18 / 60 | [1,840 × 970](https://www.citizen.de/fileadmin/pim/machine_brochures/cincom/en/Cincom_L12_en.pdf#page=5) |
+| 20 mm | [Citizen L20-2M12](https://irp.cdn-website.com/983ddb43/files/uploaded/Citizen_Cincom_L20-2M8___L20-2M10___L20-2M12.pdf#page=8) | TF25 · 35 / 25 / 77 | [TD25NS](https://www.precollet.com/wp-content/uploads/2025/04/PG25NS-TD25NS-Guide-Bushing-Drawing-Precollet.pdf) · 34 / 28 / 82 | [2,120 × 1,220](https://www.citizen.de/fileadmin/pim/_default_upload_bucket/Cincom_L20_en.pdf#page=5) |
+| 32 mm | [Citizen L32](https://marucit.com/products/l32.html) | [TF37SP](https://pronix-tools.com/more-machine-models-collets-guide-bushes/) · 47 / 36.98 / 92 | [TD32](https://selicatooling.com/guide-bushings/) · 48 / 42 / 82 | [2,520 × 1,382](https://www.citizen.de/fileadmin/pim/machine_brochures/cincom/en/Cincom_L32_en.pdf#page=6) |
+| 38 mm | [Citizen L32, 38 mm option](https://marucit.com/products/l32.html) | TF43 · 53 / 42.95 / 92 | STM38 · 54 / 48 / 82 | [2,520 × 1,382](https://www.citizen.de/fileadmin/pim/machine_brochures/cincom/en/Cincom_L32_en.pdf#page=6) |
+
+The [iSwiss collet](https://iswisstools.com/dead-length-collets/) and [guide bushing](https://iswisstools.com/guide-bushings/) tables supply the other dimensions. The smallest class keeps its 8 mm game limit on hardware from a 10 mm SL-10. The 38 mm option shares the 32 mm cabinet. The simulation uses illustrative spindle housings, slide clearances and feeder connections. Use the manufacturer’s installation plan for real floor layouts.
 
 This is a generic Swiss layout with simplified mounts and a separate view of the cutting area. The [Citizen Cincom L32 Type XII construction diagram, page 3](https://cmj.citizen.co.jp/cms/cmj/english/catalog/e_L232_202410.pdf#page=3) was an earlier reference. The front tool mounting is specific to Foundry. The axis panel shows simulated travel from local reference positions, with X1 in diameter units. The bushing chamfer is a sample work order. The sleeve uses a drill followed by a reamer. The solid pin skips both.
 

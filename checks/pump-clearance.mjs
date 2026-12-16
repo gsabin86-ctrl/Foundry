@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {Box3,Vector3} from 'three';
 import {Parts,release} from '../src/models.js';
+import {magazine} from '../src/cabinetry.js';
 import {highPressure} from '../src/high-pressure.js';
 import {pumpBounds,pumpDrop} from '../src/pump-layout.mjs';
 import {sizes} from '../src/sizes.mjs';
@@ -10,6 +11,44 @@ import {millDock} from '../src/drive.mjs';
 import {bayZ,bagX,pickup,pathFor,sackPath,gap,pickupRate,forkLength} from '../src/handling.mjs';
 
 const near=(a,b)=>assert(Math.abs(a-b)<1e-5,a+' vs '+b);
+
+// The hoses turn forward to a compact tank after they pass the feeder.
+// Check the footprint of the actual feet in X and Z, with 12 mm to spare.
+function checkFeeder(m,pump,z){
+ class Supports extends Parts {
+   shadow(){} sign(){}
+   part(shape,x,y,z,...args){if(y<.2)super.part(shape,x,y,z,...args)}
+ }
+ const b=new Supports().at(mx,z);
+ magazine(b,{...m,stock:{diameter:.25}});
+ const feeder=b.done(),feet=new Box3().setFromObject(feeder,true);
+ release(feeder);
+ assert(!feet.isEmpty());
+ feet.expandByScalar(.012);
+ feet.min.y=-Infinity;feet.max.y=Infinity;
+ const box=new Box3(),point=new Vector3();
+ pump.traverse(o=>{
+   if(!o.isMesh)return;
+   const g=o.geometry;
+   if(o.isInstancedMesh){
+     const mat=o.matrix.clone();
+     for(let i=0;i<o.count;i++){
+       o.getMatrixAt(i,mat);
+       box.copy(g.boundingBox).applyMatrix4(mat.premultiply(o.matrixWorld));
+       assert(!box.intersectsBox(feet),m.size+' pump fitting crosses feeder feet')
+     }
+   }else{
+     // Flexible lines share a mesh. One bounding box spans the bend.
+     const pos=g.attributes.position;
+     for(let i=0;i<(g.index?.count??pos.count);i+=3){
+       box.makeEmpty();
+       for(let j=i;j<i+3;j++)box.expandByPoint(point.fromBufferAttribute(pos,g.index?.getX(j)??j).applyMatrix4(o.matrixWorld));
+       assert(!box.intersectsBox(feet),m.size+' hose crosses feeder feet')
+     }
+   }
+ })
+}
+
 let count=0;
 for(const [kind,options] of Object.entries(sizes))for(const size of options)for(const press of [false,true]){
  const m={kind,size:size.id,press,id:1},p=pumpBounds(m);
@@ -46,7 +85,7 @@ for(const [kind,options] of Object.entries(sizes))for(const size of options)for(
    const gantry=new Box3().setFromObject(mast,true).translate(new Vector3(-mx,0,0));
    // The lines pass behind the mast until they are in the machine bay.
    assert(p.z+p.d/2<gantry.min.z);
-   assert(box.max.z<-.47,'Hose crosses the feeder feet');
+   checkFeeder(m,root,z);
    release(mast)
  }
  assert(box.min.z> -2.41+.63,'Rear lift aisle interference');
