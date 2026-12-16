@@ -915,11 +915,15 @@ export class View{
   }
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
   if(v.enclosure&&engine.cover.hatch)v.opening=this.moveDoor(engine,v.opening,dt,Number(!!v.service));
-  const frameKey=[phase,practicePose?.spin,v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
+  const frameKey=[phase,practicePose?.spin,...(practicePose?Object.values(practicePose.axes):[]),v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
-  if(practicePose)result=engine.cut.update(phase,v.practice.seconds,true,null,null,0,practicePose);
+  if(practicePose){
+    if(practicePose.turning)engine.cut.update(phase,v.practice.seconds,true,null,practicePose);
+    else engine.cut.update(phase,v.practice.seconds,true,null,null,0,practicePose);
+    result=practicePose
+  }
   else if(machine||v.enclosure)result=engine.cut.findChange?
     engine.cut.update(phase,phase*v.duration,true,null,null,v.part||0):
     engine.cut.update(phase,phase*v.duration,true);

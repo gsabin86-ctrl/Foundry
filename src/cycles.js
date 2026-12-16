@@ -104,7 +104,8 @@ export function cycles(ctx){
    if(old?.m===m&&j>=-2&&j<0&&old.j>=-2&&old.j<0){
      v.phase=old.phase;v.part=old.part;v.speed=old.speed;v.playing=old.playing
    }
-   el('cycleOperate').hidden=m.kind!=='mill';
+   el('cycleOperate').hidden=false;
+   el('cycleOperate').textContent=m.kind==='mill'||m.kind==='five'?'Operate mill':'Operate lathe';
    const modes=el('cycleModes');
    modes.replaceChildren();
    list.forEach((item,n)=>{
@@ -144,7 +145,7 @@ export function cycles(ctx){
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)
  }
  function operate(id){
-   const m=view.plan.bays.find(q=>q.id===id&&q.kind==='mill');
+   const m=view.plan.bays.find(q=>q.id===id);
    if(!m||view.study?.practice)return;
    if(!view.study)source=document.activeElement;
    document.body.classList.add('studying','operating');

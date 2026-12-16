@@ -1,51 +1,98 @@
-import {millFeatures,millPose,millProgram,millScale} from './mill-path.mjs';
+import {millPractice} from './mill-practice.mjs';
+import {turnPractice} from './turn-practice.mjs';
+import {compileMDI} from './mdi.mjs';
 
 const turn=2*Math.PI;
-const radians=(rpm,seconds)=>-turn*rpm*seconds/60;
+const rotary=k=>k==='B'||k==='C';
 
-// A practice cycle owns its clock and stock progress. Nothing here advances
-// the shop, edits a work order or writes into the shared compiled program.
+// Practice uses the existing job paths for programmed cuts. Manual positioning
+// and MDI share a separate set of registers on a fresh, uncut setup.
 export function millControl(m){
- if(m.kind!=='mill')throw new RangeError('Practice requires a vertical mill');
- const program=millProgram(m),{blocks,duration,motors}=program;
- const {width,height,paths}=millFeatures(m),diameter=paths[0].diameter;
- const origin=blocks[0].from;
- // Keep the entire end mill over the blank and above the top surface.
- const x=(width-diameter)/2,y=(height-diameter)/2;
- const limits={X:[-x,x],Y:[-y,y],Z:[2,Math.min(150,program.zHome)]};
+ const turning=m.kind==='turn'||m.kind==='swiss';
+ const spec=turning?turnPractice(m):millPractice(m);
+ const {program,axes,limits,origin,home}=spec;
+ const {blocks,duration}=program;
+ const radians=(rpm,seconds)=>(turning?1:-1)*turn*rpm*seconds/60;
  let elapsed=0,index=0,mode='auto',state='Ready',override=1;
- let axes,manualSpin,spindleOn;
- const correction=motors.map(()=>0);
+ let pos,spin,rpm,queue=[],remaining=0,error='',errorLine=null;
+ const correction=new Map();
+ const fail=(message,line=null)=>{error=message;errorLine=line;return false};
+ function clear(){
+   error='';errorLine=null;
+   elapsed=index=remaining=0;state='Ready';queue=[]
+ }
  function park(){
    if(state!=='Ready')return false;
-   axes={X:origin.X,Y:origin.Y,Z:origin.Z};
-   manualSpin=0;spindleOn=false;
+   error='';errorLine=null;
+   pos={...origin};spin=rpm=0;
    return true
  }
  function reset(){
-   elapsed=index=0;mode='auto';state='Ready';
-   correction.fill(0);
-   return park()
+   clear();rpm=0;correction.clear();
+   if(mode!=='mdi'){mode='auto';park()}
+   return true
  }
  function setMode(next){
-   if(state!=='Ready'||(next!=='auto'&&next!=='jog'))return false;
-   if(mode!==next){park();mode=next}
+   if(!['auto','jog','mdi'].includes(next))return false;
+   if(state!=='Ready'&&!(mode==='mdi'&&state==='Complete'))return false;
+   if(next===mode)return true;
+   clear();
+   if(mode==='auto'||next==='auto')park();
+   mode=next;
    return true
  }
  function jog(axis,mm){
-   if(mode!=='jog'||!Object.hasOwn(limits,axis)||!Number.isFinite(mm))return false;
-   const [lo,hi]=limits[axis],at=axes[axis];
-   axes[axis]=Math.min(hi,Math.max(lo,at+mm));
-   return axes[axis]!==at
- }
- function spindle(){
-   if(mode!=='jog')return false;
-   spindleOn=!spindleOn;
+   if(mode!=='jog'||state!=='Ready'||!axes.includes(axis)||!Number.isFinite(mm))return false;
+   const [lo,hi]=limits[axis],at=pos[axis];
+   const to={...pos,[axis]:Math.max(lo,Math.min(hi,at+mm))};
+   const reason=spec.validate?.(pos,to);
+   if(reason)return fail(reason);
+   error='';
+   if(to[axis]===at)return false;
+   pos=to;
    return true
  }
- function start(){
-   if(mode!=='auto'||state==='Complete'||state==='Running')return false;
-   if(state==='Block stop')index++;
+ function spindle(){
+   if(mode!=='jog'||state!=='Ready')return false;
+   rpm=rpm?0:1000;
+   return true
+ }
+ function reference(axis){
+   if(mode!=='jog'||state!=='Ready'||axis&&!axes.includes(axis))return false;
+   const order=axis?[axis]:spec.homeOrder||['Z','B','C','X','Y'].filter(k=>axes.includes(k));
+   const steps=[];
+   let from=pos;
+   for(const k of order.flat()){
+     const distance=Math.abs(from[k]-home[k]);
+     if(!distance)continue;
+     const to={...from,[k]:home[k]},reason=spec.validate?.(from,to);
+     if(reason)return fail(reason);
+     steps.push({stage:'Home '+k,from,to,rpm:0,motion:true,axis:k,
+       seconds:Math.max(.25,distance/(rotary(k)?75:200))});
+     from=to
+   }
+   clear();rpm=0;
+   if(steps.length){queue=steps;remaining=queue[0].seconds;state='Homing'}
+   return true
+ }
+ function prepare(source){
+   try{
+     const result=compileMDI(source,{...spec,origin:{...pos},rpm,rapidIPM:program.rapidIPM||program.limits?.rapidIPM});
+     error='';errorLine=null;
+     return result
+   }catch(e){return fail(e.message,e.line)}
+ }
+ function start(source){
+   if(mode==='jog'||state==='Running')return false;
+   if(mode==='mdi'&&(state==='Complete'||state==='Ready')){
+     const steps=prepare(source);
+     if(!steps)return false;
+     clear();queue=steps;remaining=steps[0].seconds
+   }else if(state==='Complete')return false;
+   if(state==='Block stop'){
+     index++;
+     if(mode==='mdi')remaining=queue[index].seconds
+   }
    state='Running';
    return true
  }
@@ -54,57 +101,90 @@ export function millControl(m){
    state='Feed hold';
    return true
  }
+ const manualRatio=b=>b.rate?Math.min(override,b.seconds/b.minSeconds):1;
+ function manual(dt){
+   const homing=state==='Homing';
+   // Consume the interval across line boundaries, stopping at exactly the
+   // programmed endpoint even on a slow frame or a single block stop.
+   while((state==='Running'||state==='Homing')&&dt>0){
+     const b=queue[index],ratio=manualRatio(b);
+     const used=Math.min(dt,remaining/ratio);
+     rpm=b.rpm;spin+=radians(rpm,used);
+     remaining-=used*ratio;dt-=used;elapsed+=used*ratio;
+     if(remaining>1e-10){
+       const u=1-remaining/b.seconds,f=homing?u*u*(3-2*u):u;
+       for(const k of axes)pos[k]=b.from[k]+(b.to[k]-b.from[k])*f;
+       break
+     }
+     pos={...b.to};
+     if(index===queue.length-1){
+       if(homing)clear();else state='Complete'
+     }else if(!homing&&(b.stop||control.single))state='Block stop';
+     else remaining=queue[++index].seconds
+   }
+   spin=(spin+radians(rpm,dt))%turn;
+   const pose=spec.manual({...pos},rpm,spin),b=queue[index];
+   pose.spin=spin;pose.rpm=rpm;
+   if(b){
+     pose.stage=b.stage;
+     if(state==='Running'||state==='Homing'){
+       const distance=keys=>Math.hypot(...keys.map(k=>(b.to[k]-b.from[k])/(spec.diameterAxes?.includes(k)?2:1)));
+       const mm=distance(axes.filter(k=>!rotary(k)));
+       const velocity=manualRatio(b)*60/b.seconds;
+       pose.ipm=mm*velocity/25.4;
+       pose.rotaryDps=distance(axes.filter(rotary))*velocity/60;
+       pose.rapid=!!b.motion
+     }
+   }
+   return pose
+ }
  function tick(dt=0){
    if(!Number.isFinite(dt)||dt<0)dt=0;
-   // Spend actual seconds one block at a time. Only programmed feeds
-   // change speed. Rapiding, tool exchange and spindle ramps stay at 1x.
+   if(mode!=='auto')return manual(dt);
+   // Only programmed feeds use feed override. Correct spindle rotation
+   // for the difference between program time and real elapsed time.
    while(state==='Running'&&dt>0){
      const b=blocks[index],ratio=b.rate?override:1;
      const seconds=(b.end-elapsed)/ratio,used=Math.min(dt,seconds);
-     if(b.rate){
-       // millPose integrates spindle rotation in program seconds. Preserve
-       // real rpm by adding the turns gained or lost to the feed override.
-       correction[b.tool]+=radians(motors[b.tool].rpm,used*(1-ratio))
+     if(b.rate&&ratio!==1){
+       const ref=spec.auto(elapsed+used*ratio/2,index);
+       const k=turning?0:ref.toolIndex;
+       correction.set(k,(correction.get(k)||0)+radians(ref.rpm,used*(1-ratio)))
      }
      dt-=used;
-     // Avoid an extra frame on a block boundary after rounding many feeds.
      if(seconds-used>1e-10){elapsed+=used*ratio;break}
      elapsed=b.end;
      if(index===blocks.length-1)state='Complete';
      else if(control.single)state='Block stop';
      else index++
    }
-   // At a shared endpoint choose the outgoing block on single-block stop,
-   // and the incoming one on restart, even across phase roundoff.
-   const b=blocks[index],t=elapsed===b.end&&elapsed<duration?elapsed-1e-10:
-     index&&elapsed===b.start?elapsed+1e-10:elapsed;
-   const pose=millPose(t/duration,m);
+   const b=blocks[index];
+   const t=elapsed===b.end&&elapsed<duration?elapsed-1e-10:index&&elapsed===b.start?elapsed+1e-10:elapsed;
+   const pose=spec.auto(t,index);
    if(state!=='Running'){
      pose.contact=pose.rapid=false;pose.pressure=null;
-     pose.ipm=pose.feedRate=pose.mrr=0
+     pose.ipm=pose.feedRate=pose.mrr=pose.rotaryDps=0
    }else if(b.rate){
-     pose.feedRate*=override;pose.ipm*=override;pose.mrr*=override
+     pose.feedRate*=override;pose.ipm*=override;pose.mrr*=override;
+     if(turning)pose.ipr*=override
    }
-   if(mode==='jog'){
-     const {X,Y,Z}=axes;
-     pose.axes={X,Y,Z};pose.table=[-X*millScale,0,Y*millScale];pose.tip=Z*millScale;
-     pose.stage='Dry jog';pose.rpm=spindleOn?1000:0;
-     manualSpin=(manualSpin+radians(pose.rpm,dt))%turn;
-     pose.spin=manualSpin
-   }else if(pose.rpm){
-     // Held axes and a stopped stock sweep can still have a turning tool.
-     // dt here is the unspent part of a tick crossing a block stop.
-     correction[pose.toolIndex]+=radians(pose.rpm,dt);
-     pose.spin+=correction[pose.toolIndex]
+   if(pose.rpm||turning){
+     const k=turning?0:pose.toolIndex;
+     correction.set(k,(correction.get(k)||0)+radians(pose.rpm,dt));
+     pose.spin+=correction.get(k)
    }
    return pose
  }
  const control={
-   program,limits,single:false,start,hold,reset,setMode,jog,spindle,park,tick,
+   program,limits,axes,origin,home,diameterAxes:spec.diameterAxes||[],
+   single:false,start,hold,reset,setMode,jog,spindle,park,reference,tick,prepare,
+   edit(){if(mode!=='auto'&&(state==='Ready'||state==='Complete'))clear()},
    get elapsed(){return elapsed},get index(){return index},
    get mode(){return mode},get state(){return state},
-   get spindleOn(){return spindleOn},
-   get parked(){return state==='Ready'&&!spindleOn&&Object.keys(axes).every(a=>axes[a]===origin[a])},
+   get error(){return error},get errorLine(){return errorLine},
+   get active(){return queue[index]},
+   get spindleOn(){return rpm!==0},
+   get parked(){return state==='Ready'&&!rpm&&axes.every(a=>pos[a]===origin[a])},
    get override(){return override},
    set override(value){if(Number.isFinite(value))override=Math.min(2,Math.max(.1,value))}
  };

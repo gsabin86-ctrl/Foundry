@@ -315,8 +315,8 @@ export function controls(ctx){
        ${robotCell(m)?`<div class="gateTools"><button id="seeGuard">${icon('ScanLine')} View cell</button><button id="changeGate" class="${guardHold(m)?'hold':''}">${m.guard==='open'?'Close gate':m.guard==='reset'?'Restart':'Open gate'}</button></div>`:''}
        ${barRobot(m)?`<button class="lightBtn" id="watchLoader">${icon('Eye')} Watch bar loader</button>`:''}
        ${m.kind==='swiss'?`<button class="lightBtn" id="serviceDoor">${icon('Wrench')} ${ctx.doorLabel(m)}</button>`:''}
-       ${m.kind==='mill'?'<button class="primary wide" id="operateMill">'+icon('Gauge')+' Operate mill</button>':''}
-       <button class="${m.kind==='mill'?'lightBtn':'primary wide'}" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
+       <button class="primary wide" id="operateMill">${icon('Gauge')} Operate ${m.kind==='mill'||m.kind==='five'?'mill':'lathe'}</button>
+       <button class="lightBtn" id="showProcess">${icon('CirclePlay')} Watch cycle</button>
        <button class="lightBtn" id="editJob">${icon('ClipboardList')} Edit or start work order</button>
        <div class="chipReadout" id="stockSummary"></div><button class="lightBtn" id="matFocus">${icon('Warehouse')} Material supply ${icon('ChevronRight')}</button>
        <button class="lightBtn" id="tankFocus"></button>

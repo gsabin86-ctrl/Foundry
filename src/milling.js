@@ -128,8 +128,8 @@ function mount(five,color,columnTop){
      saddle.box(0,.788-i*.014,k*(v+.046),.98,.008,.009,graphite)
    }
  }
- table.box(0,.891,0,five?1.064:.914,.076,five?.746:.374,graphite);
  if(!five){
+   table.box(0,.891,0,.914,.076,.374,graphite);
    // T-slot lips over the wider keyway underneath each slot.
    table.box(0,.95,0,.914,.043,.356,rail);
    for(const s of [-1,1]){
@@ -142,7 +142,13 @@ function mount(five,color,columnTop){
    }
    for(let j=-1;j<=1;j++)table.box(0,.972,j*.125,.913,.001,.028,ink)
  }else{
+   // Relieve the center under the trunnion. The cradle sweeps a radius
+   // of 221 mm around the B journals at 1.112 m. Leave the full-height
+   // casting under both bearing pedestals and at the sides.
+   table.box(0,.8665,0,.452,.027,.432,graphite);
    for(const s of [-1,1]){
+     table.box(s*.379,.891,0,.306,.076,.746,graphite);
+     table.box(0,.891,s*.2945,.452,.076,.157,graphite);
      table.soft(0,.971,s*.296,.334,.094,.145,0x455361);
      table.soft(0,1.026,s*.286,.237,.154,.119,graphite);
      for(const k of [-1,1])socket(table,.141*k,1.018,s*.291,.027);

@@ -9,6 +9,7 @@ import * as T from 'three';
 import {Parts,revolve,flange,socket,coolantLine} from './turning-metal.js';
 import {metals} from './ops.mjs';
 import {pathAt,turningSpec,profile,turnSection,spindleAngle} from './turning-path.mjs';
+import {turnAxes} from './turn-practice.mjs';
 import {warmSpindle} from './spindle-warmup.mjs';
 import {machineSize} from './sizes.mjs';
 import {latheGeometry,latheChuck,spindleNose,latheTurret,latheSaddle,latheWays,rightSpindle} from './lathe-turret.js';
@@ -665,8 +666,8 @@ export function turning(m){
  if(sub){centerline.add(sub.root);cutting.add(rear.root)}
  if(right){right.root.scale.setScalar(1/units);cutting.add(right.root)}
  const partition=q.swiss?swissPartition(m,centerline):null;
- function update(phase,seconds,running,warmElapsed=null){
-   const a=pathAt(q,phase);
+ function update(phase,seconds,running,warmElapsed=null,practicePose=null){
+   const a=practicePose?{...practicePose}:pathAt(q,phase);
    const warm=warmElapsed==null?null:warmSpindle(warmElapsed);
    if(warm){
      // Park the cutting slides without rewinding the turned profile or
@@ -696,11 +697,18 @@ export function turning(m){
      a.sfm=a.mrr=a.docMM=0
    }
    partition?.update(a.head*units);
-   const angle=spindleAngle(q,phase)+(warm?.angle||0);
-   frame.update(a);main.update(a,angle);sub?.update(a);right?.update(a);rear?.update(a);tool.update(a);work.update(a,angle);coolant.update(a,seconds,running,phase);
-   // Axis travels use the local machine origins. X1 reads diameter.
-   const axes=q.swiss?{X1:2*a.x/q.scale,Y1:a.gangY/q.scale,Z1:-a.head/q.scale,X2:-a.subY/q.scale,
-     Y2:a.backY/q.scale,Z2:(a.chuck-q.subHome)/q.scale}:a.axes;
+   let angle;
+   if(practicePose){
+     // A feed hold can keep the active spindle rotating independently of
+     // path time. Match both chucks during transfer, then follow the part.
+     angle=a.onSub?a.mainSpin:a.spin;
+     if(a.onSub)a.subAngle=a.spin;
+     else if(a.pickup||a.grip)a.subAngle+=a.spin-a.mainSpin
+   }else angle=spindleAngle(q,phase)+(warm?.angle||0);
+   frame.update(a);main.update(a,angle);sub?.update(a);right?.update(a);rear?.update(a);tool.update(a);work.update(a,angle);
+   coolant.update(a,seconds,running&&(!practicePose||a.contact),phase);
+   if(practicePose)return practicePose;
+   const axes=turnAxes(q,a);
    const result={stage:a.stage,axes,contact:a.contact&&running,pressure:running&&a.contact?a.pressure:null,tool:a.tool,toolIndex:a.toolIndex,
      turning:true,sfm:a.sfm,mrr:a.mrr,ipr:running?a.ipr:0,ipm:running?a.ipm:0,rapid:running&&a.rapid,rapidAxis:a.rapidAxis,
      rapidIPM:a.rapidIPM,docMM:a.docMM,section:a.section,sections:a.sections,direct:a.direct,supportMM:a.supportMM,

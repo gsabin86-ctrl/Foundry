@@ -110,7 +110,7 @@ body.operating #cycleUI>:is(.cycleHeader,.cycleCaption,.cycleConsole),body.opera
 }
 @media(max-width:375px){#vfLaunch span{display:none}}
 @media(max-width:700px) and (orientation:portrait){
- body.operating{--pendant:0px;--mill-bottom:min(423px,58%)}
+ body.operating{--pendant:0px;--mill-bottom:min(455px,60%)}
  .millDesk{top:auto;bottom:0;height:var(--mill-bottom);width:100%;border:0;border-top:1px solid var(--rim);padding:10px 13px;--gap:8px;gap:8px}
  .millTitle{display:flex;justify-content:space-between;align-items:center;gap:12px}
  .millTitle>div>span{font-size:0;letter-spacing:0}
@@ -141,4 +141,82 @@ body.operating #cycleUI>:is(.cycleHeader,.cycleCaption,.cycleConsole),body.opera
  #millWheel b{font-size:10px}
  .millOptions{gap:10px}
  #millGuide{font-size:11px}
+}
+
+/* Machine-specific DROs, jog reference keys and manual data input. */
+#cycleUI #millPanel .millModes{grid-template-columns:1.35fr 1fr 1fr;gap:5px}
+#cycleUI #millPanel .millModes button{gap:5px;padding-inline:6px}
+#rateUnits{font-weight:400!important;font-size:11px!important;color:#b7ccdc!important}
+#millPanel .selectedAxis{color:#79ecda}
+#millPanel .selectedAxis span{color:#f5fcff}
+#millPanel .millCoords>div{font-variant-numeric:tabular-nums}
+.manyAxes .millScreen{display:block;padding:11px 14px}
+.manyAxes .millCoords{display:grid;grid-auto-flow:column;grid-template-rows:repeat(3,auto);grid-template-columns:1fr 1fr;gap:0 23px;padding:0;border:0}
+.manyAxes .millCoords>div{font-size:18px}
+.manyAxes .millMeters{border-top:1px solid #2a3947;margin-top:6px;padding-top:4px;display:flex;gap:8px;justify-content:space-between}
+.manyAxes .millMeters>div{display:flex;gap:6px;align-items:center}
+.manyAxes .millMeters b span{font-size:14px}
+.manyAxes #millTool{margin-top:3px;padding-top:6px}
+.millChoices{gap:12px}
+#millPanel .millChoices>div{display:flex;flex:1}
+#millPanel .millChoices button{flex:1}
+.manyAxes .millChoices{display:grid;gap:6px;grid-template-columns:1fr}
+#jogDetails,#mdiMessage{color:#a5cec9;font-size:12px;line-height:1.5}
+#jogDetails{margin-top:-6px;text-align:center}
+#millPanel .homeKeys{display:flex;align-items:center;gap:4px;justify-content:space-between}
+#millPanel .homeKeys b{color:var(--dim);margin-right:3px;font-size:12px}
+#cycleUI #millPanel .homeKeys button{flex:1;min-width:0;padding-inline:1px;min-height:32px;height:33px;font-size:12px}
+#cycleUI #millPanel .homeKeys button:last-child{color:#79e7db}
+#millPanel .mdiTools{display:flex;align-items:center;gap:6px}
+#millPanel .mdiTools label{color:#b1c6d5;font-weight:600;font-size:13px;margin:0 auto 0 0}
+#cycleUI #millPanel .mdiTools button{font-size:12px;height:30px;min-height:30px;padding:4px 10px}
+#mdiCode{display:block;resize:vertical;box-sizing:border-box;width:100%;max-height:30vh;min-height:68px;margin:7px 0;font:15px/1.45 var(--mono);border:1px solid #456275;border-radius:8px;color:#e9faff;caret-color:var(--cycle);background:#09131e;padding:8px 12px;outline-offset:1px;white-space:pre;overflow:auto;scrollbar-width:thin}
+#mdiCode:focus{outline:1px solid var(--cycle)}
+#mdiCode[readonly]{color:#9cb5c9}
+#millPanel .problem{color:#ffc08c}
+#mdiMessage{min-height:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#mdiHelp{font-size:12px;color:var(--dim);border-top:1px solid var(--rim);padding:8px 0;background:none}
+#mdiHelp summary{cursor:pointer;color:#8bdcd4}
+#mdiHelp p{font-size:12px;margin:10px 0;line-height:1.5}
+#mdiHelp>div{display:flex;justify-content:space-between;gap:5px;margin:4px 0}
+#millPanel[data-mode=mdi] .millDesk,#millPanel[data-mode=jog] .millDesk{--gap:clamp(8px,1.5vh,14px);gap:var(--gap)}
+#millPanel[data-mode=jog] .millHand{padding-block:0}
+@media(max-height:810px){
+ .manyAxes .millCoords>div{font-size:16px}
+ .manyAxes .millScreen{padding:7px 10px}
+ .manyAxes .millMeters{margin-top:4px;padding-top:0}
+ .manyAxes .millMeters b span{font-size:13px}
+ #millPanel #millWheel{--diameter:115px}
+ #millPanel[data-mode=mdi] .millDesk,#millPanel[data-mode=jog] .millDesk{--gap:9px}
+ #mdiCode{height:92px}
+}
+@media(max-width:700px) and (orientation:portrait),(max-height:600px){
+ #millPanel[data-mode=mdi] .millDesk,#millPanel[data-mode=jog] .millDesk{--gap:5px;gap:5px}
+ #millPanel .millScreen{padding:5px 10px}
+ #millPanel.manyAxes .millCoords{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,auto);grid-auto-flow:row;gap:1px 10px}
+ #millPanel.manyAxes .millCoords>div{font-size:13px;line-height:1.28}
+ #millPanel .millMeters b span{font-size:12px}
+ #millPanel .millMeters>div{margin:2px 0}
+ #millPanel .millMeters{padding:0}
+ .manyAxes #millTool{font-size:11px;line-height:1.15;margin-top:3px;padding:3px 0 0}
+ #millPanel .millChoices{gap:4px}
+ #cycleUI #millPanel .millChoices button,#cycleUI #millPanel .homeKeys button{min-height:28px;height:29px;font-size:12px;padding:0 3px}
+ #millPanel #millWheel{--diameter:88px}
+ #millPanel #millWheel b{font-size:10px}
+ #millPanel #jogDetails{font-size:11px;margin-top:-2px}
+ #mdiCode{height:74px;margin:4px 0;font-size:16px;line-height:1.3;padding:5px 9px}
+ #millPanel #mdiMessage{font-size:11px}
+ #millPanel #millGuide{font-size:11px;line-height:1.3}
+ #millPanel .millModes button svg{width:15px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #millPanel .millScreen{padding:3px 6px}
+ #millPanel.manyAxes .millCoords>div{font-size:12px}
+ #millPanel.manyAxes .millMeters{margin-top:1px}
+ #millPanel.manyAxes .millMeters>div{display:flex;font-size:10px}
+ #millPanel .millHand button{height:32px}
+ #millPanel #millWheel{--diameter:74px}
+ #millPanel #mdiCode{height:63px;min-height:60px;font-size:14px}
+ #millPanel #millGuide{display:none}
+ #millPanel[data-mode=mdi] .millDesk,#millPanel[data-mode=jog] .millDesk{--gap:4px;gap:4px}
 }
