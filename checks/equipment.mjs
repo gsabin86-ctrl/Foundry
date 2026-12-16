@@ -25,8 +25,8 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV AT');
- assert.equal(await el('#machines select option').count(),17);
+ assert.equal(await el('#revision').innerText(),'REV AU');
+ assert.equal(await el('#machines select option').count(),18);
  await pick('#size-swiss','sl8');await purchase('swiss');
  const find=(p,id)=>p.bays.find(m=>m.id===id);
  const plan=await read(),id=plan.next-1,m=find(plan,id);
@@ -98,6 +98,18 @@ try{
  await chapter('Rapid');assert.match(await el('#cycleCut').innerText(),/Rapid X .*945 ipm/);
  await chapter('Rough OD');assert.match(await el('#cycleCut').innerText(),/in\/rev.*ipm.*sfm/);
  await hit('#cycleClose');
+ await pick('#size-turn','tcTwin');await purchase('turn');
+ const twin=(await read()).bays.find(m=>m.size==='tcTwin');
+ assert(twin);
+ await hit('#showProcess');await hit('#cyclePlay');
+ assert.equal(await el('#cycleGang').innerText(),'View turrets');
+ await chapter('Pickup');assert(+await el('#axisW').textContent()<0);
+ const beforeSwitch=await el('#cycleStamp').textContent();
+ await hit('#cycleGang');await frame();
+ assert.equal(await el('#cycleStamp').textContent(),beforeSwitch);
+ await chapter('Transfer');await chapter('Back work');
+ assert.match(await el('#cycleTool').textContent(),/Lower turret/);
+ await hit('#cycleGang');await chapter('Eject');await hit('#cycleClose');
  await hit('[data-system=shipping]');assert.equal(await el('#stageMode').inputValue(),'auto');
  await pick('#stageMode','manual');await hit('#stageRoster');
  assert(!await el('input[name=task][value=sort]').isChecked());
@@ -109,12 +121,24 @@ try{
  const restored=await read();
  assert.equal(find(restored,id).size,'sl38');assert.equal(find(restored,id).job,2);
  assert.equal(find(restored,mill.id).size,'vf6');
+ assert.equal(find(restored,twin.id).size,'tcTwin');
  assert.deepEqual(restored.shop.shipping.sorter,{manual:true,assigned:true,wage:sorter.wage,trip:null});
  await hit('#project');await hit('#newShop');await pick('#startWith','sorting');
  await el('#newAmps').fill('200');await hit('#modalActions .primary');
  const demo=await read(),trip=demo.shop.shipping.sorter.trip;
  assert.equal(trip.time,trip.belt);assert.equal(trip.pad,0);
  assert.equal(await el('#toggle').getAttribute('aria-label'),'Resume motion');
+ await hit('#project');await hit('#newShop');await pick('#startWith','library');
+ assert.equal(await el('#newAmps').getAttribute('placeholder'),'Try 800');
+ await el('#newAmps').fill('800');await hit('#modalActions .primary');
+ const library=await read();
+ assert.equal(find(library,4).size,'tcTwin');
+ assert.equal(library.shop.phase3,800);
+ await hit('#cycles');
+ const collar=el('#cycleSelect option').filter({hasText:/TC-04.*Turning center\s*·.*Bearing collar/});
+ await pick('#cycleSelect',await collar.getAttribute('value'));
+ assert.equal(await el('#cycleGang').innerText(),'View turrets');
+ await hit('#cycleGang');await chapter('Transfer');await hit('#cycleClose');
  assert.deepEqual(errors,[]);
- console.log('PASS · size and stock limits, Y2 back work, service door and Walk, live rates and depth, attended staging and reload')
+ console.log('PASS · size and stock limits, Y2 back work, service door and Walk, live rates and depth, attended staging, reload and TC-04 twin preset')
 }finally{await browser.close()}

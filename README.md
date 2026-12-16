@@ -1,4 +1,4 @@
-# Foundry · Revision AT
+# Foundry · Revision AU
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -208,7 +208,8 @@ For comparison, select **SL-02 · Instrument pin → Finish OD**. The brass pin 
 | 32 mm Swiss · AS-102 · 303 stainless | Three sections over 25 mm | 39.64 s |
 | 32 mm Swiss · AS-118 · C360 brass | One pass over 24 mm | 9.99 s |
 | 32 mm Swiss · AS-121 · titanium | Two sections over 16 mm, then back work after cutoff | 75.46 s |
-| 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 75.68 s |
+| 8-inch turning center · AT-214 · 303 stainless | Two rough passes and a finish pass | 77.35 s |
+| 8-inch twin · AT-214 · 303 stainless | Same front profile, pickup, transfer and rear chamfer | 86.32 s |
 
 The simulation assumes a 19 mm guide land and limits each repeated cut to 10 mm of axial travel. This leaves at least 9 mm supported even without counting the gap to the insert. The strategy follows [Cutting Tool Engineering’s discussion of Swiss turning](https://ctemag.com/articles/swiss-army-knife/). The return limit and the material-specific thresholds for a single pass are gameplay assumptions.
 
@@ -231,7 +232,7 @@ Choose the size in the purchase dialog. On desktop you can also preselect it und
 | Family | Size choices | Work order fit |
 | --- | --- | --- |
 | Swiss | 8, 12, 20, 32 or 38 mm | Maximum round stock diameter. The 8 and 12 mm machines start on the Ø6.35 mm pin. The sleeve and bushing need Ø12.7 mm stock. |
-| Turning center | 6, 8 or 10 inch chuck | Set the jaw range under **Setup**. Bar stock must fit both the jaws and the spindle passage. |
+| Turning center | 6, 8 or 10 inch single spindle, or 8 inch twin | Set the jaw range under **Setup**. Bar stock must fit both the jaws and the spindle passage. |
 | Vertical mill | VF-1 through VF-6 classes | Check the blank against X, Y and Z travel. These programs use three axes. |
 | Five-axis mill | UMC-500, UMC-750 or UMC-1000 classes | Check the blank against linear travel. Existing programs index the trunnion between cuts. |
 
@@ -373,7 +374,7 @@ Each tool on a machine’s current work order reserves one spare position. Two m
 | Manual cabinet | 30 | Included | None |
 | Automated vending | 36 | $16,000 | 4 A and one drop |
 
-New shops and saves that predate tool storage start with manual cabinets. Existing crib settings and checked-out tools carry over. Cell furniture is included. The bank expands in Receiving as the work orders change. A four-cabinet bank holds up to 120 spares and uses compact fronts to leave room for the forklift and both coolant pallets. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 39 assignments spread across two units.
+New shops and saves that predate tool storage start with manual cabinets. Existing crib settings and checked-out tools carry over. Cell furniture is included. The bank expands in Receiving as the work orders change. A four-cabinet bank holds up to 120 spares and uses compact fronts to leave room for the forklift and both coolant pallets. Career charges for each additional vending unit and credits 60% on resale. These values are gameplay assumptions. Try the **Workpiece library** preset to see 40 assignments spread across two units.
 
 ## Pack by work order
 
@@ -419,7 +420,7 @@ These game estimates use a 124 × 40 mm rectangular section, illustrative materi
 
 ## Follow the Swiss bushing
 
-Choose **New shop → Creative → Workpiece library** and enter **600 A**. Open **Cycles** and select **SL-03 · Swiss lathe · Cabin latch bushing**. Use the chapter buttons or pause and scrub the cycle. The normal view starts at the guide bushing. **View headstock** reveals the sliding spindle and telescoping feed tube behind the casting. **Back to cutting area** keeps the current time.
+Choose **New shop → Creative → Workpiece library** and enter **800 A**. Open **Cycles** and select **SL-03 · Swiss lathe · Cabin latch bushing**. Use the chapter buttons or pause and scrub the cycle. The normal view starts at the guide bushing. **View headstock** reveals the sliding spindle and telescoping feed tube behind the casting. **Back to cutting area** keeps the current time.
 
 | Chapter | What moves |
 | --- | --- |
@@ -522,7 +523,10 @@ Choose **Cycles** above the shop floor. In a fresh demo, the viewer opens on the
 - Drag to orbit, pan with a right-drag or two fingers, and use the wheel, a pinch or + and − to zoom. The target icon restores the camera. For presentations, choose the eye icon or press **H** to hide controls. Tap the scene or press **H** again to restore them.
 - Pause, scrub the timeline or use ½ and ¼ speed to study the motion. **Esc** returns to the shop. This preview pauses production and preserves the work order and inventory, even on an idle machine.
 - The vertical mill moves the cross saddle and table in Y and X. The head moves only in Z. The coordinates show cutter position relative to the work, so the slides move in the opposite direction. The 5-axis example indexes the B/C trunnion after retraction.
-- The Swiss sliding headstock feeds bar stock through a fixed guide bushing. The turning center uses a fixed spindle and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
+- The Swiss sliding headstock feeds bar stock through a fixed guide bushing. The single-spindle turning center uses a fixed headstock and an X/Z turret. The examples show external profiling, cutoff and part handling. X uses diameter values.
+- The **6″, 8″ and 10″** turning centers keep one main spindle and one upper 12-station turret. Choose **View turret** to follow the drum as it retracts and indexes. The three soft jaws grip the stock at its actual diameter. The chuck bodies measure 169, 210 and 254 mm across, based on the Kitagawa [B-206](https://www.kitagawa.com/en/mtools/inc/data/PDF/B-200%20series.pdf) and [BB208 and BB210](https://www.kitagawa.com/en/mtools/inc/data/PDF/BB200%20series.pdf). Turret flats span 286 or 320 mm using [Mario Pinto tooling drawings](https://www.interempresas.net/FeriaVirtual/Catalogos_y_documentos/204488/MARIO_PINTO_Catalogo_Portaherramientas_giratorios.pdf#page=132) for scale. Turning inserts sit in shaped pockets with backing and fasteners, informed by a [Seco DDJNR holder](https://www.secotools.com/article/p_02588145?entryPoint=ProductDetails%2FMS).
+- To watch a twin transfer, choose **New shop → Creative → Workpiece library**, enter **800 A**, then open **Cycles → TC-04 · Turning center · Bearing collar → View turrets**. To add one to any shop, choose **Turning center → 8″ twin**. The right spindle matches the main spindle and grips the work before cutoff. It carries that same part to the lower turret for a 0.35 mm rear bore chamfer, then ejects it into the catcher. The two turrets work on one part in sequence. The simulation does not overlap successive parts.
+- The twin uses the opposed layout of the [Mazak HQR-200MSY](https://www.mazak.com/jp-en/products/hqr/) and its [brochure dimensions](https://mazarom.ro/wp-content/uploads/2025/01/HQR-SERIES-SmoothCNC-EE.pdf#page=11). The enclosure measures 3.510 × 2.641 × 2.497 m before projecting equipment. The feeder, chip conveyor and service space need additional floor area. Mounting details, cycle allowances, utility demand and prices are estimates for gameplay.
 - A bridge CMM approaches three top-face points, then touches four bore, outside diameter or side-face locations with a ruby stylus. The optical head captures four views without touching the work. Milled work adds a depth touch on each machined floor. The comparator uses the selected drawing’s end or top projection. The displayed contacts illustrate the motion. They do not calculate dimensional errors.
 - **Walk** puts you on the floor beside the enclosed machines. Try looking through a window with production running.
 

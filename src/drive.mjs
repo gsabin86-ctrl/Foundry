@@ -10,6 +10,9 @@ export function sawBay(p){
 }
 export function rackZ(p,i){
  const z=bayZ(p,i);
+ // In the last bay pull the entire station toward the preceding aisle
+ // to keep its pickup skid inside the back wall.
+ if(i>0&&i===sawBay(p))return Math.min(z,p.depth*.1524-3.535);
  if(i!==0)return z;
  // Clear the end-wall posts on the long-stock turn in a 40 ft room.
  if(p.depth===40&&p.bays[0]&&roundStock(p.bays[0]))return z+.5;
@@ -29,7 +32,7 @@ export const sawX=p=>rackX(p)+(sawBay(p)===0?.118:.54);
 export function sawLayout(p){
  const i=sawBay(p),x=sawX(p),z=rackZ(p,i)+sawHead(i);
  const rackZ0=z-barLength/2-(i?.748:.416);
- return {x,z,operatorX:x+(i?-1.096:.34),operatorZ:z+(i?-.07:.386),
+ return {x,z,operatorX:x+(i?-1.096:.34),operatorZ:z+(i?-.07:.535),
    rackX:x-(i?.642:.434),rackZ:rackZ0,loadZ:rackZ0-(i?0:.51)}
 }
 export const sawOrders=p=>p.bays.filter(m=>sawing(p,m));
@@ -50,8 +53,10 @@ export function sawStation(p,m){
  if(index<0)return null;
  const tier=index%2,shelf=p.bays.indexOf(orders[index-tier]),first=shelf===0;
  const x=first?rackX(p)+1.363:shelf===sawBay(p)?sawX(p):rackX(p);
- const z=bayZ(p,shelf)+(first?2.456:shelf===sawBay(p)?2.385:2.372);
- return {x,z,shelf,tier,index,y:.659+tier*.761,pick:.157}
+ // Keep the transverse stop in the short first bay. At an inline saw
+ // preserve a walking lane of about 780 mm past the final roller.
+ const z=first?bayZ(p,shelf)+2.456:shelf===sawBay(p)?rackZ(p,shelf)+2.935:bayZ(p,shelf)+2.372;
+ return {x,z,shelf,tier,index,y:.605+tier*.704,pick:.157}
 }
 // Leave the 1.26 m wide lift a straight chip lane behind the shuttle.
 export const millDock={x:-5.06,z:-1.21,y:.95};
@@ -70,6 +75,11 @@ export const vendorDeck={loadX:-5.25,offset:.77,loadZ:5.53};
 // The waist rack rolls to the truck. A truck at the feeder itself
 // would back into the next mill or through the last bay's end wall.
 export const barStand={x:-4.64,z:1.68,y:.92},barDockX=-8.56;
+// The twin's doors occupy the usual path to the magazine. Bring the
+// rack forward and leave a passage between it and the cabinet. Keep
+// the cart on the same X track as the forklift transfer.
+const twinStand={...barStand,z:2.405,passage:1.742};
+export const barStation=m=>m.size==='tcTwin'?twinStand:barStand;
 export const barReserveY=1.52,barLength=12*.3048;
 // Compare the left end of a 12 ft bar on the inbound aisle with the
 // takeoff rack and the attendant's position at the preceding bandsaw.
@@ -92,7 +102,7 @@ export function stockPath(p,h,legacy=false){
  const hub=sawBay(p),stage=saw?sawStation(p,m):null,j=stage?.shelf??i;
  const shuttle=h.source==='feed';
  const flat=shuttle?transferDrop(p):inbound&&!bar&&m.stock.method==='saw'?flatDrop(p,m):null;
- const key=[p.width,p.depth,i,j,hub,flat?.y,h.source,h.origin,h.slot,h.split,h.side,bar,m.stock.method,legacy].join('/');
+ const key=[p.width,p.depth,i,j,hub,flat?.y,h.source,h.origin,h.slot,h.split,h.side,bar&&barStation(m).z,m.stock.method,legacy].join('/');
  if(cache.has(key))return cache.get(key);
  const r=1.22,Z=doorZ(p),z=bayZ(p,i)+(bar||inbound?0:legacy?-1.47:millDock.z);
  const sourceZ=stage?.z??flat?.z??rackZ(p,j);
@@ -272,7 +282,7 @@ export function stockPath(p,h,legacy=false){
   arc(-1,true,'Turning long stock',tight,angle,axle);
   adjust(.51,'Changing direction',{});
   arc(-1,false,'Squaring to aisle',wide,half-angle,axle);
-  const stop=z+barStand.z-gap,wait=stop-1.19;
+  const stop=z+barStation(m).z-gap,wait=stop-1.19;
   roll(x,wait,'Making room for cart',.92);
   rollCart(x,4.4,'Rolling out waist rack');
   adjust(1.15,'Raising to waist height',{l:barStand.y+.109});

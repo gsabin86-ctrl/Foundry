@@ -536,6 +536,7 @@ export function controls(ctx){
        // rack slot. It is still included in staged inventory until refill.
        q.stock.transfer=0
      }
+     if(q.size!==m.size&&q.spares)q.spares=q.spares.filter(j=>j<drawing(q).tools.length);
      retimeSetup(m,q);
      if(q.oil!==m.oil){n.shop.fluids.drained+=volume(m.tank);commission(n.shop,q)}if(change(n,m.id))toast('Cell setup applied')}
    }

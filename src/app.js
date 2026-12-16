@@ -456,7 +456,7 @@ function createShop(copy,mode='creative'){
     const min=floor==='robots'?80:floor==='library'?260:['example','night','carts'].includes(floor)?100:['crew','pickup','bars','reserve','packing','sorting'].includes(floor)?60:40;
     $('newDepth').min=min;
     if(min>40&&+$('newDepth').value<min)$('newDepth').value=min;
-    $('newAmps').placeholder=floor==='library'?'Try 600':['robots','example','night','carts'].includes(floor)?'Try 350':presets[floor]?'Try 200':'';
+    $('newAmps').placeholder=floor==='library'?'Try 800':['robots','example','night','carts'].includes(floor)?'Try 350':presets[floor]?'Try 200':'';
     $('newGrow').parentElement.hidden=mode!=='creative';
     const draft=make(),d=draft.depth;
     $('newSize').textContent=fmt(draft.width*d)+' ft² · '+draft.bays.length+' / '+Math.max(0,Math.floor(d/20)-1)+' bays occupied'+(+$('newAmps').value?' · '+$('newAmps').value+' A 3φ':' · Enter service amps');

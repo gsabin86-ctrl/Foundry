@@ -21,7 +21,8 @@ export const sizes={
  ],
  turn:[
    turn(6,41,2.99,1.73,2.05,26,3,86),turn(8,64,3.15,1.8,2.12,32,4,115),
-   turn(10,76,3.28,1.96,2.25,41,5,149)
+   turn(10,76,3.28,1.96,2.25,41,5,149),
+   profile('tcTwin','8″ twin',3.51,2.641,2.497,86,18,429,{chuck:8,bar:65,twin:true})
  ],
  mill:[
    mill('VF-1',[508,406,508],2.46,2.12,2.62,29,4,73),
@@ -45,6 +46,7 @@ export function machineSize(m){
  return spec
 }
 export function envelopeLabel(s){
+ if(s.twin)return 'Two 8″ chucks · upper and lower 12-station turrets · Ø65 mm max';
  if(s.travel)return 'X / Y / Z travel · '+s.travel.join(' × ')+' mm';
  return (s.chuck?'Bar through spindle':'Guide bushing capacity')+' · Ø'+s.bar+' mm max'
 }

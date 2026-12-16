@@ -30,8 +30,8 @@ function clockFor(m,lathe){
  }
  return cycleCache.get(key)
 }
-function make(kind,job,grade){
- const [code,title]=schedule[kind][job],m={kind,job,material:grade};
+function make(kind,job,grade,sizeId){
+ const [code,title]=schedule[kind][job],m={kind,job,material:grade,size:sizeId};
  const round=turned(m),geometry=round?turningSpec(m):millFeatures(m);
  const {cycle}=clockFor(m,round?geometry:null);
  const name=title||geometry.name,tools=(round?geometry.tools:millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
@@ -73,8 +73,11 @@ const catalog=Object.fromEntries(Object.entries(schedule).map(([kind,rows])=>[ki
  rows.map((row,job)=>density.map((_,grade)=>make(kind,job,grade)))]));
 export const jobs=Object.fromEntries(Object.entries(schedule).map(([kind,rows])=>[kind,
  rows.map((row,i)=>catalog[kind][i][row[2]].row)]));
+// The twin carries an extra rear tool. Its edge break follows the part
+// into inspection, tray geometry, tool inventory and the chip balance.
+const twins=schedule.turn.map((_,job)=>density.map((_,grade)=>make('turn',job,grade,'tcTwin')));
 export function drawing(m){
- const rows=Object.hasOwn(catalog,m.kind)&&catalog[m.kind][m.job];
+ const rows=Object.hasOwn(catalog,m.kind)&&(m.kind==='turn'&&m.size==='tcTwin'?twins:catalog[m.kind])[m.job];
  const part=rows&&rows[m.material??schedule[m.kind][m.job][2]];
  if(!part)throw Error('Unknown drawing for this machine');
  return part

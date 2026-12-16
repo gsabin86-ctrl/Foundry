@@ -21,7 +21,10 @@ const limits={
  sl32:swiss(8000,8000,35,24),
  sl38:swiss(7000,7000,36,24),
  // Haas ST-10, ST-20 and ST-30, standard two-axis configurations.
- tc6:lathe(6000,1200),tc8:lathe(4000,945),tc10:lathe(3400,945)
+ tc6:lathe(6000,1200),tc8:lathe(4000,945),tc10:lathe(3400,945),
+ // Opposed 8-inch spindles. W is right-headstock travel.
+ tcTwin:{rpm:5000,subRPM:5000,rapidIPM:ipm(36),
+   axes:{X:ipm(30),Z:ipm(36),X2:ipm(24),Z2:ipm(36),W:ipm(30)}}
 };
 export function turnLimits(m){
  const spec=limits[machineSize(m).id];

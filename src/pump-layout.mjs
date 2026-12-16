@@ -4,7 +4,7 @@ import {machineSize} from './sizes.mjs';
 // panel so the lift can back a full hopper out along the cross aisle.
 // With a press the service end moves to the left of the sack stand.
 export function pumpBounds(m){
- return {x:m.press?-1.67:-.674,z:-Math.max(.88,machineSize(m).d/2)-.292,w:1.36,d:.39,h:1.24}
+ return {x:m.press?-1.67:-.674,z:-Math.max(.88,machineSize(m).d/2)-(machineSize(m).twin?.271:.292),w:1.36,d:.39,h:1.24}
 }
 
 // Cable gland on the small electrical enclosure, in the same frame.

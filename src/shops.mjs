@@ -231,10 +231,10 @@ export function warehouseFloor(){
 // Creative preset for reviewing every program without changing an existing shop.
 export function workpieceFloor(){
  const p=emptyFloor(productionLayout()),s=p.shop;
- Object.assign(p,{name:'Workpiece library',depth:260,minDepth:260,hp:20,supply:75});
- Object.assign(s,{phase3:600,airAmps:46,waterGal:600});s.qc.people=3;
+ Object.assign(p,{name:'Workpiece library',depth:260,minDepth:260,hp:30,supply:111});
+ Object.assign(s,{phase3:800,airAmps:69,waterGal:600});s.qc.people=3;
  for(const kind of ['swiss','turn','mill','five'])for(let i=0;i<3;i++){
-   const m=unit(kind,p.next,i);
+   const m=unit(kind,p.next,i,kind==='turn'&&i===0?'tcTwin':undefined);
    m.inspection=['cmm','optical','direct'][i];
    insert(p,m);
    const v=p.bays.at(-1);

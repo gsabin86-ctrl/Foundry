@@ -1,6 +1,6 @@
 import {Group} from 'three';
 import {Parts} from './models.js';
-import {barStand} from './drive.mjs';
+import {barStand,barStation} from './drive.mjs';
 import {barSlot,barDiameter} from './round-bar.js';
 import {ease,interpolate as mix} from './transfer.mjs';
 
@@ -17,8 +17,12 @@ export function gantryPose(m,target){
  const [endX,endY,endZ]=target,home=.682;
  const approach=e(0,.136),lift=e(gripAt,.36),travel=e(.364,.632),park=e(.88,1);
  const y=clear+(barStand.y+level-clear)*(e(.136,.213)-lift)+(endY-clear)*(e(.64,.743)-e(.79,.88));
- const z=mix(mix(mix(home,barStand.z+cross,approach),endZ,travel),home,park);
- const x=mix(barStand.x,endX,travel-park);
+ const stand=barStation(m);
+ const z=mix(mix(mix(home,stand.z+cross,approach),endZ,travel),home,park);
+ // Park the twin's long beam in line with the feeder. Extend to the
+ // cart only after passing the doors, and return before crossing back.
+ const x=stand.passage?mix(endX,stand.x,e(.077,.153)-e(.36,.477)):
+   mix(stand.x,endX,travel-park);
  const grip=e(.215,gripAt)-e(.747,seatAt);
  // Open just enough to release the bar between magazine dividers.
  const opening=.0015+.003*(1-travel+park);
@@ -28,21 +32,25 @@ export function gantryPose(m,target){
 // Cantilever from behind the feeder. There is no leg in the cart path.
 export function barGantry(m,z,add,wall){
  const root=new Group(),fixed=new Parts(),bridge=new Parts(),beam=new Parts();
- root.name='Magazine loading gantry';root.position.set(barStand.x,0,z);add(root);
+ const stand=barStation(m),extension=stand.z-barStand.z;
+ // Centre the rams between pickup and delivery to support both ends
+ // of the spreader over its entire horizontal stroke.
+ const mid=stand.x-(extension?.225:0),rear=extension?-.64:-.59;
+ root.name='Magazine loading gantry';root.position.set(mid,0,z);add(root);
  const moving=new Group(),head=new Group(),jaws=[];
  root.add(moving);moving.add(head);
  for(const d of edges){
    const x=1.303*d;
-   fixed.fold(x,.045,-.59,.338,.09,.304,ink);
-   fixed.fold(x,1.342,-.59,.162,2.632,.157,frame);
-   fixed.beam([x,1.91,-.59],[x,2.518,.072],.103,.09,steel);
-   fixed.fold(x,2.592,.748,.169,.149,2.859,frame);
-   fixed.box(x,2.669,.802,.085,.018,2.611,silver);
-   fixed.box(x+d*.088,2.595,.784,.014,.067,2.636,yellow);
-   fixed.fold(x,2.591,2.18,.18,.159,.042,ink);
-   fixed.fold(x,2.594,2.209,.118,.082,.017,yellow);
+   fixed.fold(x,.045,rear,.338,.09,.304,ink);
+   fixed.fold(x,1.342,rear,.162,2.632,.157,frame);
+   fixed.beam([x,1.91,rear],[x,2.518,.072],.103,.09,steel);
+   fixed.fold(x,2.592,.748+extension/2,.169,.149,2.859+extension,frame);
+   fixed.box(x,2.669,.802+extension/2,.085,.018,2.611+extension,silver);
+   fixed.box(x+d*.088,2.595,.784+extension/2,.014,.067,2.636+extension,yellow);
+   fixed.fold(x,2.591,2.18+extension,.18,.159,.042,ink);
+   fixed.fold(x,2.594,2.209+extension,.118,.082,.017,yellow);
    fixed.fold(x,2.736,-.47,.173,.112,.26,blue);
-   wall(barStand.x+x,z-.59,.179,.176,2.68,m.id);
+   wall(mid+x,z+rear,.179,.176,2.68,m.id);
    bridge.fold(x,2.467,0,.223,.115,.319,ink);
    bridge.fold(x,2.408,0,.203,.048,.244,yellow);
    bridge.tube(x,2.218,0,.078,.339,steel);
@@ -53,8 +61,8 @@ export function barGantry(m,z,add,wall){
    const axis=ram.done();moving.add(axis);axis.position.set(x,2.024,0);
    axis.name='Synchronized ram';
    for(const s of edges){
-     fixed.tube(x+s*.115,.104,-.59,.043,.028,silver);
-     fixed.tube(x+s*.115,.121,-.59,.024,.015,ink)
+     fixed.tube(x+s*.115,.104,rear,.043,.028,silver);
+     fixed.tube(x+s*.115,.121,rear,.024,.015,ink)
    }
  }
  bridge.fold(0,top,0,2.56,.073,.094,frame);
@@ -85,7 +93,7 @@ export function barGantry(m,z,add,wall){
  return {root,head,jaws,update(target,bar){
    const p=gantryPose(m,target);
    moving.position.z=p.z;
-   head.position.set(p.x-barStand.x,p.y,0);
+   head.position.set(p.x-mid,p.y,0);
    for(const axis of moving.children)if(axis.name==='Synchronized ram')axis.scale.y=2.024-p.y-.303;
    for(const {finger,d} of jaws)finger.position.z=d*p.gap;
    if(bar.visible)bar.position.set(p.x,p.y,z+p.z)

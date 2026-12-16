@@ -5,7 +5,7 @@ import {placeBarRack} from './bar-rack.js';
 import {placeBarStage} from './bar-stage.js';
 import {barAttendant} from './bar-attendant.js';
 import {placeMillStock} from './mill-dock.js';
-import {sawRacks,sawPlacement} from './saw-rack.js';
+import {sawRacks,sawPlacement,loadingSlide} from './saw-rack.js';
 import {blankPallet} from './blank-pallet.js';
 import {rearInfeed} from './saw-infeed.js';
 import {flatBundle} from './flat-stock.js';
@@ -25,7 +25,7 @@ import {crewPose} from './crew-path.mjs';
 import {ft,mx,center,tag} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
-import {ease,interpolate} from './transfer.mjs';
+import {ease,interpolate,walkProgress} from './transfer.mjs';
 const steel=0x74899a,dark=0x203448,nav=0x334e69,silver=0xc1ced6,blue=0x2766db,
  mint=0x12a48e,white=0xf7f9f8,amber=0xffab29,wood=0xb77b43,card=0xd99c5c;
 const pi=Math.PI;
@@ -168,10 +168,13 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
  C.box(0,1.76,0,.062,.251,.063,dark);C.tube(0,1.957,0,.113,.184,mint);
  const controls=C.done();controls.position.set(x+(i?-.776:.76),0,S.z+(i?-.221:-.155));
  controls.rotation.y=i?-pi/2:-.652;b.root.add(controls);
+ const home=i?-pi/2:-.673;
+ const panelKey=controls.localToWorld(new T.Vector3(.028,1.321,.09))
+   .sub(new T.Vector3(S.operatorX,0,S.operatorZ)).applyAxisAngle(new T.Vector3(0,1,0),-home);
  b.at(x,z);
  // The takeoff stop supports the parted blank until the operator lifts it.
- b.fold(0,.75,head+.208,.293,.087,.372,nav);
- for(let j=0;j<6;j++)b.tube(0,.795,head+.043+j*.061,.05,.277,steel,'x');
+ b.fold(0,.75,head+(i?.191:.124),i?.19:.07,.087,i?.338:.204,nav);
+ for(let j=0;j<(i?6:4);j++)b.tube(0,.795,head+.043+j*(i?.058:.052),.05,i?.19:.07,steel,'x');
  staffedSign(b,0,2.194,head-.059,'CNC BANDSAW','#1756b7');
  const saw=new Parts();
  // A raised bridge, with the band exposed only between its two guides.
@@ -200,7 +203,8 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
   for(let j=0;j<6;j++)saw.tube(side*.536+.092*Math.cos(j*pi/3),.136+.092*Math.sin(j*pi/3),.226,.013,.01,dark,'z')
  }
  scene.sawPose=motion;
- const target=()=>sawPlacement(p,job(),busy()?motion().outfeed:0,x,z+head);
+ const target=()=>sawPlacement(p,job(),motion().outfeed,x,z+head);
+ loadingSlide(p,moving,target);
  const cuttingHead=saw.done();cuttingHead.add(band);cuttingHead.name='Bandsaw head';
  moving(cuttingHead,o=>{
    let y=1.524;
@@ -233,27 +237,34 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
    if(!o.visible)return;
    sawOperator.dress(worker);
    const a=job()?motion():null,u=a?.outfeed||0;
-   const v=u?target():null;
-   const contact=ease(u,.045,.18),carry=ease(u,.22,.67);
-   // The end bay faces the short transverse takeoff. For an inline
-   // outfeed the operator stays on the wall side for the whole stroke.
-   // Wait for the head to rise, then step up to the takeoff. A longer
-   // machine stroke should never stretch the walk to the next pallet.
-   const approach=a?ease(a.retract,.78,.99):0,back=ease(u,.77,1);
-   const swing=approach-back;
-   o.position.set(S.operatorX+(i?.308:0)*swing,0,S.operatorZ+(i?(.448+.402*carry)*swing:0));
-   const yaw=i?-pi/2-.782*swing:-.673+(1.464*contact-2.292*carry)*(1-back);
+   const v=a?target():null,grip=v?.grip||0;
+   const approach=walkProgress(a?.retract??0,.42,.97),back=walkProgress(u,.636,1);
+   const at=approach*(1-back),yaw=interpolate(home,v?.facing??home,at);
+   // Walk around the saw housing before moving along the roller stop.
+   const dx=v?v.hx-S.operatorX:0,dz=v?v.hz-S.operatorZ:0;
+   const corner=dz/Math.max(.01,dx+dz);
+   const along=i?Math.max(0,(at-corner+.12)/(1-corner+.12)):at,across=i?Math.min(1,at/(corner+.12)):at;
+   o.position.set(S.operatorX+dx*along,0,S.operatorZ+dz*across);
    o.rotation.y=yaw;
-   const press=busy()?Math.sin(a.feed*pi)**12:0;
+   // Operate the pendant while indexing stock and let the arm rest for
+   // the cut. The hands meet the sides of the actual blank as it rolls up.
+   const button=busy()?ease(a.feed,0,.31)-ease(a.feed,.68,1):0;
+   const g=grip?drawing(job()).geometry:null;
    const reach=side=>{
-     if(!contact)return side>0?[i?.143:.095,1.321,i?-.213:-.351-.131*press]:undefined;
-     const dx=v.x-o.position.x,dz=v.z-o.position.z;
-     return [dx*Math.cos(yaw)-dz*Math.sin(yaw)+side*.058,v.y,-Math.max(.181,dx*-Math.sin(yaw)-dz*Math.cos(yaw))]
+     if(!grip)return side<0&&button?[panelKey.x,1.311,panelKey.z+.08]:undefined;
+     const x=v.x-o.position.x,z=v.z-o.position.z;
+     const half=(i?g.width:g.height)*.0005;
+     const lift=.029*(1-ease(u,.134,.224))+(u<.12?.55*(1-grip):.066*Math.sin(pi*grip));
+     return [x*Math.cos(yaw)-z*Math.sin(yaw)+side*(half+.021),v.y+lift,x*Math.sin(yaw)+z*Math.cos(yaw)]
    };
-   sawOperator.pose({time:t,turn:.069,look:.24,bend:contact*(v&&v.y<1?.42:.11),left:reach(-1),right:reach(1),
-     walk:(.544*(approach+back)+.402*(carry+back))/1.23,
-     stride:i?Math.min(1,Math.sin(pi*swing)*.9+.32*Math.sin(pi*carry)):0,
-     stepX:back>0?-.69:.69,stepZ:back>0?.72:-.72})
+   const low=grip?Math.max(0,1.29-v.y):0;
+   const reachZ=grip?Math.max(0,Math.hypot(v.x-o.position.x,v.z-o.position.z)-.38):0;
+   const bend=grip*Math.min(i?.60:.248,.11+low*.68+.77*reachZ);
+   const walk=Math.hypot(dx*along,dz*across);
+   sawOperator.pose({time:t,turn:.036,look:.18+low*.44,bend,squat:low*(i?.32:.42)*grip*grip,carry:grip||button,
+     left:reach(-1),right:reach(1),walk:(back?2*Math.hypot(dx,dz)-walk:walk)/1.23,
+     stride:Math.sin(pi*at)*.82+.3*Math.sin(pi*ease(u,.192,.46)),
+     stepX:back?-.6:.6,stepZ:i?(back?.62:-.62):0})
  });
  wall(x,S.z-.209,1.521,1.21,2.186,'saw');
  flag(x+.46,2.75,z,'Saw operator',s.personnel?'personnel':'stock',()=>onShift(s)&&!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw')&&!canCover(s,'saw'):p.bays.some(m=>sawing(p,m)&&m.done<m.target)))

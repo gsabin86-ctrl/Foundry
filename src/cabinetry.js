@@ -456,12 +456,12 @@ export function cabinet(b,m,Parts){
  }else if(!swiss)slot(front,left+lip/2,.736,f+.053,lip-.061,5);
  if(!swiss)decal(front,left+lip/2,top-.174,f+.061);
  const hatch=swiss?headstockLeaf(front,Parts,left,lip,Y,H,f):null;
- const twin=mill,doors=[];
+ const twin=mill||installed(m).twin,doors=[];
  for(let i=0;i<(twin?2:1);i++){
    const width=(end-start)/(twin?2:1);
    const leaf=new Parts();
    door(leaf,start+(i+.5)*width,.68,f+.051,width-.016,H-.012,swiss||five,i===0?1:-1,
-     H*(swiss?.704:turn?.683:five?.74:.707),width*(twin?.745:swiss?.808:.78),mill?.601:swiss?.457:.349,swiss);
+     H*(swiss?.704:turn?.683:five?.74:.707),width*(twin?.745:swiss?.808:.78),mill?.601:swiss?.457:turn?.53:.349,swiss);
    const section=leaf.done();doors.push(section);front.root.add(section)
  }
  front.box(mid,top+.001,f+.076,end-start,.018,.079,rubber);
@@ -508,7 +508,7 @@ export function cabinet(b,m,Parts){
 // coaxial with the spindle. The open reserve bed slopes toward it.
 export function magazineBed(m){
  const r=m.stock.diameter*.0254/2;
- const x=m.kind==='turn'?-3.48:swissFeeder.x;
+ const x=m.kind==='turn'?Math.min(-3.48,-installed(m).w/2-1.97):swissFeeder.x;
  const spindle=1.247,slope=.092,low=spindle-r;
  return {x,spindle,slope,low}
 }
@@ -516,7 +516,7 @@ export function magazineBed(m){
 export function magazine(b,m){
  const c=catalog[m.kind].color,{x:mid,spindle,slope,low}=magazineBed(m);
  b.shadow(mid,0,5.25,1.49);
- for(const x of [mid-1.532,mid,mid+1.532]){
+ for(const x of [mid-(installed(m).twin?1.39:1.532),mid,mid+1.532]){
    b.fold(x,.094,0,.464,.113,.916,carbon);b.fold(x,.538,0,.272,.833,.489,iron);
    for(const d of sides){
      b.tube(x,.054,d*.364,.123,.092,rubber);b.tube(x,.155,d*.364,.056,.023,steel);

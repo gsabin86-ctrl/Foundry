@@ -2,7 +2,7 @@ import {machineSize} from './sizes.mjs';
 import {atWindow,windowX} from './tending.mjs';
 import {blankSource} from './transfer.mjs';
 import {bayZ,doorZ,home,swissRobot,millRail,millTender} from './handling.mjs';
-import {sawBay,sawLayout,roundStock,barStand,millDock} from './drive.mjs';
+import {sawBay,sawLayout,roundStock,barStand,barStation,millDock} from './drive.mjs';
 import {ft,mx,out,positions,gateZ,stageX,labEntry} from './floor.mjs';
 import {packZ,packExit,packingBelts} from './pack-layout.mjs';
 import {packLanes} from './shipping.mjs';
@@ -19,7 +19,18 @@ export function barHome(p,m){
  const {w,d}=machineSize(m);
  // A cell tender and a loader can now be two different people. Leave
  // the control position free, and start both cart and bar moves here.
- return p.shop.personnel?.flex?[barStand.x+2.565,d/2+.79]:[mx+w/2-.46,d/2+.902]
+ return p.shop.personnel?.flex?[barStand.x+2.565,barStation(m).passage?1.9:d/2+.79]:[mx+w/2-.46,d/2+.902]
+}
+function barExit(m,x,z,d){
+ const {passage}=barStation(m);
+ if(!passage){
+   const exit=z+barStand.z+.807;
+   return [[x,z+d],[x,exit],[aisle,exit]]
+ }
+ // Go past the twin's controls before turning into the narrow side
+ // passage. An independent loader already starts at its entrance.
+ const corner=barStand.x+2.565;
+ return [[x,z+d],[corner,z+d],[corner,z+passage],[aisle,z+passage]]
 }
 function production(p,id,w){
  const i=id==='saw'?sawBay(p):p.bays.findIndex(m=>m.id===id);
@@ -35,15 +46,16 @@ function production(p,id,w){
  }
  const z=bayZ(p,i);
  if(id==='saw'){
-   const {operatorX:x,operatorZ:y}=sawLayout(p);
-   const exit=Math.min(z+3.178,p.depth*.1524-.258);
+   const {operatorX:x,operatorZ:y,z:blade}=sawLayout(p);
+   // Cross between the roller stop and the saw pallet. Going around
+   // the far end of the new shelf would take people through the rack.
+   const exit=i?blade+.78:Math.min(z+3.36,p.depth*.1524-.258);
    return [[x,y],[x,exit],[aisle,exit]]
  }
  const m=p.bays[i];
  if(roundStock(m)){
    const {w,d}=machineSize(m),x=mx+w/2-.46;
-   const exit=z+barStand.z+.807;
-   return [[x,z+d/2+.902],[x,exit],[aisle,exit]]
+   return barExit(m,x,z,d/2+.902)
  }
  if(!m.auto){
    const [x,,pick]=blankSource(m),exit=z+machineSize(m).d/2+.902;
@@ -115,8 +127,7 @@ function post(p,id,w){
  // Service automated mills from outside the guard, beside the shuttle.
  if(kind==='coolant'&&millTender(m))return {yaw:-Math.PI/2,path:[[-6.421,z],[aisle,z]]};
  const [x,d]=kind==='bar'?barHome(p,m):[mx,machineSize(m).d/2+.652];
- const exit=z+barStand.z+.807;
- return {path:[[x,z+d],[x,exit],[aisle,exit]]}
+ return {path:barExit(m,x,z,d)}
 }
 function station(p,id,w){
  const stop=w&&(id===w.at?w.stop:id===w.to?w.pick:null);
@@ -219,7 +230,19 @@ function trim(route){
  }
  return result
 }
+// Leave shoulder room at the end of the longer magazine, including
+// trips between other stations that pass the twin along the west aisle.
 function routeFor(p,a,b){
+ const path=stationRoute(p,a,b);
+ for(let j=1;j<path.length;j++){
+   const a=path[j-1],b=path[j];
+   if(a[0]!==aisle||b[0]!==aisle)continue;
+   const lo=Math.min(a[1],b[1])-.9,hi=Math.max(a[1],b[1])+.9;
+   if(p.bays.some((m,i)=>barStation(m).passage&&bayZ(p,i)>lo&&bayZ(p,i)<hi))a[0]=b[0]=-7.44
+ }
+ return path
+}
+function stationRoute(p,a,b){
  // A staffed finishing bench shares the mill's front aisle. Avoid
  // going via the warehouse when tending both sides of the same cell.
  const [mill,bench]=typeof a.id==='number'?[a,b]:[b,a];

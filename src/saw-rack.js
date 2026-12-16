@@ -7,7 +7,7 @@ import {tag} from './shop.mjs';
 import {ease,interpolate} from './transfer.mjs';
 
 const navy=0x213546,blue=0x205b95,zinc=0x9eb0b9,amber=0xf5b432;
-const half=Math.PI/2;
+const pi=Math.PI,half=pi/2;
 // Keep the counted stock separate from the load awaiting the single lift.
 // The lower shelf is a pickup position, never a second copy of the stock.
 export function sawRacks(p,scene,add,moving,wall){
@@ -64,30 +64,58 @@ export function sawRacks(p,scene,add,moving,wall){
  }
 }
 
-// Take the released blank from the short roller stop, square it to the
-// pallet and seat it at the precise next index. The final sample and the
-// first frame of posted inventory use the same world-space coordinates.
+// A narrow retracting shoe supports the blank while it travels from
+// the near end of the rack to the selected pallet pocket. Both rails
+// stay behind the landing point, clear of the operator's hands.
+export function loadingSlide(p,moving,target){
+ const b=new Parts(),bar=new Parts(),end=!sawBay(p),line=p.shop.line;
+ const spot=sawStation(p,p.bays[sawBay(p)]);
+ b.fold(0,0,0,.116,.006,.108,zinc);
+ const edge=(end?.09:.062)+.006;
+ b.fold(0,.012,edge,.112,.027,.012,navy);
+ b.fold(0,.026,edge,.109,.004,.011,amber);
+ for(const side of [-1,1])bar.box(side*.043,0,.5,.017,.005,1,zinc);
+ const shoe=b.done(),rails=bar.done();
+ shoe.name='Saw loading slide';shoe.rotation.y=end?half:0;
+ shoe.add(rails);
+ moving(shoe,o=>{
+   const job=p.bays.find(m=>m.id===line.sawId);
+   o.visible=!!job&&sawStation(p,job).shelf===spot.shelf;
+   if(!o.visible)return;
+   const {slide}=target();
+   const back=end?spot.x+.448:spot.z+.437;
+   const x=end?interpolate(back,slide.x,slide.out):slide.x;
+   const z=end?slide.z:interpolate(back,slide.z,slide.out);
+   o.position.set(x,slide.y-.023,z);
+   rails.scale.z=Math.max(.001,back-(end?x:z));
+   o.visible=slide.out>0
+ })
+}
+
+// The saw runs one five-second takeoff after the head has lifted. Use
+// the same timed pose for the blank, the two palms and the operator.
 export function sawPlacement(p,m,u,x,z){
  const spot=sawStation(p,m),stack=blankFlow(p,m).stack;
  const [dx,dy,dz]=blankSeat(m,Math.min(119,stack));
- const remote=spot.shelf!==sawBay(p);
+ const hub=sawBay(p),remote=spot.shelf!==hub,end=!hub;
  const seat=remote?[x+.39,.846,z+.502]:[spot.x-dx,spot.y+dy,spot.z-dz];
- // Approach from the saw end. Leave the fork opening clear.
- const y=seat[1]+.044;
+ const roll=ease(u,0,.097),lift=ease(u,.121,.23),turn=ease(u,.192,.46);
+ const lower=ease(u,.46,.54),grip=ease(u,0,.117)-ease(u,.54,.685);
  const start=z+(m.stock.legacyYield?.1524:.0916);
- const path=remote?[
-   [0,x,.84,start],[.34,x,.84,z+.336],[.7,x+.29,.934,z+.48],[1,...seat]
- ]:spot.shelf===0?[
-   [0,x,.84,start],[.19,x,.84,z+.287],[.3,x,.98,z+.285],
-   [.55,x+.358,y,z+.148],[.76,spot.x-.585,y,z+.09],
-   [.94,seat[0],y,seat[2]],[1,...seat]
- ]:[
-   [0,x,.84,start],[.17,x,.84,z+.334],[.27,x-.074,.915,z+.348],
-   [.49,seat[0],y,z+.375],[.68,seat[0],y,spot.z-.62],
-   [.93,seat[0],y,seat[2]],[1,...seat]
- ];
- let j=1;
- while(j<path.length-1&&u>path[j][0])j++;
- const a=path[j-1],b=path[j],f=ease(u,a[0],b[0]);
- return {x:interpolate(a[1],b[1],f),y:interpolate(a[2],b[2],f),z:interpolate(a[3],b[3],f),yaw:half*ease(u,.26,.57)}
+ const align=interpolate(start,z+(end?.181:.358),roll);
+ const yaw=-half*turn,facing=yaw-(end?0:half);
+ // The operator sets the blank onto the loading end of the roller rack,
+ // clear of the posts. A slide indexes to the next pocket of the pallet.
+ const stop=end?[x+.625,z+.424]:[seat[0],z+1.071];
+ const hx=interpolate(x+(end?0:-.443),end?x+.267:stop[0],turn);
+ const hz=interpolate(z+(end?.615:.546),end?z+.559:z+.694,ease(u,.18,.322));
+ const tx=interpolate(x,stop[0],turn)+.084*Math.sin(pi*turn);
+ const tz=interpolate(align,stop[1],turn)+(end?.122:.135)*Math.sin(pi*turn);
+ const high=seat[1]+.05,feed=ease(u,.646,.84),drop=ease(u,.84,.898);
+ const raised=interpolate(interpolate(.84,1.04,lift),high+.032,turn);
+ const by=interpolate(raised,high,lower)-.043*drop-.007*ease(u,.935,.955);
+ const bx=interpolate(tx,seat[0],feed),bz=interpolate(tz,seat[2],feed);
+ return {x:bx,y:by,z:bz,yaw,hx,hz,facing,grip,slide:{x:interpolate(stop[0],seat[0],feed),
+   y:high-.043*drop,z:interpolate(stop[1],seat[2],feed),
+   out:ease(u,.02,.36)-ease(u,.902,1)}}
 }

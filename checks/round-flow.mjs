@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {Matrix4,Vector3} from 'three';
-import {unit,initial,insert,readPlan} from '../src/shop.mjs';
+import {unit,initial,insert,readPlan,mx,center} from '../src/shop.mjs';
 import {advance,metals} from '../src/ops.mjs';
 import {emptyFloor,barDeliveryFloor} from '../src/shops.mjs';
 import {barLoaders,barLoadSeconds,barRackCapacity,canLoadBar,magazine,perBar,limit,dispatch,cartCrew} from '../src/materials.mjs';
-import {tightBarRoute,barStand,stockPath} from '../src/drive.mjs';
+import {tightBarRoute,barStand,barStation,stockPath} from '../src/drive.mjs';
+import {gap} from '../src/handling.mjs';
+import {barHome,crewPath} from '../src/crew-path.mjs';
 import {barDiameter,barLength,barModel,barBundle,barSlot} from '../src/round-bar.js';
 import {placeBarStage,feederSeat} from '../src/bar-stage.js';
 import {syncShift} from '../src/shift-roster.mjs';
@@ -37,6 +39,60 @@ for(const kind of ['swiss','turn'])for(const profile of sizes[kind]){
    home??=point;last=point
  }
  assert(last.distanceTo(home)<.01)
+}
+// The larger turning centre has its own approach, in front of the
+// cabinet and behind the cart. Check both the tender and a separate
+// loader, picking from the near and far rows. Include the real sleeves
+// and boots in the clearance test, not just the person's origin.
+for(const flex of [false,true])for(const n of [11,12]){
+ const p=emptyFloor(initial());insert(p,unit('turn',1,1));
+ const m=p.bays[0],z=center(p,0);
+ const path=()=>stockPath(p,{id:m.id,source:'round'});
+ const drop=()=>{const a=path();return a.at(a.drop).z+gap};
+ near(drop(),z+barStand.z);
+ m.size='tcTwin';m.auto=false;m.stock.staged=n;
+ const {w,d}=sizes.turn.find(s=>s.id===m.size),left=mx-w/2,front=z+d/2;
+ const stand=barStation(m),{stage,tick}=model(p,0);
+ if(flex)p.shop.personnel={flex:true,workers:[{id:1,at:'bar:1',tasks:['bar:1']}]};
+ const [x0,z0]=barHome(p,m);
+ near(stage.z,z+stand.z);near(stage.z,drop());
+ assert(stage.z-.38>front+.69);
+ const worker=stage.operator,v=new Vector3();
+ let prev;
+ for(let i=1;i<=500;i++){
+   m.stock.transfer=i/500;tick();
+   assert(worker.visible);
+   if(prev)assert(prev.distanceTo(worker.position)*25<1.9);
+   prev=worker.position.clone();
+   if(worker.position.x>left-.6){
+     worker.updateMatrixWorld(true);
+     for(const part of worker.children){
+       if(!part.geometry||part.geometry.type==='PlaneGeometry')continue;
+       const coords=part.geometry.attributes.position;
+       for(let j=0;j<coords.count;j++){
+         v.fromBufferAttribute(coords,j).applyMatrix4(part.matrixWorld);
+         assert(v.x<left-.025||v.z>front+.129,'Twin loader crosses the cabinet')
+       }
+     }
+   }
+   if(stage.hand.visible)for(const side of [-1,1]){
+     v.set(side*barLength/2,0,0).applyQuaternion(stage.hand.quaternion).add(stage.hand.position);
+     assert(v.x<left-.07||v.z>front+.18,'Bar swings through the twin headstock')
+   }
+   if(i===120)near(stage.hand.position.z,stage.z+barSlot(m,n-1)[0]);
+   if(i===385){
+     stage.magazine.getObjectByName('Round stock').getMatrixAt(0,matrix);
+     v.setFromMatrixPosition(matrix);near(v.x,mx-3.725);near(v.z,0)
+   }
+ }
+ near(worker.position.x,x0);near(worker.position.z,z+z0)
+}
+{
+ const p=emptyFloor(initial());
+ for(let i=0;i<3;i++)insert(p,unit('turn',p.next,1));
+ p.bays[1].size='tcTwin';
+ const route=crewPath(p,p.bays[0].id,p.bays[2].id);
+ assert(route.some(([x])=>x<mx-3.725-1.895-.32),'Walk around the twin feeder')
 }
 function check(group,m,n,full=true){
  const bars=group.getObjectByName('Round stock');

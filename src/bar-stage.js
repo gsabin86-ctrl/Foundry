@@ -3,7 +3,7 @@ import {barGantry,gripAt as pick,seatAt as seat} from './bar-gantry.js';
 import {Parts} from './models.js';
 import {mx,center,tag} from './shop.mjs';
 import {barHome} from './crew-path.mjs';
-import {barStand,stockPath} from './drive.mjs';
+import {barStand,barStation,stockPath} from './drive.mjs';
 import {barRackCapacity,magazine,perBar} from './materials.mjs';
 import {supportWorker} from './bar-attendant.js';
 import {barLength,barDiameter,barSlot,barModel,barBundle} from './round-bar.js';
@@ -102,21 +102,31 @@ function loadBar(m,operator,hand,time,z,loaded,[homeX,homeZ]){
  const a=m.stock,u=a.transfer,e=(l,r)=>ease(u,l,r);
  const source=Math.min(a.staged,barRackCapacity)-1;
  const [cross,level]=barSlot(m,source);
- const sy=barStand.y+level,sz=barStand.z+cross;
+ const stand=barStation(m),advance=stand.z-barStand.z;
+ const sy=stand.y+level,sz=stand.z+cross;
  const [tx,ty,tz]=feederSeat(m,loaded);
  // Lift vertically off the bundle before pulling toward the aisle.
  // Line up above the destination before lowering past the feed dogs.
- const lift=e(pick,.334),draw=e(.293,.392),pivot=e(.393,.592);
+ const lift=e(pick,.334),draw=advance?e(.306,.422):e(.293,.392);
+ const pivot=e(advance?.423:.393,.592);
  const extend=e(.593,.682),lower=e(.688,seat);
- const atRack=Math.max(.962,Math.min(1.175,sz-.51));
+ const atRack=Math.max(.962+advance,Math.min(1.175+advance,sz-.51));
  const atBed=.777+.086*tz;
- const X=mix(barStand.x,tx,pivot),Z=mix(mix(atRack,.755,draw),atBed,extend);
+ // On the twin, bring the right end clear of the cabinet before
+ // drawing the stock back into the turning space beside the feeder.
+ const X=mix(stand.x,tx,advance?e(.292,.366):pivot),Z=mix(mix(atRack,.755,draw),atBed,extend);
  const reach=mix(mix(sz-atRack,.425,draw),atBed-tz,extend);
  const y=mix(mix(sy,1.467,lift),ty,lower);
  const angle=pi*(1-pivot);
  const arrive=walkProgress(u,0,.17),leave=walkProgress(u,.8,1),away=1-arrive+leave;
  const walk=mix(homeX,X,1-away);
- const walkZ=mix(mix(Z,1.103,e(.8,.846)+1-e(.126,.17)),homeZ,1-e(0,.063)+e(.936,1));
+ // Step out around the twin's left jamb, cross the passage and only
+ // then turn toward the controls. Reverse this on the way to the cart.
+ let walkZ;
+ if(advance){
+   const across=mix(Z,stand.passage,walkProgress(away,0,u<.5?.20:.35));
+   walkZ=mix(across,homeZ,ease(walk,stand.x+2.25,homeX))
+ }else walkZ=mix(mix(Z,1.103,e(.8,.846)+1-e(.126,.17)),homeZ,1-e(0,.063)+e(.936,1));
  const yaw=angle+pi*(.5*e(0,.038)+.5*e(.126,.17)-1)-.5*pi*(e(.8,.84)-e(.958,1));
  const phase=((homeX-barStand.x)*arrive+(homeX-tx)*leave+1.14*pivot)/1.23;
  const stride=Math.min(1,1.78*(Math.sin(pi*arrive)+Math.sin(pi*leave)))+.28*Math.sin(pi*pivot);
@@ -124,10 +134,13 @@ function loadBar(m,operator,hand,time,z,loaded,[homeX,homeZ]){
  const take=e(.17,.233),release=e(seat,.8),contact=take-release;
  const grip=contact>0;
  const spread=mix(.259,.391,contact);
- const wrist=side=>grip?[side*spread,mix(.975,y,contact)+.082*Math.sin(pi*contact),-mix(.114,reach,contact)]:undefined;
+ // Keep elbows by the ribs while passing between the cart and door.
+ const tuck=advance?e(0,.038)-e(.146,.17)+e(.82,.85)-e(.962,1):0;
+ const wrist=side=>grip?[side*spread,mix(.975,y,contact)+.082*Math.sin(pi*contact),-mix(.114,reach,contact)]:
+   tuck?[side*.191,.844,-.22+.066*side*Math.cos(phase*2*pi)]:undefined;
  const bend=contact*mix(mix(.6+.22*ease(reach,.56,.795),.068,draw),.43,extend);
  operator.pose({time,bend,turn:.156*Math.sin(pi*pivot),look:.171+.431*bend,
-   left:wrist(-1),right:wrist(1),walk:phase,stride,stepZ:-1,
+   left:wrist(-1),right:wrist(1),walk:phase,stride,stepZ:-1,carry:tuck,
    barGrip:grip?{radius:barDiameter(m)/2,closed:e(.212,pick)-e(seat-.021,seat)}:null});
  if(hand.visible){
    hand.position.set(X-reach*Math.sin(angle),y,z+Z-reach*Math.cos(angle));
@@ -143,16 +156,17 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
  const gantry=barRobot(m)?barGantry(m,z,add,wall):null;
  hand.name=gantry?'Bar in grippers':'Bar in hands';bars.name='Feeder stock';
  operator.root.name='Magazine loader';
- rack.position.set(barStand.x,0,z+barStand.z);
+ const stand=barStation(m);
+ rack.position.set(stand.x,0,z+stand.z);
  stock.position.y=barStand.y;rack.add(stock);
  bars.position.z=z;
  add(bars);add(hand);add(operator.root);
- const stage={rack,stock,hand,gantry,magazine:bars,loader:operator,operator:operator.root,x:barStand.x,z:z+barStand.z};
+ const stage={rack,stock,hand,gantry,magazine:bars,loader:operator,operator:operator.root,x:stand.x,z:z+stand.z};
  scene.barStages.set(m.id,stage);
  // Preserve Walk's clearance margin and the selection box while the
  // cart is in transit. Its parked position must be free in the meantime.
  const wi=scene.walls?.length,hi=scene.hits?.length;
- wall(barStand.x,z+barStand.z,3.84,.76,1.149,'feeder:'+m.id);
+ wall(stand.x,z+stand.z,3.84,.76,1.149,'feeder:'+m.id);
  const obstacle=scene.walls?.[wi],hit=scene.hits?.[hi];
  const halfWidth=obstacle?(obstacle[1]-obstacle[0])/2:0;
  let previous=-1,wasSeated=false;

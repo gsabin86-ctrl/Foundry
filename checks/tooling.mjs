@@ -49,7 +49,7 @@ for(const bad of ['foo','__proto__',3]){
 const library=workpieceFloor();
 const kits=toolPlan(library);
 // Ø12 and Ø18 have distinct nonferrous and stainless/titanium cutters.
-assert.deepEqual([kits.count,kits.used,kits.types,kits.holders,kits.tables],[2,39,28,6,3]);
+assert.deepEqual([kits.count,kits.used,kits.types,kits.holders,kits.tables],[2,40,29,6,3]);
 for(const t of kits.entries)moveSpare(t.m,t.index);
 const manual=capacity(library);
 library.shop.toolCrib='vending';
@@ -57,7 +57,7 @@ const auto=capacity(library);
 assert.deepEqual(auto.power.map((r,i)=>r[1]-manual.power[i][1]),[0,8,2]);
 assert.equal(auto.investment-manual.investment,32000);
 const switched=toolPlan(copy(library));
-assert.equal(switched.out,39);
+assert.equal(switched.out,40);
 assert.deepEqual([switched.entries[36].unit,switched.entries[36].bin],[1,'A1']);
 library.bays[6].auto=true;
 assert.equal(toolPlan(library).tables,2);

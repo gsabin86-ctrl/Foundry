@@ -1,6 +1,6 @@
 import {center} from './shop.mjs';
 import {barHome} from './crew-path.mjs';
-import {stockPath,barStand} from './drive.mjs';
+import {stockPath,barStation} from './drive.mjs';
 import {barLoaders,cartCrew} from './materials.mjs';
 import {handLoading} from './handling.mjs';
 import {workerFor} from './shift-roster.mjs';
@@ -42,19 +42,19 @@ export function barAttendant(p,scene){
    worker.dress(attendant);
    o.visible=true;
    const z=center(p,i),x=stage.x,[homeX,homeZ]=barHome(p,m);
-   const gripX=1.928+.436;
-   const distance=Math.hypot(homeX-barStand.x-gripX,homeZ-barStand.z);
+   const gripX=1.928+.436,stand=barStation(m);
+   const distance=Math.hypot(homeX-stand.x-gripX,homeZ-stand.z);
    const travel=distance/1.12+.26;
    const approach=walkProgress((h.time-path.pick)*60,0,travel);
    const leave=1-walkProgress((path.duration-h.time)*60,0,travel);
    const toHandle=approach-leave;
    const heading=Math.PI/2;
    const step=pose.cartMove==null?0:Math.sin(pose.cartMove*Math.PI);
-   const walk=(distance*(approach+leave)+barStand.x-x)/1.23;
+   const walk=(distance*(approach+leave)+stand.x-x)/1.23;
    const stride=Math.max(Math.min(1,Math.sin(Math.PI*toHandle)*1.85),step*.82);
    const reach=ease(toHandle,.76,1);
    const push=side=>reach>0?[side*.177,.918+.058*reach,-.091-.345*reach]:undefined;
-   o.position.set(interpolate(homeX,x+gripX,toHandle),0,z+interpolate(homeZ,barStand.z,toHandle));
+   o.position.set(interpolate(homeX,x+gripX,toHandle),0,z+interpolate(homeZ,stand.z,toHandle));
    o.rotation.y=heading*(ease(approach,0,.26)-2*ease(leave,0,.36)+ease(leave,.71,1));
    worker.pose({time:t,bend:.238*reach,turn:.18,look:.24,left:push(-1),right:push(1),
      walk,stride,stepX:0,stepZ:-1,barGrip:reach?{radius:.0225,closed:reach}:null})

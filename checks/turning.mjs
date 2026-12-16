@@ -19,8 +19,8 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
  const longer=turningSpec({...m,cycle:q.duration+120});
  close(longer.duration,q.duration);
  assert.deepEqual(longer.blocks,q.blocks);
- assert.equal(q.duration,(q.swiss?q.reset:q.open).end);
- const axes=q.swiss?{X1:'x',Y1:'gangY',Z1:'head',X2:'subY',Y2:'backY',Z2:'chuck'}:{X:'x',Z:'z'};
+ assert.equal(q.duration,(q.swiss||q.twin?q.reset:q.open).end);
+ const axes=q.swiss?{X1:'x',Y1:'gangY',Z1:'head',X2:'subY',Y2:'backY',Z2:'chuck'}:q.twin?{X:'toolX',Z:'toolZ',X2:'lowerX',Z2:'lowerZ',W:'chuck'}:{X:'toolX',Z:'toolZ'};
  for(const b of q.blocks){
    const mid=b.start+.5*b.seconds,p=at(mid);
    if(b.rate){
@@ -94,7 +94,31 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
    }
  }
 }
-assert.equal(programs,80);
+assert.equal(programs,92);
+// The R1.5 cable groove tool rolls on both flanks in each rough pass
+// and the finish pass. Measure the complete circle against every segment
+// of the drawing, independently of the tabulated slide path.
+for(const size of ['tc6','tc8','tc10','tcTwin']){
+ const q=turningSpec({kind:'turn',size,job:2,material:1}),r=1.5;
+ for(const p of q.passes){
+   const at=u=>pathAt(q,(p.cut.start+u*p.cut.seconds)/q.duration);
+   for(let i=0;i<200;i++){
+     const f=(i+.5)/200,a=at(f),b=at(f+1e-7);
+     const center=(q.front-a.toolZ)/q.scale,height=a.toolX/q.scale+r;
+     const gap=Math.hypot((a.z-a.toolZ)/q.scale,height-a.x/q.scale);
+     assert(Math.abs(gap-r)<.002,'Profiling edge tracks the contact');
+     const speed=Math.hypot(b.toolZ-a.toolZ,b.toolX-a.toolX)/q.scale*60/(p.cut.seconds*1e-7);
+     assert(Math.abs(speed-p.cut.rate)<.01,'Slide follows the programmed feed');
+     for(let j=1;j<p.form.length;j++){
+       const [s,h]=p.form[j-1],[t,k]=p.form[j];
+       const z=s*q.lengthMM-center,x=h*q.mm/2-height,dz=(t-s)*q.lengthMM,dx=(k-h)*q.mm/2;
+       const u=Math.max(0,Math.min(1,-(z*dz+x*dx)/(dz*dz+dx*dx)));
+       assert(Math.hypot(z+u*dz,x+u*dx)>r-.002,'Round insert gouges a groove wall')
+     }
+     assert(turnSection(q,a).length<=q.form.length+16,'Roller fits the live stock buffer')
+   }
+ }
+}
 const shapes=new Set();
 for(const [kind,job,bar,od,length,bore,sequence] of [
  ['swiss',0,12.7,12,25,6,'drill ream od od cutoff'],
@@ -178,7 +202,7 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
    if(last.open>0)close(rotation,0);
    assert(a.axes.X>=0&&Number.isFinite(a.axes.Z));
    const max=q.limits.rapidIPM*25.4/60*q.scale*q.duration/steps+1e-8;
-   for(const key of ['x','z','axialZ','axialY','head','xTip','subY','chuck','backY']){
+   for(const key of ['toolX','toolZ','axialZ','axialY','head','xTip','subY','chuck','backY']){
      assert(Math.abs(a[key]-last[key])<=max,key+' too fast at '+i+' · '+a.stage)
    }
    assert(Math.abs(a.index-last.index)<.025);
@@ -288,8 +312,10 @@ for(const [kind,job,bar,od,length,bore,sequence] of [
      }
    }
    if(Math.abs(a.index-last.index)>1e-6){
-     // At most a fractional sample into radial approach after indexing.
-     const atPark=p=>Math.hypot(p.x-q.safe,p.z-q.front-.05);
+     // The turret indexes with its face backed off until the longest
+     // tool clears the work. The tool on station follows its own offset.
+     const clear=q.front+.05+(Math.max(...q.reach)+5)*q.scale;
+     const atPark=p=>Math.hypot(p.x-q.safe,p.z+(q.swiss?0:p.reach)-(q.swiss?q.front+.05:clear));
      close(Math.min(atPark(a),atPark(last)),0)
    }
    if(q.swiss&&a.grip>0)close(a.xTip-a.chuck,q.noseGrip);
@@ -610,4 +636,4 @@ for(const kind of ['swiss','turn']){
  assert.deepEqual(scene.update(phase,time,true),live);
  close(work.rotation.x,angle)
 }
-console.log('PASS · 80 turning programs, feeds per revolution, rapid limits, guide support, '+poses+' Swiss poses, all five collet and guide sets, pickup clearance, enclosure fit, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')
+console.log('PASS · 92 turning programs, feeds per revolution, rapid limits, guide support, '+poses+' Swiss poses, all five collet and guide sets, pickup clearance, enclosure fit, chip conveyor clearance, gang indexing, X2, recessed Y2 and warm restart')

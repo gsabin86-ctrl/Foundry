@@ -28,6 +28,8 @@ import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
 import {milling} from './milling.js';
 import {turning} from './turning.js';
+import {magazineBed} from './cabinetry.js';
+import {swissFeeder} from './swiss-workholding.mjs';
 import {productionBoard} from './board.js';
 import {guarding,bounds} from './cells.js';
 import {finalGate} from './dock.js';
@@ -516,7 +518,10 @@ export class View{
     if(m.press)wall(mx-.93,z-2.356,1.838,1.153,1.51,m.id);
     const [lo,hi]=cellRollers(p,m);
     wall((lo+hi)/2,z,hi-lo,.916,.953,m.id);
-    if(roundStock(m))wall(mx-3.121,z,4.069,1.139,1.494,m.id);
+    if(roundStock(m)){
+      const end=magazineBed(m).x-swissFeeder.width/2;
+      wall(mx+(end-hw)/2,z,-hw-end,1.139,1.494,m.id)
+    }
     else{
       const extension=m.auto?palletLayout.robot-palletLayout.shuttle:0;
       wall(mx-3.683,z+extension/2,1.859,1.332+extension,1.238,m.id);
@@ -749,13 +754,14 @@ export class View{
     Object.assign(v,{angle,yaw,zoom:1,panX:0,panY:0});
     if(changer&&v.service)Object.assign(v,enclosure?{angle:-.125,yaw:-1.414}:
       v.handoff?{angle:-.213,yaw:.102}:{angle:-.106,yaw:-.562});
-    if(v.gang)Object.assign(v,{angle:-.21,yaw:.43})
+    if(v.gang)Object.assign(v,m.kind==='turn'?{angle:0,yaw:0}:{angle:-.21,yaw:.43})
   };
   v.home();
   const access=document.getElementById('cycleHead');
   const gang=document.getElementById('cycleGang');
-  gang.hidden=!machine||m.kind!=='swiss';
-  gang.textContent='View gang';
+  const toolView=m.kind==='turn'?installed(m).twin?'View turrets':'View turret':'View gang';
+  gang.hidden=!machine||!['swiss','turn'].includes(m.kind);
+  gang.textContent=toolView;
   // A preview can inspect a running slide. Its cover position never
   // changes the live service hold or the floor's hinge position.
   const showDoor=enclosure&&engine.cover.hatch;
@@ -784,8 +790,8 @@ export class View{
       return
     }
     v.gang=!v.gang;v.service=false;
-    engine.cut.partition.cover.visible=true;
-    gang.textContent=v.gang?'Back to cutting area':'View gang';
+    if(engine.cut.partition)engine.cut.partition.cover.visible=true;
+    gang.textContent=v.gang?'Back to cutting area':toolView;
     access.textContent=alternate;
     v.home();v.frameKey=null;this.renderer.shadowMap.needsUpdate=true
   };

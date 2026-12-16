@@ -135,7 +135,7 @@ export function cycles(ctx){
      })
    }
    el('cycleSelect').value=idx;last=null;
-   el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+machineSize(m).label:j<0?machineSize(m).label+'  ·  '+orientation[m.kind]:m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
+   el('cycleInfo').textContent=v.final?'Final QC   ·   '+instruments[m.inspection]:v.robot?(m.auto?'Six-axis robot on linear rail':'Machine operator')+'   ·   '+machineSize(m).label:j<0?machineSize(m).label+'  ·  '+(machineSize(m).twin?'Upper X/Z · lower X2/Z2 · W sub-spindle':orientation[m.kind]):m.route[j]==='cmm'?'Bridge CMM   ·   Ruby stylus':m.route[j]==='optical'?'Optical camera   ·   Non-contact':steps[m.route[j]].name+'   ·   '+(finishStaffed(m,j)?'Staffed':'Automated');
    if(station?.arrival!=null)el('cycleInfo').textContent+=station.pass.robot?'   ·   Rail robot':'   ·   Hand transfer';
    el('cyclePart').textContent=job[1]+' · '+job[0]+'  /  '+metals[m.material].name;
    el('cycleRate').textContent=v.speed+'×';play(v,v.playing)

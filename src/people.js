@@ -354,14 +354,30 @@ function design(id){
 // The pole points to the outside of each elbow and the front of each knee.
 // Projecting it onto the plane of the two-bone joint avoids flipping the limb
 // as the operator reaches past the centreline.
-function solve(a,b,start,end,pole,upper,lower){
+function solve(a,b,start,end,pole,upper,lower,palm){
  const line=end.clone().sub(start),len=Math.max(line.length(),.001);
  line.divideScalar(len);
  const reach=Math.min(len,upper+lower-.0001);
  const along=(upper*upper-lower*lower+reach*reach)/(2*reach);
  const height=Math.sqrt(Math.max(0,upper*upper-along*along));
  pole.addScaledVector(line,-pole.dot(line)).normalize();
- const joint=start.clone().addScaledVector(line,along).addScaledVector(pole,height);
+ const joint=start.clone().addScaledVector(line,along);
+ if(palm){
+   // The grip fixes the palms, leaving the elbows free to move on the
+   // joint circle. Bring each elbow into the plane of its own hand.
+   const side=new V(1,0,0).addScaledVector(line,-line.x);
+   const offset=clamp((end.x-joint.x)/Math.max(side.length(),.001),-.94*height,.94*height);
+   const below=new V(0,line.z,-line.y).normalize();
+   const grip=T.MathUtils.smoothstep(palm.amount,0,.4);
+   const aligned=side.normalize().multiplyScalar(offset)
+      .addScaledVector(below,Math.sqrt(height*height-offset*offset));
+   joint.addScaledVector(pole.multiplyScalar(height).lerp(aligned,grip).normalize(),height);
+   const dir=end.clone().sub(joint).normalize();
+   const angle=Math.atan2(dir.y,-dir.z);
+   palm.hand.rotation.x+=(angle-palm.hand.rotation.x)*grip;
+   end=end.clone().add(new V(0,.002,.078).applyQuaternion(palm.hand.quaternion));
+   lower-=.078
+ }else joint.addScaledVector(pole,height);
  function align(mesh,u,v,length){
    const dir=v.clone().sub(u);
    mesh.position.copy(u);
@@ -397,7 +413,7 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip,carry}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
@@ -435,17 +451,27 @@ export function person(variant=0){
      }else{
        // Counter-swing the arms when walking. As the wrists rise towards
        // a target, uncurl into a level two-sided grip rather than snapping.
-       const hold=target?T.MathUtils.smoothstep(-target[2],.111,.324):0;
+       const hold=target&&!carry?T.MathUtils.smoothstep(-target[2],.111,.324):0;
        hand.position.copy(shoulder).add(new V(s*.057,-.663+.07*swing*swing,-.066+.237*swing*s));
        hand.rotation.set((-1.32-.34*swing*s)*(1-hold),0,s*.06*(1-hold));
-       if(target){
+       if(target&&!carry){
          const grip=new V(target[0]+.021*s,target[1],target[2]);
          hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
        }
      }
-     const wrist=(onBar?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
-     const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
-     solve(upper,lower,shoulder,wrist,pole,.337,.287);
+     if(carry&&target){
+       // Grip the two sides with the palm centres. Solve the last link
+       // from elbow to palm, keeping wrist and hand on that same line.
+       hand.position.lerp(new V(...target),carry);
+       // Raise the shoulder with a high shelf, keeping the upper arm
+       // seated in the sleeve and the same forearm length overhead.
+       shoulder.y+=.063*T.MathUtils.smoothstep(hand.position.y,1.39,1.81);
+       solve(upper,lower,shoulder,hand.position,new V(.58*s,-1,.42),.337,.287+.078,{hand,amount:carry})
+     }else{
+       const wrist=(onBar?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
+       const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
+       solve(upper,lower,shoulder,wrist,pole,.337,.287);
+     }
      const hip=new V(.091*s,0,0).applyQuaternion(pelvis.quaternion).add(pelvis.position);
      if(sitting){
        foot.position.set(s*.113,-.263,-.448);

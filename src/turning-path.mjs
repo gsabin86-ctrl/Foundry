@@ -1,6 +1,7 @@
 import {turnRate,turnLimits} from './turn-rates.mjs';
 import {machineSize} from './sizes.mjs';
 import {swissWorkholding} from './swiss-workholding.mjs';
+import {rollerPath,rollerPosition,leadingArc} from './roller-offset.mjs';
 import {travel,position as run,velocity,spindle,shiftSpeed,profileCuts,landMM} from './turn-motion.mjs';
 // Axial stations in mm from the front face, with *diameters* in mm.
 // The drawing, blank, turning pass, transfer, and inspection use these same
@@ -39,7 +40,7 @@ export function profile(q,f){
  }
  return q.radius*path.at(-1)[1]
 }
-function operations(d,swiss,roller,rougher){
+function operations(d,swiss,roller,rougher,twin){
  const ops=[];
  if(d.bore){
    if(swiss&&d.edge){
@@ -54,15 +55,26 @@ function operations(d,swiss,roller,rougher){
  ops.push(['od',0,roller?'Round profiling insert':swiss?'35° OD profiling insert':'55° OD turning insert']);
  ops.push(['cutoff',swiss?1.5:3,'Parting blade']);
  if(d.edge)ops.push(['chamfer',0,'Rear chamfer mill · 90°']);
+ if(twin)ops.push(['chamfer',d.bore+2,'Lower turret · 90° countersink']);
  return ops.map(([type,size,name],i)=>({
    type,size,label:'T0'+(i+1)+' · '+name+(size?' · '+(type==='cutoff'?'':'Ø')+size+' mm':'')
  }))
+}
+// Bolt-on turret tooling, in millimetres from the turret's front face to
+// the cutting point. Face-slot OD and parting tools sit just proud of the
+// face. Drills, bars and reamers stand out from perimeter ID holders.
+export function turretReach(op){
+ if(op.type==='od')return 26;
+ if(op.type==='cutoff')return 28;
+ if(op.type==='bore')return 76;
+ if(op.type==='drill'&&op.size>12)return Math.round(30+3*op.size);
+ return 104
 }
 export function turningTools(m){return turningSpec(m).tools}
 export function turningSpec(m){
  const swiss=m.kind==='swiss',job=m.job??0,d= forms[m.kind]?.[job];
  if(!d)throw Error('Invalid turning job');
- const roller=!swiss&&job===2;
+ const twin=!!machineSize(m).twin,roller=!swiss&&job===2;
  const mm=d.stock,lengthMM=d.contour.at(-1)[0],diameterMM=Math.max(...d.contour.map(a=>a[1]));
  // The cutting models have their own local units per millimetre. All
  // stock, tooling and slides share a single model-to-metres transform.
@@ -71,28 +83,31 @@ export function turningSpec(m){
  const shape={swiss,mm,radius,form,lengthMM};
  const passes=profileCuts(shape,m.material??1,u=>profile(shape,u)/radius);
  const rougher=swiss&&passes.some(p=>!p.finish);
- const ops=operations(d,swiss,roller,rougher),cutoff=ops.findIndex(op=>op.type==='cutoff');
+ const ops=operations(d,swiss,roller,rougher,twin),cutoff=ops.findIndex(op=>op.type==='cutoff');
  const length=lengthMM*scale,kerf=ops[cutoff].size*scale,cut=swiss?-.16:-.317;
  const base=cut+kerf/2,front=base+length;
  const holding=swiss?swissWorkholding[machineSize(m).id]:null;
- const q={...shape,holding,length,boreMM:d.bore,bore:d.bore*scale/2,diameterMM,scale,
-    cut,base,front,tilt:swiss?0:-.44,roller,kerf,safe:swiss?.128:.179,
+ const q={...shape,holding,twin,length,boreMM:d.bore,bore:d.bore*scale/2,diameterMM,scale,
+    cut,base,front,tilt:swiss?0:twin?-.78:-.58,roller,kerf,safe:swiss?.128:.179,
     // Five radial pockets. Finish is at Y1 zero, rough is one pitch up
     // and cutoff one pitch down. End-working sockets share the Y1 slide.
     // Keep the axial bank clear of the larger pickup nose while Y1
     // indexes and Z2 closes. Its additional travel is part of the rapid.
     frontOffset:.154+(swiss?holding.lift*scale:0),frontPitch:.09,gangPitch:.088,drillZ:base+.024,
     // X2 crosses to the independent backworking post only after pickup.
-    backStations,rearTool,subHome:.26,rearTip:.021,dropZ:.385,dropX:.389,
-    edge:(d.edge||0)*scale,
-    ops,passes,cutoff,rougher,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:Math.min(.029,length*.22)};
+    backStations,rearTool,subHome:twin?-.365+860*scale:.26,rearTip:.021,dropZ:.385,dropX:.389,
+    edge:(twin?.35:d.edge||0)*scale,
+    ops,passes,cutoff,rougher,tools:ops.map(a=>a.label),axials:ops.findIndex(op=>op.type==='od'),noseGrip:twin?Math.min(5,lengthMM*.38)*scale:Math.min(.029,length*.22),
+    reach:ops.map(op=>swiss?0:turretReach(op))};
  return Object.assign(q,program(q,m))
 }
+// Millimetres. Usable lower X stroke is 141, upper X stroke is 207.
+export const partingLift=118,lowerPark=140,lowerTravel=182;
 // Feed segments move by a fixed distance per workpiece revolution.
 // The spindle changes speed during clear travel. Only its remaining
 // acceleration holds the next cut. The last actual move ends the cycle.
 function program(q,m){
- const {swiss,ops,axials,passes,cutoff,scale,lengthMM:L,safe,front,base,cut,bore}=q;
+ const {swiss,twin,ops,axials,passes,cutoff,scale,lengthMM:L,safe,front,base,cut,bore}=q;
  const limits=turnLimits(m),accel=swiss?10500:4200,blocks=[],strokes=[],main=[],sub=[];
  const X=swiss?'X1':'X',Z=swiss?'Z1':'Z',park=front+.05;
  const slot=i=>swiss?i<0?0:-(q.frontOffset+i*q.frontPitch):-(axials-i)*Math.PI/3;
@@ -110,7 +125,17 @@ function program(q,m){
    if(firstRapid&&a.mm>1){a.chapter='Rapid';firstRapid=false}
    return move(a.seconds,a)
  };
- const indexTool=angle=>move(angle?.19+Math.abs(angle)*.155:0,{index:true});
+ const indexes=[],top=Math.max(...q.reach)+5;
+ // Back the turret away in Z before it indexes, until every tool on the
+ // way round clears the face of the work. Then lower the new tool to the
+ // same park point. Tool length offsets keep the face position continuous.
+ const indexTool=(angle,from,to)=>{
+   if(!angle||swiss)return move(angle?.19+Math.abs(angle)*.155:0,{index:true});
+   const rise=(top-q.reach[from])*scale,fall=(top-q.reach[to])*scale;
+   const up=rapid({Z:rise}),index=move(.19+Math.abs(angle)*.155,{index:true}),down=rapid({Z:-fall});
+   indexes.push({up,index,down,from,to,rise,fall,shift:(q.reach[from]-q.reach[to])*scale});
+   return index
+ };
  const feed=(length,data,chapter)=>move(60*length/data.rate,{length,...data,chapter});
  const set=data=>shiftSpeed(main,clock,data.rpm,accel);
  let prior=0;
@@ -124,7 +149,7 @@ function program(q,m){
      const data=turnRate(m,op,size,finish),ready=set(data);
      const prev=strokes.at(-1)?.tool??(swiss?-1:0);
      const from=slot(prev),to=slot(i),offset=boring?(size*scale/2-bore):0;
-     const index=swiss?rapid({Y1:to-from}):indexTool(to-from);
+     const index=swiss?rapid({Y1:to-from}):indexTool(to-from,strokes.at(-1)?.tool??0,i);
      const align=rapid({[X]:swiss?offset:offset-safe});
      const approachMM=(swiss?q.drillZ-base:park-front)/scale;
      const approach=rapid({[Z]:(approachMM-.25)*scale});
@@ -144,7 +169,7 @@ function program(q,m){
  }
  const last=strokes.at(-1);
  const selectedY=swiss&&last&&!passes[0].finish?-q.gangPitch:0;
- const select=swiss?rapid({Y1:selectedY-(last?.to||0)}):indexTool(last.to);
+ const select=swiss?rapid({Y1:selectedY-(last?.to||0)}):indexTool(last.to,last.tool,axials);
  let gangY=selectedY;
  for(const p of passes){
    const {finish,previous,lo,hi}=p;
@@ -158,46 +183,75 @@ function program(q,m){
    const from=gangY,to=swiss&&!finish?-q.gangPitch:0;
    const index=rapid({Y1:to-from});
    gangY=to;
-   const approachX=swiss?before+.2*scale:target;
-   const start=rapid({[X]:safe-approachX,[Z]:swiss?0:park-front-.25*scale});
+   const path=q.roller?rollerPath(q,p):null;
+   if(path)p.roller=path;
+   const approachX=swiss?before+.2*scale:path?path.first.x*scale:target;
+   const lead=path?path.entry-path.first.z:.25;
+   const start=rapid({[X]:safe-approachX,[Z]:swiss?0:park-front-lead*scale});
    hold(ready-clock);
    // Enter each new Swiss section at feed before traversing the contour.
-   const entry=feed(swiss?(approachX-target)/scale:.25,data);
+   const entry=feed(swiss?(approachX-target)/scale:path?.entry??.25,data);
    const chapter=p.section?p.number===1?'Section '+(p.section+1):null:
      finish?'Finish OD':p.number===1?'Rough OD':null;
-   const cut=feed(p.distance.at(-1),data,chapter);
+   const cut=feed(path?.length??p.distance.at(-1),data,chapter);
    // The Swiss radial feed starts 0.2 mm clear of the remaining OD.
    cutting+=cut.seconds+(swiss?Math.max(0,entry.length-.2)*60/data.rate:0);
-   const retract=rapid({[X]:safe-end});
-   const clear=rapid({[Z]:swiss?(finish?0:(hi-lo)*q.length):park-front+hi*q.length});
+   const retract=rapid({[X]:safe-(path?path.last.x*scale:end)});
+   const clear=rapid({[Z]:swiss?(finish?0:(hi-lo)*q.length):park-front+(path?path.last.z*scale:hi*q.length)});
    Object.assign(p,{tool,from,to,index,start,entry,cut,retract,clear,approachX,docMM:(before-target)/scale})
  }
  const partData=turnRate(m,ops[cutoff],q.mm);
  const synced=set(partData);
- const subReady=swiss?shiftSpeed(sub,clock,partData.rpm,accel):0;
+ const subReady=swiss||twin?shiftSpeed(sub,clock,partData.rpm,accel):0;
  const gripAt=front-q.noseGrip;
- const collect=swiss?rapid({Y1:q.gangPitch,Z2:q.subHome-gripAt}):indexTool(Math.PI/3);
+ const collect=swiss?rapid({Y1:q.gangPitch,Z2:q.subHome-gripAt}):indexTool(Math.PI/3,axials,cutoff);
  hold(Math.max(synced,subReady,swiss?0:collect.start+.65)-clock);
+ // The raised parting block keeps the entire upper drum over the
+ // opposite chuck. Raise the slide while still clear in Z.
+ const raise=twin?rapid({X:partingLift*scale}):null;
  const clamp=hold(swiss?.25:0);
  const locate=rapid({Z:swiss?0:park-cut});
+ const pick=twin?rapid({W:q.subHome-gripAt-6*scale}):null;
+ if(twin)pick.chapter='Pickup';
+ const seat=twin?move(.22):null,close=twin?hold(.25):null;
  const blade=rapid({[X]:safe-q.radius-.2*scale});
  const enterPart=feed(.2,partData);
  const part=feed((q.mm-q.boreMM)/2,partData,'Part off');
- const subOffset=swiss?spindle(main,clock).angle-spindle(sub,clock).angle:0;
+ const subOffset=swiss||twin?spindle(main,clock).angle-spindle(sub,clock).angle:0;
  const stop=shiftSpeed(main,clock,0,accel);
  const backData=q.edge?turnRate(m,ops[cutoff+1],q.boreMM+2*q.edge/scale,true):null;
- const backReady=swiss?shiftSpeed(sub,clock,backData?.rpm||0,accel):0;
+ const backReady=swiss||twin?shiftSpeed(sub,clock,backData?.rpm||0,accel):0;
  const withdraw=rapid({[X]:safe-bore});
+ const separate=twin?rapid({W:q.subHome-gripAt}):null;
+ if(twin)separate.chapter='Transfer';
  const returnZ=swiss?rapid({Y1:q.gangPitch,Z2:q.dropX-gripAt}):rapid({Z:park-cut});
+ const lower=twin?rapid({X:-partingLift*scale}):null;
  const rotation=swiss?0:slot(0)-Math.PI/3;
  const returnAngle=rotation< -Math.PI?rotation+2*Math.PI:rotation;
- const turret=swiss?null:indexTool(returnAngle);
+ const turret=swiss?null:indexTool(returnAngle,cutoff,0);
  hold(stop-clock);
  const jaws=hold(swiss?0:.19);
  const pull={start:part.end,end:clock,seconds:clock-part.end};
  const cross=swiss?rapid({X2:q.edge?q.rearTool.z:q.dropZ,Y2:q.edge?q.rearTool.y:0,Z1:q.length}):hold(.68);
+ const open=swiss?null:hold(.21);
  let rear;
- if(q.edge){
+ if(twin){
+   // At home on W, the rear face is length minus grip behind the jaws.
+   // Index T on the lower drum, align to centre and feed the 90° point
+   // to the bore radius plus the edge break. Stop before unclamping.
+   const index=move(.4,{index:true,chapter:'Lower turret'});
+   const align=rapid({X2:lowerPark*scale});
+   const approach=rapid({Z2:lowerTravel*scale});
+   hold(backReady-clock);
+   const entry=feed(.2,backData);
+   const chamfer=feed(q.edge/scale,backData,'Back work');
+   const slow=shiftSpeed(sub,clock,0,accel);
+   const retract=rapid({Z2:(lowerTravel+.2)*scale+q.edge});
+   const clear=rapid({X2:lowerPark*scale});
+   const home=move(.4,{index:true});
+   hold(slow-clock);
+   rear={index,align,approach,entry,chamfer,retract,clear,home}
+ }else if(q.edge){
    const land=q.rearTip-bore+q.length-q.noseGrip;
    const approach=rapid({Z2:q.dropX-land-.2*scale});
    hold(backReady-clock);
@@ -209,12 +263,14 @@ function program(q,m){
    hold(slow-clock);
    rear={approach,entry,chamfer,retract,align,land}
  }else hold(backReady-clock);
- const open=hold(swiss?.23:.21),eject=hold(swiss?.19:0),fall=hold(swiss?.257:0),send=hold(swiss?.76:0);
+ const release=twin?move(.21,{chapter:'Eject'}):null;
+ const barClamp=swiss?hold(.23):open;
+ const eject=hold(twin||swiss?.19:0),fall=hold(twin?.103:swiss?.257:0),send=hold(twin?.57:swiss?.76:0);
  const reset=swiss?rapid({X2:q.dropZ,Z2:q.dropX-q.subHome}):hold(0);
- if(swiss)open.chapter='Eject';
+ if(swiss)barClamp.chapter='Eject';
  cutting+=part.seconds+(rear?.chamfer.seconds||0);
- return {blocks,strokes,select,selectedY,collect,clamp,locate,blade,enterPart,part,withdraw,returnZ,turret,returnAngle,jaws,
-   pull,cross,rear,open,eject,fall,send,reset,cutting,duration:clock,limits,main,sub,subOffset,stop}
+ return {blocks,strokes,select,selectedY,collect,clamp,locate,blade,enterPart,part,withdraw,returnZ,turret,returnAngle,jaws,indexes,
+   pull,cross,rear,open:barClamp,eject,fall,send,reset,raise,pick,seat,close,separate,lower,release,cutting,duration:clock,limits,main,sub,subOffset,stop}
 }
 export const turnSeconds=m=>turningSpec(m).duration;
 const progress=(t,b)=>t<b.start?0:t>=b.end?1:(t-b.start)/b.seconds;
@@ -237,10 +293,10 @@ export function pathAt(q,phase){
  const t=clamp(phase)*q.duration;
  const {swiss,radius:r,length:L,cut,kerf,safe,axials,base,front,bore,scale}=q;
  const park=swiss?q.drillZ:front+.05;
- const spin=spindle(q.main,t),sub=swiss?spindle(q.sub,t):spin;
+ const spin=spindle(q.main,t),sub=swiss||q.twin?spindle(q.sub,t):spin;
  const subAngle=sub.angle+q.subOffset;
  const block=q.blocks.find(b=>t<b.end)??{};
- let x=safe,z=swiss?base:park,index=0,axialZ=park,axialY=-.28;
+ let x=safe,z=swiss?base:park,index=0,axialZ=park,axialY=-.28,toolX,toolZ;
  let prior=bore,width=bore,depth=L,point=0,toolIndex=axials,stage;
  let axial=false,gangY=0,subY=0,head=0,pass=0,feed=0,swept=0,shift=0;
  let back=false,backDepth=0,backLift=0,pickup=0,chuck=swiss?q.subHome:0;
@@ -274,16 +330,27 @@ export function pathAt(q,phase){
      t<s.cut.end?(swiss?'Z1 · ':'')+s.label:t<s.retract.start?'Clear bore wall':swiss?'Z1 · retract stock':'Axial retract'
  }else if(t<q.collect.start){
    pass=q.passes.findIndex(s=>t<s.clear.end);
+   // The turret backs away from the last pass before it indexes.
+   if(pass<0)pass=q.passes.length-1;
    const s=q.passes[pass];
    toolIndex=s.tool;gangY=mix(s.from,s.to,run(t,s.index));
    finish=s.finish;section=s.section+1;sections=s.sections;direct=s.direct;
-   swept=along(s,progress(t,s.cut));
+   const u=progress(t,s.cut),nose=s.roller?rollerPosition(s.roller,u):null;
+   swept=nose?nose.at/q.lengthMM:along(s,u);
    feed=swiss&&!finish?mix(swept,s.lo,run(t,s.clear)):swept;
    const shape=passRadius(q,pass,swept);
    const begin=mix(safe,s.approachX,run(t,s.start));
    x=mix(mix(begin,shape,progress(t,s.entry)),safe,run(t,s.retract));
    if(swiss)head=L*feed;
-   else z=park-((park-front-.25*scale)*run(t,s.start)+.25*scale*progress(t,s.entry)+L*swept)*(1-run(t,s.clear));
+   else if(nose){
+     // Keep the edge and the slide distinct. On a steep groove wall
+     // the chip can be almost a full nose radius ahead of the tool.
+     const lead=s.roller.entry-s.roller.first.z;
+     const travel=(park-front-lead*scale)*run(t,s.start)+s.entry.length*scale*progress(t,s.entry);
+     z=park-(travel+(nose.z-s.roller.first.z)*scale)*(1-run(t,s.clear));
+     x=mix(mix(safe,nose.x*scale,run(t,s.start)),safe,run(t,s.retract));
+     if(block===s.cut){toolX=x;toolZ=z;x=shape;z=front-L*swept}
+   }else z=park-((park-front-.25*scale)*run(t,s.start)+.25*scale*progress(t,s.entry)+L*swept)*(1-run(t,s.clear));
    const before=passRadius(q,s.previous,swept);
    docMM=Math.max(0,(before-shape)/scale);
    entry=block===s.entry;
@@ -330,20 +397,58 @@ export function pathAt(q,phase){
       t<q.open.start?'Feed next blank':'Clamp bar';
    if(t>=q.duration){stage='At home';toolIndex=0}
  }
- const grip=swiss?run(t,q.clamp)-run(t,q.open):0;
- const release=run(t,q.eject),fall=swiss?progress(t,q.fall):clamp((t-q.part.end)/.26);
- const discharge=swiss?run(t,q.send):run(t,q.cross);
- const catchZ=(swiss?run(t,q.collect):slide(t,q.collect.start,q.collect.start+.65))-run(t,q.cross);
+ const {twin}=q;
+ let lowerX=0,lowerZ=0,lowerIndex=0;
+ const lift=twin?partingLift*scale*(run(t,q.raise)-run(t,q.lower)):0;
+ if(twin){
+   const rear=q.rear;
+   const approach=run(t,q.pick),seat=run(t,q.seat),transfer=run(t,q.separate);
+   chuck=q.subHome+(gripAt-q.subHome)*(approach-transfer)+6*scale*(approach-seat);
+   // The extended cutoff holder changes the slide position, not the cutting radius.
+   toolX=(toolX??x)+lift;
+   lowerX=lowerPark*scale*(1-run(t,rear.align)+run(t,rear.clear));
+   lowerIndex=-Math.PI/3*(run(t,rear.index)-run(t,rear.home));
+   backDepth=q.edge*progress(t,rear.chamfer);
+   const initial=q.subHome+q.noseGrip-L+bore-(lowerTravel+.2)*scale;
+   lowerZ=initial+lowerTravel*scale*run(t,rear.approach)+.2*scale*progress(t,rear.entry)
+     +backDepth-((lowerTravel+.2)*scale+q.edge)*run(t,rear.retract);
+   back=block===rear.chamfer;
+   if(t>=q.pick.start&&t<q.blade.start)stage=t<q.seat.start?'W · match spindles':t<q.close.start?'Seat pickup jaws':'Grip with both chucks';
+   if(t>=q.part.end&&t<q.turret.start)stage=t<q.separate.start?'Clear parting blade':t<q.separate.end?'W · transfer to sub-spindle':'Park upper turret';
+   if(t>=rear.index.start&&t<q.duration){
+     toolIndex=q.cutoff+1;contact=back;
+     stage=t<rear.align.start?'Index lower turret':t<rear.approach.start?'X2 · center countersink':
+       t<rear.chamfer.start?'Z2 · rear approach':back?'Chamfer rear bore':t<rear.clear.start?'Z2 · retract':
+       t<q.release.start?'Clear lower turret':t<q.eject.start?'Release pickup jaws':t<q.send.start?'Eject part':'Retract catcher'
+   }
+ }
+ const grip=twin?run(t,q.close)-run(t,q.release):swiss?run(t,q.clamp)-run(t,q.open):0;
+ const release=run(t,q.eject),fall=swiss||twin?progress(t,q.fall):clamp((t-q.part.end)/.103);
+ const discharge=swiss||twin?run(t,q.send):run(t,q.cross);
+ const catchZ=twin?run(t,q.rear.home)-discharge:(swiss?run(t,q.collect):slide(t,q.collect.start,q.collect.start+.65))-run(t,q.cross);
+ const catchTravel=swiss?0:1.23*(1-catchZ);
  const receiveZ=swiss&&t>=q.fall.start?q.dropZ:subY;
  let xTip=swiss?base+head:front;
+ if(twin&&detached)xTip=chuck+q.noseGrip-42*scale*release;
  if(swiss){
    if(detached)xTip=(t>=q.fall.start?q.dropX:chuck)+q.noseGrip-.057*release;
    axialZ=q.drillZ;axialY=gangY+q.frontOffset
  }
  const end=detached?cut-kerf*.5+(swiss?kerf:kerf+L)*run(t,q.cross):xTip;
+ // The turret backs away for each index. Z follows the cutting point of
+ // the tool on station, and that tool changes halfway round.
+ let reach=swiss?0:q.reach[0]*scale;
+ if(!swiss)for(const k of q.indexes){
+   if(t<k.up.start)break;
+   const turn=run(t,k.index);
+   z+=k.rise*run(t,k.up)+k.shift*turn-k.fall*run(t,k.down);
+   reach-=k.shift*turn
+ }
  const radial=axial&&q.ops[toolIndex].type==='bore'?bore:0;
- const axes={X:2*(x+radial)/scale,Z:swiss?-head/scale:(z-front)/scale};
- const rpm=swiss&&detached?sub.rpm:spin.rpm;
+ toolX??=x;toolZ??=z;
+ const axes={X:2*(toolX-lift+radial)/scale,Z:swiss?-head/scale:(toolZ-front)/scale};
+  if(twin)Object.assign(axes,{X2:lowerX*2/scale,Z2:(lowerZ-q.subHome)/scale,W:(chuck-q.subHome)/scale});
+ const rpm=(swiss||twin)&&detached?sub.rpm:spin.rpm;
  const rapid=!!block.axis,rate=block.rate||0;
  // Chip cross section follows the actual active edge. On a taper only
  // the axial component of path feed advances the annular cut.
@@ -376,10 +481,10 @@ export function pathAt(q,phase){
  const supported=section?landMM-Math.max(0,(boundary*L-head-(base+.178))/scale):landMM;
  return {stage,axes,contact,pressure:contact?block.pressure:null,feedRate:rate,ipr:block.ipr||0,ipm:rapid?velocity(t,block):rate/25.4,
    rapid,rapidAxis:block.axis,rapidIPM:q.limits.axes[block.axis]||q.limits.rapidIPM,
-   turning:true,docMM,section,mrr,sfm,sections,direct,entry,supportMM:swiss?supported:0,
+   turning:true,lowerX,lowerZ,lowerIndex,release,docMM,section,mrr,sfm,sections,direct,entry,supportMM:swiss?supported:0,
    rpm:Math.round(rpm),toolIndex,tool:q.tools[toolIndex],
-   feed,swept,pass,stroke,finish,shift,index,x,z,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
-   head,gangY,subY,subAngle,back,backY:-q.rearTool.y*backLift,backDepth,catchZ,receiveZ,discharge,
+   feed,swept,pass,stroke,finish,shift,index,reach,x,z,toolX,toolZ,xTip,detached,fall,chuck,pickup,end,grip,axial,axialZ,axialY,depth,width,prior,point,
+   head,gangY,subY,subAngle,back,backY:-q.rearTool.y*backLift,backDepth,catchZ,catchTravel,receiveZ,discharge,
    neck,radius:passRadius(q,pass,swept),open:swiss?0:run(t,q.jaws)-run(t,q.open)}
 }
 
@@ -410,7 +515,9 @@ export function turnSection(q,state){
  else{
    span(q.form,0,current.lo);
    span(current.form,current.lo,feed);
-   span(q.passes[current.previous]?.form,feed,current.hi);
+   const leading=current.roller&&state?.contact&&!state.axial&&feed<1?
+     leadingArc(q,state,u=>passRadius(q,current.previous,u),push):feed;
+   span(q.passes[current.previous]?.form,leading,current.hi);
    span(null,current.hi,1)
  }
  const rear=full>=L?width:tip<=L?prior:width*(depth-L)/point;

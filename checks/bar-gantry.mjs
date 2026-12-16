@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import {Matrix4,Vector3} from 'three';
-import {initial,insert,unit,readPlan,center,report} from '../src/shop.mjs';
+import {Box3,Matrix4,Vector3} from 'three';
+import {initial,insert,unit,readPlan,center,report,mx} from '../src/shop.mjs';
+import {machineSize} from '../src/sizes.mjs';
 import {emptyFloor,barDeliveryFloor,swissTrayFloor} from '../src/shops.mjs';
 import {advance,capacity,metals,finishDefaults} from '../src/ops.mjs';
 import {advanceTraffic} from '../src/conveyor.mjs';
 import {magazineKit,barRobot} from '../src/handling.mjs';
 import {cartCrew,canLoadBar,perBar,magazine,loadSeconds} from '../src/materials.mjs';
-import {barStand,stockPath} from '../src/drive.mjs';
+import {barStation,stockPath} from '../src/drive.mjs';
 import {barLength,barDiameter,barSlot} from '../src/round-bar.js';
 import {placeBarStage,feederSeat,handBar} from '../src/bar-stage.js';
 import {syncShift} from '../src/shift-roster.mjs';
@@ -46,13 +47,14 @@ function bar(group,m,count){
 
 // In world space the last staged bar becomes the bar between the six
 // fingers and then the bar in the first vacant feeder channel.
-for(const kind of ['swiss','turn'])for(let j=0;j<3;j++){
+for(const [kind,size] of [['swiss'],['turn'],['turn','tcTwin']])for(let j=0;j<3;j++){
  const p=floor(kind,j,36),m=p.bays[0],a=m.stock;
+ if(size)m.size=size;
  const slots=magazine(m)-1;
  a.local=slots*perBar(m);a.received+=a.local;
  const {stock,magazine:bed,hand,operator,gantry,draw}=model(p);
  const z=center(p,0),[cross,y]=barSlot(m,35);
- const pick=new Vector3(barStand.x,barStand.y+y,z+barStand.z+cross);
+ const stand=barStation(m),pick=new Vector3(stand.x,stand.y+y,z+stand.z+cross);
  const seat=new Vector3(...feederSeat(m,slots));seat.z+=z;
  p.shop.minutes=540;
  for(const t of [0,gripAt-.001,gripAt,.36,.5,.63,seatAt-.001,seatAt,.86,.99]){
@@ -72,6 +74,17 @@ for(const kind of ['swiss','turn'])for(let j=0;j<3;j++){
      if(t>seatAt-.01)near(moving.distanceTo(seat),0)
    }
    if(t>=seatAt)near(seated.distanceTo(seat),0)
+ }
+ if(size==='tcTwin'){
+   const {w,d}=machineSize(m),edge=mx-w/2,front=z+d/2+.129;
+   near(seat.x,mx-3.725);
+   const box=new Box3();
+   for(let i=0;i<=200;i++){
+     a.transfer=i/200;draw();gantry.root.updateMatrixWorld(true);
+     box.setFromObject(gantry.head,true);
+     assert(box.max.x<edge-.025||box.min.z>front,'Spreader crosses twin cabinet');
+     if(hand.visible)assert(hand.position.x+barLength/2<edge-.07||hand.position.z>front+.05)
+   }
  }
 }
 
