@@ -1,4 +1,4 @@
-# Foundry · Revision AV
+# Foundry · Revision AW
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -7,6 +7,12 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Select people and equipment on the floor
+
+In Build or Walk, hover over a person to highlight them and see their name. Click or tap to open their personnel card and check their current task, time, pay and responsibilities. **All staff** returns to the team.
+
+Select a rack, pallet, cart, truck or workstation to open its controls in place. Equipment that belongs to a cell or department opens the corresponding card. For example, a feeder opens staging for its machine and a scrap bin opens the chip yard. Use the view buttons when you want a closer look.
 
 ## Follow a work order
 
@@ -36,7 +42,7 @@ Game estimates are $12,500 and 12 A per pump. Through-spindle coolant on mills a
 
 ## Watch an in-process inspection
 
-In **Personnel**, assign **In-process inspection** for the cells you want sampled. Open **Final QC → Rounds** to see the floor inspector or a covered station. Each IPQC table has a pink granite surface plate, a steel frame on casters and leveling feet, a digital height gauge, a dial indicator and hand tools. The inspector checks the sample on the center locator with calipers. The table faces the inspector in both cart and conveyor layouts. Sampling follows the existing lot schedule.
+Every line has a granite inspection table at its outfeed, including unstaffed lines in existing shops. Select the table to see sample progress and staffing. Use **Assign inspector** or **Edit coverage** to open that cell’s inspection duty in **Personnel**. Select a worker, check the duty and save. A worker with all future duties can already cover new lines. Open **Final QC → Rounds** to see the floor inspector or a covered station. Each IPQC table has a pink granite surface plate, a steel frame on casters and leveling feet, a digital height gauge, a dial indicator and hand tools. The inspector checks the sample on the center locator with calipers. The table faces the inspector in both cart and conveyor layouts. Sampling follows the existing lot schedule.
 
 ## Follow an individual part
 
@@ -584,7 +590,7 @@ npm test
 npm run build
 ```
 
-For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
+For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/floor-ui.mjs`, `node checks/crew-ui.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, worker cards, lathe inspection assignments, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
 The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published homepage is **docs/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). For later releases copy the rebuilt HTML to that file. Keep **docs/foundry/index.html** as a redirect for older bookmarks. The tool catalog is under **docs/database/**. The **Tool database** link appears in the header or in the actions menu on phones.
 

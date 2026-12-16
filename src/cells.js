@@ -76,7 +76,7 @@ function guardTender(p,m,i,scene,add,moving,wall){
  const direct=directCart(p,m),extra=direct?1.25:0;
  const z=center(p,i),{left:L,right,d,h}=bounds(m),R=right+extra,w=R-L,mid=(R+L)/2;
  const width=machineSize(m).w;
- const arm=buildTender(width+2*extra);
+ const arm=buildTender(width+2*extra,'setup:'+m.id);
  arm.root.position.set(mx,0,z);
  scene.tenders.set(m.id,arm);add(arm.root);
  wall(mx+(fixture.railLeft+width/2+extra+.65)/2,z+fixture.railZ,width/2+extra+.65-fixture.railLeft,.879,.52,m.id);

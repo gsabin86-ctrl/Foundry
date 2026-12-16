@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {pickBox} from './picking.js';
 import {Parts} from './models.js';
 import {fixture as f,pose} from './robot-path.mjs';
 
@@ -333,13 +334,19 @@ function carriage(){
 
 // The rail tender and the compact packing arm use the same castings and
 // joint frames. The mounting structure, tooling and paths are independent.
-export function articulatedArm(tool){
+export function articulatedArm(tool,id,label){
  const platform=base(),rotor=waist(),arm=shoulder();
  const link=elbow(),roll=wrist(),hand=endTool();
  rotor.position.y=f.shoulder;
  rotor.add(arm);arm.position.x=f.offset;
  arm.add(link);link.position.x=f.arm;
  link.add(roll);roll.add(hand);hand.position.x=f.fore;hand.add(tool);
+ if(id!=null){
+   pickBox(platform,id,label,0,(f.shoulder+f.base)/2,0,.54,f.shoulder-f.base,.54);
+   pickBox(arm,id,label,f.arm/2,0,0,f.arm+.27,.32,.39);
+   pickBox(roll,id,label,f.fore/2,0,0,f.fore+.22,.245,.255);
+   pickBox(hand,id,label,0,0,0,.23,.24,.23)
+ }
  const hoses=dress(rotor,arm,link,roll,tool);
  function setJoints(a){
    rotor.rotation.y=a.yaw;arm.rotation.z=a.lift;link.rotation.z=-a.bend;
@@ -350,10 +357,10 @@ export function articulatedArm(tool){
  }
  return {platform,rotor,setJoints}
 }
-export function buildTender(width){
+export function buildTender(width,id){
  const right=width/2+.65;
  const root=track(right),cart=carriage(),tool=clamp();
- const {platform,rotor,setJoints}=articulatedArm(tool);
+ const {platform,rotor,setJoints}=articulatedArm(tool,id,'Machine tending robot');
  root.name='Rail mounted machine tending robot';
  const chain=carrier(root,f.railLeft,right);
  root.add(cart);cart.add(platform,rotor);

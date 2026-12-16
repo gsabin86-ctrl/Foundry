@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import {Group} from 'three';
-import {initial} from '../src/shop.mjs';
+import {Box3,Group,Vector3} from 'three';
+import {initial,insert,unit,center} from '../src/shop.mjs';
+import {defaultDemo} from '../src/shops.mjs';
+import {sampleX} from '../src/cart-floor.mjs';
 import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {sortPose} from '../src/sort-motion.mjs';
 import {qualityDepartment} from '../src/quality.js';
@@ -51,5 +53,33 @@ s.minutes=480;scene.study={j:-4};scene.gateQC.pose();
 verify();
 s.minutes=1440;scene.study=null;q.assigned=true;s.line.driver=true;syncShift(p);
 verify('qc:0','qc:1','sort','driver');
+// A new turning center has a usable bench before the first assignment.
+// Verify the real model as well as the selection and walk bounds in old
+// shops without a second inspector and in shops with the task roster.
+for(const plan of [initial(),defaultDemo()]){
+ plan.shop.qc.people=1;
+ for(const size of ['tc8','tcTwin'])assert(insert(plan,unit('turn',plan.next,0,size)));
+ for(const transport of ['cart','belt']){
+   plan.shop.transport=transport;
+   const floor=new Group(),benches=new Map(),view={...scene,plan,sim:[]};
+   const put=o=>{floor.add(o);return o},move=(o,f)=>{put(o);view.sim.push(t=>f(o,t));return o};
+   qualityDepartment(plan,view,put,move,(x,z,w,d,h,id,label)=>{
+     if(id?.startsWith('sample:'))benches.set(+id.slice(7),{x,z,label})
+   });
+   for(const step of view.sim)step(0);
+   assert.equal(benches.size,plan.bays.length);
+   const slabs=[];
+   floor.updateMatrixWorld();
+   floor.traverseVisible(o=>{
+     if(o.name==='Granite surface plate')slabs.push(new Box3().setFromObject(o,true).getCenter(new Vector3()))
+   });
+   for(const [i,machine] of plan.bays.entries()){
+     const {x,z,label}=benches.get(machine.id);
+     assert.equal(x,sampleX(plan));assert.equal(z,center(plan,i));
+     assert.match(label,/In-process inspection/);
+     assert.equal(slabs.filter(v=>Math.hypot(v.x-x,v.z-z)<.05).length,1)
+   }
+ }
+}
 delete globalThis.document;
 console.log('PASS · named QC, floor rounds, forklift and sorting actors through staffing changes, preview and shift boundaries')

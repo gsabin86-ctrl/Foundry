@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {defaultDemo,shelfKey} from '../src/shops.mjs';
+import {initial} from '../src/shop.mjs';
 import {advance} from '../src/ops.mjs';
 import {millUnloadSeconds} from '../src/transfer.mjs';
 
@@ -22,7 +23,9 @@ advance(demo,4/60);
 assert(demo.shop.personnel.wait.saw>0&&demo.bays[2].seconds>0);
 night.name='After hours';
 Object.assign(night.shop,{shifts:1,shiftHours:8,minutes:480});
-const book={active:0,demoIndex:0,shops:[demo,night].map(plan=>({plan,state:{running:false,speed:1}}))};
+const legacy=initial();
+legacy.name='Legacy department staff';
+const book={active:0,demoIndex:0,shops:[demo,night,legacy].map(plan=>({plan,state:{running:false,speed:1}}))};
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const url=process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href;
@@ -82,6 +85,12 @@ try{
  const {page,el,hit,frame,read,panel,worker,overview,busy}=await open();
  await hit('[data-system=personnel]');await el('#roster').waitFor();
  await hit('#showShift');await panel.waitFor();await busy();
+ await worker('Luis Ruiz','walking').click();
+ assert.equal(await el('#workerName').inputValue(),'Luis Ruiz');
+ assert.match(await el('#workerOverview').innerText(),/Walking/);
+ await hit('#showRoster');
+ assert.equal(await el('#workers [aria-pressed=true] b').textContent(),'Luis Ruiz');
+ await hit('#cancel');
  // The same wait appears on the relevant machine and leads back to the
  // live list. Its staffing action opens the specific duty for editing.
  await hit('#closeShift');await hit('#cells');
@@ -122,6 +131,14 @@ try{
 
  const phone=await open(true);
  await phone.busy();
+ await phone.worker('Victor Hayes','idle').tap();
+ assert.equal(await phone.el('#workerName').inputValue(),'Victor Hayes');
+ assert(await phone.el('#workerName').evaluate(o=>o.getBoundingClientRect().bottom<innerHeight/2));
+ assert(await phone.el('#modal').evaluate(o=>o.scrollWidth<=o.clientWidth+1));
+ assert(!await phone.el('#duties input[value=saw]').isChecked());
+ await phone.hit('#duties input[value=saw]');
+ await phone.hit('#cancel');
+ assert(!(await phone.read()).personnel.workers.find(w=>w.name==='Victor Hayes').tasks.includes('saw'));
  await phone.hit('#closeShift');await phone.panel.waitFor({state:'hidden'});
  if(await phone.el('#closePanel').isVisible())await phone.hit('#closePanel');
  await phone.hit('#project');await phone.hit('[data-shop="1"]');
@@ -131,6 +148,17 @@ try{
  await phone.hit('#editTeam');await phone.el('#roster').waitFor();
  assert(await phone.el('#modal').evaluate(o=>o.scrollWidth<=o.clientWidth+1));
  await phone.hit('#cancel');
+ // The driver has a string post ID until an edit converts this old shop.
+ await phone.hit('#closeShift');await phone.hit('#project');await phone.hit('[data-shop="2"]');
+ await phone.hit('#crewLive');await phone.hit('.shiftWorker[data-key="post:driver"]');
+ const driver=legacy.shop.postStaff.driver;
+ assert.equal(await phone.el('#workerName').inputValue(),driver.name);
+ assert(await phone.el('#duties input[value=driver]').isChecked());
+ await phone.hit('#cancel');assert(!(await phone.read()).personnel.flex);
+ await phone.hit('.shiftWorker[data-key="post:driver"]');
+ await phone.el('#workerRate').fill('39');
+ await phone.hit('#modalActions .primary');
+ assert.equal((await phone.read()).personnel.workers.find(w=>w.name===driver.name).wage,39);
  assert.deepEqual(errors,[]);
- console.log('PASS · Touch navigation, mobile shift layout, off-shift status and team editing.')
+ console.log('PASS · Touch navigation, mobile layout, individual cards, legacy driver and team edits.')
 }finally{await browser.close()}

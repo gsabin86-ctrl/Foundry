@@ -286,10 +286,11 @@ export function controls(ctx){
    if(!hasQC(m))m.force=false;
    change(p,m.id)
  }
- function inspect(){
+ function inspect(openTab){
    const el=$('inspect'),p=ctx.plan,m=p.bays.find(m=>m.id===ctx.id);
    el.hidden=!m;if(!m){lastCell=null;el.innerHTML='';return}
    if(m.id!==lastCell){tab='job';el.scrollTop=0;lastCell=m.id}
+   if(typeof openTab==='string')tab=openTab;
    const j=getJob(m),c=installed(m),i=p.bays.indexOf(m),s=p.shop;
    const team=(s.personnel?.flex||!m.auto||roundStock(m))?'<button type="button" class="lightBtn" id="cellStaff">'+icon('User')+'<span id="cellWorker"></span>'+icon('ChevronRight')+'</button>':'';
    let content='';
@@ -620,7 +621,7 @@ export function controls(ctx){
   if(type==='warehouse')return warehousePanel(ctx,chosen??ctx.id);
   if(type==='crib')return inventory(ctx,chosen,unit);
   if(type==='career')return finance(ctx);
-  if(type==='qc')return qualityPanel(ctx,{opt,ints,pair});
+  if(type==='qc')return qualityPanel(ctx,{opt,ints,pair},chosen);
   if(type==='areas')return departments(ctx);
   if(type==='shipping'||type==='loads')return dockPanel(ctx,type,{pair,title,ints,opt,check,numField,bar,panel});
   if(type==='stock'||type==='intake'||type==='saw'||type==='pack')return logistics(ctx,type,{pair,title,ints,opt,check,numField,range},chosen);

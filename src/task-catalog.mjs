@@ -78,7 +78,7 @@ export function onePerson(p){
 
 // Import legacy names and wages once, including department positions.
 // Explicit lists never silently acquire new cells. Only "all" opts in.
-export function taskRoster(p){
+export function taskRoster(p,convertedIds){
  const s=p.shop;
  if(s.personnel?.flex)return s.personnel;
  const previous=shiftRoster(p),priorNext=s.personnel?.next||1,r=s.personnel=team(),jobs=tasksFor(p);
@@ -102,6 +102,7 @@ export function taskRoster(p){
    });
    const w={id:typeof old.id==='number'?old.id:r.next++,name:old.name,wage:old.wage,variant:old.variant,
      tasks,time:timer(),all:false,...rest()};
+   if(old.id!==w.id)convertedIds?.set(old.id,w.id);
    const map=v=>tasks.includes(v)?v:tasks.includes('bar:'+v)?'bar:'+v:null;
    const at=k!=null?map(k)??tasks[0]:map(old.at);
    const to=k==null?map(old.to):null;

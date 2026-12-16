@@ -25,7 +25,7 @@ try{
  });
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await hit('#toggle');assert(await el('#error').isHidden());
- assert.equal(await el('#revision').innerText(),'REV AV');
+ assert.equal(await el('#revision').innerText(),'REV AW');
  assert.equal(await el('#machines select option').count(),18);
  await pick('#size-swiss','sl8');await purchase('swiss');
  const find=(p,id)=>p.bays.find(m=>m.id===id);

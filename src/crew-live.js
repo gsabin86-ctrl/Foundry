@@ -1,4 +1,5 @@
 import {crewStatus} from './crew-status.mjs';
+import {taskKey} from './task-catalog.mjs';
 
 const $=id=>document.getElementById(id);
 const labels={working:'Working',walking:'Walking',idle:'Idle',off:'Off shift'};
@@ -8,15 +9,16 @@ const initials=name=>name.trim().split(/\s+/).filter((_,i,a)=>!i||i===a.length-1
 
 // Keep each wait button mounted while its timer changes, including during a
 // tap. Only update the rows whose content changed on this shop clock tick.
-function rows(list,items,draw,button=false){
+function rows(list,items,draw,kind){
  const nodes=new Map([...list.children].map(n=>[n.dataset.key,n]));
  items.forEach((item,i)=>{
    const key=String(item.id??item.key);
-   const el=nodes.get(key)||document.createElement(button?'button':'div');
+   const el=nodes.get(key)||document.createElement('button');
    nodes.delete(key);
+   el.type='button';
    el.dataset.key=key;
    el.dataset.state=item.state;
-   el.className=button?'shiftWait':'shiftWorker';
+   el.className=kind;
    const html=draw(item);
    if(el.lastDraw!==html){el.innerHTML=html;el.lastDraw=html}
    if(el!==list.children[i])list.insertBefore(el,list.children[i]||null)
@@ -43,6 +45,10 @@ export function liveShift(ctx){
  toggle.onclick=()=>panel.hidden?open():close();
  $('closeShift').onclick=close;
  $('editTeam').onclick=()=>ctx.panel('personnel');
+ $('shiftWorkers').onclick=e=>{
+   const row=e.target.closest('.shiftWorker');
+   if(row)ctx.panel('personnel',{workerId:taskKey(row.dataset.key)})
+ };
  $('shiftWaits').onclick=e=>{
    const row=e.target.closest('.shiftWait');
    const wait=current.find(w=>String(w.key)===row?.dataset.key);
@@ -94,8 +100,8 @@ export function liveShift(ctx){
    $('shiftQueue').hidden=!waits.length;
    $('waitTotal').textContent=waits.length;
    $('shiftTotal').textContent=workers.length;
-   rows($('shiftWaits'),waits,waitRow,true);
-   rows($('shiftWorkers'),workers,worker)
+   rows($('shiftWaits'),waits,waitRow,'shiftWait');
+   rows($('shiftWorkers'),workers,worker,'shiftWorker')
  }
  return {open,close,update}
 }

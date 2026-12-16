@@ -1,4 +1,5 @@
 import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {blankPallet,blankSeat} from './blank-pallet.js';
 import {blankFlow} from './saw.mjs';
 import {sawing,sawStation,sawBay} from './drive.mjs';
@@ -39,6 +40,8 @@ export function sawRacks(p,scene,add,moving,wall){
    for(const m of jobs){
      const pos=sawStation(p,m),stock=blankPallet();
      tier(pos.y,tag(m)+'   /   '+work(p.shop,m),metals[m.material].metal);
+     pickBox(b.root,'feeder:'+m.id,()=>`${tag(m)} · ${work(p.shop,m)} · ${blankFlow(p,m).stack} cut blanks`,
+       0,pos.y+.21,0,1.072,.67,1.04);
      stock.rotation.y=Math.PI;stock.position.set(x,pos.y,z);
      stock.name='Saw stack '+tag(m);
      moving(stock,o=>{
@@ -51,7 +54,9 @@ export function sawRacks(p,scene,add,moving,wall){
    b.fold(0,top,.002,1.062,.08,1.029,navy);
    b.sign('SAW   /   '+String(1+i/2).padStart(2,'0'),.535,top,.006,.793,.075,'white','#165896',half);
    const root=b.done();root.position.set(x,0,z);add(root);
-   wall(x,z,1.072,1.04,top+.05,'saw');
+   wall(x,z,1.072,1.04,top+.05);
+   pickBox(root,'saw','Saw staging rack',0,top,0,1.072,.09,1.04);
+   const pickup=pickBox(root,'saw','Saw pickup',0,.233,0,1.072,.466,1.04);
    const load=blankPallet();load.position.set(x,pick,z);load.rotation.y=Math.PI;
    load.name='Saw pickup';
    for(const m of jobs)scene.sawRacks.get(m.id).load=load;
@@ -59,6 +64,8 @@ export function sawRacks(p,scene,add,moving,wall){
      const h=p.shop.line.haul;
      const m=(h?.source==='cut'||h?.source==='putaway'&&h.origin==='cut')&&!h.picked&&jobs.find(job=>job.id===h.id);
      o.visible=!!m;
+     pickup.id=m?'feeder:'+m.id:'saw';
+     pickup.label=m?tag(m)+' · Saw pickup · '+h.qty+' blanks':'Saw pickup';
      if(m)o.update(m,h.qty)
    })
  }

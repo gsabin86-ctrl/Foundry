@@ -62,6 +62,6 @@ export function placeBarRack(p,m,i,scene,add,moving,wall){
    const count=[pickup,first,Math.min(barRackCapacity,left),Math.max(0,left-barRackCapacity)][j];
    obj.update(m,count)
  });
- wall(x,z,1.25,3.982,3.07,'rack:'+m.id);
+ wall(x,z,1.25,3.982,3.07,'rack:'+m.id,()=>`R${i+1} · ${tag(m)} · Ø${m.stock.diameter}″ · ${m.stock.round} bars`);
  scene.barRacks.set(m.id,{x,z,racks})
 }

@@ -1,4 +1,5 @@
 import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {swissTray} from './swiss-tray.js';
 import {laneFor} from './conveyor.mjs';
 import {sampleX} from './cart-floor.mjs';
@@ -36,6 +37,7 @@ function lab(b,z,full,wall){
  b.box(0,2.431,-.625,w,.029,.178,jade);
  b.glow(0,2.411,-.626,w-.19,.012,.059,0xe3fbff);
  b.sign('FINAL QC',0,2.59,-.545,Math.min(1.915,w-.103),.246,'white','#193851');
+ pickBox(b.root,'qc','Final quality control',x,2.583,z-.625,w,.336,.16);
  b.box(0,2.755,-.625,w-.129,.01,.056,jade);
  if(full){
    b.sign('03    CMM',-1.622,2.59,-.545,.783,.132,'#c4fffa','#193851');
@@ -47,7 +49,7 @@ function lab(b,z,full,wall){
    }
  }
  measuringTable(b,hand,z);
- wall(hand,z,1.676,1.31,1.853,'qc')
+ wall(hand,z,1.676,1.31,1.853,'qc','Final QC · Inspection table')
 }
 
 // The primary inspector walks with the transfer to review the comparator
@@ -59,8 +61,8 @@ export function qualityDepartment(p,scene,add,moving,wall){
  const lens=full?comparator(b,out+positions.optical,z,add):null;
  const cmm=full?inspectionMachine(out+positions.cmm,z,'cmm','RUBY CMM',add):null;
  if(full){
-   wall(out+positions.optical,z,1.217,1.112,2.383,'qc');
-   wall(out+positions.cmm,z,1.154,1.34,2.44,'qc')
+   wall(out+positions.optical,z,1.217,1.112,2.383,'qc','Final QC · Optical comparator');
+   wall(out+positions.cmm,z,1.154,1.34,2.44,'qc','Final QC · Bridge CMM')
  }
  const inspector=person(2),gage=handGage();
  // One fixed support per bench. Switch the locating head to match
@@ -140,13 +142,12 @@ export function qualityDepartment(p,scene,add,moving,wall){
        o.fill(held>0?1+(held-1)%t.size:0)
      })
    });
-   wall(x,z,.925,.933,1.277,'qc')
+   wall(x,z,.925,.933,1.277,'qc','Final QC · Quarantine')
  }
  scene.sim.push(()=>{
    if(!scene.gateQC.owner)update()
  });
- if(s.personnel?.flex)samplePosts(p,scene,moving,wall,b);
- else if(s.qc.people>1&&p.bays.length)patrols(p,scene,add,moving,wall,b);
+ samplePosts(p,scene,moving,wall,b);
  add(b.done())
 }
 
@@ -164,31 +165,31 @@ export function sampleBench(b,m,x,z,yaw=Math.PI/2){
  return table
 }
 
-function sampleStation(b,m,x,z,yaw,wall){
- sampleBench(b,m,x,z,yaw);
- wall(x,z,benchWidth,benchDepth,seat+.55,'qc');
- const piece=workpiece(m);
- piece.position.set(x,seat,z);piece.rotation.y=yaw;
- return piece
-}
-
-// The travelling worker is drawn by the shared crew system until arrival.
-// Each covered nest gets a local measuring pose only while it is occupied.
+// Every line owns a bench. Staffing controls the inspector and sample only.
 function samplePosts(p,scene,moving,wall,b){
  const s=p.shop,x=sampleX(p),carts=s.transport==='cart';
+ const flex=s.personnel?.flex,checking=[];
  p.bays.forEach((m,i)=>{
-   const post='round:'+m.id;
+   const z=center(p,i),yaw=carts?0:Math.PI/2;
+   sampleBench(b,m,x,z,yaw);
+   wall(x,z,benchWidth,benchDepth,seat+.55,'sample:'+m.id,tag(m)+' · In-process inspection');
+   const post='round:'+m.id,staffed=flex?coversPost(s,post):s.qc.people>1;
    const pending=()=>s.qc.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
-   if(!coversPost(s,post)&&!pending())return;
-   const z=center(p,i),shape=features(m);
-   const piece=sampleStation(b,m,x,z,carts?0:Math.PI/2,wall);
+   if(!staffed&&(!flex||!pending()))return;
+   const piece=workpiece(m);
+   piece.position.set(x,seat,z);piece.rotation.y=yaw;
+   if(!flex){
+     moving(piece,o=>{o.visible=onShift(s)&&checking[floorWalker(p,m)]?.id===m.id});
+     return
+   }
    moving(piece,o=>{
      const a=pending();
      // An older save may have already sent the sample down the line.
      o.visible=!!a&&(m.tray?!!m.tray.buffer?.some(v=>v.sampled&&v.n===a.part):
        a.part>(m.conveyor?.sent??0))
    });
-   const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
+   if(!staffed)return;
+   const who=person(i+1),gage=handGage(),shape=features(m),walkers=scene.gateQC.walkers;
    who.root.add(gage.tool);who.root.visible=false;
    who.root.position.set(carts?x:x+.704,0,carts?z+.704:z);
    who.root.rotation.y=carts?0:Math.PI/2;
@@ -205,19 +206,12 @@ function samplePosts(p,scene,moving,wall,b){
      const u=(pending()?.elapsed||0)/sampleSeconds;
      gage.pose(who,shape.measure*shape.scale,u,scene.time,{jawDepth:shape.depth})
    })
- })
+ });
+ if(!flex)patrols(p,scene,moving,checking)
 }
 
-function patrols(p,scene,add,moving,wall,b){
- // The sample nests sit outside the guards on the pedestrian side of
- // each line. A sample represents a check on the current lot, not a
- // second produced part. Only rostered rounds need these extensions.
- const s=p.shop,x=out+.829,checking=[];
- p.bays.forEach((m,i)=>{
-   const z=center(p,i);
-   const piece=sampleStation(b,m,x,z,Math.PI/2,wall);
-   moving(piece,o=>{o.visible=onShift(s)&&checking[floorWalker(p,m)]?.id===m.id})
- });
+function patrols(p,scene,moving,checking){
+ const s=p.shop,x=sampleX(p),carts=s.transport==='cart';
  const walkers=Math.min(p.bays.length,s.qc.people-1);
  for(let j=0;j<walkers;j++){
    const who=person(j+1),gage=handGage();
@@ -253,9 +247,10 @@ function patrols(p,scene,add,moving,wall,b){
      if(Math.abs(diff)>.01)elapsed=0;
      else elapsed+=dt;
      const stride=Math.min(1,Math.abs(diff)*2.8);
-     const desired=interpolate(Math.PI/2,diff>0?Math.PI:0,stride);
+     const desired=interpolate(carts?0:Math.PI/2,diff>0?Math.PI:0,stride);
      az+=Math.max(-dt*4.5,Math.min(dt*4.5,desired-az));
-     o.rotation.y=az;o.position.set(x+.704+.23*stride,0,pos);
+     o.rotation.y=az;
+     o.position.set(x+(carts?.934*stride:.704+.23*stride),0,pos+(carts?.704:0));
      const u=sample?Math.max(0,Math.min(1,(elapsed-.54)/4.7)):0;
      const shape=features(m);gage.pose(who,shape.measure*shape.scale,u,scene.time,{walk,stride,jawDepth:shape.depth})
    })

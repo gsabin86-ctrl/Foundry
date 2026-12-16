@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {flatBundle,flatSeat} from './flat-stock.js';
 import {sawOrders,sawLayout,barLength,flatDrop,transferDrop,stockPath} from './drive.mjs';
 import {drawing,lengthYield} from './workpieces.mjs';
@@ -103,6 +104,10 @@ export function rearInfeed(p,scene,b,moving,wall){
  rear.fold(-.378,height-.06,0,.095,.106,2.826,blue);
  rear.sign('12 FT   /   FLAT STOCK',-.323,height-.057,0,1.336,.094,'white','#143656',half);
  const frame=rear.done();frame.position.set(x,0,z);b.root.add(frame);
+ // The stocked trays serve different mills. Leave the space between
+ // them open so clicks can reach a length behind the front uprights.
+ pickBox(frame,'saw','Saw infeed rack',-.377,height/2,0,.106,height,2.84);
+ pickBox(frame,'saw','Saw rollers',S.x-x,.458,(S.z-z-barLength/2-.126)/2,.56,.916,S.z-z+barLength/2-.126);
  scene.flatRacks=new Map();
  for(const [level,m] of jobs.slice(0,levels).entries()){
    const shared=level===2,shelf=shared?transferDrop(p):flatDrop(p,m),arms=new Parts();
@@ -120,6 +125,8 @@ export function rearInfeed(p,scene,b,moving,wall){
    arms.fold(-.308,-.056,.974,.055,.09,.77,blue);
    arms.sign(shared?'TRANSFER':tag(m)+'   /   '+metals[m.material].short,-.275,-.056,.974,.71,.077,'white','#254562',half);
    const carriage=arms.done();carriage.add(skid);scene.flatRacks.set(m.id,skid);
+   const hit=pickBox(carriage,shared?'saw':'rack:'+m.id,shared?'Saw transfer shelf':
+     ()=>`${tag(m)} · Flat bar · ${metals[m.material].short}`,0,.09,0,.694,.402,barLength);
    moving(carriage,o=>{
      const h=line.haul,delivery=shared?h?.source==='feed':h?.id===m.id&&h.source==='inbound';
      let u=1;
@@ -132,6 +139,8 @@ export function rearInfeed(p,scene,b,moving,wall){
      o.position.set(x+shift,shelf.y,mix(shelf.z,z,u));
      if(shared){
        const stock=jobs.find(v=>v.id===line.sawReady);
+       hit.id=stock?'rack:'+stock.id:'saw';
+       hit.label=stock?tag(stock)+' · Flat bar transfer':'Saw transfer shelf';
        skid.update(stock||m,Number(!!stock),1)
      }else skid.update(m,m.stock.square,m.stock.flatPack||m.stock.square)
    })
@@ -151,6 +160,7 @@ export function rearInfeed(p,scene,b,moving,wall){
  b.at(x,z);
  for(const side of [-1,1]){
    const at=side*.988;
+   pickBox(frame,'saw','Saw loading gantry',(S.x-x-.21)/2,beamH,at,S.x-x+.614,.127,.125);
    b.fold(-.359,beamH/2,at,.081,beamH,.08,blue);
    b.fold((S.x-x-.21)/2,beamH,at,S.x-x+.614,.109,.114,grey);
    b.box((S.x-x-.21)/2,beamH-.064,at,S.x-x+.554,.022,.079,ink);
@@ -191,6 +201,6 @@ export function rearInfeed(p,scene,b,moving,wall){
      o.scale.z=v.length;o.position.set(v.x,v.y,v.z)
    })
  }
- wall((x+S.x)/2-.049,z,S.x-x+.769,barLength,height,'saw');
+ wall((x+S.x)/2-.049,z,S.x-x+.769,barLength,height);
  return pose
 }

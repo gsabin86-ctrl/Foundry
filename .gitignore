@@ -66,6 +66,7 @@ checks/*
 !checks/carry.mjs
 !checks/tray-scale.mjs
 !checks/people-floor.mjs
+!checks/floor-ui.mjs
 !checks/people-pose.mjs
 !checks/lathe-scale.mjs
 !checks/staffing-ui.mjs

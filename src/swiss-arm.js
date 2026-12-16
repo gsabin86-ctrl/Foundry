@@ -167,16 +167,16 @@ function endEffector(plate,nose){
 
 // The rail starts at the outfeed and ends at the last automated station.
 // All carriage positions and tool-center targets are world coordinates.
-export function swissArm(start,z,add,endX=start){
- return transferArm(start+.31,endX,z,add)
+export function swissArm(start,z,add,endX=start,id){
+ return transferArm(start+.31,endX,z,add,0,id)
 }
-export function transferArm(left,endX,z,add,plate=0){
+export function transferArm(left,endX,z,add,plate=0,id){
  const right=Math.max(left,endX),axisZ=z+mountZ;
  const root=linearAxis(left,right,axisZ),chain=cableChain(root,left,right,axisZ);
  // The plate gripper also has to reach the mill's guarded landing.
  const nose=plate?.495:.416;
  const carriage=slide(),base=new T.Group(),{tool,close}=endEffector(plate,nose);
- const {platform,rotor,setJoints}=articulatedArm(tool);
+ const {platform,rotor,setJoints}=articulatedArm(tool,id,plate?'Mill transfer robot':'Swiss transfer robot');
  const {arm,fore,offset,shoulder}=fixture;
  const name=plate?'Mill post-process':'Swiss tray transfer';
  root.name=name+' rail';

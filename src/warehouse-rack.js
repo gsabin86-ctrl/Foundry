@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {Parts,textPlane} from './models.js';
-import {blankPallet} from './blank-pallet.js';
+import {blankPallet,blankSeat} from './blank-pallet.js';
+import {drawing} from './workpieces.mjs';
+import {pickBox} from './picking.js';
 import {warehouseColumns,warehouseSlots,warehouseSpot,rackCode,rackPitch,levels} from './warehouse-layout.mjs';
 
 const blue=0x195382,navy=0x18344d,ink=0x102232,steel=0x889eae,
@@ -85,11 +87,19 @@ export function warehouseRack(p,add,moving,wall){
    rack.root.add(sign,locators(spots))
  }
  const frame=rack.done();frame.name='Warehouse · Blank reserve';add(frame);
- wall(mid,z,length+.174,.95,height+.16,'warehouse');
+ wall(mid,z,length+.174,.95,height+.16);
 
  // Allocate the detailed skid geometry only when a position is used.
  // A quantity change updates the same seats and placard as a mill pallet.
  const loads=new T.Group(),pallets=[],rows=new Array(count);
+ // Register every slot, including those that will be filled after the
+ // scene is built. Short empty openings let the rack behind show through.
+ const hits=spots.map(({x,y},i)=>pickBox(frame,'warehouse:'+i,()=>{
+   const n=rows[i]?.qty;
+   return 'Blank reserve · '+rackCode(i)+' · '+(n?n+(n===1?' blank':' blanks'):'Empty')
+ },x,y-.07,z,rackPitch,.14,.95));
+ pickBox(frame,'warehouse','Blank reserve',mid,height,z+.361,length,.33,.234);
+ for(let i=0;i<=columns;i++)pickBox(frame,'warehouse','Blank reserve',right-i*rackPitch,height/2,z,.093,height,.871);
  loads.name='Warehouse pallets';
  moving(loads,()=>{
    rows.fill(null);
@@ -97,13 +107,21 @@ export function warehouseRack(p,add,moving,wall){
    for(let i=0;i<count;i++){
      const row=rows[i];
      let load=pallets[i];
-     if(!row?.qty){if(load)load.visible=false;continue}
+     if(!row?.qty){
+       if(load)load.visible=false;
+       hits[i].box.max.y=spots[i].y;
+       continue
+     }
      if(!load){
        load=pallets[i]=blankPallet();
        const {x,y,z}=spots[i];
        // Match the northbound carriage so partial layers keep their seats.
        load.position.set(x,y,z);load.rotation.y=Math.PI/2;
        load.name='Warehouse '+rackCode(i);loads.add(load)
+     }
+     if(!load.visible||load.userData.blankCount!==row.qty){
+       const [,top]=blankSeat(row,row.qty-1);
+       hits[i].box.max.y=spots[i].y+top+drawing(row).geometry.thickness/2000
      }
      load.visible=true;load.update(row,row.qty)
    }

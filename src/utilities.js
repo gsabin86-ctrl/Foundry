@@ -1,4 +1,5 @@
 import {Group} from 'three';
+import {pickBox} from './picking.js';
 import {Parts,textPlane} from './models.js';
 import {center,fmt,ft,report} from './shop.mjs';
 import {airX,airZ,servicePanel,servicePole,utilityPlan} from './utility-layout.mjs';
@@ -120,9 +121,10 @@ function network(p,key,loads){
    if(i<0)return;
    const axis='xyz'[i],len=Math.abs(a[i]-v[i]),pos=a.slice(),d=branch?.066:.119;
    pos[i]=(a[i]+v[i])*.5;
+   const size=[d,d,d];size[i]=len;
+   pickBox(b.root,air?'air':'power',name,...pos,...size);
    if(air||branch)b.tube(...pos,d,len,color,axis);
    else{
-     const size=[d,d,d];size[i]=len;
      b.box(...pos,...size,color);
      if(i!==1)b.box(pos[0],pos[1]-.043,pos[2],size[0]+.007,.029,size[2]+.007,steel)
    }

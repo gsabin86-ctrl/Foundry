@@ -78,8 +78,8 @@ export function swissOutfeed(plan,p,b,add,wall,engine){
  }
  if(rackOnly)return {rack,pose(o,t,exchange,clock,task,flow=true,preview){queue(flow,preview,false)}};
  if(m.auto){
-   const {rail}=plan,arm=swissArm(x,z,add,rail.end);
-   wall((rail.home+rail.end)/2,z+1.72,rail.end-rail.home+.76,.62,2.14,m.id);
+   const {rail}=plan,arm=swissArm(x,z,add,rail.end,'route:'+m.id);
+   wall((rail.home+rail.end)/2,z+1.72,rail.end-rail.home+.76,.62,.39,'route:'+m.id,'Transfer robot rail');
    return {arm,rack,pose(o,t,exchange,clock,task,flow=true,preview){
      queue(flow,preview,!!o&&t!=null);
      if(task){

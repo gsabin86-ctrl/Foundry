@@ -1,4 +1,5 @@
 import {materialStatus} from './material-status.mjs';
+import {pickBox} from './picking.js';
 import {coversPost} from './presence.mjs';
 import {machineSize} from './sizes.mjs';
 import {placeBarRack} from './bar-rack.js';
@@ -45,6 +46,7 @@ function shelfDisplay(p,m,i,moving){
  const face=new T.Mesh(new T.PlaneGeometry(2.47,.51),new T.MeshBasicMaterial({map:tex}));
  face.userData.own=true;face.position.set(rackX(p)-.355,roundStock(m)?3.31:i===sawBay(p)?2.84:2.49,rackZ(p,i));
  face.rotation.set(-.39,Math.PI/2,0,'YXZ');
+ pickBox(face,'rack:'+m.id,()=>`R${i+1} · ${tag(m)} · ${work(p.shop,m)}`,0,0,0,2.47,.51,.03);
  let last;
  moving(face,()=>{
    const a=m.stock,qty=roundStock(m)?'Ø'+a.diameter+'″   /   '+a.round+' BARS':a.method==='saw'?a.square+' LONG / '+a.cut+' CUT':a.bought+' BLANKS';
@@ -84,7 +86,7 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
   }
   staffedSign(b,0,2.203,1.893,tag(m)+'  •  FLAT BAR','#253c50');
   b.sign(metal.short,.031,1.84,1.891,1.11,.26,'white',metal.color);
-  wall(x,z,1.11,3.848,2.349,'rack:'+m.id)
+  wall(x,z,1.11,3.848,2.349,'rack:'+m.id,()=>`R${i+1} · ${tag(m)} · Flat bar · ${a.square} lengths`)
  }else{
   slats(b,0,0,0);
   // Separate the load allocated to the lift from the lower reserve.
@@ -105,7 +107,7 @@ function rack(p,m,i,b,x,z,moving,wall,flag){
   b.box(-.55,2.01,0,.116,.206,1.171,nav);
   staffedSign(b,0,1.876,.62,tag(m)+(a.method==='machined'?'  •  MACHINED':'  •  BLANKS'),'#91562c');
   b.sign(metal.short,.034,1.566,.626,1.032,.25,'white',metal.color);
-  wall(x,z,1.32,1.35,2.1,'rack:'+m.id)
+  wall(x,z,1.32,1.35,2.1,'rack:'+m.id,()=>`R${i+1} · ${tag(m)} · ${a.bought} ${a.method==='machined'?'machined':'pre-cut'} blanks`)
  }
 }
 function bandsaw(p,i,b,scene,moving,wall,flag){
@@ -266,7 +268,7 @@ function bandsaw(p,i,b,scene,moving,wall,flag){
      stride:Math.sin(pi*at)*.82+.3*Math.sin(pi*ease(u,.192,.46)),
      stepX:back?-.6:.6,stepZ:i?(back?.62:-.62):0})
  });
- wall(x,S.z-.209,1.521,1.21,2.186,'saw');
+ wall(x,S.z-.209,1.521,1.21,2.186,'saw','CNC bandsaw');
  flag(x+.46,2.75,z,'Saw operator',s.personnel?'personnel':'stock',()=>onShift(s)&&!staffed(s,'attendant')&&(s.personnel?crewNeeded(p,'saw')&&!canCover(s,'saw'):p.bays.some(m=>sawing(p,m)&&m.done<m.target)))
 }
 export function stations(p,scene,add,moving,wall,flag){

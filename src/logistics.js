@@ -140,6 +140,15 @@ export function logistics(ctx,type,widgets,chosen){
    if(outside)click('viewOutside',()=>{if(!$('form').reportValidity()||dirty&&apply()===false)return;zoom(()=>ctx.watchPacking(-1))});
    let dirty=false;
    render();
+   // A station click opens its card first, retaining the same underlying
+   // lane indices for previews, packing changes and the Watch live action.
+   if(Number.isInteger(chosen)){
+     const card=$(chosen<0?'outsideFill':'fill'+chosen)?.closest('.packCard');
+     if(card){
+       card.insertAdjacentHTML('afterbegin','<div class="kicker">Selected station</div>');
+       $('cartonPreview').prepend(card)
+     }
+   }
    $('modal').addEventListener('close',()=>dispose?.(),{once:true});
    lanes.forEach((m,i)=>{
      if(m)click('tryPack'+i,()=>{

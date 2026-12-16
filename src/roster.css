@@ -22,6 +22,15 @@
 #workers button>span{flex:1}
 #workers b,#workers small,#cellStaff span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #crewEdit{min-width:0}
+#modal:has(#roster.personCard){width:min(538px,96vw)}
+#roster.personCard :is(.rosterIntro,#crewTotal,.rosterRail,#crewEdit>.crewHead:last-child,.teamGuide),#roster:not(.personCard) #workerOverview{display:none}
+#roster.personCard .rosterGrid{grid-template-columns:minmax(0,1fr);margin:12px 0}
+#workerOverview{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px;background:var(--rail);border:1px solid var(--bd);border-radius:11px}
+#workerOverview i{flex:none;display:grid;place-items:center;border-radius:50%;width:36px;height:36px;background:var(--pale);color:var(--blue);font-weight:650;font-style:normal}
+#workerOverview div{flex:1;min-width:0;overflow-wrap:anywhere}
+#workerOverview strong{font-size:15px}
+#workerOverview small{display:block;margin-top:2px}
+#showRoster{flex:none;font-size:12px;color:var(--blue);background:var(--pale);padding:5px 9px}
 .crewFields{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px}
 .crewFields label{margin-top:0}
 #workerName,#workerRate{width:100%;min-width:0}
@@ -68,6 +77,8 @@
  #roster .timeLine{justify-content:space-between;gap:3px}
  .timeLine div{display:grid;gap:2px}
  #roster .rosterIntro{font-size:12px}
+ #roster:has(.focusDuty) .rosterIntro{display:none}
+ #roster:has(.focusDuty) #workers{max-height:122px}
  #duties label{padding:7px 9px}
  #duties .taskGroup{padding:5px 8px;gap:3px}
  #crewArea{width:100%}
@@ -124,8 +135,9 @@ body.walking #shiftOverview,#stage:has(#shiftOverview:not([hidden])) #inspect{di
 #shiftScroll h3{display:flex;align-items:center;gap:7px;margin:13px 1px 6px;font-size:13px}
 #shiftScroll h3 span{color:var(--muted);font-size:12px}
 #shiftWorkers:empty:before{content:"Use Edit team to hire your first worker.";display:block;padding:5px 0 12px;color:var(--quiet)}
-.shiftWorker{display:flex;align-items:center;gap:10px;padding:9px 1px}
-.shiftWorker+.shiftWorker{border-top:1px solid var(--bd)}
+.shiftWorker{display:flex;align-items:center;gap:10px;padding:9px 5px;width:100%;font-size:inherit;font-weight:400;text-align:left}
+.shiftWorker:focus-visible{outline-offset:-2px}
+.shiftWorker+.shiftWorker{border-top:1px solid var(--bd);border-radius:0}
 .shiftWorker i{border-radius:50%;width:31px;height:31px;flex:none;display:grid;place-items:center;background:var(--raised);color:var(--quiet);font-size:11px;font-weight:650;font-style:normal}
 .shiftWorker>span,.shiftWait>span,#cellWait>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .shiftWorker strong{display:flex;align-items:center;gap:5px;color:var(--tone);font-size:11px;font-weight:600}

@@ -155,9 +155,9 @@ function gripper(){
  }}
 }
 
-function automatic(){
+function automatic(lane){
  const root=pedestal(),base=new T.Group(),{tool,place}=gripper();
- const {platform,rotor,setJoints}=articulatedArm(tool);
+ const {platform,rotor,setJoints}=articulatedArm(tool,'pack:'+lane,'Packing robot');
  root.name='Automatic carton packing robot';
  base.add(platform,rotor);base.scale.setScalar(scale);
  // Shop shadows are cached. Only the stationary pedestal casts one.
@@ -190,8 +190,8 @@ function automatic(){
 // Grip goes from 0 (open) to 1 (holding). An idle station faces the line.
 // Leave room for X [-.72, .80], Z [-.29, .82], Y [0, 2.18], and keep
 // the underside of the bench clear to .845 m for the seated operator.
-export function packingActor(robot,index=0){
- const actor=robot?automatic():operator(index);
+export function packingActor(robot,lane){
+ const actor=robot?automatic(lane):operator(lane+2);
  // Keep the tool and idle hands set for the lot between successive picks.
  let width=.024,height=.024;
  function update(sample={}){

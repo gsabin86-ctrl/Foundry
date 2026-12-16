@@ -1,6 +1,7 @@
 import {barRobot} from './handling.mjs';
 import {barGantry,gripAt as pick,seatAt as seat} from './bar-gantry.js';
 import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {mx,center,tag} from './shop.mjs';
 import {barHome} from './crew-path.mjs';
 import {barStand,barStation,stockPath} from './drive.mjs';
@@ -165,9 +166,13 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
  scene.barStages.set(m.id,stage);
  // Preserve Walk's clearance margin and the selection box while the
  // cart is in transit. Its parked position must be free in the meantime.
- const wi=scene.walls?.length,hi=scene.hits?.length;
- wall(stand.x,z+stand.z,3.84,.76,1.149,'feeder:'+m.id);
- const obstacle=scene.walls?.[wi],hit=scene.hits?.[hi];
+ const wi=scene.walls?.length;
+ wall(stand.x,z+stand.z,3.84,.76,1.149);
+ pickBox(rack,'feeder:'+m.id,()=>{
+   const n=Math.max(0,m.stock.staged-Number(hand.visible||seatedBar(m)));
+   return `${tag(m)} · Bar cart · ${n} ${n===1?'bar':'bars'}`
+ },0,1.149/2,0,3.84,1.149,.76);
+ const obstacle=scene.walls?.[wi];
  const halfWidth=obstacle?(obstacle[1]-obstacle[0])/2:0;
  let previous=-1,wasSeated=false;
  moving(rack,(o,t)=>{
@@ -177,7 +182,6 @@ export function placeBarStage(p,m,i,scene,add,moving,wall){
    if(x!==stage.x){
      stage.x=o.position.x=x;
      if(obstacle){obstacle[0]=x-halfWidth;obstacle[1]=x+halfWidth}
-     if(hit){hit.min.x=x-1.92;hit.max.x=x+1.92}
      for(const wheel of wheels)wheel.rotation.z=(barStand.x-x)/.087
    }
    const loaded=Math.ceil(a.local/perBar(m)),seated=seatedBar(m);

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import {Group,Matrix4,Vector3} from 'three';
+import {Group,Matrix4,Vector3,Ray} from 'three';
 import {initial,insert,unit} from '../src/shop.mjs';
 import {active,metals} from '../src/ops.mjs';
-import {addChips,conveyorPaused,drainChips,sealBag} from '../src/handling.mjs';
+import {addChips,conveyorPaused,drainChips,sealBag,binOffset,doorZ,stackZ} from '../src/handling.mjs';
 import {waste} from '../src/yard.js';
+import {stockPath} from '../src/drive.mjs';
+import {shopTargets} from '../src/picking.js';
 
 // Exercise the actual Build callbacks without a WebGL renderer.
 const p=initial(),s=p.shop,world=new Group(),updates=[],noop=()=>{};
@@ -24,6 +26,9 @@ function draw(dt=0){
 const press=p.bays.find(m=>m.press),puck=world.getObjectByName('Released briquette '+press.id);
 const piston=world.getObjectByName('Briquette piston '+press.id);
 draw(1.11);
+const targets=shopTargets(world,[]);
+const above=({x,z})=>targets.hit(new Ray(new Vector3(x,8,z),new Vector3(0,-1,0)),.01)?.target;
+assert.equal(above({x:scene.truckPose.x-.9,z:scene.truckPose.z}).id,'loads');
 assert(puck.visible);
 const height=puck.position.y;
 press.done=press.target;draw(.09);
@@ -70,5 +75,27 @@ for(const m of p.bays){
  drainChips(s,m,10);draw(10);
  assert(!bank.count&&!pan.visible&&!chute.visible)
 }
+// Pooled super sacks appear after the scene has already been indexed.
+const bay={x:-p.width*.1524-binOffset,z:doorZ(p)+stackZ(0)};
+const sacks=s.freight.stacks[0];
+sacks.length=0;draw();
+const empty=above(bay);
+assert.equal(empty.id,'reclaim');
+sacks.push({grade:3});draw();
+assert.notEqual(above(bay),empty);assert(above(bay).label.includes(metals[3].short));
+sacks.length=0;draw();assert.equal(above(bay),empty);
+// Clicking the same load on the deck or on the forks opens the same
+// order, even after the forklift turns and moves away from the trailer.
+for(const m of p.bays){
+ const h=s.line.haul={id:m.id,source:'inbound',qty:1};
+ const path=stockPath(p,h);
+ h.time=path.pick-.02;draw();
+ const deck=scene.vendorBars.getWorldPosition(new Vector3()),target=above(deck);
+ assert.equal(target.id,'rack:'+m.id);
+ Object.assign(h,{picked:true,time:(path.pick+path.drop)/2});draw();
+ assert.notEqual(above(deck),target);
+ assert.equal(above(scene.forkBars.getWorldPosition(new Vector3())).id,target.id)
+}
 delete globalThis.document;
+console.log('PASS · forklift, super sack pool and inbound freight selection across deck and fork handoffs');
 console.log('PASS · chip conveyor, internal swarf, halted pickups, press gravity and idle runout')

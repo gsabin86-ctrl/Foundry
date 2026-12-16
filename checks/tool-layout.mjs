@@ -228,7 +228,9 @@ for(const press of [false,true]){
  assert(bounds.min.y>=-1e-6&&bounds.max.y<=table.h);
  assert(bounds.min.x>=table.x-table.w/2&&bounds.max.x<=table.x+table.w/2);
  assert(bounds.min.z>=table.z-table.d/2&&bounds.max.z<=table.z+table.d/2);
- assert.equal(walls.filter(w=>w.at(-1)==='tools:'+machine.id).length,fixtures.length-1);
+ assert.deepEqual(walls.filter(w=>w[5]==='tools:'+machine.id).map(w=>w[6]),
+   fixtures.filter(spot=>spot.type==='box'||spot.type==='cart').map(spot=>spot.title));
+ assert.equal(walls.find(w=>w[5]==='sample:'+machine.id)[6],table.title);
  const offset=pumpBounds(machine);
  assert.equal(pump.x,mx+offset.x);assert.equal(pump.z,center(plan,0)+offset.z);
  let lens;

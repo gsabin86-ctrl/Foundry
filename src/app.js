@@ -94,9 +94,10 @@ const desk=controls({icon,esc,num,pop,change,click,toast,get plan(){return plan}
   warehouse:()=>{document.body.classList.remove('drawer');select(null);if(view.walk)mode(false);view.warehouseView()},
   layout:dimension,panel:(...args)=>desk.panel(...args),
   enterLab:()=>{document.body.classList.remove('drawer');select(null);mode(true);view.enterLab()},
-  quality:m=>{
+  quality:(m,follow=true)=>{
     document.body.classList.remove('drawer');select(null);layers.flow=true;view.setLayers(layers);layersUI();
-    if(m)view.roundView(m);else view.qualityView()
+    if(view.walk)mode(false);
+    if(m)view.roundView(m,follow);else view.qualityView()
   },
   watch:(m,i)=>viewer.open(m.id,i)
 });
@@ -213,14 +214,22 @@ function clearBays(all=false){
  change(next);
  toast(n+' open '+(n===1?'bay':'bays')+' removed · '+fmt(next.depth)+' ft deep · Undo to restore')
 }
-function select(id){
+function select(id,tab){
  if(tour!==null)endTour();
+ if(id?.workerId!=null){desk.panel('personnel',id);return}
  if(id==='removeBay'){clearBays();return}
  if(id==='air'){supply();return}
  if(typeof id==='string'){
    // A cart click opens its order in place. View bar feeder is the
    // explicit close-up action inside the staging panel.
    if(id.startsWith('feeder:'))desk.panel('stock',+id.slice(7));
+   else if(id.startsWith('transport:'))desk.panel('transport',+id.slice(10));
+   else if(id.startsWith('warehouse:'))desk.panel('warehouse',{slot:+id.slice(10)});
+   else if(id.startsWith('pack:'))desk.panel('pack',+id.slice(5));
+   else if(id.startsWith('sample:'))desk.panel('qc',+id.slice(7));
+   else if(id.startsWith('route:')||id.startsWith('chips:')||id.startsWith('setup:')){
+     const [tab,cell]=id.split(':');select(+cell,tab)
+   }
    else if(id.startsWith('tools:'))desk.panel('crib',+id.slice(6));
    else if(id.startsWith('crib:'))desk.panel('crib',view.toolShot?.id??selected,+id.slice(5));
    else if(id.startsWith('material:'))desk.panel('material',+id.slice(9));
@@ -229,13 +238,14 @@ function select(id){
    return
  }
  if(id!=null)desk.shift.close();
- document.body.classList.remove('drawer');selected=id;view.select(id);inspector()
+ document.body.classList.remove('drawer');selected=id;view.select(id);desk.inspect(tab)
 }
 function num(id,label,val,max=999,min=0,step='.01'){
  return `<div><label for="${id}">${label}</label><input required type="number" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`
 }
 function inspector(){desk.inspect()}
 function pop(title,html,ok,save){
+ view.highlight(null);
  view.speed=0;
  modal.innerHTML=`<form id="form"><div class="between"><h2>${title}</h2><button type="button" id="closeModal" aria-label="Close">${icon('X')}</button></div>${html}<div class="budgetWarn" id="budgetNotice" role="alert" hidden></div><div class="actions" id="modalActions">${save?'<button type="button" id="cancel">Cancel</button>':''}<button class="primary" type="submit">${ok}</button></div></form>`;
  click('closeModal',()=>modal.close());if(save)click('cancel',()=>modal.close());
@@ -600,7 +610,7 @@ function help(){
  <h3>Lights out</h3><p>Set the schedule in Staff &amp; costs. After the final shift, staff leave and the room goes dark. A green lamp means the cell is running. Amber means it is powered and waiting. An unlit tower means the machine is off. Enable lights-out work on an automated cell with an automated route to keep cutting while supplies last. After an overnight stop the first 15 minutes of the next shift are for spindle warm-up. Open the clock to advance to closing, reopening or the end of warm-up.</p>
  <h3>Personnel</h3><p>Select a name and check any combination of shop and cell tasks. Give one person all tasks to cover new cells automatically. Under Shift options you can start a one-person shift or reset time records. Compare work, walking and idle time with waits at each task. Staff &amp; costs sets the schedule. For an older layout, save the team once to start tracking task time.</p>
  <h3>Present the shop</h3><p>Use the sidebar button or Ctrl+B to fold the library away. Cinema tours the live shop. Select a machine first to follow its line. Press H or use the eye button in Build, Walk or Cinema to hide all controls. Click the scene or press H or Esc to bring them back.</p>
- <h3>Explore the floor</h3><p>Drag to orbit. On touchscreens, drag with two fingers to pan and pinch to zoom. Tap Pan by the zoom controls to pan with one finger. Tap it again to orbit. With a mouse, right-drag or Shift-drag to pan and scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
+ <h3>Explore the floor</h3><p>Hover over a person, rack or machine to see its name. Click or tap to open the card. Select the granite table at the end of a line to check inspection coverage or assign an inspector.</p><p>Drag to orbit. On touchscreens, drag with two fingers to pan and pinch to zoom. Tap Pan by the zoom controls to pan with one finger. Tap it again to orbit. With a mouse, right-drag or Shift-drag to pan and scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
  <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Select Utilities above the floor to show power and air lines. Choose one color to isolate it, or open Drops to locate a connection. Compressed air lists complete compressors by their delivered SCFM at 100 psi. Selecting a unit also changes its electrical load. If a service is short, Power suggests the new total and quotes the upgrade before you apply it. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
  <h3>Project</h3><p><a href="https://cnctoolbase.com/database/" target="_blank" rel="noopener noreferrer">CNC tool database</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
  <h3>Planning assumptions</h3><p>This is a creative layout study. Movement illustrates routes. The order ledger assumes deterministic cycles, scheduled hours and first-check defects. Animations are representative. When a hopper or sack is away, the conveyor pauses. Chips collect inside the machine until the empty container arrives. Power and air warnings leave production running. This is a game scenario, unsuitable for sizing services or installing equipment. Clearances, handling accessories and compressor packages are examples. Air totals assume simultaneous demand with no hidden reserve.</p>
@@ -821,6 +831,7 @@ function init(){
  film=cinema({view,icon,exit:()=>mode(false),hide});
  click('cinema',startCinema);
  click('walkDoor',()=>door(view.nearHead()?.m.id));
+ click('outbound',()=>desk.panel('shipping'));click('chipdoor',()=>desk.panel('reclaim'));
  viewer=cycles({view,click,icon,toast});click('cycles',()=>viewer.open(selected??tour));
  library();restoreShop();click('inbound',()=>desk.panel('stock'));click('vendor',()=>desk.panel('pack'));view.update=(t,changed)=>{desk.update(t,changed);liveTour();watchStock()};click('shopClock',()=>desk.panel('time'));click('shiftStatus',()=>desk.panel('time'));click('followLift',()=>follow(!view.trayFollow&&!view.following));click('yardReadout',()=>desk.panel(plan.shop.freight.rig?'loads':'reclaim'));
  click('addUtility',()=>utility(-1));click('settings',supply);click('airCard',supply);click('project',shopList);click('floor',dimension);click('trimOne',()=>clearBays());

@@ -1,6 +1,7 @@
 import {seated} from './people.js';
 import {CylinderGeometry} from 'three';
 import {Parts,textPlane} from './models.js';
+import {pickBox} from './picking.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
 import {amenityShift} from './pack-layout.mjs';
@@ -23,8 +24,12 @@ function rooms(b,p,wall,wc){
    b.box(-1.312,.972,-.597,.116,1.928,.652,0xc6d5db);
    b.box(-1.312,.972,.818,.117,1.928,.235,0xc6d5db);
    b.box(-1.312,1.995,0,.134,.19,1.958,i?green:ink);
-   wall(X,z-.927,2.856,.091,2.29,'crew');wall(X+1.357,z,.135,1.913);
-   if(i===wc){b.box(0,.52,.95,2.782,1.02,.079,white);wall(X,z+.948,2.89,.105)}
+   const id=i?'crew':'fluid',room=i?'Restroom '+i:'Janitor closet · Water supply';
+   wall(X,z-.927,2.856,.091,2.29,id,room);
+   wall(X+1.357,z,.135,1.913,2.29,id,room);
+   pickBox(b.root,id,room,X,.037,z,2.794,.068,1.93);
+   pickBox(b.root,id,room,X-1.312,1.995,z,.134,.19,1.958);
+   if(i===wc){b.box(0,.52,.95,2.782,1.02,.079,white);wall(X,z+.948,2.89,.105,1.03,id,room)}
    if(!i){
     b.soft(.549,.211,-.107,1.033,.293,1.048,white);
     b.soft(.549,.361,-.107,.856,.039,.844,p.shop.water?water:pipe);
@@ -33,7 +38,7 @@ function rooms(b,p,wall,wc){
     b.box(-.476,.101,-.108,.452,.118,.254,pipe);
     b.beam([-.476,.117,-.108],[-.787,1.888,-.723],.042,.044,yellow);
     b.tube(.021,.303,.601,.435,.46,yellow);b.tube(.021,.538,.601,.366,.018,ink);
-    wall(X+.51,z-.119,1.143,1.176,.597,'fluid')
+    wall(X+.51,z-.119,1.143,1.176,.597,'fluid','Mop sink · Water supply')
    }else{
     b.soft(.643,.553,-.606,.659,.944,.368,white);
     b.tube(.642,.289,-.024,.426,.434,white);b.soft(.642,.558,-.106,.631,.172,.69,white);
@@ -41,7 +46,7 @@ function rooms(b,p,wall,wc){
     b.soft(-.547,.627,-.623,.665,.94,.475,green);b.box(-.547,1.115,-.623,.688,.098,.523,white);
     b.tube(-.547,1.169,-.614,.346,.028,0x8ebcca);tap(b,-.547,1.225,-.823,water);
     b.box(-.547,1.738,-.873,.629,.583,.048,0x95bfc8);
-    wall(X+.621,z-.395,.767,1.054,.969,'crew');wall(X-.547,z-.64,.673,.512,1.198,'crew')
+    wall(X+.621,z-.395,.767,1.054,.969,id,room);wall(X-.547,z-.64,.673,.512,1.198,id,room)
    }
  }
 }
@@ -83,7 +88,7 @@ function drumBay(b,s,back,wall,moving){
      drum.position.set(x+(rear?.291:-.291),0,z+(mix?0:i%2?-.304:.304));
      moving(drum,o=>o.visible=s.fluids[key]>i*55)
    }
-   wall(x,z,length,width,1.152,'fluid')
+   wall(x,z,length,width,1.152,'fluid',mix?'Coolant concentrate':'Cutting oil')
  }
  const post=x+1.134,mixZ=back+bays[1].offset;
  b.at(post,back);
@@ -109,8 +114,9 @@ function drumBay(b,s,back,wall,moving){
    pump.beam(point(k/14),point((k+1)/14),.041,.041,water)
  }
  const mixer=pump.done();mixer.position.set(x+.405,0,mixZ);
+ pickBox(mixer,'fluid','Coolant mixer',.292,1.305,0,.76,.32,.269);
  moving(mixer,o=>o.visible=s.fluids.concentrate>0);
- wall(post-.158,back,.502,1.99,2.034,'fluid')
+ wall(post-.158,back,.502,1.99,2.034,'fluid','Coolant station')
 }
 export function services(p,wall,moving){
  const b=new Parts(),s=p.shop,back=-p.depth*ft/2+pitch/2;

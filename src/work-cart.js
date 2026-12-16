@@ -10,6 +10,8 @@ import {person} from './people.js';
 import {workerFor} from './presence.mjs';
 import {cartTrip} from './cart-path.mjs';
 import {cartLayout,deckSlot,deckCount,deckInspection} from './carts.mjs';
+import {pickBox} from './picking.js';
+import {tag} from './shop.mjs';
 
 const steel=0xa0a39b,zinc=0x878e8e,rim=0xc6cbc7,iron=0x535c5f,rubber=0x20272d;
 const deck=.9,gripY=1.014,gripZ=.665,radius=.014;
@@ -159,6 +161,9 @@ function load(m){
 
 export function workCart(p,m,i,b,scene,moving,add,wall,flag){
  const root=frame(m),paper=traveler(m),{cargo,fill}=load(m),wheels=[];
+ const label=tag(m)+' · Parts cart';
+ pickBox(root,'transport:'+m.id,label,0,.486,0,.655,.95,1.004);
+ pickBox(root,'transport:'+m.id,label,0,.989,.584,.59,.09,.201);
  root.add(cargo,paper);
  for(const x of [-.257,.257])for(const z of [-.406,.406])wheels.push(caster(root,x,z));
  const handler=person(m.id),key='cart:'+m.id;

@@ -226,7 +226,7 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
  const m=lanes[i],s=p.shop,c=s.shipping,l=s.line,robot=robotPacking(m);
  const {x,z,yaw,overflow}=packingSpot(p,i);
  const outside=i<0,who=outside?'VENDOR':m?tag(m):'HOLD',name=outside?'OUTSOURCE   /   HAND':'P'+String(number+1).padStart(2,'0')+'  /  '+who+'  /  '+(robot?'AUTO':'HAND');
- const {root,stock}=furniture(robot,who,outside),actor=packingActor(robot,i+2),show=counter(root,name,robot,outside);
+ const {root,stock}=furniture(robot,who,outside),actor=packingActor(robot,i),show=counter(root,name,robot,outside);
  const current=()=>outside?outsourceLot(c):stationLot(c,lanes,i);
  const positions=lanes.length+Number(outsourceActive(p)),index=outside?lanes.length:i;
  root.add(actor.root);root.position.set(x,0,z);root.rotation.y=yaw;root.name=name;
@@ -326,7 +326,8 @@ export function station(p,scene,moving,wall,flag,lanes,i,number=i){
      v?.pick?'PACKING':v?.ready?!cap?'NO FIT':!v.open?'NO CARTONS':'LOT '+v.batch:v?.hold?'ASSEMBLY':v?.check?'FINAL QC':'AWAIT CART',waiting)
  });
  const offset=robot?.26:.21,d=robot?1.33:1.22;
- wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,'pack');
+ wall(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,overflow?d:1.81,overflow?1.81:d,robot?2.17:1.57,
+   'pack:'+i,outside?'Outside processing · Packing':who+' · '+(robot?'Packing robot':'Packing bench'));
  if(!robot)flag(x,2.1,z,(outside?'Outsource':who)+' packer',flex?'personnel':'pack',()=>onShift(s)&&!covered()&&(!!current()?.ready||(outside?p.bays.some(q=>q.outside&&q.done<q.target):!m||m.done<m.target)))
 }
 export function packingStations(p,scene,moving,wall,flag){
@@ -348,6 +349,6 @@ export function packingStations(p,scene,moving,wall,flag){
  if(manualStaging(c))flag(p.width*.1524+sortX,2.18,doorZ(p)+sortZ,'Lot sorter',s.personnel?.flex?'personnel':'shipping',
    ()=>onShift(s)&&!(s.personnel?.flex?coversPost(s,'sort'):c.sorter.assigned)&&(!!s.line.queue||!!c.sorter.trip||lanes.some(m=>m&&m.done<m.target)));
  if(outsourceActive(p))station(p,scene,moving,wall,flag,lanes,-1);
- for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack');
+ for(const {x,z,w,d} of packingBelts(p))wall(x,z,w,d,.92,'pack','Carton conveyor');
  for(let i=0;i<lanes.length;i++)station(p,scene,moving,wall,flag,lanes,i)
 }

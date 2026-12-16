@@ -122,9 +122,9 @@ export function finance(ctx){
    $('modal').close();toast('Loan payment recorded')
  })
 }
-export function qualityPanel(ctx,ui){
+export function qualityPanel(ctx,ui,chosen){
  const {plan:p,pop,click,icon,change}=ctx,s=p.shop,c=s.shipping,q=s.qc;
- const flex=s.personnel?.flex,covered=flex?p.bays.filter(m=>coversPost(s,'round:'+m.id)):[];
+ const flex=s.personnel?.flex,covered=p.bays.filter(m=>flex?coversPost(s,'round:'+m.id):q.people>1);
  const atBench=covered.find(m=>workerFor(p,'round:'+m.id));
  const {opt,ints,pair}=ui,customers=p.bays.filter(m=>!m.outside);
  const lanes=customers.map(m=>`<div class="qcLane"><b>${tag(m)}</b><div>${opt('qcGate'+m.id,lotName(m),Object.entries(laneTypes),m.inspection)}</div><button class="previewFinal" type="button" data-final="${m.id}" title="Watch current final inspection" aria-label="Watch final QC for ${tag(m)}">${icon('CirclePlay')}</button></div>`).join('');
@@ -136,19 +136,25 @@ export function qualityPanel(ctx,ui){
  const plans=p.bays.map(m=>floorPlan(p,m));
  const review=plans.filter(r=>r.findings>=r.review).length;
  const behind=plans.reduce((sum,r)=>sum+Math.max(0,r.due-r.checked),0);
- const rounds=p.bays.map((m,i)=>{
+ const summaries=p.bays.map((m,i)=>{
    const r=plans[i],missed=Math.max(0,r.due-r.checked);
    const sample=q.lanes.find(v=>v.id===m.id&&v.batch===m.batch)?.pending;
    const status=sample?'#'+fmt(sample.part)+' · '+Math.floor(sample.elapsed)+' / '+sampleSeconds+' s':
      missed?missed+' short':r.next?'Next #'+fmt(r.next):'Complete';
-   const cover=!covered.includes(m)?'Unassigned':!onShift(s)?'Off shift':workerFor(p,'round:'+m.id)?'At bench':'On call';
+   const cover=!covered.includes(m)?'Unassigned':!onShift(s)?'Off shift':!flex?'On rounds':workerFor(p,'round:'+m.id)?'At bench':'On call';
    return `<div class="summary">${row(tag(m)+' · L'+m.batch,fmt(r.checked)+' / '+fmt(r.samples)+' checked')}
-    ${flex?row('In-process inspection',cover):''}
+    ${row('In-process inspection',cover)}
+    ${m.id===chosen&&covered.includes(m)?row('Assigned','<span id="benchStaff"></span>'):''}
     ${row('At '+fmt(3600/m.cycle)+' parts/h',fmt(r.perHour)+' checks/h')}
     ${row(fmt(m.done)+' / '+fmt(m.target)+' made',status)}
     ${row(fmt(r.findings)+' held',r.findings>=r.review?'Review lot':'Review at '+r.review)}</div>`
- }).join('');
- pop('Final quality control',`<section class="bankHero qcHero">
+ });
+ const selected=p.bays.findIndex(m=>m.id===chosen),bench=p.bays[selected];
+ const focus=bench?`${summaries.splice(selected,1)[0]}
+   <div class="yardActions">${action('qcBench',icon('Focus')+' View bench')+action('qcAssign',covered.includes(bench)?'Edit coverage':'Assign inspector')}</div>
+   <h3>Final quality control</h3>`:'';
+ const rounds=summaries.join('');
+ pop(bench?'In-process inspection · '+tag(bench):'Final quality control',focus+`<section class="bankHero qcHero">
    <span class="eyebrow">PRODUCTION  →  FINAL QC  →  PACKING</span>
    <div class="qcCounts"><div><b>${fmt(inspectionQueue(p))}</b>In queue</div><div><b>${fmt(c.inspected)}</b>Checked</div><div><b>${fmt(q.samples)}</b>Floor samples</div></div>
    <div class="yardActions">${action('qcFocus',icon('Focus')+' Overview')+action('qcEnter',icon('Footprints')+' Enter lab')+action('qcTour','Rounds')}</div>
@@ -163,7 +169,7 @@ export function qualityPanel(ctx,ui){
      `<p>One inspector per shift stays at final QC. Additional inspectors sample production across the bays. Off shift, parts wait for final release.</p>
      ${pair(ints('inspectors','QC staff per shift',q.people,1+p.bays.length,1)+ints('qcWage','Hourly rate ($)',q.wage,150,1))}`}
    <div class="summary" id="qcRoster"></div>
-   ${rounds?`<details ${review?'open':''}><summary>Floor sampling · AQL 1.0${review?' · '+review+' for review':''}${behind?' · '+behind+' short':''}</summary>
+   ${plans.length?`<details ${review?'open':''}><summary>Floor sampling · AQL 1.0${review?' · '+review+' for review':''}${behind?' · '+behind+' short':''}</summary>
     <p>Each work order has a sample target based on lot size and general level II normal inspection. The first piece starts the checks. Later picks vary across the lot as parts finish. The hourly estimate assumes continuous production.</p>
     <p>These are simulation settings. A review flags the lot for attention. Only individual defects are held. Final QC still checks every customer part.</p>
     ${rounds}</details>`:''}
@@ -183,19 +189,22 @@ export function qualityPanel(ctx,ui){
   const condition={qc:{...q,hvac:$('qcHvac').checked}};
   $('climateStatus').textContent=(climateReady(condition)?'':'Hold · ')+climateLabel(condition);
   $('climateStatus').classList.toggle('off',!climateReady(condition));
+  $('qcTour').disabled=!p.bays.length;
+  $('qcTour').title=!p.bays.length?'Add a machine to see its inspection bench':atBench?'Follow the floor inspector':'View a sampling bench';
   if(flex){
-   $('qcTour').disabled=!covered.length;
-   $('qcTour').title=atBench?'Follow the floor inspector':covered.length?'View a sampling bench':'Assign in-process inspection in Personnel';
    const worker=workerFor(p,'qc:0');
    $('qcRoster').innerHTML=row('Final QC','')+row('In-process coverage',covered.length+' / '+p.bays.length+' cells');
    $('qcRoster').querySelector('strong').textContent=worker?.name||(!onShift(s)?'Off shift':coversPost(s,'qc:0')?'Awaiting inspector':'Unassigned');
    return
   }
   const count=+$('inspectors').value;
-  $('qcTour').disabled=count<2||!onShift(s);
-  $('qcTour').title=count<2?'Add a second inspector for floor rounds':!onShift(s)?'Inspectors are off shift':'Follow the first floor inspector';
   $('qcRoster').innerHTML=row(onShift(s)?'On shift':'Off shift','1 final · '+Math.max(0,count-1)+' on rounds')+row('Daily QC payroll',money(count*hours(s)*+$('qcWage').value))
  };
+ if(bench&&covered.includes(bench)){
+   const people=flex?s.personnel.workers.filter(w=>w.tasks.includes('round:'+bench.id)):
+     Array.from({length:q.people-1},(_,i)=>s.postStaff?.['qc:'+(i+1)]).filter(Boolean);
+   $('benchStaff').textContent=people.map(w=>w.name).join(', ')||'Floor inspectors'
+ }
  $('form').oninput=update;update();
  for(const label of document.querySelectorAll('[data-inspector]')){
    const worker=s.personnel?.workers.find(w=>w.id===+label.dataset.inspector);
@@ -209,7 +218,15 @@ export function qualityPanel(ctx,ui){
  for(const b of document.querySelectorAll('[data-final]'))b.onclick=()=>applyThen(()=>ctx.preview(+b.dataset.final,-4));
  click('qcEnter',()=>applyThen(ctx.enterLab));
  click('qcFocus',()=>applyThen(()=>ctx.quality()));
- click('qcTour',()=>applyThen(()=>ctx.quality(flex?ctx.plan.bays.find(m=>m.id===(atBench||covered[0]).id):assigned(ctx.plan,0))))
+ click('qcTour',()=>applyThen(()=>{
+   const plan=ctx.plan;
+   const station=flex?plan.bays.find(m=>m.id===(atBench||covered[0])?.id):assigned(plan,0);
+   ctx.quality(station||plan.bays[0])
+ }));
+ if(bench){
+   click('qcBench',()=>applyThen(()=>ctx.quality(ctx.plan.bays.find(m=>m.id===bench.id),false)));
+   click('qcAssign',()=>applyThen(()=>ctx.panel('personnel','round:'+bench.id)))
+ }
 }
 export function departments(ctx){
  const {plan:p,pop,click}=ctx,s=p.shop,c=s.shipping,f=fleet(p),r=capacity(p);

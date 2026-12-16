@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {pickBox} from './picking.js';
 import {Parts} from './models.js';
 import {ft,pitch} from './shop.mjs';
 
@@ -82,6 +83,9 @@ export function doorway(b,x,z,loading,vendor=false){
  const h=vendor?2.966:3.425,r=vendor?1.31:loading?receivingRadius:1.84;
  const name=vendor?'OUTSOURCE':loading?'RECEIVING':'SHIPPING';
  b.at(x,z);
+ const id=vendor?'pack:-1':loading?'stock':'shipping',label=vendor?'Outside processing':loading?'Receiving':'Shipping';
+ pickBox(b.root,id,label,x,h+.27,z,.51,.555,r*2+.37);
+ for(const t of [-1,1])pickBox(b.root,id,label,x,h/2,z+t*r,.32,h,.247);
  // Overhead rolling door with guide rails, lower slats, hood, drive drum and motor.
  b.box(0,h+.27,0,.439,.537,r*2+.297,base);
  b.box(0,h+.511,0,.485,.068,r*2+.371,steel);

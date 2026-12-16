@@ -3,7 +3,8 @@ import {drawing} from './workpieces.mjs';
 import {flatBundle} from './flat-stock.js';
 import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
-import {deck,vendorCrate} from './transport.js';
+import {deck,vendorCrate,stockTargets} from './transport.js';
+import {pickBox} from './picking.js';
 import {sackPath,pendingBag,bagX,conveyorPaused} from './handling.mjs';
 import {stockPath} from './drive.mjs';
 import {onShift} from './materials.mjs';
@@ -51,6 +52,8 @@ function skip(b,x,z,j){
 function apron(b,p){
  const e=-p.width*ft/2,d=doorZ(p);
  b.at(e,d);
+ pickBox(b.root,'reclaim','Chip yard',e,3.277,d,.48,.43,3.47);
+ for(const s of [-1,1])pickBox(b.root,'reclaim','Chip yard',e,1.677,d+s*1.591,.31,3.377,.25);
  b.box(-yardWidth/2,-.248,4.448,yardWidth,.466,25.696,0x8c9da8);
  b.box(-yardWidth/2,-.35,4.448,yardWidth+.03,.131,25.71,0x506579);
  b.box(-15.886,-.248,-11.711,9.428,.466,6.625,0x8c9da8);
@@ -92,6 +95,9 @@ function hopper(j){
  load.box(0,.004,0,.811,.068,.687,metals[j].metal);
  swarf(load,j,48,.371,.293,.036);
  const root=base.done(),bucket=body.done(),pile=load.done();
+ const title='Chip hopper · '+metals[j].short;
+ pickBox(root,'reclaim',title,0,.115,0,1.048,.23,.844);
+ pickBox(bucket,'reclaim',title,.03,.55,0,1.13,.634,.87);
  pivot.position.set(.363,.284,0);bucket.position.set(-.363,-.284,0);pivot.add(bucket);bucket.add(pile);root.add(pivot);
  dynamic(root);return {root,update(x,y,z,a,tilt,ratio){
    root.position.set(x,y,z);root.rotation.y=-a;
@@ -236,6 +242,7 @@ function press(b,m,z,moving,scene,feed){
   b.box(0,1.243,s*.535,.998,.056,.039,c);
   b.sign(metals[m.material].short,0,.841,s*.554,.795,.216,'white',c,s>0?0:pi);
  }
+ pickBox(b.root,'reclaim','Super sack · '+metals[m.material].short,0,.645,0,1.09,1.29,1.093);
  moving(b.done(),o=>{o.position.set(x,0,z);o.visible=!pendingBag(scene.plan.shop,m)});b=stand;
  const compact=new Parts();for(let j=0;j<35;j++)compact.tube(.363*Math.sin(j*6.056),.07*Math.cos(j*4),.373*Math.sin(j*1.733),.132,.107,metals[m.material].metal);
  const fill=()=>m.sack/sackSize(scene.plan.shop);
@@ -297,6 +304,17 @@ function makeTruck(manual,sideways){
  frame.box(.528,2.235,0,.111,.09,.772,nav);
  frame.tube(.499,.756,0,.154,1.452,nav);
  const carriage=lift.done(),mast=inner.done();root.add(frame.done(),carriage,mast);
+ // Leave the cab open so a click on the driver reaches Personnel.
+ const title=manual?'Shop forklift · 01':'Autonomous forklift · 01';
+ const liftHit=(o,...bounds)=>pickBox(o,'loads',title,...bounds);
+ liftHit(root,-.343,.401,0,1.806,.795,1.208);
+ liftHit(root,-.91,.94,0,.636,.334,1.08);
+ if(manual)liftHit(root,-.083,2.205,0,1.009,.094,1.094);
+ else liftHit(root,-.245,1.16,0,.63,.825,.74);
+ liftHit(root,.525,1.134,0,.125,2.26,.8);
+ liftHit(mast,.567,1.07,0,.11,2.035,.56);
+ liftHit(carriage,.627,.575,0,.114,1.15,.925);
+ for(const side of [-1,1])liftHit(carriage,(.675+forkLength)/2,.048,side*.291,forkLength-.675,.056,.12);
  return {root,carriage,mast,wheels,driverModel}
 }
 export function waste(p,scene,add,moving,wall){
@@ -311,9 +329,10 @@ export function waste(p,scene,add,moving,wall){
    const obj=new Parts(),x=e-binOffset,z=yardZ(p,j);
    skip(obj,0,0,j);
    const base=dynamic(obj.done());base.scale.x=.843;
+   pickBox(base,'reclaim','Scrap bin · '+metals[j].short,0,.917,0,2.91,1.834,2.44);
    containers[i]=base;add(base);
    if(i<4){
-     wall(x,z,2.399,2.327,1.826,'reclaim');
+     wall(x,z,2.399,2.327,1.826);
      const fill=new Parts();fill.box(0,.012,0,2.489,.084,2.069,metals[j].metal);
      swarf(fill,j,118,1.146,.933,.089);const pile=dynamic(fill.done());base.add(pile);piles[j]=pile
    }
@@ -343,6 +362,7 @@ export function waste(p,scene,add,moving,wall){
  flats.name='Forks flat stock';flats.position.x=gap;
  carriage.add(flats);scene.forkFlats=flats;
  const block=vendorCrate();block.position.x=gap;carriage.add(block);
+ const targetStock=stockTargets(bundle,flats,block,loadPallet);
  const spills=metals.map((_,j)=>{
    const grp=new T.Group();
    for(let k=0;k<9;k++){const chips=new Parts();swarf(chips,j,8,.096,.14,.05);grp.add(chips.done())}
@@ -351,7 +371,7 @@ export function waste(p,scene,add,moving,wall){
  add(b.done());
  moving(root,(o,time)=>{
    const r=s.run,track=r?pathFor(p,r):null;
-   let pose={x:home,z:d,a:0,l:.05,tilt:0,dirt:0,label:'Ready'},load=false,bar=false,round=false;
+   let pose={x:home,z:d,a:0,l:.05,tilt:0,dirt:0,label:'Ready'},load=false,bar=false,round=false,machine;
    if(s.freight.rig&&scene.haulerPose)pose=scene.haulerPose;
    else if(r)pose=track.at(r.time);
    else if(s.freight.move)pose=sackPath(p,s.freight.move).at(s.freight.move.time);
@@ -359,6 +379,7 @@ export function waste(p,scene,add,moving,wall){
     const h=s.line.haul;
     pose=stockPath(p,h).at(h.time);
     const m=p.bays.find(m=>m.id===h.id),square=h.source==='feed'||h.source==='inbound'&&m.stock.method==='saw';
+    machine=m;
     bar=square||h.source==='round'||h.source==='inbound'&&['turn','swiss'].includes(m.kind);load=h.picked&&!h.placed;
     round=bar&&!square;
     if(round&&load)bundle.update(m,h.qty);
@@ -384,6 +405,7 @@ export function waste(p,scene,add,moving,wall){
    flats.visible=bar&&!round&&load;
    loadPallet.visible=!bar&&load&&s.line.haul?.source!=='inbound';
    block.visible=!bar&&load&&!loadPallet.visible;
+   if(load)targetStock(machine,s.line.haul);
    const withLift=(box,ratio)=>{
      box.update(pose.x+gap*Math.cos(pose.a),pose.l-.05,pose.z+gap*Math.sin(pose.a),pose.a,pose.tilt,r.dumped?0:ratio*cap(1-(pose.dirt-.21)/.753))
    };

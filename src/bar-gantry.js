@@ -1,4 +1,5 @@
 import {Group} from 'three';
+import {pickBox} from './picking.js';
 import {Parts} from './models.js';
 import {barStand,barStation} from './drive.mjs';
 import {barSlot,barDiameter} from './round-bar.js';
@@ -39,6 +40,9 @@ export function barGantry(m,z,add,wall){
  root.name='Magazine loading gantry';root.position.set(mid,0,z);add(root);
  const moving=new Group(),head=new Group(),jaws=[];
  root.add(moving);moving.add(head);
+ const id='setup:'+m.id,label='Magazine loading gantry';
+ pickBox(moving,id,label,0,top,0,2.62,.13,.14);
+ pickBox(head,id,label,0,.215,0,3.39,.14,.15);
  for(const d of edges){
    const x=1.303*d;
    fixed.fold(x,.045,rear,.338,.09,.304,ink);
@@ -50,7 +54,8 @@ export function barGantry(m,z,add,wall){
    fixed.fold(x,2.591,2.18+extension,.18,.159,.042,ink);
    fixed.fold(x,2.594,2.209+extension,.118,.082,.017,yellow);
    fixed.fold(x,2.736,-.47,.173,.112,.26,blue);
-   wall(mid+x,z+rear,.179,.176,2.68,m.id);
+   wall(mid+x,z+rear,.179,.176,2.68,id,label);
+   pickBox(root,id,label,x,2.59,.748+extension/2,.17,.17,2.86+extension);
    bridge.fold(x,2.467,0,.223,.115,.319,ink);
    bridge.fold(x,2.408,0,.203,.048,.244,yellow);
    bridge.tube(x,2.218,0,.078,.339,steel);

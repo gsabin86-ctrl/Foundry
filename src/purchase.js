@@ -115,6 +115,7 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
    out.innerHTML=`
     <div class="quoteLine between"><b>Purchase total</b><strong id="purchaseTotal">${money(total)}</strong></div>
     <div class="quoteNote">${career?bill.ok?'Cash after purchase · '+money(bill.cash):'Insufficient funds':'Creative · No funds deducted'}${next.depth!==plan.depth?' · Floor expands to '+next.depth+' ft':''}</div>
+    <div class="quoteNote">In-process inspection table included · Assign coverage in Personnel</div>
     <div class="demand" aria-label="Shop demand after installation">
      <span>${icon('Zap')} ${fmt(power[0][1])} / ${fmt(power[0][2])} A · 3φ</span>
      <span>${icon('Wind')} ${fmt(air.load)} / ${fmt(next.supply)} SCFM</span>

@@ -9,6 +9,7 @@ import {sortX,stopZ,palletX,sortPose} from './sort-motion.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {person} from './people.js';
 import {cartonSeat,cartonSize} from './carton-fit.mjs';
+import {pickBox} from './picking.js';
 
 const white=0xf7fafb,slate=0x243a51,steel=0x586f84,mint=0x008a78,orange=0xf5b832;
 const colors=['#2776da','#d88223','#009481','#8159c6','#d45568','#248497'];
@@ -36,22 +37,26 @@ function loadPallet(a,count){
  const [depth,,width]=cartonSize(a.sizes?.[top]);
  const length=last-x+width*.9,height=Math.min(depth*.31,length*.21);
  b.sign(code,(x+last)/2,highest+.003,z+depth*.235,length,height,'#ffffff',color,0,true);
- return b.done()
+ return {stack:b.done(),highest}
 }
-function pallet(){
+function pallet(slot){
  const b=new Parts();
  for(const z of [-.525,0,.525])b.box(0,.077,z,1.28,.153,.106,0xab7440);
  for(let j=0;j<7;j++)b.box(-.552+j*.184,.167,0,.154,.083,1.22,0xe1ac70);
  const root=b.done();
+ const name='Shipping pallet · '+cellName(slot);
+ const target=pickBox(root,'shipping',name,0,.104,0,1.28,.208,1.22);
  let lot,load,drawn=0;
  return {root,update(a){
    root.visible=!!a;
    const count=boxCount(a);
    if(lot===a&&drawn===count)return;
-   if(load)release(load);
+   if(load)release(load.stack);
    lot=a;drawn=count;
    load=count?loadPallet(a,count):null;
-   if(load)root.add(load)
+   if(load)root.add(load.stack);
+   target.box.max.y=load?.highest??.208;
+   target.label=a?name+' · '+lotName(a)+' · '+count+(count===1?' carton':' cartons'):name
  }}
 }
 function transferHead(add,x,z){
@@ -64,7 +69,11 @@ function transferHead(add,x,z){
    b.box(2.22,2.099,offset,2.664,.029,.102,steel);
    b.box(2.22,2.031,offset,2.659,.019,.099,mint)
  }
- const frame=b.done();frame.position.set(x,0,z);add(frame);
+ const frame=b.done();frame.position.set(x,0,z);
+ for(const offset of [-.68,.68]){
+   pickBox(frame,'shipping','Pallet gantry',1.712,1.055,offset,.136,2.11,.127);
+   pickBox(frame,'shipping','Pallet gantry',2.22,2.07,offset,2.66,.13,.1)
+ }
  const beam=new Parts(),slide=new Parts(),jack=new Parts(),foot=new Parts();
  for(const side of [-1,1]){
    beam.fold(0,2.064,side*.68,.181,.145,.123,mint);
@@ -78,7 +87,10 @@ function transferHead(add,x,z){
  foot.tube(0,.018,0,.087,.021,mint);
  foot.tube(0,.007,0,.104,.012,slate);
  const move=beam.done(),hub=slide.done(),ram=jack.done(),cup=foot.done();
+ pickBox(move,'shipping','Pallet gantry',0,2.116,0,.181,.16,1.46);
+ pickBox(ram,'shipping','Pallet gantry',0,.5,0,.066,1,.066);
  frame.add(move);move.add(hub);hub.add(ram,cup);
+ add(frame);
  return (a,v)=>{
    const {railX,railZ,tip}=palletStroke(a,v);
    move.position.x=railX;hub.position.z=railZ;cup.position.y=tip;
@@ -148,8 +160,10 @@ export function makeDock(p,add,wall){
    }
    b.sign(cellName(i),4.464,.054,z,1.492,.638,'white','#007f74',Math.PI/2,true);
 
-   wall(e+x,d+z,2.172,1.84,1.235,'shipping');
-   const pad=pallet();add(pad.root);if(!manual)pad.lift=transferHead(add,e,z+d);return pad
+   wall(e+x,d+z,2.172,1.84,1.235);
+   // Only the floor marker stays here after the forklift takes the pallet.
+   pickBox(b.root,'shipping','Lot staging · '+cellName(i),e+x,.027,d+z,2.172,.054,1.84);
+   const pad=pallet(i);add(pad.root);if(!manual)pad.lift=transferHead(add,e,z+d);return pad
  });
  add(b.done());
  return (r,path,pos)=>{

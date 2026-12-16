@@ -1,5 +1,8 @@
-import {barBundle} from './round-bar.js';
+import {barBundle,barLength,supportTop} from './round-bar.js';
 import {flatBundle} from './flat-stock.js';
+import {pickBox} from './picking.js';
+import {tag} from './shop.mjs';
+import {drawing} from './workpieces.mjs';
 import {stockPath,roundStock,receivingInset,vendorDeck} from './drive.mjs';
 import {makeDock} from './dock.js';
 import * as T from 'three';
@@ -73,7 +76,22 @@ function semi(){
    b.sign('FOUNDRY',side*1.223,1.59,-10.082,1.554,.299,'white','#b62518',side*pi/2);
    b.box(side*1.211,1.228,-10.33,.279,.092,1.207,steel)
  }
- return motor(b.done())
+ const rig=motor(b.done());
+ // Keep the trailer bed below the load so the cargo gets its own hit.
+ const hits=[
+   pickBox(rig,'loads','Flatbed',0,2.04,-9.74,2.42,2.92,3.03),
+   pickBox(rig,'loads','Flatbed',0,1.02,-12.4,2.42,2.02,2.36),
+   pickBox(rig,'loads','Flatbed',0,(deckY+.48)/2,.445,2.62,deckY-.48,16.026)
+ ];
+ let previous;
+ return {rig,route(trip,machine){
+   if(previous===trip)return;
+   previous=trip;
+   for(const hit of hits){
+     hit.id=machine?'rack:'+machine.id:'loads';
+     hit.label=machine?tag(machine)+' · Vendor flatbed':trip.kind==='customer'?'Customer pickup':'Scrap pickup'
+   }
+ }}
 }
 function carrierLane(edge,d,sign){
  const b=new Parts();
@@ -118,7 +136,32 @@ function pallet(j){
    b.sign(metals[j].short,0,.556,.49*a,.753,.232,'white',c,a>0?0:pi);
    b.sign(metals[j].short,.49*a,.556,0,.753,.232,'white',c,a*pi/2)
  }
- return motor(b.done())
+ const root=motor(b.done());
+ pickBox(root,'reclaim','Super sack · '+metals[j].short,0,.575,0,1.062,1.15,1.06);
+ return root
+}
+// Transfer the lot's card from the vendor deck to the moving forks.
+// Each load has its own local orientation and stack height.
+export function stockTargets(round,flats,crate,pallet){
+ const bars=pickBox(round,'stock','Round stock',0,.076,0,barLength,.152,.68);
+ const flat=pickBox(flats,'stock','Flat stock',0,.06,0,.56,.12,barLength);
+ const box=pickBox(crate,'stock','Blank crate',0,.198,0,.926,.396,.904);
+ const skid=pallet&&pickBox(pallet,'stock','Blank pallet',0,.09,0,.933,.18,.866);
+ let last;
+ return (m,h)=>{
+   if(h===last)return;
+   const hit=round.visible?bars:flats.visible?flat:crate.visible?box:skid;
+   if(!hit)return;
+   last=h;
+   hit.id=(h.source==='inbound'?'rack:':'feeder:')+m.id;
+   if(h.source==='feed')hit.id='saw';
+   if(h.source==='putaway')hit.id='warehouse';
+   const item=hit===bars?'round bar':hit===flat?'flat bar':'blank';
+   hit.label=tag(m)+' · '+metals[m.material].short+' · '+h.qty+' '+item+(h.qty===1?'':'s');
+   if(hit===bars)hit.box.max.y=Math.max(.152,supportTop+round.userData.diameter*Math.ceil(round.userData.barCount/12));
+   if(hit===flat)hit.box.max.y=.08+drawing(m).geometry.thickness*.001*Math.ceil(flats.userData.barCount/4);
+   if(hit===skid)hit.box.max.y=Math.max(.18,.135+drawing(m).geometry.thickness*.001*Math.ceil(pallet.userData.blankCount/12))
+ }
 }
 // The same skid and quantity on each side of the pickup event. Tines
 // slide between the stringers, below the floor of the crate.
@@ -157,6 +200,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   for(const a of [-1,1])pad.box(-binOffset,.023,z+a*1.307,2.991,.028,.093,metals[i].color);
   for(let k=0;k<5;k++)pad.box(-5.117-k*.454,.013,z,.251,.034,.067,metals[i].color);
   pad.sign(metals[i].short,-11.343,.034,z,1.867,.487,'white',metals[i].color,pi/2,true);
+  pickBox(pad.root,'reclaim','Scrap bay · '+metals[i].short,e-binOffset,.014,d+z,2.966,.028,2.749);
   pads[i]=pad.done();root.add(pads[i])
  }
  base.sign('FLATBED EXCHANGE',truckX,.035,-1,10.482,1.037,'#d3e0e9','#3c5266',pi/2,true);
@@ -169,7 +213,8 @@ export function deck(p,scene,add,moving,wall,containers,piles){
     base.box(-binOffset+t*.871,.045,z,.066,.024,1.496,amber)
   }
   base.sign('S'+(i+1),-8.071,.048,z,.69,.469,'#ffdb79','#263a51',pi/2,true);
-  wall(e-binOffset,d+z,1.122,1.11,3.43,'reclaim')
+  wall(e-binOffset,d+z,1.122,1.11,3.43);
+  pickBox(base.root,'reclaim','Super sack storage · S'+(i+1),e-binOffset,.029,d+z,1.78,.058,1.46)
  }
  if(spots){
    const z=(stackZ(0)+stackZ(spots-1))/2;
@@ -177,7 +222,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
    base.sign('3 HIGH MAX',-6.28,.024,z,Math.min(3.08,spots*1.62),spots>1?.49:.32,'white','#455e70',pi/2,true)
  }
  root.add(base.done());
- const rig=semi(),dock=makeDock(p,add,wall);
+ const {rig,route}=semi(),dock=makeDock(p,add,wall);
  root.add(rig);
  const round=barBundle();
  round.name='Vendor round stock';
@@ -189,6 +234,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  rig.add(flats);scene.vendorFlats=flats;
  const crate=vendorCrate();crate.position.copy(round.position);crate.rotation.y=pi;rig.add(crate);
  const incoming=[round,flats,crate];
+ const targetStock=stockTargets(round,flats,crate);
  const entrance=carrierLane(e,d,1),exit=carrierLane(e,d,-1);
  root.add(entrance,exit);
  const straps=[];
@@ -222,12 +268,15 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   if(flats.visible)flats.update(machine,h.qty);
   if(crate.visible)crate.update(h.qty);
   if(vendor){
+    route(h,machine);
+    if(machine&&!h.picked)targetStock(machine,h);
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;
     local(rig,vendorDeck.loadX-vendorDeck.offset,0,-receivingInset-vendorDeck.loadZ+v.truckZ);
     for(const tie of [...straps,...orderTies,...bagTies])tie.visible=false
   }
   if(r){
+    route(r);
     const x=r.kind==='customer'?-2*e+shippingX:truckX;
     local(rig,x,0,pos.truckZ);exit.position.x=entrance.position.x=x-truckX;
     const inbound=r.time<path.entry,depart=r.time>=path.departure;

@@ -52,7 +52,12 @@ function timeCard(t){
 // Personnel is a single undoable draft. The simulation pauses while the dialog is open.
 export function roster(ctx,focus){
  const {icon,pop,change}=ctx,p=structuredClone(ctx.plan),s=p.shop;
- const r=taskRoster(p),jobs=tasksFor(p),min=isCareer(p)?15:1;
+ // Older department posts have string IDs. Resolve the person on the draft
+ // as those posts acquire numeric roster IDs, without changing the shop.
+ const converted=new Map(),r=taskRoster(p,converted),jobs=tasksFor(p),min=isCareer(p)?15:1;
+ const resolve=key=>converted.get(key)??key;
+ const person=focus?.workerId!=null?r.workers.find(w=>w.id===resolve(focus.workerId)):null;
+ if(focus?.workerId!=null&&!person)return;
  const groups=new Map();
  for(const job of jobs){
    if(!groups.has(job.group))groups.set(job.group,[]);
@@ -61,12 +66,12 @@ export function roster(ctx,focus){
  const station=k=>jobs.find(t=>t.key===k)?.title||'';
  const first=jobs.find(t=>focus!=null&&(t.cell===focus||t.key===focus));
  let area=first?.cell!=null?String(first.cell):'';
- let id=(r.workers.find(w=>w.tasks.includes(first?.key))||r.workers[0])?.id;
+ let id=(person||r.workers.find(w=>w.tasks.includes(first?.key))||r.workers[0])?.id;
  const chosen=()=>r.workers.find(w=>w.id===id);
  const staff=k=>r.workers.filter(w=>w.tasks.includes(k));
  // A draft is a clone and does not own the current transfer. Read the
  // live handoff once on opening, before any edits to the paused shift.
- const live=new Map(ctx.plan.shop.personnel?.flex?crewStatus(ctx.plan).workers.map(w=>[w.id,w]):[]);
+ const live=new Map(crewStatus(ctx.plan).workers.map(w=>[resolve(w.id),w]));
  function status(w){
    const now=live.get(w.id);
    if(now)return (now.watching?'Available · ':'')+now.activity+(now.eta?' · '+now.eta+' s':'');
@@ -74,7 +79,12 @@ export function roster(ctx,focus){
      w.at==null?'Available':(taskDemand(p,w.at)?'Working · ':'Idle · ')+station(w.at)
  }
  const count=w=>w.tasks.length+(w.tasks.length===1?' task':' tasks');
- const body=`<section id="roster">
+ const body=`<section id="roster" class="${person?'personCard':''}">
+   ${person?`<div id="workerOverview">
+     <i>${text(initials(person.name))}</i>
+     <div><strong>${text(person.name)}</strong><small>${text(status(person))}</small></div>
+     <button type="button" id="showRoster">All staff</button>
+   </div>`:''}
    <div class="rosterIntro">Select a person and check the tasks they can cover. They finish one job and walk to the next. Each person earns one hourly rate across all tasks.${ctx.plan.shop.personnel?.flex?'':' Save team to start tracking time on this layout.'}</div>
    <div id="crewTotal"></div>
    <div class="rosterGrid">
@@ -91,13 +101,22 @@ export function roster(ctx,focus){
      <div id="crewEdit"></div>
    </div>
    <div id="crewNotice" role="alert" hidden></div>
-   <small>Times cover staffed hours (${s.shifts} × ${s.shiftHours} h). Operators can handle parts and other assigned tasks during a cut. Watching counts as idle time. Wait tracks how long a task went unattended. Switch automated stations to manual to assign them.</small>
+   <small>Times cover staffed hours (${s.shifts} × ${s.shiftHours} h). Watching counts as idle time.<span class="teamGuide"> Operators can handle parts and other assigned tasks during a cut. Wait tracks how long a task went unattended. Switch automated stations to manual to assign them.</span>${person&&!ctx.plan.shop.personnel?.flex?' Save to start tracking time on this layout.':''}</small>
  </section>`;
- pop('Personnel',body,'Save team',()=>{
+ pop('Personnel',body,person?'Save changes':'Save team',()=>{
    if(!saveWorker())return false;
    assignCrew(p);
    return change(p,ctx.id)
  });
+ if(person)$('showRoster').onclick=()=>{
+   if(!saveWorker())return;
+   $('roster').classList.remove('personCard');
+   $('modalActions').querySelector('.primary').textContent='Save team';
+   render();
+   const selected=$('workers').querySelector('[aria-pressed=true]');
+   selected.focus({preventScroll:true});
+   selected.scrollIntoView({block:'nearest'})
+ };
  // Viewing a shift is read-only, including in older shops. Once the player
  // edits the draft, leave through the same validated save as "Save team".
  const shift=document.createElement('button');
@@ -193,6 +212,11 @@ export function roster(ctx,focus){
        </section>`).join('')}</div>
      <div class="crewHead"><small>${text(status(w))}</small><button type="button" id="removeWorker">Remove</button></div>`;
    $('workerRate').oninput=totals;
+   if(person===w)$('workerName').oninput=()=>{
+     const name=$('workerName').value.trim()||w.name;
+     $('workerOverview').querySelector('strong').textContent=name;
+     $('workerOverview').querySelector('i').textContent=initials(name)
+   };
    $('allTasks').onchange=()=>{w.all=$('allTasks').checked;w.tasks=w.all?jobs.map(t=>t.key):[];totals()};
    $('clearTasks').onclick=()=>{w.all=false;w.tasks=[];totals()};
    $('duties').onchange=e=>{
@@ -220,11 +244,22 @@ export function roster(ctx,focus){
    $('crewArea').value=area;
    $('crewArea').onchange=()=>{area=$('crewArea').value;filter()};
    filter();
-   if(first&&focus!=null){
-     const duty=$('duties').querySelector('input[value="'+first.key+'"]')?.closest('label');
+   const key=first?.key??(person===w?live.get(w.id)?.key:null);
+   if(key!=null){
+     const duty=$('duties').querySelector('input[value="'+key+'"]')?.closest('label');
      if(duty){
        duty.classList.add('focusDuty');
-       $('duties').scrollTop=Math.max(0,duty.offsetTop-50)
+       $('duties').scrollTop=Math.max(0,duty.offsetTop-50);
+       // A shop-floor request should reveal both the worker and the duty,
+       // even with two scroll areas and a sticky Save bar on a phone.
+       if(first&&duty.offsetHeight){
+         const list=$('workers'),active=list.querySelector('[aria-pressed=true]');
+         const row=active.getBoundingClientRect(),box=list.getBoundingClientRect();
+         if(row.top<box.top)list.scrollTop-=box.top-row.top;
+         else if(row.bottom>box.bottom)list.scrollTop+=row.bottom-box.bottom;
+         const clipped=duty.getBoundingClientRect().bottom-$('modalActions').getBoundingClientRect().top;
+         if(clipped>-5)$('modal').scrollTop+=clipped+6
+       }
      }
    }
  }
@@ -243,5 +278,5 @@ export function roster(ctx,focus){
    r.delay={};for(const w of r.workers)w.time=timer();
    $('teamTools').open=false;render()
  };
- render();$('modal').scrollTop=0
+ $('modal').scrollTop=0;render()
 }

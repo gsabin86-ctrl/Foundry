@@ -2,6 +2,7 @@
 // measurement rail, with the customer conveyor running along the east wall.
 import * as T from 'three';
 import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {out,labWest,labEntry} from './floor.mjs';
 import {climateReady,climateLabel} from './climate.mjs';
 import {ease} from './transfer.mjs';
@@ -166,14 +167,16 @@ export function metrologyRoom(p,scene,add,wall,z,full){
    guts.box(xx,.162,mid,.071,.324,depth,white);
    guts.box(xx,.071,mid,.087,.119,depth,ink);
    guts.box(xx,.314,mid,.083,.024,depth,teal);
-   wall(xx,z+mid,.072,depth,ceiling,'qc')
+   // A window must not intercept clicks on the inspector or the CMM.
+   // Keep the full Walk barrier, and pick the permanent opaque plinth.
+   wall(xx,z+mid,.072,depth,.324,'qc','Metrology room')
  }
  for(const [lo,hi] of [[west,a],[d,east]]){
    const xx=(lo+hi)/2;
    guts.box(xx,.17,front,hi-lo,.34,.077,white);
    guts.box(xx,.074,front,hi-lo,.129,.098,ink);
    guts.box(xx,.317,front,hi-lo,.031,.09,teal);
-   wall(xx,z+front,hi-lo,.079,ceiling,'qc')
+   wall(xx,z+front,hi-lo,.079,.34,'qc','Metrology room')
  }
  guts.box(x,.029,front-.142,width-.29,.009,.036,0x65d0cb);
  guts.box(entry,.019,front-.19,opening+.092,.023,.774,0x1c3748);
@@ -185,7 +188,7 @@ export function metrologyRoom(p,scene,add,wall,z,full){
    guts.glow(xx,.391,front,.117,.035,.123,0x56eecc)
  }
  guts.box(x,.066,rear,width,.132,.092,ink);
- wall(x,z+rear,width+.061,.068,ceiling,'qc');
+ wall(x,z+rear,width+.061,.068,.132,'qc','Metrology room');
  install(guts.done(),0,0);
  // The insulated wall fits in the gap between the assembly branch
  // and the metrology equipment. Seams are aligned with the air unit.
@@ -197,6 +200,7 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  back.glow(x,ceiling-.173,rear+.051,width-.098,.035,.034,0x96fcf2);
  airStation(back,west+.664,display);
  const rearWall=install(back.done(),0,0);
+ pickBox(rearWall,'qc','Metrology room',x,ceiling/2,rear,width,.01+ceiling,.08);
  windowWall(side,-front,-rear,2);
  const left=install(side.done(),west,0,half);
  windowWall(gate,-front,-.451,1);windowWall(gate,.451,-rear,1);
@@ -219,6 +223,8 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  facade.fold(screen,2.592,.082,full?1.11:.738,full?.61:.41,.127,gasket);
  display.mesh(facade.root,screen,2.592,.15,full?1.024:.683);
  const face=install(facade.done(),0,front);
+ pickBox(face,'qc','Metrology room · Climate control',screen,2.592,.082,full?1.11:.738,full?.61:.41,.14);
+ pickBox(face,'qc','Metrology room',entry,2.652,0,opening,.79,.072);
  sliding.box(0,.414,0,opening,.791,.057,white);
  sliding.box(0,.076,0,opening,.133,.067,ink);
  sliding.box(0,2.107,0,opening,.25,.057,white);
@@ -230,6 +236,7 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  sliding.sign('AUTO DOOR',0,1.003,.012,.668,.087,'white','#20586e');
  sliding.glow(-.52,1.441,.038,.012,1.054,.014,0x62f7e3);
  const door=install(sliding.done(),entry,front+.096);
+ pickBox(door,'qc','Metrology room · Entry',0,.414,0,opening,.791,.057);
  canopy(roof,width);
  const lid=install(roof.done(),x,mid);
  let open=0;

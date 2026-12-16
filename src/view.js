@@ -1,3 +1,4 @@
+import {pickBox,shopTargets,hoverDisplay,cardLabel} from './picking.js';
 import {highPressure} from './high-pressure.js';
 import {pumpBounds} from './pump-layout.mjs';
 import {outfeedPockets} from './rail.mjs';
@@ -38,7 +39,7 @@ import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ,deliveryRuns} from './pack-layout.mjs';
 import {cellRollers,sampleX} from './cart-floor.mjs';
-import {servicePanel} from './utility-layout.mjs';
+import {servicePanel,servicePole} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {blankCartPosition} from './mill-dock.js';
 import {palletLayout} from './transfer.mjs';
@@ -106,6 +107,7 @@ export class View{
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=false;
   this.canvas=this.renderer.domElement;this.canvas.setAttribute('aria-label','Interactive 3D shop floor');this.canvas.tabIndex=0;
   el.prepend(this.canvas);
+  this.hover=hoverDisplay(this.scene,el);
   this.scene.environment=shopReflections(this.renderer);
   this.closeCamera=new T.PerspectiveCamera(37,1,.04,10);
   const task=this.taskLight=new T.PointLight(0xe5f6ff,0,3.5,1.55);
@@ -145,7 +147,8 @@ export class View{
   };
   const cancelGesture=()=>{touches.clear();pair=null;this.drag=null};
   this.canvas.addEventListener('pointerdown',e=>{
-    if(this.cinema||!this.walk&&e.button>2)return;
+    if(this.cinema||e.button>2)return;
+    this.highlight(null);
     const touch=e.pointerType==='touch';
     if(!this.study){
       this.trayFollow=null;this.rounds=false;this.following=false;
@@ -157,7 +160,11 @@ export class View{
       if(touches.size>1){beginPair();return}
     }
     const pan=e.shiftKey||e.button>0||(touch&&this.touchPan&&!this.study&&!this.walk);
-    this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,dist:0,study:this.study}
+    // Keep the person or load that was under the pointer at press time.
+    // A drag or multi-touch gesture cancels selection on release.
+    const pick=!this.cleanUI&&!this.study&&(touch||!pan);
+    const choice=pick?this.pick(e.clientX,e.clientY,touch)?.target.id:null;
+    this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,dist:0,study:this.study,choice}
   });
   this.canvas.addEventListener('pointermove',e=>{
     if(this.cinema)return;
@@ -179,10 +186,7 @@ export class View{
     }
     const d=this.drag;
     if(!d){
-      if(!this.walk&&!this.study&&e.pointerType!=='touch'){
-        const over=this.pick(e.clientX,e.clientY);
-        this.canvas.style.cursor=over?'pointer':'grab';this.highlight(over)
-      }
+      if(!this.study&&!this.cleanUI&&e.pointerType!=='touch')this.highlight({x:e.clientX,y:e.clientY,time:-Infinity});
       return
     }
     if(d.id!==e.pointerId||d.study!==this.study)return;
@@ -190,7 +194,7 @@ export class View{
     const distance=Math.hypot(dx,dy);
     // Keep the original press point until a Build drag actually begins.
     // A slightly unsteady tap must not both move the view and select a bay.
-    if(!this.study&&!this.walk&&!d.dist&&distance<=tapRadius)return;
+    if(!this.study&&!d.dist&&distance<=tapRadius)return;
     d.x=e.clientX;d.y=e.clientY;d.dist+=distance;
     if(this.study){
       const v=this.study;
@@ -212,17 +216,9 @@ export class View{
   });
   this.canvas.addEventListener('pointerup',e=>{
    const d=this.drag;release(e);
-   if(this.cinema||this.study||!d||d.study||d.id!==e.pointerId||d.dist>tapRadius||(d.pan&&e.pointerType!=='touch'))return;
-   if(this.walk){
-     const engine=this.nearHead();
-     if(engine){
-       const r=this.canvas.getBoundingClientRect();
-       this.ray.setFromCamera(new T.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),this.player);
-       if(this.ray.intersectObject(engine.cover.hatch.hinge,true).length)this.onHead(engine.m.id)
-     }
-     return
-   }
-   this.onSelect(this.pick(e.clientX,e.clientY))
+   if(this.cinema||this.cleanUI||this.study||!d||d.study||d.id!==e.pointerId||d.dist>tapRadius||(d.pan&&e.pointerType!=='touch'))return;
+   if(d.choice?.door!=null){this.onHead(d.choice.door);return}
+   if(d.choice!=null||!this.walk)this.onSelect(d.choice??null)
   });
   this.canvas.addEventListener('pointercancel',release);
   this.canvas.addEventListener('lostpointercapture',release);
@@ -355,9 +351,9 @@ export class View{
   c.position.copy(this.target).add(new V(Math.sin(this.yaw)*Math.cos(this.angle),Math.sin(this.angle),Math.cos(this.yaw)*Math.cos(this.angle)).multiplyScalar(188));
   c.lookAt(this.target);c.updateMatrixWorld();return c
  }
- screen(x,y){
+ screen(x,y,camera=this.buildCamera){
    const r=this.canvas.getBoundingClientRect();
-   this.ray.setFromCamera(new T.Vector2(2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height),this.buildCamera);
+   this.ray.setFromCamera(new T.Vector2(2*(x-r.left)/r.width-1,1-2*(y-r.top)/r.height),camera);
    return this.ray.ray
  }
  floorPoint(x,y){return this.screen(x,y).intersectPlane(new T.Plane(new V(0,1,0),0),new V())}
@@ -366,21 +362,46 @@ export class View{
    if(!hit)return this.plan.bays.length;
    return clamp(Math.round((hit.z+this.D/2-pitch)/pitch),0,this.plan.bays.length)
  }
- pick(x,y){
-   const ray=this.screen(x,y);let closest=null,min=Infinity;
-   // Skip walls and machines cut away by the close-up camera.
-   if(this.buildCamera.near>1)ray.recast(this.buildCamera.near);
-   for(const box of this.hits){const p=ray.intersectBox(box,new V());if(p&&p.distanceTo(ray.origin)<min){min=p.distanceTo(ray.origin);closest=box.id}}
-   return closest
+ pick(x,y,touch=false){
+   const camera=this.walk?this.player:this.buildCamera,ray=this.screen(x,y,camera);
+   if(!this.walk&&camera.near>1)ray.recast(camera.near);
+   const reach=this.walk?.015:Math.min(touch?.16:.065,(touch?6:2)*this.span/this.width);
+   const hit=this.targets.hit(ray,reach,this.walk);
+   if(this.walk&&!hit?.target.worker){
+     const engine=this.nearHead(),hinge=engine?.cover.hatch.hinge;
+     if(hinge&&(!hit||hit.target.id===engine.m.id)&&this.ray.intersectObject(hinge,true).length){
+       const box=new T.Box3().setFromObject(hinge);
+       return {target:{box,id:{door:engine.m.id},label:tag(engine.m)+' · Headstock door'}}
+     }
+   }
+   return hit
  }
- highlight(id){
-   if(!this.hoverBox)return;
+ highlight(pointer){
+   this.pointer=pointer;
+   if(!pointer){
+     this.hover.hide();this.canvas.style.cursor='';
+     if(this.hoverBox)this.hoverBox.visible=false
+   }
+ }
+ hoverAt(t){
+   if(!this.pointer)return;
+   if(this.cinema||this.cleanUI||this.study||this.drag||document.querySelector('dialog[open]')){this.highlight(null);return}
+   if(t-this.pointer.time<33)return;
+   this.pointer.time=t;
+   const {x,y}=this.pointer,hit=this.pick(x,y);
+   this.canvas.style.cursor=hit?'pointer':'grab';
    this.hoverBox.visible=false;
-   if(this.cleanUI||this.cinema)return;
-   const i=this.plan.bays.findIndex(m=>m.id===id);
+   if(!hit){this.hover.hide();return}
+   const {id,label}=hit.target;
+   const i=typeof id==='number'?this.plan.bays.findIndex(m=>m.id===id):-1;
    if(i!==-1&&id!==this.selection&&!this.walk){
      this.hoverBox.position.set(-.64,.033,center(this.plan,i));this.hoverBox.visible=true
    }
+   const m=this.plan.bays[i];
+   const name=typeof label==='function'?label():label;
+   const title=name||(m?tag(m)+' · '+catalog[m.kind].title:cardLabel(id));
+   const r=this.canvas.getBoundingClientRect();
+   this.hover.show(hit,title,x-r.left,y-r.top)
  }
  syncPipes(){
    const inside=this.walk||!!this.cinema?.pose?.interior;
@@ -423,7 +444,7 @@ export class View{
    closeTools(this);
    if(this.plan!==p)this.trayFollow=null;
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.guardScreens=new Map();this.delta=delta;
-   this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
+   this.highlight(null);this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
    this.lighting.restore();
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -447,9 +468,9 @@ export class View{
     if(flow){o.visible=this.layers.flow;this.shifts.push(o)}
     return o
    };
-   const wall=(x,z,w,d,h,id)=>{
+   const wall=(x,z,w,d,h,id,label,base=0)=>{
      this.walls.push([x-w/2-.254,x+w/2+.254,z-d/2-.254,z+d/2+.254]);
-     if(id!=null){const box=new T.Box3(new V(x-w/2,0,z-d/2),new V(x+w/2,h,z+d/2));box.id=id;this.hits.push(box)}
+     if(id!=null)pickBox(this.world,id,label,x,base+h/2,z,w,h,d)
    };
    this.surface();add(factory(p,over));productionBoard(p,add,moving);this.pipes=add(lines(p));this.syncPipes();
    this.hoverBox=new T.Mesh(new T.PlaneGeometry(12.46,5.653),new T.MeshBasicMaterial({color:0x0064fe,transparent:true,opacity:.106,depthWrite:false}));
@@ -457,13 +478,16 @@ export class View{
    const guide=new Parts();
    guide.box(0,.041,0,12.65,.036,.143,0x0069ff);for(const x of [-6.18,6.18])guide.tube(x,.066,0,.467,.092,0x0069ff);
    this.guide=add(guide.done());this.guide.visible=false;
-   wall(airX+.03,-D/2+airZ,4.294,1.659,2.33,'air');
+   wall(airX+.03,-D/2+airZ,4.294,1.659,2.33,'air','Air compressor · '+p.hp+' HP');
+   const board=servicePanel(p);
+   pickBox(this.world,'time','Production board',0,5.08,-D/2+.46,6.84,2.12,.29);
+   pickBox(this.world,'power','Incoming service',board.x+servicePole.x,2.8,-D/2+servicePole.z,.44,5.6,.44);
    add(services(p,wall,moving));waste(p,this,add,moving,wall);
    if(p.shop.transport!=='cart'){
      const end=p.bays.length?center(p,p.bays.length-1)+.466:back+3.993;
-     wall(out,(back+end)/2,.932,end-back)
+     wall(out,(back+end)/2,.932,end-back,.95,'transport','Shop conveyor')
    }
-   for(const [left,right,z] of deliveryRuns(p))wall((left+right)/2,z,right-left,.894);
+   for(const [left,right,z] of deliveryRuns(p))wall((left+right)/2,z,right-left,.894,.95,'shipping','Shipping conveyor');
    this.flags?.forEach(v=>v.el.remove());this.flags=[];
    const flag=(x,y,z,label,id,missing)=>{
       const el=document.createElement('button');el.className='stationAlert';el.hidden=true;
@@ -516,24 +540,28 @@ export class View{
     wall(mx,z,spec.w+.076,spec.d+.377,spec.h+.22,m.id);
     if(m.highPressure){
       const skid=pumpBounds(m);
-      wall(mx+skid.x,z+skid.z,skid.w,skid.d,skid.h,m.id)
+      wall(mx+skid.x,z+skid.z,skid.w,skid.d,skid.h,'setup:'+m.id,tag(m)+' · High-pressure coolant pump')
     }
-    wall(mx+.584,z-1.53,.917,2.671,1.538,m.id);
-    if(m.press)wall(mx-.93,z-2.356,1.838,1.153,1.51,m.id);
+    wall(mx+.584,z-1.53,.917,2.671);
+    pickBox(this.world,'chips:'+m.id,tag(m)+' · Chip conveyor',mx+.584,.769,z-1.08,.917,1.538,1.77);
+    if(m.press){
+      wall(mx-.93,z-2.356,1.838,1.153);
+      pickBox(this.world,'chips:'+m.id,tag(m)+' · Briquetting press',mx-.34,.9,z-2.356,.8,1.8,1.153)
+    }
     const [lo,hi]=cellRollers(p,m);
-    wall((lo+hi)/2,z,hi-lo,.916,.953,m.id);
+    wall((lo+hi)/2,z,hi-lo,.916,.953,'route:'+m.id,tag(m)+' · Parts outfeed');
     if(roundStock(m)){
       const end=magazineBed(m).x-swissFeeder.width/2;
-      wall(mx+(end-hw)/2,z,-hw-end,1.139,1.494,m.id)
+      wall(mx+(end-hw)/2,z,-hw-end,1.139,1.494,'feeder:'+m.id,tag(m)+' · Bar feeder')
     }
     else{
       const extension=m.auto?palletLayout.robot-palletLayout.shuttle:0;
-      wall(mx-3.683,z+extension/2,1.859,1.332+extension,1.238,m.id);
-      wall(millDock.x,z+millDock.z,1.24,.986,1.42,m.id);
+      wall(mx-3.683,z+extension/2,1.859,1.332+extension,1.238,'feeder:'+m.id,tag(m)+' · Staged blanks');
+      wall(millDock.x,z+millDock.z,1.24,.986,1.42,'feeder:'+m.id,tag(m)+' · Blank pallet');
       if(m.auto===false){
         const cart=blankCartPosition(m),right=cart.x+.5;
-        wall((millDock.x+right)/2,z+cart.crossZ,right-millDock.x,.88,1.14,m.id);
-        wall(cart.x,z+cart.z,1,.93,1.14,m.id)
+        wall((millDock.x+right)/2,z+cart.crossZ,right-millDock.x,.88,1.14,'feeder:'+m.id,tag(m)+' · Blank staging');
+        wall(cart.x,z+cart.z,1,.93,1.14,'feeder:'+m.id,tag(m)+' · Blank cart')
       }
       wall(mx+hw+.36,z+.66,.71,.493,1.044,m.id);
     }
@@ -553,12 +581,12 @@ export class View{
       wall(X,Z,.471,.413,1.622,m.id)
     }
     routeLine(p,m,i,b,this,moving,add,wall,flag);
-    const pad=new T.Box3(new V(-6.81,-.04,z-2.862),new V(5.579,.005,z+2.862));pad.id=m.id;this.hits.push(pad);
+    const pad=new T.Box3(new V(-6.81,-.04,z-2.862),new V(5.579,.005,z+2.862));this.hits.push({box:pad,id:m.id,floor:true});
    });
    for(let i=p.bays.length;i<report(p).slots;i++){
      const z=center(p,i);
      const area=new T.Box3(new V(-3.221,-.05,z-.126),new V(2.12,.045,z+1.288));
-     area.id='removeBay';this.hits.push(area)
+     this.hits.push({box:area,id:'removeBay',label:'Remove open bay',floor:true})
    }
    add(b.done());
    this.tooling=placeTools(p,add,wall);
@@ -569,6 +597,7 @@ export class View{
    this.roof.traverse(o=>{o.castShadow=false});
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back+.16],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
+   this.targets=shopTargets(this.world,this.hits);
    this.lighting.update(true)
  }
  trackPose(dt,x,y,z,width,angle,yaw){
@@ -621,15 +650,15 @@ export class View{
    this.look=full?-.506:-.41;this.dip=-.153;
    this.gateQC.room.step(0)
  }
- roundView(m){
+ roundView(m,follow=true){
    // Look across the right corner to keep the height gauge in view.
    // A cart-shop inspector stands 704 mm down the bay from the sample.
    const p=this.plan,carts=p.shop.transport==='cart',aim=.25,offset=carts?.704-aim:0;
-   const worker=this.gateQC.walkers.find(o=>o.visible);
+   const worker=follow&&this.gateQC.walkers.find(o=>o.visible);
    const z=worker?worker.position.z-offset:center(p,p.bays.indexOf(m))+(carts?aim:0);
    this.frameArea(sampleX(p)+(carts?0:aim),.918,z,
      Math.max(2.21,2.56*this.width/this.height),.605,(carts?0:Math.PI/2)+.94);
-   this.rounds={offset}
+   this.rounds=follow?{offset}:null
  }
  runwayView(){this.frameArea(7.04,1.12,-this.D/2+4.584,Math.max(9.88,7.27*this.width/this.height),.697,.257)}
  packView(i=0){
@@ -954,7 +983,7 @@ export class View{
   this.clock=t;
   const dt=Math.min(elapsed,.087);
   if(!this.world)return;
-  if(this.study){this.renderStudy(elapsed);requestAnimationFrame(time=>this.render(time));return}
+  if(this.study){if(this.pointer)this.highlight(null);this.renderStudy(elapsed);requestAnimationFrame(time=>this.render(time));return}
   for(const e of this.doors)e.opening=this.moveDoor(e,e.opening,elapsed,Number(e.m.headDoor==='open'));
   this.packSample?.(dt);
   toolMotion(this,dt);
@@ -1004,6 +1033,7 @@ export class View{
    else this.target.z=walker.position.z-this.rounds.offset
   }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
+  this.hoverAt(t);
   hud.classList.toggle('tracking',!!follow||!!this.trayFollow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
   const label=this.following||this.trayFollow?'End follow':this.barTrip?'Follow delivery':'Follow forklift',button=document.getElementById('followText');
   if(button.textContent!==label)button.textContent=label;

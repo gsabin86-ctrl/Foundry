@@ -556,8 +556,12 @@ body.walking #scene canvas{filter:none}
 @media(max-width:815px){#shopName{display:none}#project svg:first-child{display:block}#project{gap:2px}}
 @media(max-width:530px){#project svg:last-child{display:none}#project{border:none;padding:3px}.brand{display:none}header .tools{gap:0}header .tools button:not(.primary){padding:5px}}
 @media(max-width:365px){#mode svg{display:none}header .tools button:not(.primary){padding:2px}}
-#inbound,#vendor{pointer-events:auto;cursor:pointer}
-#inbound:hover,#vendor:hover{outline:2px solid #4586e7}
+#inbound,#vendor,#chipdoor,#outbound{pointer-events:auto;cursor:pointer}
+#inbound:hover,#vendor:hover,#chipdoor:hover,#outbound:hover{outline:2px solid var(--blue)}
+#floorHint{position:absolute;top:0;left:0;pointer-events:none;z-index:6;max-width:min(335px,92%);padding:7px 11px;border:1px solid #62ddd5a8;border-radius:8px;box-shadow:0 4px 14px #06101c55;background:#0c202deb;color:#ecfffe;font-size:12px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+#floorHint:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:#56ded2;margin-right:8px}
+#floorHint[data-kind=person]:before{border-radius:50%}
+#floorHint[data-kind=person]:after{content:"Personnel";color:#84e0dc;font-size:11px;font-weight:500;margin-left:10px}
 #legend:has(.utilityFilter){pointer-events:auto;padding:4px 6px;gap:10px;flex-wrap:wrap;justify-content:center}
 .utilityFilter{display:flex;gap:2px;align-items:center}
 .utilityFilter button{padding:5px 8px;min-height:30px;gap:4px;white-space:nowrap}

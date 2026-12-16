@@ -4,33 +4,36 @@ import {cellSpots,cribSpots,cribBay,receivingCounter} from './tool-layout.mjs';
 import {toolPlan,cribName,storageTypes} from './tooling.mjs';
 import {tag,mx,center} from './shop.mjs';
 import {pumpBounds} from './pump-layout.mjs';
+import {pickBox} from './picking.js';
 
 const models={box:toolbox,cart:holderCart,table:gaugeTable};
 export const fixtureNames={box:'Toolbox',cart:'Holder cart',table:'Inspection table',pump:'High-pressure coolant pump'};
 
 export function placeTools(p,add,wall){
  const plan=toolPlan(p),vending=p.shop.toolCrib==='vending';
- function place(o,spot,id){
+ function place(o,spot,id,title){
    const {x,z,w,h,d,yaw}=spot;
    o.position.set(x,0,z);o.rotation.y=yaw;add(o);
-   wall(x,z,w,d,h,id);
-   return {...spot,root:o}
+   wall(x,z,w,d,h,id,title);
+   return {...spot,root:o,title}
  }
  const cabinets=cribSpots(p).map((spot,i)=>{
    const items=plan.entries.filter(t=>t.unit===i);
    const root=cribModule(vending,i,plan.count,items.length,plan.size,items);
    root.scale.x=spot.w/1.5;
-   return {...place(root,spot,'crib:'+i),title:cribName(i)+' · '+storageTypes[p.shop.toolCrib].title,type:'crib',unit:i}
+   return {...place(root,spot,'crib:'+i,cribName(i)+' · '+storageTypes[p.shop.toolCrib].title),type:'crib',unit:i}
  });
  const sign=receivingHeader();
  sign.position.set(cribBay.left+1.582,0,cabinets[0].z-cribBay.inset+.35);
+ pickBox(sign,'intake','Receiving',-.753,2.443,0,1.658,.367,.09);
+ pickBox(sign,'crib','Tool crib',.829,2.443,0,1.506,.367,.09);
  add(sign);
- const checkIn={...place(receivingBench(),receivingCounter(p),'crib'),type:'receiving',title:'Receiving · Tool check-in'};
+ const checkIn={...place(receivingBench(),receivingCounter(p),'crib','Receiving · Tool check-in'),type:'receiving'};
  const machines=new Map();
  p.bays.forEach((m,i)=>{
-   const fixtures=cellSpots(p,i).map(spot=>({
-     ...place(models[spot.type](m),spot,'tools:'+m.id),title:tag(m)+' · '+fixtureNames[spot.type]
-   }));
+   const fixtures=cellSpots(p,i).map(spot=>
+     place(models[spot.type](m),spot,(spot.type==='table'?'sample:':'tools:')+m.id,tag(m)+' · '+fixtureNames[spot.type])
+   );
    // The pump and its Walk barrier are already part of the machine.
    if(m.highPressure){
      const bounds=pumpBounds(m);
