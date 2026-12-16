@@ -61,9 +61,10 @@ try{
  samePose(await pose(),moved);
  await swipe(end,one);
  samePose(await pose(),initial);
- // A tap still opens the default shop's machine inspector in one-hand mode.
- await page.touchscreen.tap(148,470);
+ // Minor finger movement while tapping must not also pan the shop.
+ await swipe([[148,470]],[[150,472]]);
  await el('#closeInspect').waitFor({state:'visible',timeout:5000});
+ samePose(await pose(),initial);
  await el('#closeInspect').tap();
  await el('#pan').tap();
  assert.equal(await el('#pan').getAttribute('aria-pressed'),'false');

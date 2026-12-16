@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Box3,Matrix4,Vector3} from 'three';
-import {ft,initial,unit,insert,tag,report,rnd} from '../src/shop.mjs';
-import {capacity,finishDefaults} from '../src/ops.mjs';
+import {ft,initial,unit,insert,tag,report,rnd,packages,withCompressor,readPlan} from '../src/shop.mjs';
+import {capacity,finishDefaults,serviceRecommendation,quote} from '../src/ops.mjs';
 import {emptyFloor,sawLoadingFloor} from '../src/shops.mjs';
 import {sawLayout,barLength} from '../src/drive.mjs';
 import {airX,airZ,utilityPlan,servicePanel,servicePole} from '../src/utility-layout.mjs';
@@ -26,6 +26,31 @@ function budgets(p){
    const scfm=m.flow+(m.auto?m.extra:0);
    assert.equal(air.find(t=>t.name===name)?.load||0,scfm)
  }
+}
+
+// The electrician quotes installed load, preserves any unused capacity
+// and only charges the difference when the proposed targets are applied.
+{
+ const p=initial(),s=p.shop;
+ const [three,single,drops]=capacity(p).power.map(row=>row[1]);
+ Object.assign(s,{phase3:three-15,phase1:single+10,drops});
+ const advise=()=>serviceRecommendation(capacity(p).power);
+ const first=advise();
+ assert.deepEqual(first.targets,{phase3:three,phase1:single+10,drops});
+ assert.equal(first.needs.length,1);
+ assert.equal(quote(s,first.targets),15*65);
+ // Changing a compressor package or another load may consume fractional amps.
+ s.airAmps+=4.25;s.phase1=single-2;s.drops=drops-1;
+ const before=structuredClone(s),{targets,needs}=advise();
+ assert.deepEqual(s,before);
+ assert.deepEqual(targets,{phase3:three+5,phase1:single,drops});
+ assert.deepEqual(needs.map(n=>[n.short,n.add]),[[19.25,20],[2,2],[1,1]]);
+ const cost=quote(s,targets);
+ assert.equal(cost,20*65+2*34+325);
+ Object.assign(s,targets,{upgrade:s.upgrade+cost});
+ assert(!capacity(p).alerts.some(([type])=>type==='power'));
+ assert.deepEqual(advise(),{targets,needs:[]});
+ assert.equal(quote(s,advise().targets),0)
 }
 
 // Verify physical continuity of the instanced geometry from each source
@@ -74,6 +99,30 @@ function checkScene(p){
  release(net);release(source)
 }
 
+// Swapping a compressor changes flow and compressor draw together, but
+// only committing the power quote can change the shop's service rating.
+{
+ const legacy=initial();
+ Object.assign(legacy,{hp:13,supply:29.75,other:4.5});
+ legacy.shop.airAmps=28.5;
+ const saved=readPlan(legacy);
+ const {cells}=report(saved),baseline=capacity(saved).power;
+ assert.deepEqual([saved.hp,saved.supply,saved.other,saved.shop.airAmps],[13,29.75,4.5,28.5]);
+ assert.equal(withCompressor(saved,-1),saved);
+ for(const [i,[hp,flow,amps]] of packages.entries()){
+   const shop=readPlan(withCompressor(saved,i));
+   assert.deepEqual([shop.hp,shop.supply,shop.shop.airAmps],[hp,flow,amps]);
+   const r=report(shop),power=capacity(shop).power;
+   assert.equal(r.load,cells+4.5);
+   assert.equal(r.left,flow-r.load);
+   assert.equal(r.fit,packages.find(unit=>unit[1]>=r.load));
+   assert.equal(power[0][1],baseline[0][1]-28.5+amps);
+   assert.equal(power[0][2],baseline[0][2]);
+   assert.deepEqual(power.slice(1),baseline.slice(1));
+   budgets(shop)
+ }
+ assert.deepEqual([saved.hp,saved.supply,saved.other,saved.shop.airAmps],[13,29.75,4.5,28.5]);
+}
 globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
 const example=initial();
 budgets(example);checkScene(example);

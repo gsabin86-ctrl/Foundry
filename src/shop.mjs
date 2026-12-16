@@ -23,8 +23,18 @@ for(const [kind,c] of Object.entries(catalog)){
  Object.assign(c,{w,d,h,cfm:flow})
 }
 export const installed=m=>({...catalog[m.kind],...machineSize(m)});
-// Illustrative pairs, deliberately not a universal horsepower conversion.
-export const packages=[[5,17],[7.5,27],[10,38],[15,55],[20,75],[30,111],[40,152],[50,190],[75,280]];
+// Sample packages: motor HP, delivered SCFM at 100 psi, three-phase amps.
+// The catalog sets all three together. Capacity always uses delivered flow.
+export const packages=[
+ [5,17,12],[7.5,27,17],[10,38,23],[15,55,35],[20,75,46],[30,111,69],
+ [40,152,92],[50,190,115],[75,280,173],[100,380,230],[150,570,345],[200,760,460]
+];
+export function withCompressor(p,index){
+ const unit=packages[index];
+ if(!unit)return p;
+ const [hp,supply,airAmps]=unit;
+ return {...p,hp,supply,shop:{...p.shop,airAmps}}
+}
 export const rnd=n=>Math.round(n*100)/100;
 export const fmt=n=>rnd(n).toLocaleString('en-US');
 export const air=m=>rnd(m.flow+(m.auto?m.extra:0)+finishCount(m)*m.finish+(extraKit(m)?.air||0));

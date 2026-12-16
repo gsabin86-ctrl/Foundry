@@ -1,6 +1,6 @@
-# Foundry · Revision AU
+# Foundry · Revision AV
 
-[Play Foundry at CNC Toolbase](https://cnctoolbase.com/foundry/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
+[Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
@@ -279,6 +279,12 @@ Select a Swiss lathe and choose **Walk here** to start at the window. The enclos
 
 On a Swiss work order, choose **Open headstock door**. In Walk you can tap the physical door or use the nearby button. Opening the door holds that cell. Close it and choose **Restart after service**. An open door or pending restart is saved with the shop. To see the Z1 slide moving behind the cover, use **Watch cycle → Exterior → Open headstock door**. Preview controls leave the live door and work order alone.
 
+## Choose a compressor and review electrical service
+
+In **Shop utilities → Compressed air**, pick a unit by its delivery in SCFM at 100 psi. The motor rating, delivered flow and three-phase load belong to that unit. The summary shows how it would affect both air and power. If you are short on air, the suggested compressor is the smallest listed unit that covers the running cells and any reserve. **Apply compressor** installs it. Older shops keep their saved ratings and reserve until you choose a replacement. The reserve carries over.
+
+In **Power**, the electrician compares the installed service with the simulated load. The panel shows the shortfall and fills in the smallest whole-amp total that covers each overloaded service, plus any missing single-phase drops. It leaves existing spare capacity alone. Adjust the proposal if you want extra room, review the price, then apply to book the work. The package ratings and service recommendations are game estimates.
+
 ## Trace power and air
 
 Choose **Utilities** above the floor. **Panel** shows the breakers, incoming riser, service ratings and connected loads. **Service** shows the outside pole, service line and meter. Both views are also under **Drops**. The three filters show amber three-phase power (3φ), violet single-phase power (1φ) and blue compressed air. Choose a filter again or **All** to restore the other lines. **Drops** lists individual loads and can take you to the connection on the floor. Walk mode shows the overhead runs even with the Build overlay off.
@@ -335,7 +341,7 @@ Open **My shops → New shop → Creative** and select **Swiss bar delivery · 2
 
 The vendor brings 16 brass bars. The forklift puts the bundle on the upper cantilever rack in Receiving. Ten lengths cover the 1,200-piece order at 132 pins per bar. Those ten move to the pickup tier while six stay in reserve. The forklift retrieves the ten and sets the carrier on a rolling waist-height rack. The worker moves the rack alongside the feeder and loads one length at a time by hand.
 
-In your own shop, select **Receiving → View shelf**, click a bar cart, or use **Stage material → View bar feeder**. Switch work orders in the close-up to compare diameters and alloys. The counts follow each bar from the vendor through reserve, pickup, forks, cart, hand or grippers, and feeder. The feeder count includes the active bar. Only that bar shortens during production.
+Click a bar cart to open **Stage material** without moving the camera. Choose **View bar feeder** for a close-up, or use **Receiving → View shelf**. Switch work orders in the close-up to compare diameters and alloys. The counts follow each bar from the vendor through reserve, pickup, forks, cart, hand or grippers, and feeder. The feeder count includes the active bar. Only that bar shortens during production.
 
 - All material-handling views share the same 12-foot geometry and stock specification. The machining cutaway retains its larger illustrative scale.
 - A cart holds up to 36 bars. The weight limit can reduce a trip. A second load waits in Receiving until the cart is empty. The reserve rack draws three bundles and the pickup shelf draws one. Large orders and older saves retain their complete inventory even above these display limits.
@@ -580,7 +586,7 @@ npm run build
 
 For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
-The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published copy is **docs/foundry/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). Update that file with the rebuilt HTML for later releases.
+The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published homepage is **docs/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). For later releases copy the rebuilt HTML to that file. Keep **docs/foundry/index.html** as a redirect for older bookmarks. The tool catalog is under **docs/database/**. The **Tool database** link appears in the header or in the actions menu on phones.
 
 ## Equipment references
 

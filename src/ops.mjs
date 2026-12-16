@@ -213,6 +213,17 @@ export function capacity(p){
  });
  return {power,fluid,crew,roster:crew*s.shifts,wcNeed,wc,maxRooms,shiftCost:round(pay*s.shiftHours),labor:round(pay*h),pay,investment:equipment+s.upgrade,equipment,mix:round(mix),alerts}
 }
+// Read capacity().power so the electrician and shortage alerts always
+// count the same loads. Preserve spare service on unaffected circuits.
+export function serviceRecommendation(power){
+ const targets={},needs=[];
+ for(const [i,key] of ['phase3','phase1','drops'].entries()){
+   const [label,load,installed,unit]=power[i];
+   const target=targets[key]=load>installed?Math.ceil(load):installed;
+   if(target>installed)needs.push({label,unit,installed,target,short:round(load-installed),add:round(target-installed)})
+ }
+ return {targets,needs}
+}
 export function quote(s,next){
  return round(Math.max(0,next.phase3-s.phase3)*65+Math.max(0,next.phase1-s.phase1)*34+Math.max(0,next.drops-s.drops)*325)
 }

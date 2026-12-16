@@ -162,6 +162,15 @@ dialog::backdrop{background:#0a203c59;backdrop-filter:blur(2px)}
 dialog h2{font-size:21px}dialog h3{margin:14px 0 5px}
 dialog p{margin:8px 0 0}
 dialog .meter{margin:9px 0}
+.airRatings{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;text-align:center;color:var(--quiet);font-size:12px}
+.airRatings>div+div{border-left:1px solid var(--bd)}
+.airRatings label{margin:0 0 2px;font-weight:500}
+.airRatings output{font-size:18px;color:var(--fg);font-weight:650}
+#prediction .airPower{margin-top:10px;padding-top:9px;border-top:1px solid var(--bd);gap:6px}
+#prediction .airPower b{white-space:nowrap}
+#airAmps{display:flex;align-items:center;min-height:38px;font-weight:600}
+#powerAdvice .utilityLine{padding-top:7px;flex-wrap:wrap;align-items:baseline}
+#powerAdvice .problem{color:var(--neg);font-weight:600;font-size:12px}
 dialog button.subtle{font-size:12px;padding:4px 0;color:var(--blue);min-height:26px}
 dialog .danger{margin-right:auto}
 dialog details{font-size:13px;color:#506078;padding:10px 0 0}

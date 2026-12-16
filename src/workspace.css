@@ -4,6 +4,9 @@
 #sidebarToggle svg{width:20px;height:20px}
 #sidebarToggle[aria-expanded=false],#moreTools[aria-expanded=true]{background:var(--pale);color:var(--blue)}
 #moreTools{display:none;margin-left:auto}
+#database{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 8px;border-radius:8px;font-size:13px;font-weight:600;text-decoration:none;color:var(--quiet);white-space:nowrap}
+#database:hover,#database:focus-visible{background:var(--pale);color:var(--blue)}
+@media(min-width:1011px) and (max-width:1279px){#database span{display:none}}
 #mode .rule{height:18px;margin:0 3px}
 #mode #hideUI{padding-inline:9px}
 #mode button{padding-inline:15px}
@@ -37,6 +40,8 @@ body.cleanUI #scene canvas{cursor:none!important}
 }
 @media(max-width:1010px){
  #moreTools{display:flex}
+ #actions{flex-wrap:wrap;width:min(280px,calc(100vw - 20px));justify-content:center}
+ #database{flex-basis:100%;background:var(--pale);color:var(--blue)}
  #actions{position:absolute;top:calc(100% + 7px);right:10px;background:var(--panel,#fff);border:1px solid var(--bd);border-radius:11px;padding:6px;gap:3px;box-shadow:0 8px 28px #0004}
  #actions #redo{display:flex}
  #actions #help{margin-left:0}

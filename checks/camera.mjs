@@ -2,6 +2,8 @@
 // Playwright and Chrome, leaving real shop saves alone.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
+import {initial as demo,center} from '../src/shop.mjs';
+import {barStation} from '../src/drive.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 try{
@@ -10,6 +12,12 @@ try{
  page.setDefaultTimeout(14000);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ // Aim an ordinary Build view at the cart without visiting the loader first.
+ const plan=demo(),stand=barStation(plan.bays[0]);
+ const state={target:[stand.x,stand.y,center(plan,0)+stand.z],angle:1.05,yaw:.17,scale:9,running:true};
+ await page.addInitScript(data=>{
+   if(!localStorage.getItem('foundry-shops-v1'))localStorage.setItem('foundry-shops-v1',data)
+ },JSON.stringify({active:0,shops:[{plan,state}]}));
  await page.goto(url,{waitUntil:'domcontentloaded'});
  const el=id=>page.locator(id),hit=id=>el(id).click(),submit=()=>hit('#modalActions .primary');
  const read=()=>page.evaluate(()=>{
@@ -30,6 +38,19 @@ try{
  const order='[data-system=stock]';
  await hit('#toggle');
  const initial=await read();
+ const box=await el('#scene canvas').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+ await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+4,y);await page.mouse.up();
+ assert.match(await el('#modal h2').innerText(),/Stage material · SL-01/);
+ assert.deepEqual(await pose(),initial.pose);
+ await hit('#cancel');await steady(initial.pose,'dismiss cart staging');
+ await page.mouse.click(x,y);
+ assert.deepEqual(await pose(),initial.pose);
+ await hit('#seeFeeder');
+ const feeder=await pose();
+ assert.equal(feeder.fixture.type,'dock');assert.equal(feeder.fixture.id,plan.bays[0].id);
+ assert.notDeepEqual(feeder.target,initial.pose.target);
+ await hit('#watchClose');
+ console.log('PASS cart selection stays in place until View bar feeder');
  // A live robot cell, the gate interlock, reset hold and restart.
  await hit('#cells');await hit('#cellDetail');
  await check('production');

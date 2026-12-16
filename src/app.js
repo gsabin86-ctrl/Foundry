@@ -25,7 +25,7 @@ import {View} from './view.js';
 import {utilityPlan,airX,airZ} from './utility-layout.mjs';
 import {sizes,defaults,machineSize,envelopeLabel} from './sizes.mjs';
 import {taskRoster,onePerson} from './task-catalog.mjs';
-import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,canInsert,initial,report,unit,tag,air,fmt,packages,readPlan,rnd,utilityReport} from './shop.mjs';
+import {removeBay,catalog,ft,pitch,raw,out,mx,center,where,canInsert,initial,report,unit,tag,air,fmt,packages,withCompressor,readPlan,rnd,utilityReport} from './shop.mjs';
 
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -34,6 +34,7 @@ all('[data-i]').forEach(i=>i.outerHTML=icon(i.dataset.i));
 const click=(id,fn)=>$(id).onclick=fn;
 const clone=structuredClone;
 
+if(location.protocol==='file:')$('database').href='https://cnctoolbase.com/database/';
 const night=()=>document.documentElement.dataset.theme==='dark';
 function themeButton(){
  const btn=$('appearance'),label=night()?'Switch to light mode':'Switch to dark mode';
@@ -119,7 +120,7 @@ function stats(){
  $('airCard').className=state(r);
  $('airCard').innerHTML=`<div class="row">${icon('Wind')}Compressed air ${icon('ChevronRight')}</div>
  <div class="flowfig"><strong>${fmt(r.load)}</strong> / ${fmt(plan.supply)} SCFM<span class="percent">${plan.supply?Math.round(r.ratio*100)+'%':'Offline'}</span></div>${meter(r)}`;
- $('airCard').title='Edit compressor · '+plan.hp+' HP at 100 psi';
+ $('airCard').title='Choose compressor · '+plan.hp+' HP at 100 psi';
  $('trimOne').hidden=r.slots<=plan.bays.length;
  $('floor').innerHTML=`<span class="swatch">${icon('Scaling')}</span><span>${fmt(r.area)} ft² shop<span class="sub">${plan.width} × ${plan.depth} ft · ${isCareer(plan)?'Fixed · Move shop':plan.grow?'Auto-size':'Fixed size'}</span></span>${icon('Settings2')}`;
  const tracked=plan.utilities.map(u=>utilityReport(plan,u));
@@ -217,11 +218,9 @@ function select(id){
  if(id==='removeBay'){clearBays();return}
  if(id==='air'){supply();return}
  if(typeof id==='string'){
-   if(id.startsWith('feeder:')){
-     document.body.classList.remove('drawer');endTour();select(null);
-     if(view.walk)mode(false);
-     watchBlanks(view,+id.slice(7),'mill',desk.panel)
-   }
+   // A cart click opens its order in place. View bar feeder is the
+   // explicit close-up action inside the staging panel.
+   if(id.startsWith('feeder:'))desk.panel('stock',+id.slice(7));
    else if(id.startsWith('tools:'))desk.panel('crib',+id.slice(6));
    else if(id.startsWith('crib:'))desk.panel('crib',view.toolShot?.id??selected,+id.slice(5));
    else if(id.startsWith('material:'))desk.panel('material',+id.slice(9));
@@ -244,27 +243,51 @@ function pop(title,html,ok,save){
  costsUI(plan,modal);modal.showModal()
 }
 function supply(){
- const list=packages.map(([hp,f],i)=>`<option value="${i}" ${hp===plan.hp&&f===plan.supply?'selected':''}>${hp} HP · ${f} SCFM</option>`).join('');
+ const current=report(plan);
+ const installed=packages.findIndex(([hp,flow,amps])=>hp===plan.hp&&flow===plan.supply&&amps===plan.shop.airAmps);
+ const label=([hp,flow])=>fmt(hp)+' HP · '+fmt(flow)+' SCFM';
+ const list=packages.map((unit,i)=>{
+   const hint=i===installed?' · Installed':current.left<0&&current.fit===unit?' · Recommended':'';
+   return `<option value="${i}">${label(unit)}${hint}</option>`
+ }).join('');
+ // Keep non-catalog units from older saves until the player replaces them.
+ const legacy=installed<0?`<option value="-1">${label([plan.hp,plan.supply])} · Saved unit</option>`:'';
  const details=plan.bays.map(m=>`<div class="between"><span>${tag(m)} · ${catalog[m.kind].title}</span><strong>${fmt(air(m))} SCFM</strong></div>`).join('');
- pop('Compressed air',`<p>Compare all cells running at once with compressor delivery at 100 psi. Choose a sample package or enter your own ratings.</p>
- <button class="lightBtn" type="button" id="airTrace">${icon('Focus')} Trace compressor and air lines</button>
- <label for="preset">Compressor package</label><select id="preset"><option value="-1">Custom ratings</option>${list}</select>
- <div class="pair">${num('hp','Motor HP',plan.hp,2000)}${num('supply','Rated SCFM at 100 psi',plan.supply,9999)}</div>
- ${num('other','Other demand and reserve (SCFM)',plan.other,9999)}
- <div id="prediction" aria-live="polite"></div>
- <details><summary>Air demand by machine</summary><div class="summary">${details||'No machines yet.'}<hr><div class="between"><b>All cells</b><b>${fmt(report(plan).cells)} SCFM</b></div></div></details>
- <p>HP and airflow are independent inputs. The sample pairs are illustrative. Use verified machine and compressor ratings on the same flow and pressure basis for your shop.</p>`,'Apply ratings',()=>{
-  change({...plan,hp:+$('hp').value,supply:+$('supply').value,other:+$('other').value},selected)
+ const choice=()=>withCompressor(plan,+$('preset').value);
+ pop('Compressed air',`<p>Choose a compressor that can supply all running cells at 100 psi.</p>
+ <label for="preset">Compressor</label><select id="preset">${legacy}${list}</select>
+ <div class="airRatings">
+   <div><label for="hp">Motor</label><output id="hp"></output> HP</div>
+   <div><label for="supply">Delivery</label><output id="supply"></output> SCFM</div>
+   <div><label for="airDraw">Three-phase</label><output id="airDraw"></output> A</div>
+ </div>
+ <div class="summary" id="prediction" aria-live="polite"></div>
+ <details><summary>Air demand by machine</summary><div class="summary">${details||'No machines yet.'}<hr>
+   <div class="between"><span>All cells</span><strong>${fmt(current.cells)} SCFM</strong></div>
+   <div class="between"><span>Other demand and reserve</span><strong><output id="other">${fmt(plan.other)}</output> SCFM</strong></div>
+ </div></details>
+ <button class="lightBtn" type="button" id="airTrace">${icon('Focus')} Trace compressor and air lines</button>`,'Apply compressor',()=>{
+   if(+$('preset').value===installed)return true;
+   return change(choice(),selected)
  });
  const render=()=>{
-   const r=report({...plan,supply:+$('supply').value,other:+$('other').value});
+   const next=choice(),r=report(next),same=+$('preset').value===installed;
+   $('hp').value=fmt(next.hp);$('supply').value=fmt(next.supply);$('airDraw').value=fmt(next.shop.airAmps);
+   $('budgetNotice').hidden=true;
+   const [,load,limit]=capacity(next).power[0];
+   const cost=!same&&isCareer(plan)?bookChange(plan,{...next,shop:{...next.shop}}).cost:0;
+   const match=r.left>=0?'':r.fit?`<button type="button" class="subtle" id="match">Select ${label(r.fit)} ${icon('ArrowRight')}</button>`:
+     '<p>No listed compressor covers this load. Reduce air demand in the shop.</p>';
    $('prediction').className='summary '+state(r);
-   $('prediction').innerHTML=`<div class="between"><b>Air demand</b><b>${fmt(r.load)} / ${fmt(+$('supply').value)} SCFM</b></div>${meter(r)}${r.left<0&&r.fit?`<button type="button" class="subtle" id="match">Try ${r.fit[0]} HP · ${r.fit[1]} SCFM example ${icon('ArrowRight')}</button>`:r.left<0?'<p>Enter a custom rating to cover this load.</p>':''}`;
-   if($('match'))click('match',()=>{$('preset').value=packages.indexOf(r.fit);$('preset').onchange()})
+   $('prediction').innerHTML=`<div class="between"><b>Air demand</b><b>${fmt(r.load)} / ${fmt(next.supply)} SCFM</b></div>
+    ${meter(r)}${match}
+    <div class="between airPower"><span>Shop three-phase load</span><b>${fmt(load)} / ${fmt(limit)} A</b></div>
+    ${load>limit?`<div class="loadWarning">Short by ${fmt(load-limit)} A. Open Power to review the upgrade.</div>`:''}
+    ${cost?`<div class="between"><span>${cost>0?'Upgrade cost':'Trade-in credit'}</span><b>${money(Math.abs(cost))}</b></div>`:''}`;
+   if($('match'))click('match',()=>{$('preset').value=packages.indexOf(r.fit);render()})
  };
  click('airTrace',()=>traceUtilities('air',{x:airX,y:2.21,z:-view.D/2+airZ}));
- $('preset').onchange=()=>{const pair=packages[+$('preset').value];if(pair){$('hp').value=pair[0];$('supply').value=pair[1]}render()};
- for(const id of ['hp','supply','other'])$(id).oninput=()=>{if(id!=='other')$('preset').value=-1;render()};
+ $('preset').value=installed;$('preset').onchange=render;
  render()
 }
 function utility(index){
@@ -578,8 +601,8 @@ function help(){
  <h3>Personnel</h3><p>Select a name and check any combination of shop and cell tasks. Give one person all tasks to cover new cells automatically. Under Shift options you can start a one-person shift or reset time records. Compare work, walking and idle time with waits at each task. Staff &amp; costs sets the schedule. For an older layout, save the team once to start tracking task time.</p>
  <h3>Present the shop</h3><p>Use the sidebar button or Ctrl+B to fold the library away. Cinema tours the live shop. Select a machine first to follow its line. Press H or use the eye button in Build, Walk or Cinema to hide all controls. Click the scene or press H or Esc to bring them back.</p>
  <h3>Explore the floor</h3><p>Drag to orbit. On touchscreens, drag with two fingers to pan and pinch to zoom. Tap Pan by the zoom controls to pan with one finger. Tap it again to orbit. With a mouse, right-drag or Shift-drag to pan and scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>
- <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Select Utilities above the floor to show power and air lines. Choose one color to isolate it, or open Drops to locate a connection. Power compares three independent budgets. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
- <h3>Project</h3><p><a href="https://cnctoolbase.com/">CNC Toolbase</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
+ <p>Under Shop utilities, add your own capacity checks. Each system tracks total demand by machine type. One forklift handles material, scrap and customer pickups. Choose Follow forklift to ride along or Chip yard to request a collection. Select a cell and open Chips to request a pickup or fit a local briquetting press. Chip yard tracks alloy bins, recovered liquid and super sacks. Select Utilities above the floor to show power and air lines. Choose one color to isolate it, or open Drops to locate a connection. Compressed air lists complete compressors by their delivered SCFM at 100 psi. Selecting a unit also changes its electrical load. If a service is short, Power suggests the new total and quotes the upgrade before you apply it. Staff & costs controls shifts, truck type and restroom ratios. Click the day clock to advance production.</p>
+ <h3>Project</h3><p><a href="https://cnctoolbase.com/database/" target="_blank" rel="noopener noreferrer">CNC tool database</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
  <h3>Planning assumptions</h3><p>This is a creative layout study. Movement illustrates routes. The order ledger assumes deterministic cycles, scheduled hours and first-check defects. Animations are representative. When a hopper or sack is away, the conveyor pauses. Chips collect inside the machine until the empty container arrives. Power and air warnings leave production running. This is a game scenario, unsuitable for sizing services or installing equipment. Clearances, handling accessories and compressor packages are examples. Air totals assume simultaneous demand with no hidden reserve.</p>
  <details><summary>Initial air data and model references</summary>
  <p>Base air inputs of 4 SCFM at 100 psi use the <a href="https://www.haascnc.com/nl/owners/pre-install-guide/mills-pre-install/VF-2.html" target="_blank" rel="noreferrer">Haas VF-2</a>, <a href="https://legacy-aem.haascnc.com/owners/pre-install-guide/Pre-install-Guide-Template-Lathe/ST-20.html" target="_blank" rel="noreferrer">ST-20</a> and <a href="https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html" target="_blank" rel="noreferrer">UMC-500</a> as examples. Swiss base air is assumed at 6 SCFM. Automation adds 1 SCFM and each post-processing station adds 2 SCFM unless edited. Enclosures are stylized and generic.</p></details>`,'Got it')

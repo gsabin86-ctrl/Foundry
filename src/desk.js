@@ -39,7 +39,7 @@ import {robotCell,millRail,barRobot,extraKit,guardHold,pendingBag} from './handl
 import {logistics} from './logistics.js';
 import {driveOK,switchLot,onShift,sourceOf,staffed} from './materials.mjs';
 import {callDue,roomFor,tagged,changeover,sealBag,conveyorPaused,bagTotal,yardBalance} from './handling.mjs';
-import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishReady,baseCell,getJob,jobs,freshJob,quote,work,hours,money,active,advance,round} from './ops.mjs';
+import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishReady,baseCell,getJob,jobs,freshJob,quote,serviceRecommendation,work,hours,money,active,advance,round} from './ops.mjs';
 import {catalog,installed,tag,fmt,air,report,center,ft} from './shop.mjs';
 const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
 const field=id=>+$(id).value;
@@ -630,15 +630,35 @@ export function controls(ctx){
   const resources=rows=>rows.map(([label,load,max,unit])=>`<div class="${load>max?'problem':''}">${title(label,fmt(load)+' / '+fmt(max)+' '+unit)}${bar(load,max)}${load>max?'<b>Short by '+fmt(load-max)+' '+unit+'</b>':''}</div>`).join('');
   if(type==='power'){
     const crib=cribLoad(p);
-   const keys=['phase3','phase1','drops','base3','base1','airAmps'];
+    const loads=['base3','base1'],keys=['phase3','phase1','drops',...loads];
+    let recommended=serviceRecommendation(r.power);
+    const advice=()=>{
+      const box=$('powerAdvice');
+      box.hidden=!recommended.needs.length;
+      box.innerHTML='<strong>Electrician’s recommendation</strong>'+recommended.needs.map(({label,short,unit,installed,target,add})=>{
+        const amount=n=>fmt(n)+' '+(unit==='drops'&&n===1?'drop':unit);
+        return itm(label+'<br><span class="problem">Short by '+amount(short)+'</span>',fmt(installed)+' → '+amount(target)+' (+'+fmt(add)+')')
+      }).join('')
+    };
     stagePanel('Electrical service',()=>from(keys),
-     `<button type="button" class="lightBtn" id="viewService">${icon('Focus')} View wall panel and utility lines</button>
-     <p>Cells, inline stations and the compressor all count toward the totals. Open Utilities → Drops to trace each connection.</p>
-     ${pair(numField('phase3','Three-phase service (A)',s.phase3)+numField('phase1','Single-phase service (A)',s.phase1)+ints('drops','Single-phase drops',s.drops,500)+numField('airAmps','Compressor, 3-phase (A)',s.airAmps)+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
+     `<div class="summary" id="powerAdvice" aria-live="polite"></div>
+     ${pair(numField('phase3','Three-phase service (A)',recommended.targets.phase3)+numField('phase1','Single-phase service (A)',recommended.targets.phase1)+ints('drops','Single-phase drops',recommended.targets.drops,500)+
+       `<div><label for="airAmps">Compressor · 3-phase</label><output id="airAmps">${fmt(p.hp)} HP · ${fmt(s.airAmps)} A</output></div>`+numField('base3','Other 3-phase (A)',s.base3)+numField('base1','Other 1-phase (A)',s.base1))}
+     <button type="button" class="lightBtn" id="viewService">${icon('Focus')} View wall panel and utility lines</button>
      <details><summary>Loads by machine and station</summary>${crib.drops?itm('Tool vending',crib.amps+' A · 1φ · '+crib.drops+' drop'+(crib.drops>1?'s':'')):''}${itm('QC room · climate control',lab.amps+' A · 3φ')}${p.bays.some(m=>!m.outside)||sumLots(s.shipping,'check')?itm('Final QC · comparator & CMM','8 A · 1φ · 2 drops'):''}${s.line.saw?itm('CNC bandsaw',s.line.sawAmps+' A · 3φ'):''}${p.bays.map(m=>`<div class="bill">${itm(tag(m),m.amps+' A · '+m.phase+'φ')}${extraKit(m)?itm(extraKit(m).name,extraKit(m).amps+' A · 3φ'):''}${m.highPressure?itm('Coolant pump',pressureKit.amps+' A · 3φ'):''}${robotPacking(m)?itm('Packing robot',packRobotAmps+' A · 3φ'):''}${m.press?itm('Briquetting press',m.pressAmps+' A · 3φ'):''}${m.route.map(k=>itm(steps[k].name,steps[k].amps+' A · '+(steps[k].one?1:3)+'φ')).join('')}</div>`).join('')}</details>
-     <p>Increasing service books an electrician in the simulation. The sample rates are $65 per added three-phase amp, $34 per added single-phase amp and $325 per new drop. These settings are illustrative planning inputs.</p>`,
-     q=>resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
+     <p>For this simulation, the electrician charges $65 per added three-phase amp, $34 per single-phase amp and $325 per new drop. Apply to book the work.</p>`,
+     q=>'<strong>Demand / proposed service</strong>'+resources(capacity({...p,shop:q}).power)+title('Electrician quote',money(quote(s,q)))+title('Previously booked',money(s.upgrade)),
      q=>{const v=quote(s,q);q.upgrade+=v;if(!apply(q))return false;if(v)toast('Service expanded · '+money(v)+' added to project cost')},'Apply service & book upgrades');
+    advice();
+    // Update the proposed service before the form computes the live
+    // quote. Leave any manually chosen service targets alone.
+    for(const load of loads)$(load).oninput=()=>{
+      const next=serviceRecommendation(capacity({...p,shop:from(loads)}).power);
+      for(const [key,target] of Object.entries(next.targets)){
+        if($(key).valueAsNumber===recommended.targets[key])$(key).value=target
+      }
+      recommended=next;advice()
+    };
     click('viewService',()=>ctx.utilities())
   }else if(type==='fluid'){
    return coolant(ctx,{title,bar,opt,numField,ints,pair,check},chosen)

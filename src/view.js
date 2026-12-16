@@ -118,7 +118,7 @@ export class View{
   this.layers={flow:true,chips:true,access:false,air:false};this.time=1;this.speed=1;this.yaw=.267;this.angle=.682;this.target=new V((13.568-outer)/2,.48,0);this.scale=1;
   this.look=.05;this.dip=-.117;this.held={};this.armPhases=new Map();this.sim=[];this.ray=new T.Raycaster();
   this.clock=null;this.walk=false;this.touchPan=false;
-  const touches=new Map();
+  const touches=new Map(),tapRadius=5;
   let pair=null;
   // Measure both contacts from a fixed starting pose. Pointer events arrive
   // one finger at a time, including when both fingers move in parallel.
@@ -187,7 +187,11 @@ export class View{
     }
     if(d.id!==e.pointerId||d.study!==this.study)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
-    d.x=e.clientX;d.y=e.clientY;d.dist+=Math.hypot(dx,dy);
+    const distance=Math.hypot(dx,dy);
+    // Keep the original press point until a Build drag actually begins.
+    // A slightly unsteady tap must not both move the view and select a bay.
+    if(!this.study&&!this.walk&&!d.dist&&distance<=tapRadius)return;
+    d.x=e.clientX;d.y=e.clientY;d.dist+=distance;
     if(this.study){
       const v=this.study;
       if(d.pan){
@@ -204,11 +208,11 @@ export class View{
       this.target.x-=k*(dx*Math.cos(a)+dy*Math.sin(a)/Math.sin(this.angle));
       this.target.z+=k*(dx*Math.sin(a)-dy*Math.cos(a)/Math.sin(this.angle));
       this.confine()
-    }else if(d.dist>=4){this.yaw-=dx*.006;this.angle=clamp(this.angle+dy*.005,.207,1.569)}
+    }else{this.yaw-=dx*.006;this.angle=clamp(this.angle+dy*.005,.207,1.569)}
   });
   this.canvas.addEventListener('pointerup',e=>{
    const d=this.drag;release(e);
-   if(this.cinema||this.study||!d||d.study||d.id!==e.pointerId||d.dist>5||(d.pan&&e.pointerType!=='touch'))return;
+   if(this.cinema||this.study||!d||d.study||d.id!==e.pointerId||d.dist>tapRadius||(d.pan&&e.pointerType!=='touch'))return;
    if(this.walk){
      const engine=this.nearHead();
      if(engine){
