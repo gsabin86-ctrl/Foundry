@@ -320,7 +320,7 @@ export function stations(p,scene,add,moving,wall,flag){
      const stop=trip?1-ease(near?worker.travel-worker.walk:worker.walk,0,.56):0;
      // Step onto the cab sill or ease down into the packaging chair
      // before handing off to the seated employee at that post.
-     const cab=end==='driver'?stop:0,chair=end.startsWith('pack:')?stop:0;
+     const cab=end==='driver'?stop:0,chair=end.startsWith('pack:')||end.startsWith('office:')?stop:0;
      const service=!trip&&s.personnel.service?.[post]||0;
      const reach=ease(service,0,1.1);
      o.position.set(a.x,.217*cab,a.z);o.rotation.y=a.yaw;

@@ -5,6 +5,7 @@ import {tag} from './shop.mjs';
 import {drawing} from './workpieces.mjs';
 import {stockPath,roundStock,receivingInset,vendorDeck} from './drive.mjs';
 import {makeDock} from './dock.js';
+import {front,rear,truckLane} from './apron.mjs';
 import * as T from 'three';
 import {Parts} from './models.js';
 import {metals} from './ops.mjs';
@@ -95,11 +96,10 @@ function semi(){
 }
 function carrierLane(edge,d,sign){
  const b=new Parts();
- b.at(edge+truckX,d+(sign===1?16.88:-14.88));
- b.box(0,-.142,sign*20,3.79,.308,40,0x586d7f);
+ b.at(edge+truckX,d+(sign===1?front:rear));
+ b.box(0,-.19,sign*20,truckLane,.35,40,0x525a5f);
  for(const side of [-1,1]){
-   b.box(1.771*side,.026,sign*20,.081,.025,40,white);
-   b.box(1.859*side,-.11,sign*20,.068,.26,40,nav)
+   b.box(1.77*side,-.016,sign*20,.098,.022,40,0xd4d1c9)
  }
  return motor(b.done())
 }
@@ -186,31 +186,23 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  const f=p.shop.freight,e=-p.width*.1524,d=doorZ(p);
  const base=new Parts(),root=scene.yard;
  base.at(e,d);
- base.box(-18.493,.002,1,3.79,.027,31.8,0x586d7f);
- for(const x of [-20.264,-16.691]){
-  base.box(x,.026,1,.081,.025,31.6,white);
-  for(let i=0;i<27;i++)base.box(x+(x<-18?.233:-.233),.029,-14.27+i*1.151,.339,.021,.112,amber,0,.346)
- }
- for(let i=0;i<16;i++)base.box(-13.86,.006,-12.45+1.872*i,.08,.018,.891,white);
  const pads=[];
  for(let i=0;i<4;i++){
   if(!containers[i])continue;
   const z=binZ(i,f.binSlots),pad=new Parts();pad.at(e,d);
-  pad.box(-binOffset,.008,z,2.966,.019,2.749,0x687d8f);
+  pad.box(-binOffset,-.002,z,2.966,.039,2.749,0x636e74);
   for(const a of [-1,1])pad.box(-binOffset,.023,z+a*1.307,2.991,.028,.093,metals[i].color);
-  for(let k=0;k<5;k++)pad.box(-5.117-k*.454,.013,z,.251,.034,.067,metals[i].color);
   pad.sign(metals[i].short,-11.343,.034,z,1.867,.487,'white',metals[i].color,pi/2,true);
   pickBox(pad.root,'reclaim','Scrap bay · '+metals[i].short,e-binOffset,.014,d+z,2.966,.028,2.749);
   pads[i]=pad.done();root.add(pads[i])
  }
- base.sign('FLATBED EXCHANGE',truckX,.035,-1,10.482,1.037,'#d3e0e9','#3c5266',pi/2,true);
  const spots=sackYard(p)?f.pads:0;
  for(let i=0;i<spots;i++){
   const z=stackZ(i);
-  base.box(-binOffset,.014,z,1.747,.036,1.462,0x53697d);
+  base.box(-binOffset,.004,z,1.747,.056,1.462,0x59646a);
   for(const t of [-1,1]){
     base.box(-binOffset,.045,z+t*.709,1.808,.024,.059,amber);
-    base.box(-binOffset+t*.871,.045,z,.066,.024,1.496,amber)
+    base.box(-binOffset+t*.871,.045,z,.066,.024,1.359,amber)
   }
   base.sign('S'+(i+1),-8.071,.048,z,.69,.469,'#ffdb79','#263a51',pi/2,true);
   wall(e-binOffset,d+z,1.122,1.11,3.43);
@@ -218,8 +210,8 @@ export function deck(p,scene,add,moving,wall,containers,piles){
  }
  if(spots){
    const z=(stackZ(0)+stackZ(spots-1))/2;
-   base.sign('SUPER SACKS',-6.878,.024,z,Math.min(4.546,spots*1.62),spots>1?.64:.32,'white','#344e64',pi/2,true);
-   base.sign('3 HIGH MAX',-6.28,.024,z,Math.min(3.08,spots*1.62),spots>1?.49:.32,'white','#455e70',pi/2,true)
+   base.sign('SUPER SACKS',-6.878,.024,z,Math.min(3.233,spots*1.62),spots>1?.544:.32,'#f6f4e8','#384950',pi/2,true);
+   base.sign('3 HIGH MAX',-6.394,.024,z,Math.min(3.233,spots*1.62),spots>1?.373:.32,'#f6f4e8','#46565d',pi/2,true)
  }
  root.add(base.done());
  const {rig,route}=semi(),dock=makeDock(p,add,wall);
@@ -261,7 +253,8 @@ export function deck(p,scene,add,moving,wall,containers,piles){
   for(const a of pool)for(const o of a)o.visible=false;
   const r=f.rig,path=r?schedule(r):null,pos=r?path.at(r.time):road;
   scene.haulerPose=r?{...pos,x:e+pos.x,z:d+pos.z}:null;
-  rig.visible=entrance.visible=exit.visible=!!r;
+  rig.visible=!!r;
+  entrance.visible=exit.visible=false;
   const h=p.shop.line.haul,vendor=h?.source==='inbound',machine=vendor&&p.bays.find(m=>m.id===h.id);
   incoming.forEach((o,i)=>o.visible=!!machine&&!h.picked&&i===(roundStock(machine)?0:machine.stock.method==='saw'?1:2));
   if(round.visible)round.update(machine,h.qty);
@@ -272,7 +265,9 @@ export function deck(p,scene,add,moving,wall,containers,piles){
     if(machine&&!h.picked)targetStock(machine,h);
     const v=stockPath(p,h).at(h.time);
     rig.visible=v.truckZ>-26.9;
-    local(rig,vendorDeck.loadX-vendorDeck.offset,0,-receivingInset-vendorDeck.loadZ+v.truckZ);
+    const x=vendorDeck.loadX-vendorDeck.offset;
+    local(rig,x,0,-receivingInset-vendorDeck.loadZ+v.truckZ);
+    exit.visible=rig.visible;exit.position.x=x-truckX;
     for(const tie of [...straps,...orderTies,...bagTies])tie.visible=false
   }
   if(r){
@@ -280,6 +275,7 @@ export function deck(p,scene,add,moving,wall,containers,piles){
     const x=r.kind==='customer'?-2*e+shippingX:truckX;
     local(rig,x,0,pos.truckZ);exit.position.x=entrance.position.x=x-truckX;
     const inbound=r.time<path.entry,depart=r.time>=path.departure;
+    entrance.visible=inbound;exit.visible=depart;
     straps.forEach((band,i)=>band.visible=(inbound&&i>0&&i<=r.grades.length&&!r.returns.includes(r.grades[i-1]))||(depart&&i<r.grades.length));
     orderTies.forEach((tie,i)=>{
       tie.visible=depart&&i<r.pallets.length;

@@ -8,6 +8,13 @@
 #crewTotal>div:last-child{border:0}
 #crewTotal b{font-size:18px;font-variant-numeric:tabular-nums}
 #crewTotal .needsCrew,#roster .openPost small,#crewNotice{color:var(--warm)}
+#roster.personCard #officeLoad{display:none}
+#officeLoad{margin-top:10px;font-size:12px}
+#officeLoad summary{cursor:pointer;color:var(--blue);font-weight:600;line-height:1.5}
+#officeLoad.needsCrew summary{color:var(--warm)}
+#officeRows{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;font-variant-numeric:tabular-nums;padding:9px 0}
+#officeRows :nth-child(3n),#officeRows :nth-child(3n-1){text-align:right}
+#officeRows small{display:block;overflow-wrap:anywhere}
 #roster small,#roster p{font-size:12px}
 .rosterGrid{display:grid;grid-template-columns:32% minmax(0,1fr);margin:17px 0;gap:19px}
 .rosterRail{border-right:1px solid var(--bd);padding-right:15px;min-width:0}

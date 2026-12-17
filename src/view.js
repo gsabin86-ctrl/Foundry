@@ -45,7 +45,9 @@ import {blankCartPosition} from './mill-dock.js';
 import {palletLayout} from './transfer.mjs';
 import {routePlan} from './process-route.mjs';
 import {robotCell,handLoading,millTender,swissRobot} from './handling.mjs';
-import {stageX,outer,waste,routeLine,vendor} from './routes.js';
+import {detailPass} from './detail.js';
+import {apronBounds} from './apron.mjs';
+import {stageX,waste,routeLine,vendor} from './routes.js';
 import {services,airX,airZ,drums} from './amenities.js';
 import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
@@ -99,7 +101,7 @@ export class View{
  constructor(el,onSelect,onDrop,leave,feedback){
   this.el=el;this.onSelect=onSelect;this.onDrop=onDrop;this.feedback=feedback;
   this.scene=new T.Scene();this.buildCamera=new T.OrthographicCamera(-1,1,1,-1,.1,470);
-  this.player=new T.PerspectiveCamera(68,1,.048,310);
+  this.player=new T.PerspectiveCamera(68,1,.105,310);
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));this.renderer.outputColorSpace=T.SRGBColorSpace;
   this.renderer.toneMapping=T.NeutralToneMapping;this.renderer.toneMappingExposure=1.075;
@@ -117,7 +119,7 @@ export class View{
   sun.shadow.bias=-.00038;sun.shadow.normalBias=.025;
   this.scene.add(sun);
   const fill=this.fill=new T.DirectionalLight(0xb4d8ff,.76);fill.position.set(6,4,-7);this.scene.add(fill);
-  this.layers={flow:true,chips:true,access:false,air:false};this.time=1;this.speed=1;this.yaw=.267;this.angle=.682;this.target=new V((13.568-outer)/2,.48,0);this.scale=1;
+  this.layers={flow:false,chips:true,access:false,air:false};this.time=1;this.speed=1;this.yaw=.267;this.angle=.682;this.target=new V(0,.48,0);this.scale=1;
   this.look=.05;this.dip=-.117;this.held={};this.armPhases=new Map();this.sim=[];this.ray=new T.Raycaster();
   this.clock=null;this.walk=false;this.touchPan=false;
   const touches=new Map(),tapRadius=5;
@@ -272,14 +274,13 @@ export class View{
   this.player.aspect=this.width/this.height;this.player.updateProjectionMatrix()
  }
  confine(){
-  this.target.x=clamp(this.target.x,-this.W/2-outer,this.W/2+13.568);
-  // Keep the exterior service entrance in frame while zooming or
-  // restoring a view on the north cross aisle.
-  this.target.z=clamp(this.target.z,-this.D/2-6.5,this.D/2)
+  const a=this.site;
+  this.target.x=clamp(this.target.x,a.west,a.east);
+  this.target.z=clamp(this.target.z,a.north,a.south)
  }
  fit(top=false){
   closeBlanks(this);closeTools(this);
-  this.trayFollow=null;this.rounds=false;this.following=false;this.target.set((13.568-outer)/2,.5,this.D<27?6.734-this.D/2+1.1:0);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
+  this.trayFollow=null;this.rounds=false;this.following=false;this.target.set(0,.5,(this.site.north+this.site.south)/2);this.yaw=top?0:this.width/this.height<.78&&this.D<this.W+20?1.419:.308;this.angle=top?1.569:.792;this.scale=1
  }
  zoom(k,x,y,start=this){
    this.trayFollow=null;this.rounds=false;this.following=false;
@@ -295,7 +296,7 @@ export class View{
  }
  floorSpan(){
   const s=Math.abs(Math.sin(this.yaw)),co=Math.abs(Math.cos(this.yaw));
-  const bound=Math.max(this.D,32.4),width=this.W+outer+13.568;
+  const a=this.site,bound=a.south-a.north,width=a.east-a.west;
   const w=co*width+s*bound,d=(bound*co+width*s)*Math.sin(this.angle)+4*Math.cos(this.angle);
   return Math.max(w*1.057,d*this.width/this.height/Math.max(.52,1-145/this.height))/this.scale
  }
@@ -308,7 +309,12 @@ export class View{
   this.span=this.floorSpan();
   // A close view from the infeed side looks through the north wall.
   // Cut away foreground structure at the edge of the station.
-  c.near=.1;this.taskLight.intensity=0;
+  // Reserve depth for the site and arriving trucks, keeping tiny layers
+  // of detail apart. The explicit close-ups below can cut further in.
+  // Use a stable span throughout a pan, including at the edges of the site.
+  const range=Math.hypot(this.site.east-this.site.west,this.site.south-this.site.north+24);
+  const reach=range*Math.cos(this.angle)+16;
+  c.near=Math.max(.1,188-reach);c.far=188+reach;this.taskLight.intensity=0;
   // Keep the chip yard and its door out of the close-up along the rack.
   if(this.plan&&!this.following&&this.scale>1.4){
     const panel=servicePanel(this.plan);
@@ -421,7 +427,6 @@ export class View{
    this.frameArea(drop.x,Math.max(2.59,drop.y+.5),drop.z,Math.max(6.84,5.91*this.width/this.height),.518,-.69)
  }
  setLayers(layers){
-  if(!layers.flow)this.trayFollow=null;
   this.layers=layers;this.yard.visible=true;this.surface();this.syncPipes();
   this.delta=0;this.shifts.forEach(o=>o.visible=layers.flow);this.sim.forEach(f=>f(this.time));
   this.renderer.shadowMap.needsUpdate=true
@@ -455,6 +460,7 @@ export class View{
    const span=resized&&this.floorSpan();
    if(resized)this.target.z+=(this.D-D)/2;
    this.W=W;this.D=D;
+   this.site=apronBounds(p);this.site.south=Math.max(this.site.south,D/2);
    if(fit)this.fit();
    if(resized){this.scale*=this.floorSpan()/span;this.confine()}
    this.sun.position.set(-D*.53,D*1.36,D*.72);
@@ -598,6 +604,7 @@ export class View{
    this.pins=[['chipdoor',-W/2,3.415,back+4.67],['inbound',-W/2+.631,4.13,back+.16],['outbound',W/2-.317,4.12,back],['vendor',W/2-.481,3.47,back+vendor+1.294]];
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
    this.targets=shopTargets(this.world,this.hits);
+   this.scene.onBeforeRender=detailPass(this.world);
    this.lighting.update(true)
  }
  trackPose(dt,x,y,z,width,angle,yaw){
@@ -676,7 +683,7 @@ export class View{
  }
  followTray(dt){
    const f=this.trayFollow,s=this.samples[f.id],m=this.plan.bays.find(v=>v.id===f.id);
-   if(!s||!m?.tray||this.walk||this.following||!this.layers.flow){this.trayFollow=null;return}
+   if(!s||!m?.tray||this.walk||this.following){this.trayFollow=null;return}
    const cutoff=pieceRoute(m)?m.tray.picks[0]:null;
    f.n??=cutoff?.n??m.tray.loads[0]?.n??null;
    if(f.n==null){if(m.done===m.target)this.trayFollow=null;return}
@@ -767,7 +774,7 @@ export class View{
   const g=dt*(k.ShiftLeft||k.ShiftRight?5.4:2.56)/Math.max(1,Math.hypot(a,b));
   const dx=g*(a*Math.cos(this.look)-b*Math.sin(this.look)),dz=-g*(a*Math.sin(this.look)+b*Math.cos(this.look));
   const d=-this.D/2+6.734,edge=-this.W/2;
-  const p=this.player.position,free=(x,z)=>((Math.abs(x)<this.W/2-.361&&Math.abs(z)<this.D/2-.399)||(x>-edge+.19&&x<-edge+13.22&&z-d>-14.425&&z-d<16.54)||(x>edge-15&&x<-edge+5&&z-d<-8.114&&z-d>-11.8)||(x<edge-1&&x>edge-10&&z-d<-7.891&&z-d>-10)||(x<=edge+.38&&x>=edge-.74&&Math.abs(z-d)<1.112)||(x<edge-.732&&x>edge-outer+.315&&z-d<17&&z-d>(x<edge-11.2?-14.71:-8.16)))&&this.doors.every(e=>!e.opening||this.doorClear(e,x,z))&&!this.walls.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
+  const p=this.player.position,free=(x,z)=>((Math.abs(x)<this.W/2-.361&&Math.abs(z)<this.D/2-.399)||(x>-edge+.19&&x<this.site.east-.35&&z-d>-14.425&&z-d<20.22)||(x>edge-15&&x<-edge+5&&z-d<-8.114&&z-d>-11.8)||(x<edge-1&&x>edge-10&&z-d<-7.891&&z-d>-10)||(x<=edge+.38&&x>=edge-.74&&Math.abs(z-d)<1.112)||(x<edge-.732&&x>this.site.west+.35&&z-d<20.22&&z-d>(x<edge-11.2?-14.71:-8.16)))&&this.doors.every(e=>!e.opening||this.doorClear(e,x,z))&&!this.walls.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
   if(free(p.x+dx,p.z))p.x+=dx;
   if(free(p.x,p.z+dz))p.z+=dz;
   this.feedback(p.x,p.z,this.look)

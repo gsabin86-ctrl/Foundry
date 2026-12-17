@@ -4,7 +4,9 @@ import {Parts,textPlane} from './models.js';
 import {pickBox} from './picking.js';
 import {capacity} from './ops.mjs';
 import {pitch,ft} from './shop.mjs';
-import {amenityShift} from './pack-layout.mjs';
+import {facilityLayout} from './facility-layout.mjs';
+import {departments,officeGlass,officeFurniture} from './office-furniture.js';
+import {roomFloor} from './room-floor.js';
 import {switchboard} from './utilities.js';
 export {airX,airZ} from './utility-layout.mjs';
 const ink=0x203455,white=0xf0f6fb,pipe=0x78899b,water=0x0a9ed5,green=0x11816b,yellow=0xf7b335;
@@ -12,43 +14,160 @@ function tap(b,x,y,z,c){
  b.tube(x,y,z,.042,.338,pipe);b.tube(x,y+.162,z+.079,.036,.191,pipe,'z');
  b.tube(x,y+.133,z+.166,.039,.08,pipe);b.box(x,y+.231,z,.106,.035,.052,c)
 }
-function rooms(b,p,wall,wc){
- const D=p.depth*ft,W=p.width*ft,X=W/2-1.611,z0=-D/2+9.131+amenityShift(p);
- for(let i=0;i<=wc;i++){
-   const z=z0+i*1.945;
-   b.at(X,z);b.box(0,.037,0,2.794,.068,1.93,0xc9dfe1);
-   b.box(0,1.142,-.932,2.75,2.294,.077,0xe1e8f0);
-   b.box(1.354,1.152,0,.107,2.294,1.907,white);
-   b.box(0,2.219,-.932,2.813,.208,.096,i?green:ink);
-   b.sign(i?'WC  '+i:'JANITOR',-.062,2.22,-.872,2.381,.235,'white',i?'#11816b':'#243750');
-   b.box(-1.312,.972,-.597,.116,1.928,.652,0xc6d5db);
-   b.box(-1.312,.972,.818,.117,1.928,.235,0xc6d5db);
-   b.box(-1.312,1.995,0,.134,.19,1.958,i?green:ink);
-   const id=i?'crew':'fluid',room=i?'Restroom '+i:'Janitor closet · Water supply';
-   wall(X,z-.927,2.856,.091,2.29,id,room);
-   wall(X+1.357,z,.135,1.913,2.29,id,room);
-   pickBox(b.root,id,room,X,.037,z,2.794,.068,1.93);
-   pickBox(b.root,id,room,X-1.312,1.995,z,.134,.19,1.958);
-   if(i===wc){b.box(0,.52,.95,2.782,1.02,.079,white);wall(X,z+.948,2.89,.105,1.03,id,room)}
-   if(!i){
-    b.soft(.549,.211,-.107,1.033,.293,1.048,white);
-    b.soft(.549,.361,-.107,.856,.039,.844,p.shop.water?water:pipe);
-    b.box(.549,.918,-.847,.077,1.378,.094,pipe);
-    tap(b,.549,1.294,-.757,p.shop.water?water:0xef4646);
-    b.box(-.476,.101,-.108,.452,.118,.254,pipe);
-    b.beam([-.476,.117,-.108],[-.787,1.888,-.723],.042,.044,yellow);
-    b.tube(.021,.303,.601,.435,.46,yellow);b.tube(.021,.538,.601,.366,.018,ink);
-    wall(X+.51,z-.119,1.143,1.176,.597,'fluid','Mop sink · Water supply')
-   }else{
-    b.soft(.643,.553,-.606,.659,.944,.368,white);
-    b.tube(.642,.289,-.024,.426,.434,white);b.soft(.642,.558,-.106,.631,.172,.69,white);
-    b.tube(.642,.65,-.077,.417,.034,0x87b3ca);
-    b.soft(-.547,.627,-.623,.665,.94,.475,green);b.box(-.547,1.115,-.623,.688,.098,.523,white);
-    b.tube(-.547,1.169,-.614,.346,.028,0x8ebcca);tap(b,-.547,1.225,-.823,water);
-    b.box(-.547,1.738,-.873,.629,.583,.048,0x95bfc8);
-    wall(X+.621,z-.395,.767,1.054,.969,id,room);wall(X-.547,z-.64,.673,.512,1.198,id,room)
+const frame=0x273e50,porcelain=0xf0f2ed,glaze=0xc8d9d9,chrome=0xa2b3bd;
+const uses={
+ janitor:['Janitor closet · Water supply','JANITOR',ink],
+ men:["Men's restroom",'MEN',0x217a86],
+ women:["Women's restroom",'WOMEN',0x217a86],
+ shared:['Shared restroom','WC',0x217a86]
+};
+
+// Local origin at the northwest corner of each room. A single partition
+// separates adjoining rooms; the south end is cut away for the shop view.
+function shell(b,wall,room,next,glazed){
+ const {x,z,w,d,key,type}=room,west=x-w/2,north=z-d/2;
+ const [name,title,accent]=key?departments[key]:uses[type];
+ const id=key||(type==='janitor'?'fluid':'crew');
+ const block=(cx,cz,width,depth,h)=>wall(west+cx,north+cz,width,depth,h,id,name);
+ const height=2.45;
+ b.at(west,north);
+ b.box(.055,.018,d/2,.112,.026,d-.021,pipe);
+ pickBox(b.root,id,name,x,.024,z,w,.036,d);
+ if(glazed){
+   officeGlass(b,w/2,.052,w-.246);
+   b.box(w/2,2.301,.052,w-.178,.294,.093,white)
+ }else{
+   b.box(w/2,1.244,.052,w-.186,2.406,.095,glaze);
+   b.box(w/2,2.251,.103,w-.181,.199,.032,accent);
+   b.box(w/2,.142,.109,w-.263,.196,.03,frame)
+ }
+ block(w/2,.052,w-.17,.095,height);
+ b.box(w-.053,1.244,d/2,.099,2.405,d-.006,white);
+ b.box(w-.11,.116,d/2,.03,.148,d-.028,frame);
+ b.box(w-.053,2.477,d/2,.118,.058,d-.004,frame);
+ b.box(w/2,2.477,.052,w-.128,.056,.111,frame);
+ block(w-.053,d/2,.099,d,height);
+ const tail=next?Math.max(0,w-next.w):w;
+ if(tail>.1){
+   b.box(tail/2,.502,d-.053,tail-.036,.925,.094,glaze);
+   b.box(tail/2,.988,d-.053,tail-.025,.051,.111,frame);
+   block(tail/2,d-.053,tail,.094,1.014)
+ }
+ // Clear aisle-facing doorway with separate lintel hit box. Windows run
+ // down the office frontage; washroom fronts are opaque for privacy.
+ const entry=key?room.door[1]-north:type==='men'?2.13:d/2;
+ const start=entry-.517,end=entry+.517;
+ for(const [a,c] of [[.007,start],[end,d-.007]]){
+   const span=c-a,mid=(a+c)/2;
+   if(key&&a<.01)officeGlass(b,.055,mid,span,-Math.PI/2);
+   else b.box(.055,1.107,mid,.098,2.133,span,glaze);
+   b.box(.048,.122,mid,.12,.152,span-.02,frame);
+   block(.055,mid,.098,span,2.17)
+ }
+ for(const at of [.043,start,end])b.box(.055,1.12,at,.123,2.168,.071,frame);
+ b.box(.055,2.285,d/2,.126,.323,d-.008,frame);
+ b.box(.055,2.477,d/2,.125,.059,d-.006,accent);
+ b.sign(title,-.022,2.281,d/2,Math.min(1.94,d-.19),.272,'white','#273e50',-Math.PI/2);
+ pickBox(b.root,id,name,west+.055,2.285,z,.126,.323,d);
+ return block
+}
+
+function janitor(b,waterOn,{w,d},block){
+ const x=w-.79;
+ b.soft(x,.211,.851,1.033,.293,1.048,white);
+ b.soft(x,.361,.851,.856,.039,.844,waterOn?water:pipe);
+ b.box(x,.918,.148,.077,1.378,.094,pipe);
+ tap(b,x,1.294,.213,waterOn?water:0xef4646);
+ b.box(.921,.101,.815,.452,.118,.254,pipe);
+ b.beam([.921,.117,.815],[.61,1.888,.216],.042,.044,yellow);
+ b.tube(1.354,.278,d-.29,.435,.46,yellow);b.tube(1.354,.517,d-.29,.366,.018,ink);
+ block(x,.85,1.066,1.079,.54)
+}
+
+function toilet(b,x){
+ b.soft(x,.631,.259,.461,.434,.234,porcelain);
+ b.fold(x,.859,.259,.477,.039,.246,white);
+ b.tube(x,.883,.259,.053,.013,chrome);
+ b.part('cyl',x,.221,.542,.302,.352,.39,porcelain);
+ b.part('cyl',x,.371,.575,.385,.123,.523,porcelain);
+ b.part('cyl',x,.451,.575,.403,.05,.546,white);
+ b.part('cyl',x,.48,.575,.263,.015,.369,0x89b5c5)
+}
+
+function vanity(b,x,z,n,dir,block){
+ const width=n*.668;
+ b.box(x,.452,z,width,.757,.452,0x40717a);
+ b.box(x,.832,z,width+.053,.078,.521,porcelain);
+ for(let i=0;i<n;i++){
+   const at=x+(i-(n-1)/2)*.668;
+   b.part('cyl',at,.875,z+dir*.045,.426,.023,.282,0x92b4bd);
+   b.tube(at,.94,z-dir*.164,.036,.136,chrome);
+   b.tube(at,1.001,z-dir*.093,.039,.177,chrome,'z');
+   b.box(at,.638,z+dir*.232,.176,.029,.023,chrome);
+   // The twin vanity backs onto the adjoining single-stall room.
+   const back=z-dir*(dir>0?.253:.349);
+   b.box(at,1.531,back,.621,.819,.041,frame);
+   b.box(at,1.536,back+dir*.026,.576,.764,.018,0x90b5c2);
+   b.box(at,1.992,back+dir*.024,.61,.045,.082,white)
+ }
+ block(x,z,width+.055,.52,.9)
+}
+
+function restroom(b,{type,w,d},block){
+ if(type!=='men'){
+   toilet(b,w-.664);block(w-.664,.474,.508,.773,.862);
+   vanity(b,.694,.388,1,1,block);
+   const divider=w-1.245;
+   b.box(divider,.958,.615,.051,1.832,1.019,0x699297);
+   b.tube(divider+.087,.675,.809,.125,.107,white,'x');
+   b.box(w-.215,.871,.676,.044,.044,.648,chrome);
+   for(const at of [.391,.961])b.box(w-.161,.871,at,.11,.04,.04,chrome);
+   block(divider,.615,.051,1.019,1.88);
+   b.box(1.259,1.298,.207,.222,.359,.171,white);
+   b.box(1.259,1.198,.298,.16,.042,.021,frame);
+   return
+ }
+ // Three individual stalls along the plumbing wall. Short doors and
+ // gaps under the dividers preserve a readable overhead cutaway.
+ const pitch=(w-.264)/3;
+ for(let i=0;i<3;i++){
+   const x=.132+(i+.5)*pitch;
+   toilet(b,x);
+   b.box(x,.898,1.509,pitch-.092,1.33,.035,0x507e82);
+   b.box(x+pitch*.32,1.032,1.541,.066,.102,.046,chrome);
+   if(i>0){
+     b.box(x-pitch/2,.967,.801,.047,1.556,1.389,0x7e9d9e);
+     b.box(x-pitch/2,.865,1.509,.071,1.634,.067,frame)
    }
  }
+ block(w/2,.807,w-.24,1.475,1.65);
+ const mid=(1.59+d)/2;
+ for(const off of [-.396,.396]){
+   const z=mid+off;
+   b.soft(w-.225,.853,z,.229,.654,.347,porcelain);
+   b.soft(w-.358,.611,z,.376,.167,.349,white);
+   b.tube(w-.392,.705,z,.222,.024,0x97bec9);
+   b.tube(w-.215,1.278,z,.037,.203,chrome);
+   b.box(w-.215,1.366,z,.082,.069,.076,chrome)
+ }
+ b.box(w-.376,.989,mid,.537,1.221,.043,0x507e82);
+ block(w-.357,mid,.534,1.443,1.598);
+ vanity(b,.906,d-.377,2,-1,block)
+}
+
+function rooms(b,p,wall,wc,moving){
+ const {janitor:closet,washrooms,offices}=facilityLayout(p);
+ const wet=[{...closet,type:'janitor'},...washrooms.slice(0,wc)];
+ roomFloor(b.root,[...wet,...offices]);
+ wet.forEach((room,i)=>{
+   const block=shell(b,wall,room,wet[i+1]);
+   if(i===0)janitor(b,p.shop.water,room,block);
+   else restroom(b,room,block)
+ });
+ offices.forEach((room,i)=>{
+   const block=shell(b,wall,room,offices[i+1],i>0);
+   officeFurniture(b,p,room,i,offices.length,block,moving)
+ })
 }
 // Both pallet faces line up with the receiving doorway. Offsets are from
 // its centreline, in metres. The mixer and hose reel stay behind the loads.
@@ -121,7 +240,7 @@ function drumBay(b,s,back,wall,moving){
 export function services(p,wall,moving){
  const b=new Parts(),s=p.shop,back=-p.depth*ft/2+pitch/2;
  const {wc,power}=capacity(p);
- rooms(b,p,wall,wc);
+ rooms(b,p,wall,wc,moving);
  drumBay(b,s,back,wall,moving);
  switchboard(b,p,power,wall);
  return b.done()

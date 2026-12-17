@@ -389,7 +389,7 @@ export function cabinet(b,m,Parts){
    if(mill&&s<0)continue;
    const x=s*(right-.038);
    {
-     b.box(x,cy,0,.073,high,d,iron);
+     b.box(x,cy,0,.073,high-.008,d-.009,iron);
      b.box(x-s*.044,cy,0,.014,high-.026,d-.07,0x8e9ba4);
      for(let j=0;j<3;j++){
        const z=d*((j+.5)/3-.5);
@@ -528,9 +528,9 @@ export function magazine(b,m){
  const end=mid+1.855,spout=-installed(m).w/2+.018;
  if(m.kind==='turn')b.tube((spout+end)/2,spindle,0,.147,spout-end,steel,'x');
  b.tube(end+.016,spindle,0,.187,.032,iron,'x');
- b.fold(mid,1.087,.417,3.79,.378,.118,white);
+ b.fold(mid,1.087,.417,3.781,.378,.118,white);
  b.box(mid,.985,.479,3.78,.057,.009,c);
- b.fold(mid,1.223,-.303,3.79,.218,.258,white);
+ b.fold(mid,1.223,-.303,3.781,.218,.258,white);
  b.box(mid,1.339,-.319,3.691,.014,.171,c);
  b.fold(mid,low-.014,0,3.751,.028,.073,steel);
  b.fold(mid,1.192,0,3.751,.051,.064,iron);

@@ -1,4 +1,5 @@
 import {tasksFor} from './task-catalog.mjs';
+import {isOffice} from './office.mjs';
 import {taskDemand} from './task-dispatch.mjs';
 import {shiftRoster,workerFor} from './shift-roster.mjs';
 import {onShift,poweredDown} from './shift.mjs';
@@ -220,6 +221,9 @@ export function crewStatus(p){
  }
  for(const t of jobs){
    const key=t.key,blocked=pending.get(key);
+   // Paperwork queues are shown in Personnel. A second duty waiting
+   // behind the first one isn't a blocked machine or a missing person.
+   if(isOffice(key))continue;
    if(!blocked&&!calls.has(key))continue;
    const people=qualified.get(key)||[],serving=people.find(w=>w.state==='working'&&w.key===key);
    // One duty covers both unloading and transfers. The person can be

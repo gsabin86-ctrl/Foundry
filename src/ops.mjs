@@ -21,7 +21,7 @@ import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,stationPrices,costs} from './career.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {packingCount,outsourceActive,sorterStaffed,readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
-import {amenityShift} from './pack-layout.mjs';
+import {facilityLayout} from './facility-layout.mjs';
 import {freightState,stepRecovery,readFreight,schedule,rigSeconds} from './freight.mjs';
 import {canTransfer,shuttleSeconds,barLoaders,loadSeconds,refill,driveOK,dispatch,readMaterials,runHaul,serve,wages,shortages,stateKey,hasOperator} from './materials.mjs';
 import {roundStock,stockPath} from './drive.mjs';
@@ -189,8 +189,8 @@ export function capacity(p){
  // The janitor room starts the east bank, after any overflow packing
  // desks. A retired outside lane keeps its desk until its last box exits.
  const wcNeed=Math.max(1,Math.ceil(crew/s.staffLimit));
- const maxRooms=Math.min(12,Math.floor((p.depth*.3048-9.131-amenityShift(p)-1.001)/1.945));
- const wc=Math.min(maxRooms,s.autoWC?wcNeed:s.wc);
+ const {maxRooms,paired}=facilityLayout(p);
+ const wc=Math.max(paired?2:1,Math.min(maxRooms,s.autoWC?wcNeed:s.wc));
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
  const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
  const alerts=shortages(p);
@@ -211,7 +211,7 @@ export function capacity(p){
   const waiting=s.parked.some(v=>v.grade===i&&mass(stagedKg(s,v)+b.kg)>b.cap)||p.bays.some(m=>m.material===i&&callDue(p,m)&&!roomFor(p,m));
   if(waiting||b.kg>=b.cap)alerts.push(['reclaim',metals[i].short+' bin · collect or increase capacity'])
  });
- return {power,fluid,crew,roster:crew*s.shifts,wcNeed,wc,maxRooms,shiftCost:round(pay*s.shiftHours),labor:round(pay*h),pay,investment:equipment+s.upgrade,equipment,mix:round(mix),alerts}
+ return {power,fluid,crew,roster:crew*s.shifts,wcNeed,wc,maxRooms,paired,shiftCost:round(pay*s.shiftHours),labor:round(pay*h),pay,investment:equipment+s.upgrade,equipment,mix:round(mix),alerts}
 }
 // Read capacity().power so the electrician and shortage alerts always
 // count the same loads. Preserve spare service on unaffected circuits.

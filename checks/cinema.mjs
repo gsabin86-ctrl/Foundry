@@ -44,7 +44,7 @@ for(const width of [80,100,200])for(const count of [0,1,4,20]){
      if(shot.key==='overhead'){
        const h=height*(a.roll?aspect:1),w=height*(a.roll?1:aspect);
        assert(z-h/2<=doorZ(p)-15&&z+h/2>=Math.max(p.depth*ft/2,doorZ(p)+20.65));
-       assert(x-w/2<=-width*ft/2-yardWidth&&x+w/2>=width*ft/2+13.568)
+       assert(x-w/2<=-width*ft/2-yardWidth&&x+w/2>=width*ft/2+yardWidth)
      }
      if(a.interior){
        const r=distance*Math.cos(angle);

@@ -5,6 +5,7 @@ import {isCareer} from './management.js';
 import {tasksFor,taskRoster,newWorker,taskKey,timer} from './task-catalog.mjs';
 import {taskDemand} from './task-dispatch.mjs';
 import {crewStatus} from './crew-status.mjs';
+import {isOffice,officeReport} from './office.mjs';
 
 const $=id=>document.getElementById(id);
 const text=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -65,8 +66,10 @@ export function roster(ctx,focus){
  }
  const station=k=>jobs.find(t=>t.key===k)?.title||'';
  const first=jobs.find(t=>focus!=null&&(t.cell===focus||t.key===focus));
- let area=first?.cell!=null?String(first.cell):'';
- let id=(person||r.workers.find(w=>w.tasks.includes(first?.key))||r.workers[0])?.id;
+ const officeFocus=focus==='offices'||isOffice(focus);
+ const areaKey=t=>isOffice(t.key)?'offices':t.cell??'shop';
+ let area=officeFocus?'offices':first?.cell!=null?String(first.cell):'';
+ let id=(person||r.workers.find(w=>focus==='offices'?w.tasks.some(isOffice):w.tasks.includes(first?.key))||r.workers[0])?.id;
  const chosen=()=>r.workers.find(w=>w.id===id);
  const staff=k=>r.workers.filter(w=>w.tasks.includes(k));
  // A draft is a clone and does not own the current transfer. Read the
@@ -87,6 +90,11 @@ export function roster(ctx,focus){
    </div>`:''}
    <div class="rosterIntro">Select a person and check the tasks they can cover. They finish one job and walk to the next. Each person earns one hourly rate across all tasks.${ctx.plan.shop.personnel?.flex?'':' Save team to start tracking time on this layout.'}</div>
    <div id="crewTotal"></div>
+   <details id="officeLoad" ${officeFocus?'open':''}>
+     <summary></summary>
+     <div id="officeRows"></div>
+     <small>Open jobs, routing steps, purchase orders and shipping lots generate paperwork each staffed hour. Cross-trained staff wait for a full idle minute before leaving the floor. Unfinished paperwork carries over between shifts.</small>
+   </details>
    <div class="rosterGrid">
      <div class="rosterRail">
        <div class="between"><b>Shift roster</b><button type="button" class="lightBtn" id="newWorker">${icon('Plus')} Hire</button></div>
@@ -152,12 +160,25 @@ export function roster(ctx,focus){
    Object.assign(w,{name,wage});
    return true
  }
+ function officeTotals(){
+   const {desks,rows,demand,pending,overload}=officeReport(p);
+   const minutes=v=>v<1e-6?'0m':duration(60*v);
+   const load=$('officeLoad');
+   const warning=!desks?'No desk space':overload?'Short '+minutes(overload)+'/h':pending>demand+1e-6?'Backlog':'';
+   load.classList.toggle('needsCrew',!!warning);
+   load.querySelector('summary').textContent='Office · '+desks+(desks===1?' desk':' desks')+' · '+minutes(demand)+'/h · '+minutes(pending)+' left'+(warning?' · '+warning:'');
+   $('officeRows').innerHTML='<b>Assignments</b><b>Per hour</b><b>Queue</b>'+rows.map(row=>{
+     const names=row.staff.map(w=>w.name).join(', ');
+     return '<span>'+row.label+'<small>'+text(names||'Unassigned')+'</small></span><span>'+minutes(row.demand)+'</span><span>'+minutes(row.pending)+'</span>'
+   }).join('');
+ }
  function totals(){
    const missing=jobs.filter(t=>!t.optional&&!staff(t.key).length).length;
    const pay=r.workers.reduce((n,v)=>n+(v===chosen()&&$('workerRate')?+$('workerRate').value:v.wage),0);
    $('crewTotal').innerHTML=[['People per shift',r.workers.length],['Hourly pay',money(pay)],['Daily labor',money(pay*s.shifts*s.shiftHours)],['Uncovered',missing]].map(([label,n],i)=>
      '<div><small>'+label+'</small><b'+(i===3&&missing?' class="needsCrew"':'')+'>'+n+'</b></div>').join('');
    $('soloCrew').disabled=!chosen();
+   officeTotals();
    const w=chosen();
    if(!w)return;
    const active=$('workers').querySelector('[aria-pressed=true]');
@@ -203,10 +224,10 @@ export function roster(ctx,focus){
      <div class="dutyFilters"><label class="check"><input type="checkbox" id="allTasks">All tasks, including future cells</label>
         <select id="crewArea" aria-label="Filter responsibilities by area">
           <option value="">All areas</option>
-          ${[...groups].map(([group,list])=>`<option value="${list[0].cell??'shop'}">${group}</option>`).join('')}
+          ${[...groups].map(([group,list])=>`<option value="${areaKey(list[0])}">${group}</option>`).join('')}
         </select></div>
      <div id="duties">${[...groups].map(([group,list])=>`<section>
-        <div class="taskGroup" data-group="${group}" data-cell="${list[0].cell??'shop'}"><strong>${group}</strong><button type="button"></button><small>Work time</small></div>
+        <div class="taskGroup" data-group="${group}" data-cell="${areaKey(list[0])}"><strong>${group}</strong><button type="button"></button><small>Work time</small></div>
         ${list.map(({key,label,optional})=>`<label><input type="checkbox" name="task" value="${key}" data-optional="${optional?'1':''}" aria-label="${text(group+' · '+label)}">
            <span>${label}<small></small></span><b>${duration(w.time.by[key])}</b></label>`).join('')}
        </section>`).join('')}</div>
@@ -231,6 +252,8 @@ export function roster(ctx,focus){
    };
    totals();
    const sections=[...$('duties').querySelectorAll('.taskGroup')];
+   const selected=$('workers').querySelector('[aria-pressed=true]');
+   if(officeFocus)$('workers').scrollTop=selected.offsetTop-selected.parentElement.offsetTop;
    for(const h of sections)h.querySelector('button').onclick=()=>{
      const subset=groups.get(h.dataset.group).map(t=>t.key);
      w.all=false;
@@ -242,7 +265,7 @@ export function roster(ctx,focus){
      $('duties').scrollTop=0
    }
    $('crewArea').value=area;
-   $('crewArea').onchange=()=>{area=$('crewArea').value;filter()};
+   $('crewArea').onchange=()=>{area=$('crewArea').value;if(area==='offices')$('officeLoad').open=true;filter()};
    filter();
    const key=first?.key??(person===w?live.get(w.id)?.key:null);
    if(key!=null){

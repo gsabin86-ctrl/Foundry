@@ -77,7 +77,7 @@ const desk=controls({icon,esc,num,pop,change,click,toast,get plan(){return plan}
   chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
   storage:()=>{select(null);layers.chips=true;view.setLayers(layers);layersUI();view.storageView()},
   blanks:(id,shot)=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
-    layers.flow=true;layersUI();view.setLayers(layers);watchBlanks(view,id,shot,desk.panel)},
+    watchBlanks(view,id,shot,desk.panel)},
   receiving:()=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
     view.receivingView()},
   tools:(...args)=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
@@ -85,25 +85,25 @@ const desk=controls({icon,esc,num,pop,change,click,toast,get plan(){return plan}
   utilities:traceUtilities,
   watchTray:m=>{
     document.body.classList.remove('drawer');endTour();if(view.walk)mode(false);
-    layers.flow=true;layersUI();view.setLayers(layers);view.watchTray(m);
+    view.watchTray(m);
     if(innerWidth<750)select(null)
   },
   watchPacking:i=>{document.body.classList.remove('drawer');endTour();select(null);if(view.walk)mode(false);
-    layers.flow=true;view.setLayers(layers);layersUI();view.packView(i)},
-  dock:gate=>{select(null);layers.flow=true;view.setLayers(layers);layersUI();gate?view.runwayView():view.dockView()},
-  yard:()=>{select(null);layers.flow=true;layers.chips=true;view.setLayers(layers);layersUI();view.yardView()},
+    view.packView(i)},
+  dock:gate=>{select(null);gate?view.runwayView():view.dockView()},
+  yard:()=>{select(null);layers.chips=true;view.setLayers(layers);layersUI();view.yardView()},
   warehouse:()=>{document.body.classList.remove('drawer');select(null);if(view.walk)mode(false);view.warehouseView()},
   layout:dimension,panel:(...args)=>desk.panel(...args),
   enterLab:()=>{document.body.classList.remove('drawer');select(null);mode(true);view.enterLab()},
   quality:(m,follow=true)=>{
-    document.body.classList.remove('drawer');select(null);layers.flow=true;view.setLayers(layers);layersUI();
+    document.body.classList.remove('drawer');select(null);
     if(view.walk)mode(false);
     if(m)view.roundView(m,follow);else view.qualityView()
   },
   watch:(m,i)=>viewer.open(m.id,i)
 });
 modal.addEventListener('close',()=>{if(view)playback()});
-const layers={flow:true,chips:true,access:false,air:false};
+const layers={flow:false,chips:true,access:false,air:false};
 function toast(msg){
  clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;
  timer=setTimeout(()=>$('toast').hidden=true,2850)
@@ -218,6 +218,7 @@ function clearBays(all=false){
 function select(id,tab){
  if(tour!==null)endTour();
  if(id?.workerId!=null){desk.panel('personnel',id);return}
+ if(id==='offices'||typeof id==='string'&&id.startsWith('office:')){desk.panel('personnel',id);return}
  if(id==='removeBay'){clearBays();return}
  if(id==='air'){supply();return}
  if(typeof id==='string'){
@@ -615,11 +616,12 @@ function help(){
  <h3>Cycle preview</h3><p>Choose Cycles or Watch cycle to look inside a machine. Select Cutaway or Exterior, a mill tending cycle, or any station in the route. Drag to orbit. Pan with two fingers or a right-drag. Pinch or scroll to zoom. Drag the timeline to study tool contact. On a staffed mill, choose Full cycle and Watch operator for a fixed view. On a Swiss machine, Exterior lets you swing the headstock door open during the preview. Cutaway → View headstock follows the separate Z1 slide. On the live floor, use the work order panel or approach the door in Walk. Opening the door holds that machine. Close it and choose Restart after service to continue. Chapter buttons jump to roughing, finishing and handoffs. Use H to hide controls for a presentation. Tap the scene or press H again to restore them. The shop clock pauses during this representative cycle. Mill Cutaway → Watch changer frames the arm during the tool swap. The mill readout shows travel and cutting speeds in inches per minute, cut depth, engaged width and estimated removal rate. Turning cycles show feed per revolution, spindle speed and travel in inches per minute. Swiss OD cuts show how much full-diameter stock remains in the guide. Choose View gang, then Rough OD and Finish OD, to see the Y1 slide index the tools. Heavier profiles finish one section before advancing. Short moves can end before an axis reaches full rapid. Axis positions are relative to the example part, in millimetres or degrees.</p>
  <h3>Swiss outfeed</h3><p>In Swiss trays, Swiss sleeves or Swiss bins, press Play to follow the next cutoff. Each loose part travels through the local stations with a robot or operator. Passing parts fill the tray at the end of the cell. The first inline check diverts failed parts to a separate red tray. A full pickup rack pauses cutting until the handler clears a slot. Watch tray or Watch bin follows the current part and the load it completes.</p>
  <p>In Edit work order, the drawing determines how many upright parts fit. The automated insert has 80 mm of usable width and allows 8 mm between diameters for the gripper. Select a smaller batch or set 1 for individual transfers. The last load leaves even when short. Shipping cartons fill across transfers within a lot.</p>
- <p><b>On route</b> counts completed pieces still at the cell, on a cart or conveyor, or in inspection. Open the production clock for all cells. The Flow button toggles floor markings. Workpieces stay visible.</p>
+ <p><b>On route</b> counts completed pieces still at the cell, on a cart or conveyor, or in inspection. Open the production clock for all cells. Flow adds route arrows and labels to the yellow safety markings. Workpieces stay visible.</p>
  <h3>Automation cells</h3><p>Choose Cells to inspect automated bays. Fences follow the robots along the Swiss outfeed and mill stations. The bar feeder stays outside the fence. In Setup you can choose hand loading or a robot gantry for the bar magazine. On mills you can use a downstream rail robot even with a human at the vise. Use the arrows to visit each cell. Opening a service gate holds the bay until you close the gate and press Restart. Material transfers have a separate opening. Change tending in Setup. The geometry and gate logic illustrate layout and workflow only.</p>
  <h3>Lights out</h3><p>Set the schedule in Staff &amp; costs. After the final shift, staff leave and the room goes dark. A green lamp means the cell is running. Amber means it is powered and waiting. An unlit tower means the machine is off. Enable lights-out work on an automated cell with an automated route to keep cutting while supplies last. After an overnight stop the first 15 minutes of the next shift are for spindle warm-up. Open the clock to advance to closing, reopening or the end of warm-up.</p>
  <h3>Personnel</h3><p>Select a name and check any combination of shop and cell tasks. Give one person all tasks to cover new cells automatically. Under Shift options you can start a one-person shift or reset time records. Compare work, walking and idle time with waits at each task. Staff &amp; costs sets the schedule. For an older layout, save the team once to start tracking task time.</p>
- <h3>Present the shop</h3><p>Use the sidebar button or Ctrl+B to fold the library away. Cinema tours the live shop. Select a machine first to follow its line. Press H or use the eye button in Build, Walk or Cinema to hide all controls. Click the scene or press H or Esc to bring them back.</p>
+ <h3>Front office</h3><p>Select a desk to assign planning, purchasing or shipping and accounts in Personnel. Office work accumulates by staffed hour. As orders and routes grow, compare the estimated workload with the staff and desks available. Pending paperwork carries over.</p>
+ <h3>Present the shop</h3><p>Use the sidebar button or Ctrl+B to fold the library away. Cinema tours the live shop with planning overlays hidden. Choose Front office to follow the office row. Select a machine first to follow its line. Press H or use the eye button in Build, Walk or Cinema to hide all controls. Click the scene or press H or Esc to bring them back.</p>
  <h3>Operate a mill or lathe</h3><p>Open Machine simulator next to Tool database, or find it under Shop actions on small screens. Use the arrows or the machine list to switch between shop machines and library models. Switching pauses the current run. Your practice settings and MDI text last until you return to the shop floor.</p>
  <p>You can also select a machine and choose Operate mill or Operate lathe. The shop pauses while you practice. Program runs the job on a fresh blank. Feed hold pauses motion, Single block steps one move at a time and Reset lets you switch modes again.</p>
  <p>Jog moves one axis at a time with the wheel or − and +. Use the Home row to return one axis or all. On the five-axis mill, B tilts and C rotates the table. Home Z first for more clearance.</p>
@@ -741,7 +743,7 @@ function watchStock(){
 function follow(on){
  view.trayFollow=null;view.following=on;
  if(on){
-   select(null);layers.flow=true;layers.chips=true;layersUI();view.setLayers(layers);
+   select(null);layers.chips=true;layersUI();view.setLayers(layers);
    if(!running)toast('Tracking forklift · Press Play to resume the shop.')
  }
 }

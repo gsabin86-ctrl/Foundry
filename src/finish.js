@@ -36,11 +36,13 @@ export function closeFinish(renderer){
      vec3 vx=shortest(eye(uv0+vec2(texel.x,0.))-p,p-eye(uv0-vec2(texel.x,0.)));
      vec3 vy=shortest(eye(uv0+vec2(0.,texel.y))-p,p-eye(uv0-vec2(0.,texel.y)));
      vec3 n=normalize(cross(vx,vy));
-     float phase=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-     vec2 v=vec2(cos(phase*6.283),sin(phase*6.283));
+     // A stationary spiral avoids screen-space grain crawling over moving
+     // edges. At a distance the contact radius becomes too small to sample.
+     vec2 v=vec2(.8,.6);
      vec2 extent=min(vec2(.108),radius/(-2.*p.z*lens));
      float occlusion=0.;
-     for(int i=0;i<14;i++){
+     float coverage=smoothstep(2.,7.,extent.y/texel.y);
+     if(coverage>0.)for(int i=0;i<14;i++){
        float a=(float(i)+.9)/14.;
        vec2 coord=uv0+v*extent*(.025+a*a*.975);
        vec3 d=eye(coord)-p;
@@ -48,10 +50,11 @@ export function closeFinish(renderer){
        occlusion+=max(0.,dot(n,d)/max(.0001,len)-.072)*(1.-smoothstep(.0,radius*1.38,len));
        v=mat2(-.73737,.67549,-.67549,-.73737)*v;
      }
+     occlusion*=coverage;
      vec3 color=texture2D(source,uv0).rgb;
      // Keep both the tool and stock sharp. Roll off clutter behind the
      // active work envelope without bleeding it over the silhouette.
-     float coc=smoothstep(.38,1.78,(-p.z-focus.x)/focus.y);
+     float coc=smoothstep(.38,1.78,(-p.z-focus.x)/focus.y)*(1.-smoothstep(9.,19.,focus.x));
      if(coc>.01){
        vec3 sum=color;
        float weight=1.;
@@ -103,7 +106,7 @@ export function groundMetal(mat,turned=false){
      float pitch=u*2450.;
      float face=sin(pitch)*.55+sin(pitch*1.49+.439)*.45;
      float vis=1.-smoothstep(.8,4.25,fwidth(pitch));
-     float noiseVal=sin(pitch*.227)+.45*sin(pitch*.535);
+     float noiseVal=(sin(pitch*.227)+.45*sin(pitch*.535))*(1.-smoothstep(1.5,7.,fwidth(pitch)));
      roughnessFactor=clamp(roughnessFactor+face*vis*.069+noiseVal*.018,.16,.65);
      diffuseColor.rgb*=1.+.057*face*vis+.017*noiseVal;
    `)

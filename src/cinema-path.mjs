@@ -1,5 +1,7 @@
 import {ft,center,mx,out,raw,installed} from './shop.mjs';
-import {yardWidth,doorZ} from './handling.mjs';
+import {facilityLayout,officeCount} from './facility-layout.mjs';
+import {apronBounds} from './apron.mjs';
+import {doorZ} from './handling.mjs';
 import {roundStock,sawBay,sawLayout} from './drive.mjs';
 import {packingSpot,packZ} from './pack-layout.mjs';
 import {qcActive} from './qc.mjs';
@@ -34,6 +36,7 @@ export function itinerary(p){
    if(qcActive(p))add('qc','Final inspection',9);
    add('packing','Packing',8)
  }
+ if(officeCount(p))add('offices','Front office',10);
  add('shipping','Shipping',10);
  add('overhead','Overhead',14);
  return shots
@@ -117,6 +120,11 @@ export function cinemaPose(p,shot,t,aspect,subject,selected=0){
    const {x,z,yaw}=packingSpot(p,k);
    return aerial(x,1.086,z,yaw+Math.PI+along(-.43,.36),.672,2.59,2.74,35,{foreground:1.29})
  }
+ case 'offices':{
+   const rooms=facilityLayout(p).offices,first=rooms[0],last=rooms.at(-1);
+   const z=along(first.z-.12,last.z-.56);
+   return aerial(first.x-.16,1.13,z,along(-.67,-1.03),along(.79,.93),along(3.62,4.68),4.68,43)
+ }
  case 'shipping':{
    const row=padZ(stagingPads(p)-1);
    return aerial(w/2+2.99,.94,doorZ(p)+along(-1.35,Math.max(1,row-.96)),
@@ -124,12 +132,12 @@ export function cinemaPose(p,shot,t,aspect,subject,selected=0){
  }
  case 'overhead':{
    // Orthographic projection keeps both long and short shops to scale.
-   const side=13.568,total=w+yardWidth+side;
-   const start=doorZ(p)-15.1,end=Math.max(d/2,doorZ(p)+20.65),depth=end-start;
+   const site=apronBounds(p),total=site.east-site.west;
+   const start=site.north,end=Math.max(d/2,site.south),depth=end-start;
    // Rotate the plan when the long side fits better along the other edge.
    const upright=Math.max(depth,total/aspect),rotated=Math.max(total,depth/aspect);
    const height=Math.min(upright,rotated)*along(1.26,1.055);
-   return shotAt((side-yardWidth)/2,0,(start+end)/2,0,half,185,0,{height,roll:rotated<upright?-half:0})
+   return shotAt((site.east+site.west)/2,0,(start+end)/2,0,half,185,0,{height,roll:rotated<upright?-half:0})
  }
  default:throw Error('Unknown tour shot')
  }

@@ -120,7 +120,7 @@ function bridge(b,title,accent){
    b.soft(x,1.004,-.155,d===-1?.17:.139,.087,.262,gray);
    b.fold(x,1.498,-.155,d===-1?.147:.114,.968,.139,white);
    // Carriage bellows, scale strip and bearing covers.
-   b.box(x+d*.057,1.476,-.155,.015,.778,.075,0x737e87);
+   b.box(x+d*.058,1.47,-.155,.015,.75,.075,0x737e87);
    b.box(x,1.437,-.084,.049,.758,.009,0x374451);
    for(let j=0;j<6;j++)b.box(x,.965+j*.012,-.017,.108,.006,.013,trim);
    for(const sign of [-1,1]){

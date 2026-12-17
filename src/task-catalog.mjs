@@ -2,6 +2,8 @@ import {manualPosts,manualStaging} from './shipping.mjs';
 import {barRobot,handPost} from './handling.mjs';
 import {roundStock} from './drive.mjs';
 import {nextName,shiftRoster,coversPost} from './shift-roster.mjs';
+import {offices,isOffice,deskIndex} from './office.mjs';
+import {officeCount} from './facility-layout.mjs';
 
 // A route can contain two washes or two grinding stations. Follow the
 // specific row the player moved, including its history and current visit.
@@ -42,6 +44,7 @@ export function tasksFor(p){
  if(manual.has('pack:outside'))add('pack:outside','Outside processing · packing');
  if(manual.has('pack:0'))add('pack:0','Previous orders · packing');
  if(s.shipping.sorter.manual||manualStaging(s.shipping))add('sort','Lot staging');
+ for(const {key,label} of offices)jobs.push({key,label,group:'Office',title:label,optional:true});
  for(const m of p.bays){
    if(!m.auto)add(m.id,'Machine tending',m);
    else if(handPost(m))add(m.id,'In-cell part handling',m);
@@ -59,7 +62,7 @@ export function tasksFor(p){
 export const timer=()=>({work:0,walk:0,idle:0,by:{}});
 export const rest=()=>({at:null,to:null,walk:0,travel:0});
 export const taskKey=v=>/^\d+$/.test(v)?Number(v):v;
-const team=()=>({flex:true,workers:[],next:1,served:{},wait:{},delay:{},service:{}});
+const team=()=>({flex:true,workers:[],next:1,served:{},wait:{},delay:{},service:{},officeNext:0});
 export function newWorker(p,name,wage=28){
  const r=p.shop.personnel;
  if(r.workers.length>=250)throw Error('This shift already has 250 employees.');
@@ -119,13 +122,23 @@ export function taskRoster(p,convertedIds){
 export function reconcile(p,jobs=tasksFor(p)){
  const s=p.shop,r=s.personnel,keys=jobs.map(t=>t.key),valid=new Set(keys);
  const reserved=new Set();
+ let desks;
  for(const w of r.workers){
    w.tasks=w.all?keys.slice():w.tasks.filter(k=>valid.has(k));
    w.dedicated=w.tasks.length===1;
    w.home=w.dedicated?w.tasks[0]:null;
+   // A new cell can issue paperwork before its operator and stock are
+   // assigned. Until the first step, the employee is still at the source.
+   // Reconsider desk trips after floor calls without losing that position.
+   if(isOffice(w.to)&&!w.walk)Object.assign(w,{to:null,travel:0});
    if(w.to!=null&&!w.tasks.includes(w.to)||w.at!=null&&!valid.has(w.at)||
        w.to==null&&w.at!=null&&!w.tasks.includes(w.at))Object.assign(w,rest());
-   const key=w.to??w.at;
+   let key=w.to??w.at;
+   if(isOffice(key)){
+     desks??=officeCount(p);
+     key=desks?'desk:'+deskIndex(key,desks):null;
+     if(key==null)Object.assign(w,rest())
+   }
    if(key!=null&&reserved.has(key))Object.assign(w,rest());
    else if(key!=null)reserved.add(key)
    if(w.stop&&((w.to==null&&w.at!==w.stop.id)||!valid.has(w.stop.id)))delete w.stop;
@@ -153,12 +166,13 @@ function readTimes(source={}){
  }
  return output
 }
-const validKey=k=>Number.isSafeInteger(k)&&k>0&&k<=1e8||typeof k==='string'&&
+const validKey=k=>isOffice(k)||Number.isSafeInteger(k)&&k>0&&k<=1e8||typeof k==='string'&&
  /^(?:driver|sort|saw|qc:0|pack:outside|(?:bar|round|coolant|pack|cart):\d{1,9}|finish:\d{1,9}:\d)$/.test(k);
 export function readTaskRoster(a,p){
  if(!Array.isArray(a.workers)||a.workers.length>250||!Number.isSafeInteger(a.next)||a.next<1||a.next>1e9)invalid();
  const r=p.shop.personnel=team();
  r.next=a.next;r.wait=readTimes(a.wait);r.delay=readTimes(a.delay);r.service=readTimes(a.service);
+ r.officeNext=seconds(a.officeNext??0);
  for(const v of a.workers){
    if(!v||!Number.isSafeInteger(v.id)||v.id<1||v.id>=r.next||
      typeof v.name!=='string'||!v.name.trim()||v.name.length>36||/[\x00-\x1f<>]/.test(v.name)||
@@ -178,6 +192,7 @@ export function readTaskRoster(a,p){
    }
    if(Number.isInteger(v.variant)&&v.variant>=0&&v.variant<1e4)w.variant=v.variant;
    if(v.arrived===true)w.arrived=true;
+   if(v.officeIdle!=null)w.officeIdle=seconds(v.officeIdle);
    r.workers.push(w)
  }
  reconcile(p)

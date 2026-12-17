@@ -8,6 +8,8 @@ import {attendants} from '../src/attend.js';
 import {routeLine} from '../src/routes.js';
 import {qualityDepartment} from '../src/quality.js';
 import {waste} from '../src/yard.js';
+import {facilityLayout} from '../src/facility-layout.mjs';
+import {officeFurniture} from '../src/office-furniture.js';
 
 // Real shop floor callbacks with a stub for drawing shelf and machine labels.
 const noop=()=>{};
@@ -23,6 +25,7 @@ export function floor(p){
  const moving=(o,f)=>{add(o);scene.sim.push(t=>f(o,t));return o};
  waste(p,scene,add,moving,noop);
  stations(p,scene,add,moving,noop,noop);
+ facilityLayout(p).offices.forEach((desk,i,all)=>officeFurniture(new Parts(),p,desk,i,all.length,noop,moving));
  qualityDepartment(p,scene,add,moving,noop);
  for(const [i,m] of p.bays.entries())if(!m.auto){
    const engine={cover:{open:noop},cut:{duration:1,update:()=>({})}};

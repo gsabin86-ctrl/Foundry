@@ -28,6 +28,8 @@ checks/*
 !checks/warehouse.mjs
 !checks/warehouse-path.mjs
 !checks/shops.mjs
+!checks/office.mjs
+!checks/presentation.mjs
 !checks/milling.mjs
 !checks/turning.mjs
 !checks/probing.mjs

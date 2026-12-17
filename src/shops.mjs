@@ -1,4 +1,5 @@
 import {onePerson,newWorker,taskRoster,tasksFor} from './task-catalog.mjs';
+import {isOffice,officeKeys} from './office.mjs';
 import {sawDemand,sawCapacity,blankBatch} from './saw.mjs';
 import {lengthYield} from './workpieces.mjs';
 import {readPhases,laneFor} from './conveyor.mjs';
@@ -13,7 +14,7 @@ import {orderMaterial,switchLot,requestStock,dispatch,lineDefaults,stockFor} fro
 import {newFreight,truckState,defaultBin} from './handling.mjs';
 
 export const shelfKey='foundry-shops-v1';
-const seed=()=>({flow:true,chips:true,access:false,air:false});
+const seed=()=>({flow:false,chips:true,access:false,air:false});
 const entry=(plan,state={})=>({plan,state,history:[],future:[]});
 const cameraValue=(value,lo,hi,base)=>Number.isFinite(value)&&value>=lo&&value<=hi?value:base;
 export function cameraState(state={}){
@@ -282,7 +283,8 @@ export function defaultDemo(){
  // Keep the relief worker trained on this floor, not future additions.
  const rounds=p.bays.map(m=>'round:'+m.id);
  luis.tasks.push(...rounds.slice(0,2));
- station(rounds[0],tasksFor(p).map(t=>t.key).filter(k=>k!=='driver'),s.qc.wage);
+ station(rounds[0],tasksFor(p).map(t=>t.key).filter(k=>k!=='driver'&&!isOffice(k)),s.qc.wage);
+ station(officeKeys[0],officeKeys.slice(),28);
  // A prior shift cut whole lengths from the existing rack, filling a
  // dock pallet per mill. Count each blank once, including saw inventory.
  for(const m of [mill,five]){
@@ -307,6 +309,8 @@ export class Shops{
      const book=JSON.parse(storage.getItem(shelfKey));
      if(book?.shops?.length&&Array.isArray(book.shops)){
        this.rows=book.shops.map(q=>entry(restoreLocal(q.plan),cameraState(q.state)));
+       // Old builds enabled painted routes automatically, even for camera shortcuts.
+       if(!book.cleanFloor)for(const row of this.rows)row.state.layers.flow=false;
        this.active=Number.isInteger(book.active)&&this.rows[book.active]?book.active:0;
        if(Number.isInteger(book.demoIndex))this.demoIndex=book.demoIndex
      }
@@ -340,7 +344,7 @@ export class Shops{
    this.active=this.demoIndex
  }
  exportData(){
-   return {format:'foundry-shops-v1',active:this.active,demoIndex:this.demoIndex,shops:this.rows.map(({state,plan})=>({plan,state}))}
+   return {format:'foundry-shops-v1',cleanFloor:true,active:this.active,demoIndex:this.demoIndex,shops:this.rows.map(({state,plan})=>({plan,state}))}
  }
  importData(raw){
    if(raw?.format!=='foundry-shops-v1')return this.create(raw,{phases:raw?.phases});

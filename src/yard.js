@@ -15,7 +15,7 @@ import {driver} from './amenities.js';
 import {ft,center,mx,raw,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {active,metals,hours} from './ops.mjs';
-import {pathFor,doorZ,yardZ,binOffset,yardWidth,home,pickup,gap,forkLength} from './handling.mjs';
+import {pathFor,doorZ,yardZ,binOffset,home,pickup,gap,forkLength} from './handling.mjs';
 const ink=0x1a3148,nav=0x384d61,silver=0x92a5b5,light=0xced7de,yellow=0xffbd2b,orange=0xed8420,white=0xf2f2eb,blue=0x2765bd;
 function dynamic(o){o.traverse(obj=>{obj.castShadow=false});return o}
 const cap=n=>Math.min(1,Math.max(0,n)),pi=Math.PI;
@@ -49,21 +49,12 @@ function skip(b,x,z,j){
  b.sign(g.short,-1.462,1.01,0,1.926,.436,'white','#192e46',-pi/2);
  for(const a of [-1,1])b.box(0,.027,a*.291,2.801,.04,.246,0x101a26)
 }
-function apron(b,p){
+function chipDoor(b,p){
  const e=-p.width*ft/2,d=doorZ(p);
  b.at(e,d);
  pickBox(b.root,'reclaim','Chip yard',e,3.277,d,.48,.43,3.47);
  for(const s of [-1,1])pickBox(b.root,'reclaim','Chip yard',e,1.677,d+s*1.591,.31,3.377,.25);
- b.box(-yardWidth/2,-.248,4.448,yardWidth,.466,25.696,0x8c9da8);
- b.box(-yardWidth/2,-.35,4.448,yardWidth+.03,.131,25.71,0x506579);
- b.box(-15.886,-.248,-11.711,9.428,.466,6.625,0x8c9da8);
- b.box(-10.293,.006,17.01,20.04,.031,.079,white);
- // Leave room to square up opposite the end pallet in the sixth stack.
- b.box(-13.86,-.248,18.97,5.4,.466,3.35,0x8c9da8);
  for(const s of [-1,1]){
-  if(s<0)b.box(-5.502,.006,s*8.171,10.723,.033,.095,0xe5eaea);
-  b.box(-10.87,.019,s*4,.099,.04,8.282,0xe5eaea);
-  for(let i=0;i<7;i++)b.box(-1.18-i*.701,.009,s*1.254,.463,.033,.054,white);
   b.box(0,1.677,s*1.591,.27,3.377,.244,ink);
   b.box(0,1.353,s*1.588,.286,2.711,.22,orange);
   b.tube(-.49,.456,s*1.498,.159,.923,yellow);
@@ -319,7 +310,7 @@ function makeTruck(manual,sideways){
 }
 export function waste(p,scene,add,moving,wall){
  const e=-p.width*ft/2,d=doorZ(p),s=p.shop;
- const b=new Parts();apron(b,p);const piles=[];
+ const b=new Parts();chipDoor(b,p);const piles=[];
  scene.yard=new T.Group();add(scene.yard);
  scene.binFills=[];
  const containers=[];

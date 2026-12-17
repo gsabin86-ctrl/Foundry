@@ -1,3 +1,4 @@
+import {registerDetail} from './detail.js';
 import {highPressure} from './high-pressure.js';
 import {machineSize} from './sizes.mjs';
 import * as T from 'three';
@@ -28,7 +29,10 @@ mat.onBeforeCompile=shader=>{
  vec3 p=fract(floor(finishPos*1354.)*.1099);
  p+=dot(p,p.yxz+32.31);
  float speck=fract((p.x+p.z)*p.y)-.5;
- float glaze=1.-smoothstep(.0004,.0031,length(fwidth(finishPos)));
+ float footprint=length(fwidth(finishPos));
+ float glaze=1.-smoothstep(.0004,.002,footprint);
+ // Broaden pinprick highlights once the brushed finish is subpixel.
+ roughnessFactor+=.13*steelMask*smoothstep(.003,.035,footprint);
  roughnessFactor+=.024*brush*steelMask+.08*speck*glaze;
  diffuseColor.rgb*=1.+.032*brush*steelMask+.059*speck*glaze;`)
 };
@@ -42,7 +46,7 @@ export function textPlane(str,w,h,fg='#fff',bg='',size=55){
    g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';
    g.font='bold '+size+'px "Segoe UI",sans-serif';g.fillText(str,256,47,482);
    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-   labels.set(key,new T.MeshBasicMaterial({map:tex,transparent:!bg,side:T.DoubleSide,depthWrite:!!bg}));
+   labels.set(key,new T.MeshBasicMaterial({map:tex,transparent:!bg,side:T.DoubleSide,depthWrite:!!bg,polygonOffset:true,polygonOffsetUnits:-2}));
  }
  const plane=new T.Mesh(new T.PlaneGeometry(w,h),labels.get(key));return plane
 }
@@ -105,6 +109,7 @@ export class Parts{
      }
      m.setColorAt(i,new T.Color(col))
    });
+   registerDetail(m,key.replace('!',''),items);
    m.castShadow=m.receiveShadow=lit;this.root.add(m)
   }
   this.groups.clear();return this.root
@@ -132,8 +137,8 @@ export function belt(b,x1,x2,z){
  const r=Math.ceil(w/.177);
  for(let i=0;i<r;i++)b.tube(x1+(i+.5)*w/r,.843,z,.117,.761,0x879aaa,'z');
  for(const s of [-1,1]){
-  b.box(x,.852,z+s*.402,w,.103,.052,alu);
-  b.box(x,.735,z+s*.425,w,.066,.044,mint);
+  b.box(x,.852,z+s*.402,w-.008,.103,.052,alu);
+  b.box(x,.735,z+s*.425,w-.014,.066,.044,mint);
   for(let i=0;i<Math.ceil(w/1.72);i++)b.box(x1+(i+.5)*w/Math.ceil(w/1.72),.333,z+.308*s,.124,.671,.088,steel)
  }
 }

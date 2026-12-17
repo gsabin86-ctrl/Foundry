@@ -14,7 +14,8 @@ function start(){
  const {shop:s,bays}=p;
  dispatch(p);
  assert.deepEqual(capacity(p).alerts,[]);
- assert.equal(s.personnel.workers.length,8);
+ assert.equal(s.personnel.workers.length,9);
+ assert.equal(workerFor(p,'office:plan').name,'Alex Lee');
  assert.equal(s.minutes,0);
  for(const t of tasksFor(p))assert(coversPost(s,t.key),t.title);
  assert.equal(workerFor(p,3).name,'Maya Chen');

@@ -2,7 +2,7 @@ import {palletStroke} from './pack-layout.mjs';
 import {qualityDepartment,holdZ} from './quality.js';
 import {Parts,release} from './models.js';
 import {doorZ} from './handling.mjs';
-import {shippingX,palletBase} from './freight.mjs';
+import {palletBase} from './freight.mjs';
 import {out} from './shop.mjs';
 import {boxCount,lotName,cellName,padZ,sumLots,stagingPads,manualStaging} from './shipping.mjs';
 import {sortX,stopZ,palletX,sortPose} from './sort-motion.mjs';
@@ -98,29 +98,13 @@ function transferHead(add,x,z){
  }
 }
 export function makeDock(p,add,wall){
- const b=new Parts(),e=p.width*.1524,d=doorZ(p),w=e*2,c=p.shop.shipping;
+ const b=new Parts(),e=p.width*.1524,d=doorZ(p),c=p.shop.shipping;
  const manual=manualStaging(c),clerk=manual?person(4):null;
  b.at(e,d);
- // Paved cross aisle around the back wall, then the shipping apron.
- b.box(-w/2-2.372,-.252,-10.48,w+17.99,.479,4.35,0x8598a6);
- b.box(-w/2-5.5,-.257,-7.5,w+11,.47,1.7,0x8598a6);
- for(const a of [-1,1])b.box(-w/2-2.36,.006,-10+a*1.81,w+17.59,.023,.072,white);
- for(let i=0;i<w+5;i+=2.08)b.box(-w-1+i,.008,-10,.944,.018,.083,white);
- b.sign('FORKLIFT   /   CROSS AISLE',-e,.029,-10,8.64,.612,'#e8f0f5','#465e74',0,true);
- b.box(6.784,-.256,1,13.568,.477,31.812,0x92a4af);
- b.box(6.784,-.369,1,13.57,.16,31.82,0x445e79);
- b.box(shippingX,.001,1,3.79,.027,31.8,0x536a7b);
- for(const x of [9.63,13.17]){
-  b.box(x,.03,1,.082,.024,31.65,white);
-  for(let i=0;i<27;i++)b.box(x+(x<11?.215:-.215),.029,-14.27+i*1.151,.339,.021,.112,orange,0,.346)
- }
- b.sign('CUSTOMER PICKUP',shippingX,.035,0,10.36,1.05,'#effaff','#245a70',Math.PI/2,true);
- for(let j=0;j<14;j++)b.box(6.8,.016,-8.42+1.836*j,.083,.024,.929,white);
- for(const x of [5.04,8.57])b.box(x,.009,2,.089,.026,23.97,0xf8ca51);
  const count=stagingPads(p),last=padZ(count-1),length=last+4.053;
- b.box(2.483,.003,last/2-.831,4.935,.029,last+3.962,0x405e71);
- b.sign('LOT STAGING',2.531,.034,last+1.897,4.649,.769,'#ffffff','#007f74',0,true);
- b.sign((manual?'HAND SORT':'AUTO')+'  /  '+count+' CELL'+(count===1?'':'S')+'  /  12 PER PALLET',2.531,.032,last+2.642,4.653,.515,'#ffffff','#405e71',0,true);
+ b.box(2.483,-.004,last/2-.831,4.935,.043,last+3.962,0x565f64);
+ b.sign('LOT STAGING',2.531,.034,last+1.647,3.233,.544,'#f6f4e8','#384950',0,true);
+ b.sign((manual?'HAND SORT':'AUTO')+'  /  '+count+' CELL'+(count===1?'':'S')+'  /  12 PER PALLET',2.531,.032,last+2.131,3.233,.373,'#f6f4e8','#46565d',0,true);
  const roller=(x,z,w,l)=>{
    b.box(x,.766,z,w,.185,l,slate);
    const vert=l>w;
@@ -153,12 +137,12 @@ export function makeDock(p,add,wall){
  }
  const pads=c.slots.slice(0,count).map((a,i)=>{
    const z=padZ(i),x=palletX;
-   b.box(x,.023,z,2.172,.025,1.84,0x557c88);
+   b.box(x,.023,z,2.172,.025,1.84,0x768285);
    for(const side of [-1,1]){
      b.box(x,.044,z+.872*side,2.162,.035,.064,white);
-     b.box(x+1.061*side,.044,z,.059,.034,1.748,white)
+     b.box(x+1.061*side,.044,z,.059,.035,1.68,white)
    }
-   b.sign(cellName(i),4.464,.054,z,1.492,.638,'white','#007f74',Math.PI/2,true);
+   b.sign(cellName(i),4.464,.054,z,1.058,.474,'white','#235b5d',Math.PI/2,true);
 
    wall(e+x,d+z,2.172,1.84,1.235);
    // Only the floor marker stays here after the forklift takes the pallet.

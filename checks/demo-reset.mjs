@@ -46,7 +46,7 @@ async function open(mobile=false){
    assert.equal(plan.name,demo);
    assert.deepEqual(plan.bays.map(m=>m.kind),['swiss','swiss','mill','five']);
    assert(plan.bays.every(m=>!m.done&&!m.held));
-   assert.equal(plan.shop.personnel.workers.length,8);
+   assert.equal(plan.shop.personnel.workers.length,9);
    assert(!plan.shop.personnel.workers.some(w=>w.name===hire));
    assert.equal(plan.shop.minutes,0);
    assert.equal(plan.shop.processed,26); // Prior shift inventory
@@ -64,7 +64,7 @@ try{
  assert.equal((await read()).shops.length,1);
  const hireWorker=async()=>{
    await hit('[data-system=personnel]');
-   assert.equal(await el('#workers button').count(),8);
+   assert.equal(await el('#workers button').count(),9);
    await hit('#newWorker');await el('#workerName').fill(hire);
    await hit('input[name=task][value="bar:1"]');
    await submit()
@@ -108,7 +108,7 @@ try{
  await ask(true);
  const changed=await read(),saved=changed.shops[changed.active];
  assert.equal(changed.shops.length,2);assert.equal(saved.plan.name,copy);
- assert.equal(saved.plan.shop.personnel.workers.length,9);
+ assert.equal(saved.plan.shop.personnel.workers.length,10);
  assert(saved.plan.shop.minutes>=60);assert.equal(saved.state.speed,2);
  await submit();
  for(let i=0;i<2;i++){

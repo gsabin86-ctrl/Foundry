@@ -5,7 +5,7 @@ import * as T from 'three';
 const V=T.Vector3;
 const titles={
  air:'Compressed air',power:'Electrical service',qc:'Final QC',saw:'CNC bandsaw',
- crew:'Staff and facilities',fluid:'Coolant and water',pack:'Packing',reclaim:'Chip yard',
+ office:'Office duties',crew:'Staff and facilities',fluid:'Coolant and water',pack:'Packing',reclaim:'Chip yard',
  shipping:'Shipping and lot staging',loads:'Truck loads',stock:'Receiving',
  warehouse:'Blank reserve',crib:'Tool crib',transport:'Part transport',time:'Production board'
 };

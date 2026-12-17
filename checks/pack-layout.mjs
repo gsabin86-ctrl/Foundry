@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {ft,out,initial,insert,unit} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
+import {facilityLayout} from '../src/facility-layout.mjs';
 import {capacity} from '../src/ops.mjs';
 import {padZ,packingCount,outsourceActive,packSizes} from '../src/shipping.mjs';
 import {cartonSize} from '../src/carton-fit.mjs';
@@ -20,8 +21,18 @@ function check(p,n,outsourcing){
  // with an extra bench while the prior vendor work finishes.
  const {wc,maxRooms}=capacity(p);
  assert.equal(wc,maxRooms);assert(maxRooms>=1&&maxRooms<=12);
- assert(bank+1.945*wc+1.001<=D/2);
- if(wc<12)assert(bank+1.945*(wc+1)+1.001>D/2);
+ const {janitor,washrooms,offices}=facilityLayout(p);
+ assert.equal(washrooms.length,maxRooms);
+ const rooms=[janitor,...washrooms,...offices];
+ let end=-D/2+8.16+shift;
+ for(const room of rooms){
+   assert(room.z-room.d/2>=end-1e-6);
+   assert(room.x+room.w/2<E&&room.x-room.w/2>=9.24-1e-6);
+   end=room.z+room.d/2
+ }
+ assert(end<=D/2-.219+1e-6);
+ const free=(offices.length?offices[0].z-offices[0].d/2:D/2-.219)-(washrooms.at(-1).z+washrooms.at(-1).d/2);
+ if(maxRooms<12)assert(free<1.9);
  if(shift){
    const [turn,run]=belts;
    assert(turn.z-turn.d/2>Z+vendor+.465);

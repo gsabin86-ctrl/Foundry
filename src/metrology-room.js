@@ -165,8 +165,8 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  }
  for(const xx of [west,east]){
    guts.box(xx,.162,mid,.071,.324,depth,white);
-   guts.box(xx,.071,mid,.087,.119,depth,ink);
-   guts.box(xx,.314,mid,.083,.024,depth,teal);
+   guts.box(xx,.071,mid,.087,.119,depth-.012,ink);
+   guts.box(xx,.314,mid,.083,.024,depth-.009,teal);
    // A window must not intercept clicks on the inspector or the CMM.
    // Keep the full Walk barrier, and pick the permanent opaque plinth.
    wall(xx,z+mid,.072,depth,.324,'qc','Metrology room')
@@ -174,8 +174,8 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  for(const [lo,hi] of [[west,a],[d,east]]){
    const xx=(lo+hi)/2;
    guts.box(xx,.17,front,hi-lo,.34,.077,white);
-   guts.box(xx,.074,front,hi-lo,.129,.098,ink);
-   guts.box(xx,.317,front,hi-lo,.031,.09,teal);
+   guts.box(xx,.074,front,hi-lo-.008,.129,.098,ink);
+   guts.box(xx,.317,front,hi-lo-.004,.031,.09,teal);
    wall(xx,z+front,hi-lo,.079,.34,'qc','Metrology room')
  }
  guts.box(x,.029,front-.142,width-.29,.009,.036,0x65d0cb);

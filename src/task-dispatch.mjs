@@ -14,6 +14,8 @@ import {lengthYield,stockFits} from './workpieces.mjs';
 import {packingDemand,packingBusy,packingBoundary} from './shipping.mjs';
 import {sortTravel} from './pack-layout.mjs';
 import {nextInspection,inspectionDemand,inspectionBusy,inspectionBoundary} from './inspection-tasks.mjs';
+import {officeKeys,isOffice,deskIndex,issueOfficeWork} from './office.mjs';
+import {officeCount} from './facility-layout.mjs';
 
 const clock=new WeakMap();
 const truck=s=>s.run||s.line.haul||s.freight.move||s.freight.rig;
@@ -23,6 +25,7 @@ const serviceSeconds=m=>m.oil?60:90;
 export function taskDemand(p,key){
  const s=p.shop,l=s.line,h=l.haul;
  if(key==='driver')return !!truck(s);
+ if(isOffice(key))return (s.personnel?.service?.[key]||0)>1e-7;
  if(String(key).startsWith('cart:'))return cartDemand(p,cell(p,key));
  if(key==='saw')return l.saw&&(!!l.sawId||sawOrders(p).some((m,i)=>m.stock.cut<sawCapacity&&
     (m.stock.remnant>0||m.stock.square>0&&(i<2||l.sawReady===m.id)&&h?.source!=='feed')&&sawDemand(p,m).blanks>0));
@@ -52,6 +55,7 @@ export function taskDemand(p,key){
 function engaged(p,key){
  const s=p.shop;
  if(key==='driver')return truck(s)?.time>0;
+ if(isOffice(key))return false;
  if(String(key).startsWith('cart:'))return cell(p,key).cart?.elapsed>0;
  if(key==='saw')return s.line.cutTime>1e-7;
  if(typeof key==='number'){
@@ -110,12 +114,45 @@ function send(p,w,key){
  w.to=key;w.walk=0;w.travel=walkTime(p,w)
 }
 
+// Do not send the inspector across the building in the few seconds
+// between a check and packing, or just before a cart arrives. A shared
+// worker waits for a full idle minute before leaving the floor.
+const idleWindow=60;
+const sharedOffice=w=>!isOffice(w.at)&&w.tasks.some(isOffice)&&!w.tasks.every(isOffice);
+const officeWait=w=>sharedOffice(w)?idleWindow-(w.officeIdle||0):0;
+
+// Floor calls take priority. Paperwork can be interrupted at the desk
+// and resumed by any qualified colleague. Keep working on a batch until
+// it clears or another desk has waited a full hour for attention.
+function staffOffices(p,open,held,occupied,calls){
+ const r=p.shop.personnel;
+ if(!officeKeys.some(k=>calls.has(k))||!open.some(w=>!held.has(w)&&w.tasks.some(isOffice)))return;
+ const count=officeCount(p);
+ if(!count)return;
+ const desk=k=>deskIndex(k,count),reserved=new Set([...occupied].filter(isOffice).map(desk));
+ const staff=open.filter(w=>!held.has(w)&&!w.stop&&officeWait(w)<1e-7);
+ const priority=k=>(r.wait[k]||0)+(staff.some(w=>w.at===k)?3600:0);
+ const requests=officeKeys.filter(k=>calls.has(k)).sort((a,b)=>priority(b)-priority(a));
+ for(const key of requests){
+   const index=desk(key);
+   if(reserved.has(index))continue;
+   const w=staff.filter(v=>!held.has(v)&&v.tasks.includes(key)).sort((a,b)=>
+     Number(desk(b.at)===index)-Number(desk(a.at)===index)||a.tasks.length-b.tasks.length)[0];
+   if(!w)continue;
+   if(desk(w.at)===index)w.at=key;
+   else send(p,w,key);
+   reserved.add(index);occupied.add(key);held.add(w)
+ }
+ for(const w of staff)if(!held.has(w)&&reserved.has(desk(w.at)))Object.assign(w,rest())
+}
+
 // The same dispatch decisions drive both the work clock and the people.
 // Reserve a whole trip, load, inspection or pick. At each safe handoff,
 // give the longest waiting eligible station a turn.
 export function assignTasks(p){
  const s=p.shop,r=s.personnel,jobs=reconcile(p),team=r.workers;
  prepareHands(p);prepareCarts(p);
+ if(onShift(s))issueOfficeWork(p);
  const calls=new Set(jobs.filter(t=>taskDemand(p,t.key)).map(t=>t.key));
  const held=new Set(),occupied=new Set();
  for(const w of team){
@@ -129,7 +166,7 @@ export function assignTasks(p){
  }
  if(onShift(s)){
    const open=team.filter(w=>!held.has(w)),requests=[];
-   for(const key of calls)if(!occupied.has(key)){
+   for(const key of calls)if(!occupied.has(key)&&!isOffice(key)){
      const pool=open.filter(w=>w.tasks.includes(key)&&canLeaveMill(p,w,key)).sort((a,b)=>
        Number(b.at===key)-Number(a.at===key)||a.tasks.length-b.tasks.length);
      if(pool.length)requests.push({key,pool})
@@ -164,6 +201,7 @@ export function assignTasks(p){
      held.add(w);occupied.add(m.id);
      w.to=m.id;w.walk=0;w.travel=walkTime(p,w)
    }
+   staffOffices(p,open,held,occupied,calls);
    for(const w of open)if(!held.has(w)&&occupied.has(w.at))Object.assign(w,rest())
    for(const w of team)if(w.stop&&w.to==null){
      const m=p.bays.find(m=>m.id===w.at);
@@ -181,10 +219,16 @@ export function taskBoundary(p,minutes){
  const s=p.shop,r=s.personnel;
  if(!onShift(s))return minutes;
  let seconds=Math.min(minutes*60,s.transport==='cart'?cartBoundary(p):Infinity,nextInspection(p),packingBoundary(p,i=>sortTravel(p,i)));
+ if(r.officeNext>s.minutes+1e-8)seconds=Math.min(seconds,(r.officeNext-s.minutes)*60);
  for(const w of r.workers){
+   if(w.to==null&&!clock.get(r)?.has(w.at)){
+     const wait=officeWait(w);
+     if(wait>1e-7)seconds=Math.min(seconds,wait)
+   }
    if(w.to!=null)seconds=Math.min(seconds,w.travel-w.walk);
    else if(w.at!=null){
      if(cooling(w.at))seconds=Math.min(seconds,serviceSeconds(cell(p,w.at))-(r.service[w.at]||0));
+     else if(isOffice(w.at)&&r.service[w.at])seconds=Math.min(seconds,r.service[w.at]);
      else if(/^(qc|round|finish):/.test(w.at))seconds=Math.min(seconds,inspectionBoundary(p,w.at))
    }
  }
@@ -197,6 +241,7 @@ export function stepTasks(p,seconds){
  for(const w of r.workers){
    const t=w.time,k=w.at;
    delete w.arrived;
+   if(w.to!=null||calls.has(k))delete w.officeIdle;
    if(w.to!=null){
      // A local return is already being serviced by its operator.
      if(w.stop?.id===w.to)working.add(w.to);
@@ -212,8 +257,14 @@ export function stepTasks(p,seconds){
        const m=cell(p,k);
        r.service[k]=(r.service[k]||0)+seconds;
        if(r.service[k]>=serviceSeconds(m)-1e-7){fill(s,m);delete r.service[k]}
+     }else if(isOffice(k)){
+       r.service[k]-=seconds;
+       if(r.service[k]<1e-7)delete r.service[k]
      }
-   }else t.idle+=seconds
+   }else{
+     t.idle+=seconds;
+     if(sharedOffice(w))w.officeIdle=Math.min(idleWindow,(w.officeIdle||0)+seconds)
+   }
  }
  for(const {key} of tasksFor(p)){
    if(!calls.has(key)||working.has(key))r.wait[key]=0;

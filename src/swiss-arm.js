@@ -12,7 +12,7 @@ function linearAxis(left,right,z){
  const mid=(left+right)/2,length=right-left+.76,b=new Parts().at(mid,z);
  b.shadow(0,0,length+.23,.88);
  b.fold(0,.117,0,length,.126,.419,graphite);
- b.fold(0,.18,0,length,.017,.42,ink);
+ b.fold(0,.18,0,length-.016,.017,.42,ink);
  b.box(0,.094,.266,length,.024,.113,steel);
  b.box(0,.113,.318,length,.034,.014,graphite);
  const feet=Math.ceil(length/.62),bolts=feet*4,teeth=Math.ceil(length/.035);
@@ -28,9 +28,9 @@ function linearAxis(left,right,z){
    b.box(0,.198,s*.147,length,.026,.069,steel);
    b.box(0,.214,s*.147,length,.016,.044,bright);
    for(let i=0;i<bolts;i++)b.tube(length*((i+.5)/bolts-.5),.222,s*.147,.012,.003,graphite);
-   const x=s*(length/2-.032);
+   const x=s*(length/2-.027);
    b.fold(x,.242,0,.064,.136,.414,amber);
-   b.fold(x,.313,0,.064,.011,.414,ink);
+   b.fold(x,.313,0,.068,.011,.418,ink);
    for(const d of [-1,1]){
      b.tube(x,.323,d*.141,.018,.012,bright);
      b.tube(x-s*.044,.274,d*.141,.045,.024,ink,'x')

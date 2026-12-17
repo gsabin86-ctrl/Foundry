@@ -1,5 +1,6 @@
 import {machineSize} from './sizes.mjs';
 import * as T from 'three';
+import {meshPanel} from './wire-panel.js';
 import {Parts} from './models.js';
 import {mx,tag,center} from './shop.mjs';
 import {roundStock} from './drive.mjs';
@@ -35,29 +36,16 @@ export function bounds(m,plan){
  if(roundStock(m))return {bar:true,left:-6.682,right:mx-machineSize(m).w/2-.056,d:1.016,h:1.824};
  return {bar:false,left:-5.987,right:tenderEdge(m),d:fixture.guardZ,h:2.14}
 }
-// A repeating wire pattern stays readable close up and mipmaps away at floor scale.
-function meshPanel(b,x,z,w,bottom,top,side=false){
- const c=document.createElement('canvas');c.width=c.height=128;
- const ctx=c.getContext('2d');
- ctx.fillStyle='#0c1721';ctx.fillRect(0,0,10,128);ctx.fillRect(0,0,128,9);
- const tex=new T.CanvasTexture(c);
- tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(Math.max(1,Math.round(w/.065)),Math.max(1,Math.round((top-bottom)/.071)));tex.anisotropy=4;
- tex.colorSpace=T.SRGBColorSpace;
- const screen=new T.Mesh(new T.PlaneGeometry(w,top-bottom),new T.MeshBasicMaterial({map:tex,transparent:true,side:T.DoubleSide,depthWrite:false,opacity:.91}));
- screen.userData.own=true;screen.position.set(x+b.dx,(bottom+top)/2,z+b.dz);
- if(side)screen.rotation.y=half;
- b.root.add(screen)
-}
 function panel(b,x,z,w,bottom,top,side=false,c=paint){
  const beam=(a,y,span,height,depth,color,rz=0)=>{
    if(side)b.box(x,y,z+a,depth,height,span,color,-rz);
    else b.box(x+a,y,z,span,height,depth,color,0,0,rz)
  };
- for(const a of [-1,1])beam(a*(w/2-.023),(top+bottom)/2,.046,top-bottom,.054,c);
- beam(0,top-.027,w,.054,.062,c);beam(0,bottom+.039,w,.078,.06,c);
+ for(const a of [-1,1])beam(a*(w/2-.023),(top+bottom)/2,.043,top-bottom-.008,.054,c);
+ beam(0,top-.030,w-.006,.054,.062,c);beam(0,bottom+.039,w-.008,.078,.06,c);
  meshPanel(b,x,z,w-.071,bottom+.063,top-.048,side);
  if(bottom<.22){
-   beam(0,.124,w,.137,.069,black);
+   beam(0,.124,w-.014,.137,.069,black);
    const n=Math.floor((w-.06)/.183);
    for(let i=0;i<n;i++)beam((i-(n-1)/2)*.183,.123,.076,.127,.072,bright,-.52);
  }

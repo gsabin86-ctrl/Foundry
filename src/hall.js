@@ -17,9 +17,9 @@ function backWall(b,W,D){
  const n=spanCount(W),bay=W/n;
  b.at(0,-D/2);
  b.box(0,2.006,0,W,4.012,.184,wall);
- b.box(0,.573,.096,W,1.146,.044,steel);
+ b.box(0,.573,.096,W-.016,1.146,.044,steel);
  b.box(0,1.176,.128,W,.067,.046,teal);
- b.box(0,.095,.129,W,.19,.087,base);
+ b.box(0,.095,.129,W-.03,.19,.087,base);
  b.box(0,4.039,0,W+.22,.227,.356,frame);
  b.box(0,4.155,0,W+.256,.041,.401,flashing);
  // Top glazing runs between the structural columns. The glass and mullions are recessed.
@@ -64,13 +64,13 @@ export function shell(b,W,D){
    const start=edgeStart(s),length=D-start;
    b.at(s*W/2,0);
    b.box(0,.317,start/2,.186,.634,length,frame);
-   b.box(0,.655,start/2,.219,.064,length,flashing);
-   b.box(-s*.094,.104,start/2,.054,.201,length,base);
+   b.box(0,.655,start/2,.219,.064,length-.012,flashing);
+   b.box(-s*.094,.104,start/2,.054,.201,length-.022,base);
    const pier=s<0?pitch/2+.16-receivingRadius:1.306;
    b.box(0,1.98,-D/2+pier/2,.182,3.959,pier,wall);
    if(s>0)b.box(0,1.98,-D/2+5.02,.18,3.959,.315,wall);
    for(let z=-D/2+start;z<D/2-.15;z+=pitch){
-     b.box(0,.486,z,.242,.962,.223,steel);
+     b.box(0,.486,z,.25,.962,.223,steel);
      b.box(0,.419,z,.275,.786,.253,amber);
      b.box(0,.067,z,.289,.117,.28,base)
    }
@@ -97,7 +97,7 @@ export function doorway(b,x,z,loading,vendor=false){
    b.box(t*.264,h+.355,t*(r-.232),.057,.108,.367,base);
    b.glow(t*.296,h+.355,t*(r-.232),.012,.061,.31,0x85f5c7);
    b.box(0,h/2,t*r,.311,h,.225,frame);
-   b.box(0,h/2,t*(r-.116),.18,h,.057,flashing);
+   b.box(0,h/2,t*(r-.116),.18,h-.008,.057,flashing);
    b.box(0,h/2,t*(r-.146),.089,h,.021,base);
    b.box(0,.728,t*r,.347,1.456,.239,c);
    for(let j=0;j<4;j++)b.box(0,.186+j*.337,t*r,.356,.134,.257,base);
@@ -210,7 +210,7 @@ function surroundings(b,W,D){
  b.at(0,0);b.box(0,-.348,0,354,.426,354,0x687d8f);
  const road=-D/2+6.734;
  for(const s of [-1,1]){
-   const edge=s*(W/2+(s<0?23.5:16.5));
+   const edge=s*(W/2+23.5);
    b.at(edge,road);
    b.box(0,.087,0,.282,.406,62,steel);
    for(let j=-5;j<=5;j++){

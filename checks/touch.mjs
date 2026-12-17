@@ -69,12 +69,14 @@ try{
  await el('#pan').tap();
  assert.equal(await el('#pan').getAttribute('aria-pressed'),'false');
  await swipe(pair,shifted,'touchCancel');
- samePose(await pose(),moved);
+ const cancelled=await pose();
+ samePose(cancelled,moved);
  await swipe(one,end);
  const orbited=await pose();
  assert.notEqual(orbited.yaw,moved.yaw);
  assert.notEqual(orbited.angle,moved.angle);
- assert.deepEqual(orbited.target,moved.target);
+ // Compare against the actual pre-orbit target, including roundoff from pinch and pan.
+ assert.deepEqual(orbited.target,cancelled.target);
  assert(await el('#inspect').isHidden());
  console.log('PASS Pan toggle, cancellation and one-finger orbit');
  await el('#cycles').tap();await el('#cyclePlay').tap();await frame();

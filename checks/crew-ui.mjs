@@ -9,7 +9,7 @@ import {millUnloadSeconds} from '../src/transfer.mjs';
 
 const demo=defaultDemo(),night=defaultDemo();
 const names=demo.shop.personnel.workers.map(w=>w.name);
-assert.equal(names.length,8);
+assert.equal(names.length,9);
 // A cutting mill no longer ties up its operator. Finish the cut while
 // Victor is sawing and Luis is walking to inspection. Only Maya can
 // take over the saw, and she needs to unload VM-03 first.
@@ -127,7 +127,7 @@ try{
  assert(victor.tasks.includes('saw'));assert.equal(victor.to,'saw');
  assert.match(await worker('Victor Hayes','walking').innerText(),/saw/i);
  await hit('#closeShift');await page.close();
- console.log('PASS · Live shift shows all eight workers, the saw wait, clock controls and reassignment.');
+ console.log('PASS · Live shift shows all nine workers, the saw wait, clock controls and reassignment.');
 
  const phone=await open(true);
  await phone.busy();

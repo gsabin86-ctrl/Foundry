@@ -72,7 +72,7 @@ export function warehouseRack(p,add,moving,wall){
      for(const offset of [-.033,.033])rack.tube(side*.595,y-.072+offset,.458,.018,.012,steel,'z')
    }
    for(let i=-4;i<=4;i++)rack.box(i*.123,y-.007,0,.062,.014,.889,steel);
-   rack.box(-.319,y-.071,.45,.372,.105,.005,navy);
+   rack.box(-.319,y-.071,.454,.372,.105,.005,navy);
    rack.box(.439,y-.068,.451,.119,.062,.006,white);
    for(let j=0;j<3;j++)rack.box(.436,y-.049-j*.018,.455,.088-j*.014,.007,.003,navy)
  }

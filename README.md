@@ -1,10 +1,12 @@
-# Foundry · Revision BA
+# Foundry · Revision BB
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
 Build and walk through a CNC machine shop in 3D. Try a work order from the first vendor delivery through inspection and shipping. See how adding machines changes the demand for air, power, people and coolant.
 
-To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with eight people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
+To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with nine people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
+
+Open **Personnel → Office** to see planning, purchasing and shipping paperwork. Alex Lee covers all three in the demo. The estimated minutes of work per hour grow with active jobs, routing steps, incoming orders and shipping lots. Check a duty for another employee to share the load. Cross-trained staff wait for one continuous idle minute before leaving the floor for office work. Unfinished paperwork stays in the queue across shifts.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 
@@ -120,6 +122,12 @@ Choose **Shift** beside the production count, or tap the person icon at the top 
 
 The waiting list connects each request to its cell and shows who can answer it. If VM-03 needs blanks and the only saw operator is covering another station, you can see both tasks. Select a wait to review the assignment or the material request. Select **Edit team** to change coverage. A staffing wait also appears in the affected machine’s **Work order** tab.
 
+## Shop floor and offices
+
+The floor normally shows worn concrete, safety lines and small cell IDs. Turn on **Flow** for routing arrows and floor labels. **Cinema** hides planning overlays during filming and restores your Build settings when you leave. Select **Front office** for a pass along the desks or **Overhead** for both truck lanes.
+
+The demo has three private offices along the southeast wall. Click a desk to see responsibilities and the paperwork queue. The men's room has three stalls and two urinals. The women's room has a private toilet and sink. **Staff & costs** controls how many people share each restroom. Smaller buildings can share desks and use a single restroom. Without a desk, paperwork waits. Unfinished paperwork uses staff time when someone takes it on and does not block production or shipping.
+
 ## Meet the demo shift
 
 Open **Shop utilities → Personnel** to see everyone assigned to the current shift. Select a name to see the work they cover or change their pay. The starter workshop repeats this crew on its two 12-hour shifts.
@@ -134,6 +142,7 @@ Open **Shop utilities → Personnel** to see everyone assigned to the current sh
 | Victor Hayes | CNC bandsaw, with backup mill coverage |
 | Nia Walker | Customer packing and outside-processing backup |
 | Devin Kim | In-process inspection and relief across the floor except forklift driving |
+| Alex Lee | Production planning, purchasing, shipping and accounts |
 
 The five-axis mill, automated packing benches and demo finishing steps use automation. Follow a named worker in **Cinema → Machinist**. Off-shift employees leave the floor.
 
@@ -230,7 +239,7 @@ Loads queue at merges and final QC. Saving preserves the pickup queue, robot tra
 
 Use the panel icon beside Foundry or **Ctrl+B** (**⌘B** on Mac) to fold the library away. Your browser remembers the setting. In Build, Walk, Cinema or a cycle preview, **H** or the eye button hides the controls. Tap the scene, press **H** again or press **Esc** to bring them back.
 
-Choose **Cinema** beside Build and Walk. The automatic tour visits receiving, the production lines, inspection, packing and dispatch. The available shots follow the installed equipment. Select a machine before entering Cinema to start on its line.
+Choose **Cinema** beside Build and Walk. The automatic tour visits receiving, the production lines, inspection, packing, the front office and dispatch. The available shots follow the installed equipment. Select a machine before entering Cinema to start on its line.
 
 - Choose **Follow line** and a machine to trace its lane. Pick an overhead shot, an aisle pass, a close-up, the forklift or a named machinist from the shot menu. Choosing a shot loops it. **Auto tour** resumes the sequence.
 - Use the arrows to change shots and **Space** to pause camera motion. Drag the timeline to frame a shot. The **0.5× / 1× / 2×** control changes camera speed only. **Shop paused** resumes production at the existing multiplier. You can tour a frozen floor or leave the shop running with the camera still.

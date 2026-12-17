@@ -38,7 +38,7 @@ export function cinema({view,icon,exit,hide}){
  const shot=$('cinemaShot'),machine=$('cinemaLine'),tour=$('cinemaTour'),rate=$('cinemaRate');
  const play=$('cinemaPlay'),time=$('cinemaTime'),shop=$('cinemaShop');
  const camera=new PerspectiveCamera(40,1,.055,450);
- const overhead=new OrthographicCamera(-1,1,1,-1,.1,420);
+ const overhead=new OrthographicCamera(-1,1,1,-1,164,192);
  const background=new Color(0x101922);
  const fade=document.createElement('canvas');
  fade.id='cinemaDissolve';fade.setAttribute('aria-hidden','true');
@@ -97,10 +97,7 @@ export function cinema({view,icon,exit,hide}){
    view.cinema=film;view.drag=null;view.canvas.style.cursor='';
    view.highlight(null);
    document.body.classList.add('cinematic');panel.hidden=false;
-   const layers=view.layers;
-   if(view.selection!=null||layers.access||layers.air||!layers.flow||!layers.chips){
-     view.setLayers({flow:true,chips:true,air:false,access:false})
-   }
+   view.setLayers({filming:true,flow:false,chips:true,air:false,access:false})
    for(const [o,visible] of view.blankShot?.guards||[])o.visible=visible;
    view.scene.background=background;view.taskLight.intensity=0;
    view.resize();view.canvas.focus({preventScroll:true})
@@ -206,9 +203,12 @@ export function cinema({view,icon,exit,hide}){
      cam.position.set(x,y+distance,z);cam.rotation.set(-Math.PI/2,0,pose.roll)
    }else{
      cam.fov=fov;cam.aspect=aspect;
-     cam.near=pose.foreground?Math.max(.055,distance-pose.foreground):.055;
      const r=distance*Math.cos(angle);
      cam.position.set(x+r*Math.sin(yaw),y+distance*Math.sin(angle),z+r*Math.cos(yaw));
+     // The sweep can be tens of metres above a roofless shop. Empty
+     // air in front of the lens used to consume most of the depth buffer.
+     // Preserve intentional cuts at the pack benches and clear interior views.
+     cam.near=pose.foreground?Math.max(.12,distance-pose.foreground):Math.max(.12,cam.position.y-9);
      cam.lookAt(x,y,z)
    }
    cam.updateProjectionMatrix();cam.updateMatrixWorld();

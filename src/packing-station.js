@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {meshPanel} from './wire-panel.js';
 import {Parts,release} from './models.js';
 import {staffed,onShift} from './materials.mjs';
 import {tag} from './shop.mjs';
@@ -93,12 +94,10 @@ function furniture(robot,id,outside){
        if(z<0)b.box(x-side*.019,1.226,z,.012,.71,.019,navy)
      }
      for(const y of [.131,1.602])b.box(x,y,.265,.023,.031,1.284,navy);
-     for(let j=1;j<19;j++)b.box(x,.869,-.38+j*.068,.006,1.436,.006,rail);
-     for(let j=1;j<16;j++)b.box(x,.127+j*.092,.272,.005,.005,1.261,rail)
+     meshPanel(b,x,.264,1.278,.137,1.605,true);
    }
    for(const y of [.133,1.591])b.box(0,y,.913,1.77,.045,.034,yellow);
-   for(let j=1;j<26;j++)b.box(-.892+j*.0685,.857,.913,.006,1.446,.006,rail);
-   for(let j=1;j<16;j++)b.box(0,.128+j*.092,.913,1.754,.005,.005,rail)
+   meshPanel(b,0,.913,1.763,.139,1.585)
  }
  const root=b.done(),stock=[];
  for(let i=0;i<6;i++){

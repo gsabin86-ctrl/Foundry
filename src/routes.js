@@ -35,7 +35,7 @@ export {waste} from './yard.js';
 export {vendor,stageX};
 function rejectBox(b,x,z){
  b.at(x,z);b.soft(0,.422,-1.032,.926,.825,.713,red);
- b.box(0,.859,-1.032,.891,.075,.713,ink);
+ b.box(0,.859,-1.032,.891,.075,.721,ink);
  for(let k=0;k<6;k++)b.tube(0,.879,-.737-k*.115,.059,.744,steel,'x');
  for(const d of [-1,1])b.box(.412*d,.907,-1.032,.071,.051,.717,red);
  b.sign('HOLD',0,.666,-1.391,.619,.141,'white','#9b2739',Math.PI);

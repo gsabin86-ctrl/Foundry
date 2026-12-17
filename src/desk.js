@@ -666,6 +666,7 @@ export function controls(ctx){
   }else if(type==='fluid'){
    return coolant(ctx,{title,bar,opt,numField,ints,pair,check},chosen)
   }else if(type==='crew'){
+    const rooms=capacity(p);
     const staffing=()=>{
      const next=from(['support','supervisor','driver','autoPrice','manualPrice','wc','staffLimit'],{autoWC:$('autoWC').checked,truck:$('truck').value,shifts:+$('shift').value.split('x')[0],shiftHours:+$('shift').value.split('x')[1]});
      next.qc={...s.qc,people:field('rosterQC'),wage:field('rosterRate')};
@@ -700,7 +701,7 @@ export function controls(ctx){
      </section>
      ${pair('<div '+(s.personnel?.flex?'hidden':'')+'>'+ints('support','Support crew / shift',s.support,100)+'</div>'+ints('staffLimit','People per restroom',s.staffLimit,100,1))}
      ${check('autoWC','Scale restrooms with peak headcount',s.autoWC)}
-     <div id="manualRoom">${ints('wc','Restrooms installed',s.wc,12,1)}</div>
+     <div id="manualRoom">${ints('wc','Restrooms installed',Math.min(rooms.maxRooms,Math.max(s.wc,rooms.paired?2:1)),rooms.maxRooms,rooms.paired?2:1)}</div>
      <div ${s.personnel?.flex?'hidden':''}>${range('supervisor','Support staff rate',s.supervisor)}<div id="driverRate">${range('driver','Forklift driver rate',s.driver)}</div></div>
      ${pair(numField('autoPrice','Autonomous truck ($)',s.autoPrice,1e8)+numField('manualPrice','Staffed truck ($)',s.manualPrice,1e8))}
      <details><summary>Cost assumptions</summary><p>Set pay and responsibilities in Personnel. In a shared shift an employee can cover several finishing steps. Machine prices, chip handling, $28,000 per automatic tending package, inline stations, part transport, tool vending and one shared forklift form the equipment total. Labor is straight-time. Career overhead appears in the cash statement. Room ratios are gameplay settings.</p></details>`,
@@ -710,6 +711,7 @@ export function controls(ctx){
       $('manualRoom').hidden=q.autoWC;$('driverRate').hidden=q.truck==='auto';
       for(const id of ['driver','supervisor'])$(id+'Out').textContent=money(q[id])+'/hr';
       return title('On shift / daily positions',c.crew+' / '+c.roster)+title('Staffed coverage',hours(q)+' h/day')+title('Restrooms built / needed',c.wc+' / '+c.wcNeed)+
+      '<p>'+(c.paired?'Separate men’s and women’s rooms. Extra rooms are shared.':'Shared single restrooms.')+' Space for '+c.maxRooms+(c.maxRooms===1?' room.':' rooms.')+'</p>'+
       (c.wc<c.wcNeed?'<div class="problem">Crew complaint · Restroom queue. Add capacity or expand the floor.</div>':'')+
       title('Labor per shift',money(c.shiftCost))+title('Daily labor',money(c.labor))+title('Labor so far',money(q.laborSpent))+title('Equipment',money(c.equipment))+title('Electrical upgrades',money(q.upgrade))+title('Project cost',money(c.investment))
      },q=>change(assign(q),ctx.id))

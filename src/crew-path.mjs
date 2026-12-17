@@ -10,6 +10,8 @@ import {sortX,sortZ} from './sort-motion.mjs';
 import {qcActive} from './qc.mjs';
 import {cartAisleX,cartBayZ,cartPickupX,tightRail,sampleX} from './cart-floor.mjs';
 import {cartHome,cartPose} from './cart-path.mjs';
+import {isOffice,deskIndex} from './office.mjs';
+import {facilityLayout} from './facility-layout.mjs';
 
 // The front of each cell opens onto a common aisle. Walk around the
 // pallet or magazine stand before joining that aisle. Units are metres.
@@ -81,6 +83,12 @@ function post(p,id,w){
    return {path:production(p,id,w),yaw}
  }
  const Z=packZ(p),front=Z+4.196,edge=p.width*ft/2;
+ if(isOffice(id)){
+   const {offices}=facilityLayout(p),desk=offices[deskIndex(id,offices.length)];
+   if(!desk)return post(p,null,w);
+   const {seat,door:[x,z],yaw}=desk;
+   return {yaw,zone:east,path:[seat,[seat[0],z],[x-.56,z],[patrol,z]]}
+ }
  if(id==='driver'){
    const z=doorZ(p),x=home-.165;
    return {yaw:-Math.PI/2,path:[[x,z+.016],[x,z+.934],[aisle,z+.934]]}
@@ -243,6 +251,11 @@ function routeFor(p,a,b){
  return path
 }
 function stationRoute(p,a,b){
+ if(isOffice(a.id)&&isOffice(b.id)){
+   // The west doors share a hallway. Stay next to the offices when
+   // changing desks instead of going back out to the production aisle.
+   return trim(a.path.slice(0,-1).concat(b.path.slice(0,-1).reverse()))
+ }
  // A staffed finishing bench shares the mill's front aisle. Avoid
  // going via the warehouse when tending both sides of the same cell.
  const [mill,bench]=typeof a.id==='number'?[a,b]:[b,a];

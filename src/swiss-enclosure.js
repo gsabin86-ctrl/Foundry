@@ -18,14 +18,14 @@ export function swissPartition(m,centerline){
  // Four webs around the guide support leave a clear bore through the casting.
  for(const s of [-1,1]){
    fixed.fold(-.306,0,s*(front+.182)/2,.099,.419,front-.182,casting);
-   fixed.fold(-.271,0,s*(front+.182)/2,.052,.447,front-.182,liner);
+   fixed.fold(-.271,0,s*(front+.182)/2,.052,.447,front-.189,liner);
    for(const z of [s*Math.min(.24,front-.087),s*(front-.043)]){
      for(const y of [-.168,.168])socket(fixed,-.242,y,z,.021)
    }
  }
  for(const [lo,hi] of [[bottom,-.191],[.191,top]]){
    fixed.fold(-.304,(lo+hi)/2,0,.103,hi-lo,2*front,casting);
-   fixed.fold(-.272,(lo+hi)/2,0,.053,hi-lo,2*front-.012,liner);
+   fixed.fold(-.272,(lo+hi)/2,0,.053,hi-lo-.006,2*front-.012,liner);
    for(const z of [-.75,-.5,.5,.75])socket(fixed,-.243,(lo+hi)/2,z*front,.018)
  }
  fixed.fold(-.326,-.495,0,.168,.213,front*1.92,iron);

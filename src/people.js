@@ -413,7 +413,7 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,packing,barGrip,carry}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,keyboard=false,packing,barGrip,carry}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
@@ -441,6 +441,10 @@ export function person(variant=0){
      if(onBar){
        hand.position.fromArray(target);hand.rotation.set(0,0,0);
        hand.morphTargetInfluences[0]=clamp(barGrip.closed,0,1)
+     }else if(keyboard&&target){
+       // Thumbs inboard, fingertips angled down toward the keys or mouse.
+       hand.position.fromArray(target);
+       hand.rotation.set(-.11,0,s*pi/2)
      }else if(packing&&target){
        hand.position.fromArray(target);
        if(pinch){
