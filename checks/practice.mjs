@@ -17,7 +17,7 @@ for(const [kind,models] of Object.entries(sizes))for(const {id:size} of models){
    const direction=c.limits[a][1]-before[a]>=1?1:-1;
    assert(c.jog(a,direction),size+' jog '+a);
    positions(c.tick().axes,{...before,[a]:before[a]+direction});
-   assert(c.spindle());
+   assert.equal(c.spindle(),kind!=='jet');
    assert(c.reference(a),size+' reference '+a);
    if(c.state==='Homing'){
      assert(!c.setMode('mdi'));
@@ -25,24 +25,25 @@ for(const [kind,models] of Object.entries(sizes))for(const {id:size} of models){
      const mid=c.tick(.04).axes;
      assert.notEqual(mid[a],c.home[a]);
    }
-   positions(c.tick(20).axes,{...before,[a]:c.home[a]});
+   positions(c.tick(30).axes,{...before,[a]:c.home[a]});
    assert.equal(c.state,'Ready');assert(!c.spindleOn);
    axes++
  }
  assert(c.reference());
- positions(c.tick(20).axes,c.home);
+ positions(c.tick(60).axes,c.home);
  assert(c.park());
  const axis=kind==='swiss'?'Z1':'Z';
  const word=kind==='swiss'?'Z1=':'Z';
  const at=c.tick().axes;
  assert(c.setMode('mdi'));
- assert(!c.start('S1200 M3\nG0 X999999'));
+ const jet=kind==='jet';
+ assert(!c.start((jet?'G21':'S1200 M3')+'\nG0 X999999'));
  assert.equal(c.errorLine,2);
  positions(c.tick(20).axes,at);
  assert(!c.spindleOn);
- const md='G91 G21 S800 M4\nG1 '+word+'-2 F60\nM0\nG20 G0 '+word+'.05\nM5';
+ const md=(jet?'G91 G21':'G91 G21 S800 M4')+'\nG1 '+word+'-2 F60\nM0\nG20 G0 '+word+'.05\n'+(jet?'M30':'M5');
  assert(c.start(md),c.error);
- assert.equal(c.tick(.58).rpm,-800);
+ assert.equal(c.tick(.58).rpm,jet?0:-800);
  assert(c.hold());
  const hold=c.tick().axes;
  assert(Math.abs(hold[axis]-at[axis]+.5)<1e-8);
@@ -58,8 +59,8 @@ for(const [kind,models] of Object.entries(sizes))for(const {id:size} of models){
  positions(c.tick().axes,{...at,[axis]:at[axis]-2+1.27});
  assert(c.setMode('mdi'));
  c.single=true;
- assert(c.start('S500 M3\nG28\nM30'),c.error);
- assert.equal(c.tick(10).rpm,500);
+ assert(c.start((jet?'G21':'S500 M3')+'\nG28\nM30'),c.error);
+ assert.equal(c.tick(10).rpm,jet?0:500);
  assert.equal(c.state,'Block stop');
  c.single=false;
  assert(c.start());

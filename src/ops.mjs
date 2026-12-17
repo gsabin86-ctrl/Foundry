@@ -19,6 +19,9 @@ export {jobs,getJob} from './workpieces.mjs';
 import {condition,climateReady,climateLabel,lab} from './climate.mjs';
 import {qcDefaults,readQC,samplePart,qcActive} from './qc.mjs';
 import {readCareer,settleCareer,stationPrices,costs} from './career.mjs';
+import {maxStages} from './floor.mjs';
+import {jetStop,jetService,readJet,runJet,waterGpm} from './jet-service.mjs';
+import {jetProgram} from './jet-path.mjs';
 import {reserves,readFluids,consume,rates,fill,low,dry,need,availableWater,volume} from './fluids.mjs';
 import {packingCount,outsourceActive,sorterStaffed,readShipping,robotPacking,packRobotPrice,packRobotAmps,laneDefaults,sackSize} from './shipping.mjs';
 import {facilityLayout} from './facility-layout.mjs';
@@ -58,7 +61,7 @@ export function baseShop(){
 }
 export function baseCell(kind,idx=0){
  const j=idx%jobs[kind].length,job=jobs[kind][j],spec=machineSize(kind);
- return {...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,highPressure:false,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
+ return {...(kind==='jet'?{jet:jetService()}:{}),...(kind==='swiss'?{tray:emptyTray(trayLayout({kind,job:j}).capacity)}:{}),timing:3,highPressure:false,guard:'run',spares:[],...laneDefaults(),...binFields(),job:j,material:job[5],route:[],finishing:[],outside:false,lights:true,amps:spec.amps,price:spec.price,phase:3,wage:28,fluid:kind==='jet'?0:kind==='swiss'?.01:.04,oil:kind==='swiss',cycle:job[3],target:1200,every:17,
  done:0,held:0,seconds:0,batch:1,force:false}
 }
 export function withOps(raw,target,n,flag){
@@ -74,6 +77,8 @@ export function withOps(raw,target,n,flag){
   if(typeof d[k]==='boolean')shop[k]=flag(src[k]);
   else if(typeof d[k]==='number')shop[k]=get(src,k,0,1e12);
  }
+ // Keep fractional metered water in lockstep with waterToday when a cut is paused.
+ shop.waterGal=src.waterGal;
  if(!['auto','staffed'].includes(src.truck))bad();shop.truck=src.truck;
  if(![1,2,3].includes(shop.shifts)||![8,12].includes(shop.shiftHours)||shop.shiftHours*shop.shifts>24)bad();
  for(const [k,lo,hi] of [['support',0,100],['staffLimit',1,100],['wc',1,12],['drops',0,500],['oil',0,100],['concentrate',0,100]])shop[k]=get(src,k,lo,hi,true);
@@ -93,7 +98,7 @@ export function withOps(raw,target,n,flag){
    const old=raw.bays[i],v=legacy?baseCell(m.kind,counters[m.kind]||0):old;
    counters[m.kind]=(counters[m.kind]||0)+1;
    if(legacy&&old.post)v.route=['deburr'];
-   if(!Array.isArray(v.route)||v.route.length>5||v.route.some(k=>typeof k!=='string'||!Object.hasOwn(steps,k)))bad();
+   if(!Array.isArray(v.route)||v.route.length>maxStages(m)||v.route.some(k=>typeof k!=='string'||!Object.hasOwn(steps,k)))bad();
    m.route=[...v.route];m.post=finishCount(m)>0;
    // Optional in v7. Pre-existing routes ran unattended.
    if(v.finishing!==undefined&&(!Array.isArray(v.finishing)||v.finishing.length>5))bad();
@@ -124,6 +129,7 @@ export function withOps(raw,target,n,flag){
  });
  readTooling(raw,target);
  readFluids(raw,target,n,flag);readHandling(src,shop,raw,target,n,flag);readMaterials(raw,target,n,flag);readShipping(raw,target,n,flag);readFreight(raw,target,n,flag);
+ target.bays.forEach((m,i)=>{if(m.kind==='jet')readJet(m,raw.bays[i].jet,n)});
  readQC(src,target,n);readCareer(raw,target);
  readTraffic(raw,target);
  readCarts(raw,target);
@@ -151,13 +157,13 @@ function cuttingShift(s,m){
  const call=handCall(m);
  return hasOperator(s,m)&&(m.auto||!call||call.a.n>m.done)&&!(s.personnel?.flex&&binInHand(m))
 }
-export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
+export const active=(s,m)=>!rackFull(m)&&stockFits(m)&&cuttingShift(s,m)&&!dry(m)&&!jetStop(s,m)&&m.stock.local>0&&!gateHold(m)&&m.done<m.target;
 export function work(s,m){return 'WO-'+(6000+m.id)+'-'+String(m.batch).padStart(2,'0')}
 export function freshJob(m){delete m.conveyor;delete m.cart;if(m.tray)m.tray=emptyTray(Math.min(trayLayout(m).capacity,m.tray.size));m.spares=[];m.done=0;m.held=0;m.seconds=0;m.force=false;m.batch++}
 export function capacity(p){
  const s=p.shop,h=hours(s),driver=Number(s.truck==='staffed');
  const {count:crew,pay}=shiftTotals(p);
- let a3=s.base3+s.airAmps,a1=s.base1,ports=0,oil=0,mix=0,concentrate=0,equipment=driver?s.manualPrice:s.autoPrice;
+ let a3=s.base3+s.airAmps,a1=s.base1,ports=0,processWater=0,oil=0,mix=0,concentrate=0,equipment=driver?s.manualPrice:s.autoPrice;
  const crib=cribLoad(p);
  equipment+=transportCost(p);
  equipment+=crib.cost;a1+=crib.amps;ports+=crib.drops;
@@ -168,7 +174,7 @@ export function capacity(p){
   if(kit){a3+=kit.amps;equipment+=kit.cost}
   if(m.highPressure){a3+=pressureKit.amps;equipment+=pressureKit.cost}
   if(m.press)a3+=m.pressAmps;
-  equipment+=m.press?m.pressPrice:m.boxPrice;
+  if(m.kind!=='jet')equipment+=m.press?m.pressPrice:m.boxPrice;
   if(m.phase===3)a3+=m.amps;else{a1+=m.amps;ports++}
   for(const k of m.route){
    if(steps[k].one){a1+=steps[k].amps;ports++}else a3+=steps[k].amps;
@@ -176,6 +182,7 @@ export function capacity(p){
   }
 
   const {wet,net}=rates(m,getJob(m)[4]),hrs=runHours(s,m);
+  if(m.kind==='jet')processWater+=60*waterGpm*hrs*jetProgram(m).cutting/m.cycle;
   if(m.oil)oil+=net*hrs;else{mix+=net*hrs;concentrate+=wet*.1*hrs}
   if(robotPacking(m)){a3+=packRobotAmps;equipment+=packRobotPrice}
   if(m.tank.auto)equipment+=350;
@@ -192,7 +199,7 @@ export function capacity(p){
  const {maxRooms,paired}=facilityLayout(p);
  const wc=Math.max(paired?2:1,Math.min(maxRooms,s.autoWC?wcNeed:s.wc));
  const power=[['Three-phase',round(a3),s.phase3,'A'],['Single-phase',round(a1),s.phase1,'A'],['Single-phase drops',ports,s.drops,'drops']];
- const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate),round(availableWater(s)),'gal']];
+ const fluid=[['Neat oil',round(oil),round(s.fluids.oil),'gal'],['Concentrate',round(concentrate),round(s.fluids.concentrate),'gal'],['Water',round(mix-concentrate+processWater),round(availableWater(s)),'gal']];
  const alerts=shortages(p);
  if(s.transport==='cart')for(const [i,m] of p.bays.entries())if(!coversPost(s,'cart:'+m.id)&&(m.done<m.target||m.cart?.to!==-1||cartFull(s,m)))
    alerts.push(['personnel','Bay '+(i+1)+' needs a cart handler']);
@@ -203,7 +210,7 @@ export function capacity(p){
      if(finishStaffed(m,j)&&!m.finishing[j].assigned)alerts.push([s.personnel?.flex?'personnel':'crew','Bay '+(i+1)+' · '+(j+1)+' '+steps[k].name+' needs an operator'])
    })
  });
- p.bays.forEach((m,i)=>{if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
+ p.bays.forEach((m,i)=>{if(jetStop(s,m))alerts.push(['fluid','Bay '+(i+1)+' · '+jetStop(s,m)]);if(low(m))alerts.push(['fluid','Bay '+(i+1)+(dry(m)?' stopped · ':' low · ')+(need(s,m).error||'Top off coolant')])});
  for(const [k,rows] of [['power',power],['fluid',fluid]])for(const [label,load,cap,u] of rows)if(load>cap)alerts.push([k,label+' short by '+round(load-cap)+' '+u]);
  if(!s.water)alerts.push(['fluid','Mop sink has no water supply']);
  if(wc<wcNeed)alerts.push(['crew','Staff report a restroom queue · '+(wcNeed-wc)+' more needed']);
@@ -231,7 +238,7 @@ export function quote(s,next){
 function covered(t,minutes){return Math.floor(t/1440)*minutes+Math.min(t%1440,minutes)}
 export function advance(p,mins){
  const s=p.shop;
- const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+warmWindow(s)+p.bays.map(m=>dry(m)?2:low(m)?1:0).join();
+ const check=()=>s.bins.map(b=>b.kg>=b.cap).join()+p.bays.map(m=>callDue(p,m)&&!roomFor(p,m)).join()+s.parked.length+stateKey(p)+freightState(s)+climateReady(s)+warmWindow(s)+p.bays.map(m=>jetStop(s,m)?3:dry(m)?2:low(m)?1:0).join();
  const old=check(),end=s.minutes+Math.max(0,mins);
  // Retired lanes and staging handoffs can close during a time skip.
  const packing=packingCount(p),outside=outsourceActive(p),sorting=sorterStaffed(s.shipping);
@@ -350,11 +357,12 @@ function advanceCells(p,mins,loaders){
      continue
    }
    if(rackFull(m)||gateHold(m)||!stockFits(m))continue;
-   if(!m.stock.local||m.done>=m.target||dry(m)||!cuttingShift(s,m))continue;
+   if(!m.stock.local||m.done>=m.target||dry(m)||jetStop(s,m)||!cuttingShift(s,m))continue;
    const kg=getJob(m)[4],speed=rates(m,kg).net;
-   const seconds=Math.min((end-start)*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,
+   let seconds=Math.min((end-start)*60,Math.min(m.stock.local,m.target-m.done)*m.cycle-m.seconds,
      speed?Math.max(0,volume(m.tank)-.75*m.tank.size)*3600/speed:Infinity);
-   consume(s,m,seconds/3600,kg);
+   if(m.kind==='jet')seconds=runJet(s,m,seconds);
+   else consume(s,m,seconds/3600,kg);
    const sec=m.seconds+seconds;
    const count=Math.min(m.stock.local,m.target-m.done,Math.floor((sec+1e-8)/m.cycle));
    const first=start+(m.cycle-m.seconds)/60;
@@ -378,7 +386,8 @@ function advanceCells(p,mins,loaders){
    }else m.done+=count;
    m.held+=held;
    if(!m.auto)served(s,m.id,end);
-   addChips(s,m,count*getJob(m)[4]);
+   if(m.kind==='jet')m.jet.offcuts+=count*kg;
+   else addChips(s,m,count*kg);
    s.processed+=count;s.hold+=held;
    if(!m.tray)creditCut(s,m,count-held,count)
  }

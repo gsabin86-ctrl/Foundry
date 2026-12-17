@@ -16,6 +16,6 @@ export const poweredDown=(s,m)=>!onShift(s)&&!lightsOut(m);
 // reopened layouts at the same point in the spindle cycle.
 const restartDay=s=>s.minutes>=1440&&hours(s)<24;
 export const warmWindow=s=>restartDay(s)&&s.minutes%1440<warmupSeconds/60;
-export const warming=(s,m)=>warmWindow(s)&&!lightsOut(m);
+export const warming=(s,m)=>m.kind!=='jet'&&warmWindow(s)&&!lightsOut(m);
 export const warmRemaining=(s,m)=>warming(s,m)?warmupSeconds-s.minutes%1440*60:0;
-export const cuttingHours=(s,m)=>lightsOut(m)?24:hours(s)-(restartDay(s)?warmupSeconds/3600:0);
+export const cuttingHours=(s,m)=>lightsOut(m)?24:hours(s)-(m.kind!=='jet'&&restartDay(s)?warmupSeconds/3600:0);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {startCareer,bookChange} from '../src/career.mjs';
 import {initial,readPlan,unit,insert} from '../src/shop.mjs';
-import {emptyFloor,cartFloor,plateFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
+import {emptyFloor,cartFloor,plateFloor,waterjetFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor,packingFloor,sortingFloor,swissTrayFloor,sharedCrewFloor,nightShiftFloor,automationFloor} from '../src/shops.mjs';
 import {orderMaterial,dispatch} from '../src/materials.mjs';
 import {blankFlow} from '../src/saw.mjs';
 import {advance} from '../src/ops.mjs';
@@ -38,6 +38,7 @@ example(warehouseFloor(),'Blank reserve');
 example(packingFloor(),'Outside packing');
 example(sortingFloor(),'Hand sorting');
 example(sawLoadingFloor(),'Saw loading');
+example(waterjetFloor(),'Waterjet - 55100');
 example(workpieceFloor(),'Workpiece library');
 {
  // A real delivery supplies the 100th sleeve. Open the station to see the

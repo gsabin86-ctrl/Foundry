@@ -32,6 +32,7 @@ export function configureMachine(seed,options,copy=false){
    q.fluid=q.oil?.01:.04
  }
  if(roundStock(q))q.barRobot=barRobot;
+ if(q.kind==='jet'){Object.assign(q,{press:false,auto:false,highPressure:false,oil:false,fluid:0});q.tank.auto=false}
  if(m.tray&&m.tray.size===trayLayout(m).capacity)q.tray={...m.tray,size:trayLayout(q).capacity};
  return q
 }

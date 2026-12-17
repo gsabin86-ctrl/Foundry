@@ -41,9 +41,27 @@ function milling(g){
   <text x="213" y="20">${g.holes.length}× Ø${hole.diameter} · ${d}°</text>
   <text x="213" y="117">DEPTH ${hole.depth}</text>`
 }
+function waterjet(g){
+ const [w,h,t]=g.finished,s=Math.min(136/w,86/h);
+ const line=ring=>path(ring.map(([x,y])=>[82+s*x,62-s*y]));
+ const elevation=86/w,left=167;
+ let section='';
+ for(const {x,y,diameter} of g.holes)if(Math.abs(y)<diameter/2){
+   const dx=Math.sqrt((diameter/2)**2-y*y);
+   for(const side of [-1,1])section+='M'+n(210+(x+side*dx)*elevation)+' 51v22'
+ }
+ return `<path d="${g.contours.map(line).join('')}" fill-rule="evenodd" stroke="#65decc" fill="#224660"/>
+  ${center(9,62,155,108)}
+  <text x="82" y="117">${w} × ${h} × ${t}</text>
+  <text x="210" y="30">${g.note}</text>
+  <path d="M${left} 56h86v12h-86Z" stroke="#ceecff" fill="#224660"/>
+  <path d="${section}" stroke="#65decc" stroke-dasharray="3 2"/>
+  <text x="210" y="92">THRU · ${t} PLATE</text>
+  <text x="210" y="117">KERF ${g.kerf}</text>`
+}
 export function printView(m){
  const a=drawing(m),g=a.geometry;
- return `<figure class="drawing"><div><b>${a.code}</b><span>${a.round?'PROFILE  /  END':'PLAN  /  DRILL'} &nbsp; · &nbsp; mm</span></div>
- <svg viewBox="0 10 270 114" role="img" aria-label="${a.name}, ${a.size}" fill="none" text-anchor="middle">${a.round?turning(g):milling(g)}</svg>
+ return `<figure class="drawing"><div><b>${a.code}</b><span>${a.round?'PROFILE  /  END':a.kind==='jet'?'WATERJET  /  THRU':'PLAN  /  DRILL'} &nbsp; · &nbsp; mm</span></div>
+ <svg viewBox="0 10 270 114" role="img" aria-label="${a.name}, ${a.size}" fill="none" text-anchor="middle">${a.round?turning(g):a.kind==='jet'?waterjet(g):milling(g)}</svg>
  <figcaption>${a.stock}${a.round?' · 12 ft':''}</figcaption></figure>`
 }

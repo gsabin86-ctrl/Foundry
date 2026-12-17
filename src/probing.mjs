@@ -6,8 +6,9 @@ export const seat=.908,top=.358,ruby=.001,side=.298,land=.223;
 export function features(m){
  const job=drawing(m),g=job.geometry;
  if(!job.round){
-   return {round:false,job,x:g.width*scale/2,z:g.height*scale/2,bore:0,
-     scale,base:top-g.thickness*scale,measure:g.width,depth:g.thickness*scale/2,
+   const [w,h]=g.finished??[g.width,g.height];
+   return {round:false,job,x:w*scale/2,z:h*scale/2,bore:0,
+     scale,base:top-g.thickness*scale,measure:w,depth:g.thickness*scale/2,
      datums:g.datums.map(([x,y])=>[x*scale,-y*scale])}
  }
  const x=g.diameterMM*scale/2,bore=g.boreMM*scale/2,face=g.form[0][1]*g.mm*scale/2;
@@ -97,7 +98,7 @@ export function inspectionProgram(m,kind,final=false){
      return 'Nominal '+cut.type+' depth · '+cut.depth+' mm'
    }
    if(round)return bore?'Through bore · Ø'+job.geometry.boreMM+' mm':'Nose · Ø'+Number(measure.toFixed(3))+' mm';
-   return i%2?'Y faces · '+job.geometry.height+' mm':'X faces · '+job.geometry.width+' mm'
+   return i%2?'Y faces · '+Math.round(z*2/scale)+' mm':'X faces · '+Math.round(x*2/scale)+' mm'
  };
  return {kind,total,duration:t,seq,at(time){
    const v=seq.find(q=>time<q.end)||seq.at(-1);

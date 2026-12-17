@@ -331,6 +331,7 @@ export function waste(p,scene,add,moving,wall){
  deck(p,scene,add,moving,wall,containers,piles);
  const boxes=new Map();
  p.bays.forEach((m,i)=>{
+   if(m.kind==='jet')return;
    const z=center(p,i),feed=localBelt(m,scene,z,moving);
    if(m.press){press(b,m,z-2.41,moving,scene,feed);return}
    const box=hopper(m.material);add(box.root);boxes.set(m.id,{box,x:pickup,z:z-2.41,m});

@@ -1,5 +1,6 @@
 import {millPractice} from './mill-practice.mjs';
 import {turnPractice} from './turn-practice.mjs';
+import {jetPractice} from './jet-practice.mjs';
 import {compileMDI} from './mdi.mjs';
 
 const turn=2*Math.PI;
@@ -9,7 +10,8 @@ const rotary=k=>k==='B'||k==='C';
 // and MDI share a separate set of registers on a fresh, uncut setup.
 export function millControl(m){
  const turning=m.kind==='turn'||m.kind==='swiss';
- const spec=turning?turnPractice(m):millPractice(m);
+ const jet=m.kind==='jet';
+ const spec=jet?jetPractice(m):turning?turnPractice(m):millPractice(m);
  const {program,axes,limits,origin,home}=spec;
  const {blocks,duration}=program;
  const radians=(rpm,seconds)=>(turning?1:-1)*turn*rpm*seconds/60;
@@ -53,7 +55,7 @@ export function millControl(m){
    return true
  }
  function spindle(){
-   if(mode!=='jog'||state!=='Ready')return false;
+   if(jet||mode!=='jog'||state!=='Ready')return false;
    rpm=rpm?0:1000;
    return true
  }
@@ -67,8 +69,10 @@ export function millControl(m){
      if(!distance)continue;
      const to={...from,[k]:home[k]},reason=spec.validate?.(from,to);
      if(reason)return fail(reason);
+     // The smooth reference motion peaks at 1.5 times its average speed.
+     const speed=spec.pathIPM?spec.pathIPM*25.4/60/1.5:rotary(k)?75:200;
      steps.push({stage:'Home '+k,from,to,rpm:0,motion:true,axis:k,
-       seconds:Math.max(.25,distance/(rotary(k)?75:200))});
+       seconds:Math.max(.25,distance/speed)});
      from=to
    }
    clear();rpm=0;
@@ -136,21 +140,26 @@ export function millControl(m){
        const mm=distance(axes.filter(k=>!rotary(k)));
        const velocity=manualRatio(b)*60/b.seconds;
        pose.ipm=mm*velocity/25.4;
+       if(homing&&jet){
+         const u=remaining/b.seconds;
+         pose.ipm*=6*u*(1-u)
+       }
        pose.rotaryDps=distance(axes.filter(rotary))*velocity/60;
        pose.rapid=!!b.motion
      }
    }
    return pose
  }
+ const autoRatio=b=>!b.rate?1:jet?Math.min(override,spec.pathIPM*25.4/b.rate):override;
  function tick(dt=0){
    if(!Number.isFinite(dt)||dt<0)dt=0;
    if(mode!=='auto')return manual(dt);
    // Only programmed feeds use feed override. Correct spindle rotation
    // for the difference between program time and real elapsed time.
    while(state==='Running'&&dt>0){
-     const b=blocks[index],ratio=b.rate?override:1;
+     const b=blocks[index],ratio=autoRatio(b);
      const seconds=(b.end-elapsed)/ratio,used=Math.min(dt,seconds);
-     if(b.rate&&ratio!==1){
+     if(!jet&&b.rate&&ratio!==1){
        const ref=spec.auto(elapsed+used*ratio/2,index);
        const k=turning?0:ref.toolIndex;
        correction.set(k,(correction.get(k)||0)+radians(ref.rpm,used*(1-ratio)))
@@ -167,9 +176,12 @@ export function millControl(m){
    const pose=spec.auto(t,index);
    if(state!=='Running'){
      pose.contact=pose.rapid=false;pose.pressure=null;
+     if(jet)pose.jet=false;
      pose.ipm=pose.feedRate=pose.mrr=pose.rotaryDps=0
    }else if(b.rate){
-     pose.feedRate*=override;pose.ipm*=override;pose.mrr*=override;
+     const ratio=autoRatio(b);
+     pose.feedRate*=ratio;pose.ipm*=ratio;
+     if(!jet)pose.mrr*=ratio;
      if(turning)pose.ipr*=override
    }
    if(pose.rpm||turning){

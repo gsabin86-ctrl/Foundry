@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {cycleTimes,drawing,turned,retime} from '../src/workpieces.mjs';
 import {sizes,fitsMachine} from '../src/sizes.mjs';
 import {turningSpec,pathAt} from '../src/turning-path.mjs';
+import {jetProgram,jetAt} from '../src/jet-path.mjs';
 import {millProgram,millPose} from '../src/mill-path.mjs';
 import {millTime,cycleSecond,handlingSeconds,millUnloadSeconds,beltTime} from '../src/transfer.mjs';
 import {initial,readPlan} from '../src/shop.mjs';
@@ -20,16 +21,16 @@ for(const [kind,profiles] of Object.entries(sizes))for(const {id:size} of profil
    const m={kind,size,job,material,cycle:800};
    if(!fitsMachine(m,drawing(m)))continue;
    const {cycle,program,cutting,handling}=cycleTimes(m);
-   const lathe=turned(m),q=lathe?turningSpec(m):millProgram(m);
+   const lathe=turned(m),jet=kind==='jet',q=lathe?turningSpec(m):jet?jetProgram(m):millProgram(m);
    near(cycle,program+handling);
    near(program,q.blocks.at(-1).end);
    near(handling,lathe?0:handlingSeconds);
    let measured=0;
    for(const b of q.blocks){
-     if(!b.rate)continue;
+     if(!b.rate&&b.kind!=='pierce')continue;
      const engaged=u=>{
        const phase=(b.start+u*b.seconds)/program;
-       return (lathe?pathAt(q,phase):millPose(phase,m)).contact
+       return (lathe?pathAt(q,phase):jet?jetAt(m,phase):millPose(phase,m)).contact
      };
      if(!engaged(1-1e-6))continue;
      let lo=0,hi=1;

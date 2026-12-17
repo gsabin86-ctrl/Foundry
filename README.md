@@ -1,4 +1,4 @@
-# Foundry · Revision BC
+# Foundry · Revision BD
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -9,6 +9,18 @@ To restart the demo, click the shop name, choose **Reset demo** and confirm the 
 Open **Personnel → Office** to see planning, purchasing and shipping paperwork. Alex Lee covers all three in the demo. The estimated minutes of work per hour grow with active jobs, routing steps, incoming orders and shipping lots. Check a duty for another employee to share the load. Cross-trained staff wait for one continuous idle minute before leaving the floor for office work. Unfinished paperwork stays in the queue across shifts.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## OMAX 55100 abrasive waterjet
+
+For a quick look, open **New shop → Creative → Waterjet · 55100 index wheel**, enter **200 A** and press **Play**. The operator is 40 seconds from completing the first part. Select the waterjet and choose **Watch cycle**. Use **Nozzle** for the cutting head, **Machine** for the whole table or **Full cycle** for loading and unloading. Jump to **Profile** to watch the teeth being cut.
+
+To add one to your own shop, select **Waterjet → OMAX 55100**. Assign a machinist in **Personnel** and choose an index wheel, pump flange or link plate. Order 180 × 124 × 12 mm precut plate blanks in **Receiving**, then request staging. One blank makes one part. A staffed cart or conveyor connects the cell to final QC and packing. The 4.60 m machine width leaves room for up to four inline stations in a standard bay.
+
+The toolpath pierces and cuts the holes before releasing the perimeter. Feed varies with alloy, hole size and corners. **Supply** tracks garnet, process water and scrap. The jet stops at the current cut if water or abrasive runs out. Top up the hopper or adjust shop water and the same plate resumes. The plate skeleton clears at pickup. Foundry records its scrap mass along with the slugs and kerf loss. It does not simulate a separate waste pickup or multi-part sheet nesting.
+
+The model follows the OMAX 55100 sheet supplied for this project (MKT038 revision 3, July 2025). The table is 3.20 × 1.65 m with 2,540 × 1,390 mm XY travel, 203 mm motorized Z travel and a 180 ipm traverse limit. The sheet lists two different footprint depths, 8 ft 9 in and 2.44 m. Foundry uses the metric footprint of 4.60 × 2.44 m and height of 3.05 m.
+
+The $245,000 price, 74 A and 4 SCFM loads, 100 lb hopper, $0.55/lb garnet, 1 gal/min water, 0.75 lb/min abrasive, feeds and piercing times are gameplay estimates. The catcher arrives filled. The simulation uses a rear-left dry home position and approximate clamp clearances. **Jog** and **MDI** position the dry head. **Program** runs the cut in practice without consuming shop supplies.
 
 ## Shop sounds
 
@@ -22,7 +34,7 @@ The mix follows the camera in Build, Walk, Cinema and machine close-ups. The two
 
 Open **Machine simulator** beside **Tool database** in the top bar. On smaller screens both buttons are in **Shop actions** (☰). The simulator starts with your selected machine or the first machine on the floor. An empty shop opens on a VF-2.
 
-Use **Previous machine** and **Next machine** or open the machine list to jump directly to a setup. Shop machines appear first with their work orders, followed by all 18 library models grouped by type. You can try library models without buying them or placing them on the floor. You can also enter the same simulator from a work order or **Cycles** with **Operate mill** or **Operate lathe**.
+Use **Previous machine** and **Next machine** or open the machine list to jump directly to a setup. Shop machines appear first with their work orders, followed by all 19 library models grouped by type. You can try library models without buying them or placing them on the floor. You can also enter the same simulator from a work order or **Cycles** with **Operate mill**, **Operate lathe** or **Operate waterjet**.
 
 Switching pauses a running program and keeps each machine’s practice position and MDI text for this visit. Use **Cycle start** to resume a held run. **Shop floor** ends the practice session and restores your previous view and clock settings. Practice uses no inventory, earns no money and adds no parts to a live order.
 
@@ -30,6 +42,7 @@ Try **MT-04 → Operate mill → Jog** in the demo. Select **B**, choose **10** 
 
 | Setup | Axes on the panel |
 | --- | --- |
+| Waterjet | X and Y traverse the cutting head, Z raises and lowers the nozzle |
 | Vertical mill | X and Y move the table, Z moves the spindle |
 | Five-axis mill | X, Y and Z plus B tilt and C rotation, following the [Haas UMC axis layout](https://service.haascnc.com/sites/default/files/Locked/Manuals/Supplement/96-8250a_umc-750.pdf#page=18) |
 | Swiss lathe | X1 and Y1 move the gang, Z1 feeds the sliding headstock, X2 moves the pickup slide, Y2 selects the back tool row and Z2 moves the sub-spindle |
@@ -647,6 +660,8 @@ npm run build
 ```
 
 With Playwright and Chrome, run `node checks/simulator-ui.mjs` for the machine picker and empty-shop library, `node checks/practice-ui.mjs` for the machine panels and MDI, and `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
+
+Run `node checks/jet-ui.mjs` with Playwright and Chrome to test a waterjet purchase, jobs, plate orders, supply controls, cycle viewer and mobile simulator.
 
 With Playwright and Chrome, run `node checks/sound-ui.mjs` to verify shop playback, mute, the air knife and the audio tracks in downloaded Cinema clips. Set `FOUNDRY_URL` to test a hosted copy.
 

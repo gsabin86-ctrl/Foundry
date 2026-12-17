@@ -6,6 +6,7 @@ import {vf2} from './vf2.mjs';
 const rotary=a=>a==='B'||a==='C';
 const unit=a=>rotary(a)?'°':' mm';
 const example={
+ jet:'G21 G90\nG0 Z40\nG0 X-40 Y-25\nG0 Z15\nG1 X40 F1800\nY25\nX-40\nY-25\nG0 X0 Y0',
  mill:'G21 G90\nS1000 M3\nG0 Z30\nG1 X24 Y12 F900\nG1 X-24\nG28 Z\nM5',
  five:'G21 G90\nG28 Z\nG0 B20\nG1 C90 F1200\nG28 B C',
  swiss:'G21 G91\nS1200 M3\nG1 Z1=-4 F200\nX1=-2 Y1=3\nX2=-6 Y2=5 Z2=5\nM5',
@@ -13,6 +14,7 @@ const example={
  twin:'G21 G90\nG0 Z30 W-20\nG1 X60 F480\nX2=240 Z2=-170\nG28 W'
 };
 const axisNames={
+ jet:{X:'Cross travel',Y:'Cantilever travel',Z:'Nozzle height'},
  mill:{X:'Table X',Y:'Table Y',Z:'Spindle height',B:'Table tilt',C:'Table rotation'},
  turn:{X:'Upper turret',Z:'Upper turret travel',X2:'Lower turret',Z2:'Lower turret travel',W:'Sub-spindle'},
  swiss:{X1:'Gang cross slide',Y1:'Gang height',Z1:'Sliding headstock',X2:'Pickup slide',Y2:'Back tool row',Z2:'Sub-spindle'}
@@ -71,8 +73,8 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
  const {m}=v,entry=choices[index];
  const c=entry.control??=millControl(m),{blocks,duration}=c.program;
  const {axes}=c,swiss=m.kind==='swiss',turning=swiss||m.kind==='turn',five=m.kind==='five';
- const twin=!!entry.size.twin;
- const names=swiss?axisNames.swiss:turning?axisNames.turn:axisNames.mill;
+ const twin=!!entry.size.twin,jet=m.kind==='jet';
+ const names=jet?axisNames.jet:swiss?axisNames.swiss:turning?axisNames.turn:axisNames.mill;
  const description=a=>names[a]+(c.diameterAxes.includes(a)?' · Ø':'');
  const panel=document.createElement('section');
  panel.id='millPanel';panel.setAttribute('aria-label','Machine practice');
@@ -96,7 +98,7 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
     ${m.kind==='mill'?button('vfLaunch','<b><i>Online </i>VF-2</b><span>by neka-nat</span>'+icon('ArrowUpRight'),'Open the external practice simulator inside Foundry · Internet required'):''}
   </div>
   <div class="millView" role="group" aria-label="Practice camera">
-   ${button('millCut',icon('Focus')+' Tool')}${button('millWide',icon('Expand')+' '+(swiss?'Gang':turning?(twin?'Turrets':'Turret'):'Machine'))}${!turning||swiss?button('millChange',icon('Rotate3d')+(swiss?' Headstock':' Changer')):''}
+   ${button('millCut',icon('Focus')+(jet?' Nozzle':' Tool'))}${button('millWide',icon('Expand')+' '+(swiss?'Gang':turning?(twin?'Turrets':'Turret'):'Machine'))}${!jet&&(!turning||swiss)?button('millChange',icon('Rotate3d')+(swiss?' Headstock':' Changer')):''}
   </div>
   <section class="millDesk" aria-label="Practice controls">
    <div class="millTitle">
@@ -106,7 +108,7 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
    <div class="millScreen">
     <div class="millCoords" aria-label="Work position">${axes.map(a=>`<div title="${description(a)}"><span>${a}</span><b id="mill${a}"></b></div>`).join('')}</div>
     <div class="millMeters">
-     <div>Spindle<b><span id="millRPM"></span> rpm</b></div>
+     ${jet?'<div>Jet<b><span id="jetState"></span></b></div>':'<div>Spindle<b><span id="millRPM"></span> rpm</b></div>'}
      <div>Feed<b><span id="millFeed"></span> <span id="rateUnits">mm/min</span></b></div>
     </div>
     <div id="millTool"></div>
@@ -154,12 +156,12 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
      ${axes.map(a=>`<button data-home="${a}" title="Home ${a} to ${+c.home[a].toFixed(3)}${unit(a)}" aria-label="Home ${a}">${a}</button>`).join('')}
      <button data-home="" aria-label="Home all axes">All</button>
     </div>
-    <div class="millJogKeys">${button('millSpin','Spindle on')}${button('millPark',icon('LocateFixed')+' Return to start')}</div>
+    <div class="millJogKeys">${jet?'':button('millSpin','Spindle on')}${button('millPark',icon('LocateFixed')+' Return to start')}</div>
    </div>
    <p id="millGuide" role="status"></p>
    <details id="mdiHelp" hidden><summary>Commands & travel limits</summary>
     <p>One block per line. Start in mm, absolute, rapid. Use G0 / G1 for movement, G90 / G91 for absolute or relative positions, G20 / G21 for inches or mm, G28 for home. G28 with a bare axis name returns just that axis.</p>
-    <p>F sets feed per minute. Pure rotary moves use degrees. S sets rpm. M3 / M4 start the spindle, M5 stops it. M0 pauses and M2 / M30 end the program.</p>
+    <p>F sets feed per minute. ${jet?'X0 Y0 is the centre of the plate. Z measures height above it. The jet stays off in Jog and MDI.':'Pure rotary moves use degrees. S sets rpm. M3 / M4 start the spindle, M5 stops it.'} M0 pauses and M2 / M30 end the program.</p>
     ${swiss||twin?'<p>Use = for a numbered slide, such as '+(swiss?'Z2=5':'Z2=-170')+'. Plain Z targets the primary slide. Ø means diameter.</p>':''}
     ${axes.map(a=>`<div><b>${a} · ${description(a)}</b><span>${c.limits[a].map(n=>+n.toFixed(3)).join(' … ')}${unit(a)}</span></div>`).join('')}
    </details>
@@ -198,10 +200,11 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
  const camera=key=>{
    v.service=key==='millChange';v.handoff=false;
    v.gang=turning&&key==='millWide';
-   if(!turning)v.engine.cover.sideWall.visible=v.engine.cut.magazineCover.visible=!v.service;
+   if(jet)v.jetWide=key==='millWide';
+   else if(!turning)v.engine.cover.sideWall.visible=v.engine.cut.magazineCover.visible=!v.service;
    if(swiss)v.engine.cut.partition.cover.visible=!v.service;
    v.home();
-   if(!turning&&key==='millWide'){v.zoom=.68;v.panY=.26;v.angle=.2;v.yaw=-.15}
+   if(!jet&&!turning&&key==='millWide'){v.zoom=.68;v.panY=.26;v.angle=.2;v.yaw=-.15}
    for(const name of ['millCut','millWide','millChange'])if(get(name))pressed(get(name),key===name);
    refresh()
  };
@@ -251,7 +254,7 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
    if(steps)notice='Checked · '+steps.length+' block'+(steps.length===1?'':'s')+' · Ready to run';
    else report()
  }));
- listen('millSpin',action(()=>c.spindle()));
+ if(!jet)listen('millSpin',action(()=>c.spindle()));
  listen('millPark',action(()=>{rotation=0;c.park()}));
  function selectAxis(a){
    if(c.state!=='Ready')return;
@@ -320,8 +323,10 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
      for(const b of panel.querySelectorAll('#millJog button'))b.disabled=homing;
      for(const b of panel.querySelectorAll('[data-axis]'))pressed(b,b.dataset.axis===axis);
      for(const b of panel.querySelectorAll('[data-step]'))pressed(b,+b.dataset.step===step);
-     display(get('millSpin'),c.spindleOn?'Spindle off':'Spindle on');
-     pressed(get('millSpin'),c.spindleOn);
+     if(!jet){
+       display(get('millSpin'),c.spindleOn?'Spindle off':'Spindle on');
+       pressed(get('millSpin'),c.spindleOn)
+     }
      wheel.firstElementChild.style.transform='rotate('+rotation+'deg)';
      display(wheel.lastElementChild,axis+' · '+step+unit(axis));
      const [lo,hi]=c.limits[axis];
@@ -338,11 +343,12 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
      display(get('mill'+a),mm(pose.axes[a])+(rotary(a)?'°':''));
      get('mill'+a).parentElement.classList.toggle('selectedAxis',c.mode==='jog'&&(c.active?.axis||axis)===a)
    }
-   display(get('millRPM'),Math.round(pose.rpm));
+   if(jet)display(get('jetState'),pose.jet?pose.kind==='pierce'?'Piercing':'Cutting':'Off');
+   else display(get('millRPM'),Math.round(pose.rpm));
    const indexing=pose.rotaryDps>0&&!pose.ipm;
    display(get('millFeed'),Math.round(indexing?pose.rotaryDps*60:pose.ipm*25.4));
    display(get('rateUnits'),indexing?'°/min':'mm/min');
-   display(get('millTool'),pose.tool);
+   display(get('millTool'),jet?c.program.features.tools[0]:pose.tool);
    if(c.mode==='jog'){
      const pos=pose.axes[axis],[lo,hi]=c.limits[axis];
      wheel.setAttribute('aria-valuenow',mm(pos));

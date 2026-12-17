@@ -80,7 +80,9 @@ function check(s,m,state,reason){
    fillRect:noop,fillText:noop,createRadialGradient:()=>({addColorStop:noop})
  })})};
  for(const [kind,models] of Object.entries(sizes))for(const {id:size,w,d} of models){
-   const parts=new Parts(),cover=body(parts,{kind,size}),{signal}=cover;
+   const parts=new Parts(),bodywork=body(parts,{kind,size}),{signal}=bodywork;
+   // The open waterjet carries its tower on the controller pedestal.
+   const cover=kind==='jet'?parts.root:bodywork;
    const lamp=cover.children.find(o=>o.material?.userData.beacon);
    const lit=()=>{const items=[];cover.traverseVisible(o=>{if(o.material?.userData.beacon)items.push(o)});return items};
    signal.set('production');signal.frame(camera,0);

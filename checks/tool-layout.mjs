@@ -6,6 +6,7 @@ import {stockPath} from '../src/drive.mjs';
 import {doorZ,gap} from '../src/handling.mjs';
 import {cribLoad} from '../src/tooling.mjs';
 import {cellSpots,cribSpots,receivingCounter,cribBay} from '../src/tool-layout.mjs';
+import {maxStages} from '../src/floor.mjs';
 import {bounds} from '../src/cells.js';
 import {attendants} from '../src/attend.js';
 import {loadTime} from '../src/transfer.mjs';
@@ -38,7 +39,7 @@ for(const kind of ['mill','five']){
 const staffed=initial(),m=staffed.bays.find(m=>m.kind==='mill');
 const frame=new Parts(),pallet=new Group(),worker=new Box3();
 frame.shadow=frame.sign=noop;
-m.route=Array(5).fill('blast');
+m.route=Array(maxStages(m)).fill('blast');
 m.finishing=m.route.map(()=>({staffed:true,assigned:true,wage:26}));
 syncShift(staffed);
 let barrier;
@@ -165,7 +166,7 @@ function plate(root,top){
 const lab=new Parts();measuringTable(lab,5,-10);plate(lab.done(),seat);
 
 // The sampling station faces the aisle in either shop layout. The same
-// locator must fit all twelve loose parts at the hand caliper's datum.
+// locator must fit all loose parts at the hand caliper's datum.
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' vs '+b);
 for(const transport of ['cart','belt'])for(const kind in catalog)for(let job=0;job<3;job++){
  const m=unit(kind,1,job),shape=features(m),b=new Parts();
@@ -243,4 +244,4 @@ for(const press of [false,true]){
  closeTools(view);assert(nav.toolNav.hidden)
 }
 delete globalThis.document;
-console.log('Inspection carts, 24 sample bench checks, pump cameras, receiving cribs, full forklift turn and pallet access checked.');
+console.log('Inspection carts, 30 sample bench checks, pump cameras, receiving cribs, full forklift turn and pallet access checked.');

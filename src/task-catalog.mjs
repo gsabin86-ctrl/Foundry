@@ -30,8 +30,8 @@ export function moveDuties(s,id,oldIndices){
  r.wait=rewrite(r.wait);r.delay=rewrite(r.delay)
 }
 
-const kind={swiss:'Swiss lathe',turn:'Turning center',mill:'Vertical mill',five:'5-axis mill'};
-const codes={swiss:'SL',turn:'TC',mill:'VM',five:'MT'};
+const kind={swiss:'Swiss lathe',turn:'Turning center',mill:'Vertical mill',five:'5-axis mill',jet:'Waterjet'};
+const codes={swiss:'SL',turn:'TC',mill:'VM',five:'MT',jet:'WJ'};
 const finish={blast:'Sandblasting',grind:'Grinding',coat:'Coating',deburr:'Deburring',wash:'Parts washing'};
 const tag=m=>codes[m.kind]+'-'+String(m.id).padStart(2,'0');
 export function tasksFor(p){
@@ -51,7 +51,7 @@ export function tasksFor(p){
    if(s.transport==='cart')add('cart:'+m.id,'Push shop cart',m);
    if(roundStock(m)&&!barRobot(m))add('bar:'+m.id,'Bar cart & magazine',m);
    add('round:'+m.id,'In-process inspection',m,true);
-   if(!m.tank.auto)add('coolant:'+m.id,m.oil?'Oil top-up':'Coolant check & top-up',m,true);
+   if(m.kind!=='jet'&&!m.tank.auto)add('coolant:'+m.id,m.oil?'Oil top-up':'Coolant check & top-up',m,true);
    m.finishing.forEach((f,j)=>{
      if(f?.staffed)add('finish:'+m.id+':'+j,(j+1)+' · '+finish[m.route[j]],m)
    });

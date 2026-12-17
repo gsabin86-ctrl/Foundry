@@ -1,3 +1,4 @@
+import {garnetPrice} from './jet-service.mjs';
 import {pressureKit} from './pump-layout.mjs';
 import {transportCost,cellTransportPrice} from './transport-cost.mjs';
 import {extraKit} from './handling.mjs';
@@ -11,7 +12,7 @@ export const costs={oil:1100,concentrate:1650,carton:1.25,fit:6,qc:90000};
 const movingBase=5000,rigPerCell=3500;
 const starts={easy:10000000,medium:3000000,hard:750000};
 export const stationPrices={cmm:68000,optical:19000,coat:46000,grind:39000,blast:17000,deburr:12500,wash:8700};
-const contracts={swiss:[18,13,28],turn:[39,30,48],mill:[66,89,78],five:[166,112,154]};
+const contracts={swiss:[18,13,28],turn:[39,30,48],mill:[66,89,78],five:[166,112,154],jet:[56,42,78]};
 const day=1440,term=30*day,installments=60,installment=starts.hard/installments,goal=1000000;
 const contractPrices=Object.values(contracts).flat();
 const minSale=Math.min(...contractPrices),maxSale=Math.max(...contractPrices);
@@ -35,7 +36,7 @@ function cellItems(m,add){
  const kit=extraKit(m);
  if(kit)add(kit.name,kit.cost);
  if(robotPacking(m))add('packingRobot',packRobotPrice);
- if(m.press)add('press',85000);else add('hopper',1800);
+ if(m.kind!=='jet')add(m.press?'press':'hopper',m.press?85000:1800);
  if(m.tank?.auto)add('sensor',350);
  for(const k of m.route||[])add(k,stationPrices[k])
 }
@@ -186,8 +187,9 @@ function suppliesBought(p,q){
    amount+=positive(Math.round(gallons/55))*costs[k]
  }
  for(const m of q.bays){
-   if(!m.stock.ordered)continue;
    const old=p.bays.find(v=>v.id===m.id);
+   if(m.jet&&old?.jet)amount+=positive(m.jet.garnet-old.jet.garnet)*garnetPrice;
+   if(!m.stock.ordered)continue;
    const prior=old?.batch===m.batch?old.stock.ordered:0;
    amount+=materialPrice(m,positive(m.stock.ordered-prior))
  }

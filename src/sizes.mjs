@@ -32,13 +32,14 @@ export const sizes={
    mill('VF-5',[1270,660,635],3.47,2.39,2.99,52,6,162),
    mill('VF-6',[1626,813,762],3.8,2.50,3.12,64,7,204)
  ],
+ jet:[profile('wj55100','OMAX 55100',4.60,2.44,3.05,74,4,245,{travel:[2540,1390,203],table:[3200,1650],emptyKg:3611,operatingKg:9592,rapid:180})],
  five:[
    mill('UMC-500',[610,406,406],2.83,2.39,2.83,46,4,285),
    mill('UMC-750',[762,508,508],3.15,2.44,2.95,55,5,332),
    mill('UMC-1000',[1016,635,635],3.56,2.5,3.07,65,6,394)
  ]
 };
-export const defaults={swiss:'sl32',turn:'tc8',mill:'vf2',five:'umc500'};
+export const defaults={swiss:'sl32',turn:'tc8',mill:'vf2',five:'umc500',jet:'wj55100'};
 export function machineSize(m){
  const kind=typeof m==='string'?m:m.kind,id=m.size??defaults[kind];
  const spec=sizes[kind]?.find(s=>s.id===id);

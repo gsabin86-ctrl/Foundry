@@ -15,7 +15,7 @@ export {crewPath,crewPose} from './crew-path.mjs';
 
 // One named roster is the staffing template for each scheduled shift.
 // A worker can reserve a post, take calls from a home station, or float.
-const codes={swiss:'SL',turn:'TC',mill:'VM',five:'MT'};
+const codes={swiss:'SL',turn:'TC',mill:'VM',five:'MT',jet:'WJ'};
 const skills=[...Object.keys(codes),'saw'];
 const maxCrew=50;
 export function stations(p){

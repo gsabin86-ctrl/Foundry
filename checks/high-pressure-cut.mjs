@@ -13,6 +13,11 @@ for(const kind in sizes)for(const {id:size} of sizes[kind])
 for(const job of [0,1,2])for(const material of [0,1,2,3]){
  const m={kind,size,job,material},pump={...m,highPressure:true};
  if(!fitsMachine(m,drawing(m)))continue;
+ // The jet has an integral cutting pump. A spindle coolant flag must
+ // never speed up its contour program or change the pierce dwell.
+ if(kind==='jet'){
+   assert.deepEqual(cycleTimes(m),cycleTimes(pump));continue
+ }
  const lathe=turned(m),compile=lathe?turningSpec:millProgram;
  const pose=(machine,q,b)=>lathe?pathAt(q,midpoint(q,b)):millPose(midpoint(q,b),machine);
  const normal=cycleTimes(m),a=compile(m);
@@ -51,6 +56,7 @@ for(const job of [0,1,2])for(const material of [0,1,2,3]){
 // and an interrupted cut. Stub only the lettering on the machine models.
 globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({fillText(){},fillRect(){}})})};
 for(const kind in sizes){
+ if(kind==='jet')continue;
  const m={kind,job:0,material:1,highPressure:true,oil:kind==='swiss'};
  const q=turned(m)?turningSpec(m):millProgram(m),scene=turned(m)?turning(m):milling(m);
  near(scene.duration,cycleTimes(m).program);

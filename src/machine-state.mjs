@@ -5,6 +5,7 @@ import {poweredDown,warming,onShift,finishBlocked} from './shift.mjs';
 import {active} from './ops.mjs';
 import {hasOperator} from './materials.mjs';
 import {gateHold} from './handling.mjs';
+import {jetStop} from './jet-service.mjs';
 import {dry} from './fluids.mjs';
 import {stockFits} from './workpieces.mjs';
 import {roundStock} from './drive.mjs';
@@ -35,6 +36,8 @@ export function machineState(s,m){
  if(gateHold(m))return m.guard==='open'?open:reset;
  if(!stockFits(m))return mismatch;
  if(dry(m))return coolant;
+ const fault=jetStop(s,m);
+ if(fault)return signal('alarm',fault);
  if(warming(s,m))return spindleStart;
  if(m.done>=m.target)return done;
  if(handCall(m)&&hasOperator(s,m))return passing;

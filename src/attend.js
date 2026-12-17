@@ -24,7 +24,7 @@ function stance(m,t,through=false,count){
  const panel=walkProgress(t,11.38,12.93),leave=walkProgress(t,22.97,24.1);
  // Step from the pendant to the right window. The walk gets a little
  // longer on the wider enclosures. Stand clear of the door tracks.
- const button=spec.w/2-.39,glass=windowX(spec);
+ const button=m.kind==='jet'?-1.71:spec.w/2-.39,glass=windowX(spec);
  const across=walkProgress(t,13.83,14.09+Math.hypot(button-glass,.28)/1.12);
  const yaw=-1.16*out-(rail?.39*(e(29.3,30.62)-e(34.22,34.96)):0)+1.45*back+1.12*(toVise-toPanel)+.67*Math.sin(across*Math.PI);
  const lower=1-ease(y,1.11,1.395);
@@ -34,7 +34,8 @@ function stance(m,t,through=false,count){
  let reach=interpolate(.416+lower*.19,.668,atVise);
  if(t<2.7)reach=interpolate(1.716-z,.416,e(2.05,2.7));
  if(through&&t>30.24)reach=interpolate(.416,.441,e(30.24,depositTime));
- const stepX=-.133+(button+.133)*(panel-across)+(glass+.133)*(across-leave);
+ const home=m.kind==='jet'?-.25:-.133;
+ const stepX=home+(button-home)*(panel-across)+(glass-home)*(across-leave);
  const operatorX=mix(x+Math.sin(yaw)*reach,stepX);
  const operatorZ=mix(z+Math.cos(yaw)*reach,spec.d/2+.928-.28*(across-leave));
  return {x:operatorX,z:operatorZ,yaw,reach,lower,a}

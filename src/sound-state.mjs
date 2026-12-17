@@ -54,6 +54,8 @@ export function soundState(m,{shop,study:v,pose,dt},previous){
    return s
  }
 
+ // A waterjet has a pump motor but no spindle, bar feed or tool changer.
+ if(m.kind==='jet')return s;
  if(c){
    s.spindle=!!pose?.rpm;
    if(c.mode!=='auto'){

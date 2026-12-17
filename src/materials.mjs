@@ -31,9 +31,9 @@ export const lotID=m=>m.kind+'-'+m.material+'-'+m.job;
 export const lot=()=>({round:0,square:0,remnant:0,bought:0,cut:0,local:0,staged:0,used:0,received:0});
 export function stockFor(m,saw=true,example=false){
  const bar=roundStock(m);
- const stock={...lot(),transfer:0,drawing:drawing(m).code,method:!bar&&saw?'saw':'buy',operator:true,request:false,reserve:{},autoStage:example,want:0,ordered:0,due:0,diameter:bar?drawing(m).barIn:.5};
+ const stock={...lot(),transfer:0,drawing:drawing(m).code,method:!bar&&m.kind!=='jet'&&saw?'saw':'buy',operator:true,request:false,reserve:{},autoStage:example,want:0,ordered:0,due:0,diameter:bar?drawing(m).barIn:.5};
  if(example){
-  if(bar)stock.round=9;else if(saw)stock.square=14;else stock.bought=144;
+  if(bar)stock.round=9;else if(stock.method==='saw')stock.square=14;else stock.bought=144;
   stock.local=bar?perBar(m):batch;
   stock.received=stock.local+stock.round*perBar(m)+stock.square*lengthYield(m)+stock.bought;
  }
@@ -107,7 +107,7 @@ export function orderMaterial(p,m,qty,method=m.stock.method,diameter=m.stock.dia
  if(!fitsMachine(m,drawing(m)))throw Error('Check workpiece size against machine capacity.');
  if(a.pull||p.shop.line.haul?.id===m.id&&p.shop.line.haul.source==='reclaim')throw Error('Finish the warehouse transfer before ordering.');
  if(!Number.isInteger(qty)||qty<1||qty>1e7||a.ordered)throw Error('Check vendor quantity or outstanding delivery');
- if(!['saw','buy','machined'].includes(method)||roundStock(m)&&method!=='buy'||method==='saw'&&!p.shop.line.saw)throw Error('Choose an available stock form');
+ if(!['saw','buy','machined'].includes(method)||(roundStock(m)||m.kind==='jet')&&method!=='buy'||method==='saw'&&!p.shop.line.saw)throw Error('Choose an available stock form');
  if(roundStock(m)&&diameter!==drawing(m).barIn)throw Error('This drawing requires '+drawing(m).stock);
  if(!stockFits(m))throw Error('Start a new lot for the approved stock');
  if(!Number.isFinite(diameter)||diameter<.125||diameter>4||a.received&&(method!==a.method||diameter!==a.diameter))throw Error('Stock specification locked to this work order');
@@ -223,7 +223,7 @@ export function readMaterials(raw,p,n,flag){
  }
  const checked=q=>Object.fromEntries(Object.keys(lot()).map(k=>[k,n(q[k]??(k==='remnant'||raw.version<7&&k==='staged'?0:NaN),0,1e12,true)]));
  s.archive=(raw.version<7?[]:raw.shop.archive).map(q=>{
-   if(!['mill','five','turn','swiss'].includes(q.kind)||!['saw','buy','machined'].includes(q.method))throw Error('Invalid closed lot');
+   if(!['mill','five','turn','swiss','jet'].includes(q.kind)||!['saw','buy','machined'].includes(q.method))throw Error('Invalid closed lot');
    return {id:n(q.id,1,1e8,true),batch:n(q.batch,1,1e9,true),material:n(q.material,0,3,true),kind:q.kind,job:n(q.job,0,2,true),method:q.method,...checked(q),diameter:n(q.diameter,.125,4)}
  });
  p.bays.forEach((m,i)=>{
@@ -244,11 +244,11 @@ export function readMaterials(raw,p,n,flag){
       a.diameter=drawing(m).barIn
     }
     if(!stockFits(m)){a.want=0;a.request=false}
-    if(a.want>a[sourceOf(p,m)]||roundStock(m)&&a.method!=='buy')throw Error('Invalid stock assignment')
+    if(a.want>a[sourceOf(p,m)]||(roundStock(m)||m.kind==='jet')&&a.method!=='buy')throw Error('Invalid stock assignment')
   }else if(!l.saw&&!roundStock(m))a.method='buy';
   if(a.remnant&&(roundStock(m)||a.method!=='saw'||a.remnant>lengthYield(m)))throw Error('Invalid saw remnant');
   for(const [key,v] of Object.entries(q.reserve)){
-   if(!/^(mill|five|turn|swiss)-[0-3]-[0-2]$/.test(key))throw Error('Unknown workpiece');
+   if(!/^(mill|five|turn|swiss|jet)-[0-3]-[0-2]$/.test(key))throw Error('Unknown workpiece');
    a.reserve[key]=checked(v)
   }
  });

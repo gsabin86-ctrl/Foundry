@@ -17,12 +17,12 @@ export function cellSpots(p,i){
  // cabinets facing the aisle behind the line, clear of the reject chute.
  const front=z+(swissRobot(m)||millRail(m)?-2.475:2.19);
  const spot=(type,x)=>({type,x,z:front+sizes[type].d/2,yaw:Math.PI,...sizes[type]});
- const row=[spot('box',1.73)];
+ const row=[spot('box',m.kind==='jet'?2.22:1.73)];
  // The south exit spans x=3.268…4.584. When there is less than a metre
  // behind the row at the door, leave an opening all the way through it.
  const split=hasTable(m)&&p.depth*ft/2-.348-(front+sizes.table.d)<1;
  if(hasHolders(m))row.push(spot('cart',split?5.12:2.66));
- if(hasTable(m))row.push(spot('table',hasHolders(m)&&!split?3.60:2.73));
+ if(hasTable(m))row.push(spot('table',m.kind==='jet'?(split?5.12:3.27):hasHolders(m)&&!split?3.60:2.73));
  return row
 }
 

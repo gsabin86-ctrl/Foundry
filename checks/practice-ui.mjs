@@ -10,6 +10,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--ena
 const errors=[],shop=defaultDemo();
 try{
  for(const size of ['tc8','tcTwin'])insert(shop,unit('turn',shop.next,0,size));
+ insert(shop,unit('jet',shop.next));
  const p=await browser.newPage({viewport:{width:1410,height:864},serviceWorkers:'block'});
  p.setDefaultTimeout(20000);
  p.on('pageerror',e=>errors.push(e.message));
@@ -24,12 +25,20 @@ try{
  };
  await ui('#shopClock').waitFor();
  const clock=await text('#shopClock');
- for(const [id,axes] of [[4,'X Y Z B C'],[3,'X Y Z'],[5,'X Z'],[6,'X Z X2 Z2 W'],[1,'X1 Y1 Z1 X2 Y2 Z2']]){
+ for(const [id,axes] of [[4,'X Y Z B C'],[3,'X Y Z'],[5,'X Z'],[6,'X Z X2 Z2 W'],[7,'X Y Z'],[1,'X1 Y1 Z1 X2 Y2 Z2']]){
    await tap('#cycles');
    const opts=await ui('#cycleSelect option').allTextContents();
    const index=opts.findIndex(o=>o.startsWith(tag(shop.bays.find(m=>m.id===id))));
    assert(index>=0);
-   await ui('#cycleSelect').selectOption(String(index));await tap('#cycleOperate');
+   await ui('#cycleSelect').selectOption(String(index));
+   if(id===7){
+     await until('#cycleOperate','Operate waterjet');
+     await tap('#cycleModes button:has-text("Nozzle")');
+     await tap('#cycleChapters button:has-text("Profile")');
+     await p.waitForFunction(()=>document.querySelector('#cycleStock').textContent.includes('Jet on'));
+     await tap('#cycleModes button:has-text("Machine")')
+   }
+   await tap('#cycleOperate');
    await until('#millState','Ready');
    assert.equal(await ui('#vfLaunch').count(),id===3?1:0);
    if(id===1)await p.setViewportSize({width:393,height:810});
@@ -38,6 +47,11 @@ try{
    assert.deepEqual(await ui('[data-axis]').allTextContents(),axes.split(' '));
    assert.deepEqual(await ui('[data-home]').allTextContents(),[...axes.split(' '),'All']);
    await visible('#millPark');
+   if(id===7){
+     assert.equal(await ui('#millSpin,#millRPM,#millChange').count(),0);
+     await tap('#millWide');await tap('#millCut');
+     await until('#jetState','Off')
+   }
    if(id===4){
      await tap('[data-step="10"]');
      for(const a of ['B','C']){
@@ -49,10 +63,12 @@ try{
      assert.equal(await text('#millC'),'10.000°')
    }
    await tap('#millMDI');
-   await ui('#mdiCode').fill('S500 M3\nG0 X999999');
+   await ui('#mdiCode').fill((id===7?'G21':'S500 M3')+'\nG0 X999999');
    await tap('#millRun');
    await p.waitForFunction(()=>document.querySelector('#mdiMessage').textContent.startsWith('Line 2'));
-   assert.equal(await text('#millState'),'Ready');assert.equal(await text('#millRPM'),'0');
+   assert.equal(await text('#millState'),'Ready');
+   if(id===7)assert.equal(await text('#jetState'),'Off');
+   else assert.equal(await text('#millRPM'),'0');
    await ui('#mdiCode').fill('');await tap('#mdiExample');await tap('#mdiCheck');
    await p.waitForFunction(()=>document.querySelector('#mdiMessage').textContent.startsWith('Checked'));
    await visible('#millRun');

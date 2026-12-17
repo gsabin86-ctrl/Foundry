@@ -172,7 +172,7 @@ export function logistics(ctx,type,widgets,chosen){
    return
  }
  const names={buy:'Pre-cut blanks',saw:'124 × 40 mm flat bar · CNC saw',machined:'Pre-machined blanks'};
- const spec=m=>roundStock(m)?drawing(m).stock+' × 12 ft':drawing(m).size+' · '+names[m.stock.method];
+ const spec=m=>roundStock(m)?drawing(m).stock+' × 12 ft':m.jet?drawing(m).stock:drawing(m).size+' · '+names[m.stock.method];
  const sawWait=canCover(s,'saw')?l.sawId?'Waiting for shared operator':'Operator on call':'Operator needed';
  const label=m=>tag(m)+'  ·  '+work(s,m)+'  ·  '+metals[m.material].short;
  const link=(id,text)=>`<button class="lightBtn" type="button" id="${id}">${text} ${icon('ChevronRight')}</button>`;
@@ -190,13 +190,13 @@ export function logistics(ctx,type,widgets,chosen){
    pop('Stage material · '+tag(m),row(m)+`
     <div id="stageSupply" class="supplyCue"></div>
     <div class="summary">${title(a.method==='saw'?'Free at saw':'Rack available',fmt(free)+' '+units)+title('Queued / in transit',fmt(a.want+inFlight))+title(dest,fmt(a.staged-Number(bar&&(handBar(m,p)||seatedBar(m))))+' '+units+(bar&&handBar(m,p)?barRobot(m)?' · 1 gripped':' · 1 in hand':''))}
-    ${bar?title('Magazine',(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title('Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
+    ${bar?title('Magazine',(Math.ceil(a.local/perBar(m))+Number(seatedBar(m)))+' / '+magazine(m)+' bars')+title('Ready to machine',fmt(a.local)+' pieces'):title(m.jet?'Plate cart':'Working tray',(a.local-picked)+' / '+batch+' blanks'+(picked?' · 1 in cycle':''))}</div>
     <div class="chipNote">${bar?(barRobot(m)?'The gantry loads one bar from the waist rack at a time. ':'A worker hand-loads the magazine from the waist rack. ')+'Each bar yields '+perBar(m)+' pieces.':m.auto?'The robot draws from staged pallets.':'An assigned operator loads staged blanks.'}</div>
     ${a.method==='saw'?sawReport(m):''}
     ${ready?ints('stageQty','Stage how many '+units+'?',Math.min(qty,bar?4:batch),qty,1)+`<div class="stockLine"><button type="button" class="subtle" id="whole">All remaining · ${fmt(qty)}</button><span id="trips" class="smallText"></span></div>`:''}
     ${check('replenish','Auto-request when stock falls to 25%',a.autoStage)}
     ${bar?`<div class="feederTools">${btn('seeFeeder','View bar feeder')}<button type="button" class="lightBtn" id="airKnifeDemo" aria-haspopup="dialog">${icon('Wind')}Air knife demo</button></div>
-    <p>Up to ${maxLoad} bars per trip. Additional bundles wait in Receiving until the waist rack is empty. ${barRobot(m)?'The gantry loads the magazine.':'A worker loads the magazine by hand.'}</p>`:btn('seeMillDock','View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
+    <p>Up to ${maxLoad} bars per trip. Additional bundles wait in Receiving until the waist rack is empty. ${barRobot(m)?'The gantry loads the magazine.':'A worker loads the magazine by hand.'}</p>`:btn('seeMillDock',m.jet?'View plate dock':'View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
     ${link('toReceiving','Open Receiving')}`,ready?'Request staging':'Save preferences',()=>{
      const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
      v.stock.autoStage=$('replenish').checked;
@@ -289,7 +289,7 @@ export function logistics(ctx,type,widgets,chosen){
   ${opt('poJob','Work order · reserved shelf',p.bays.map((v,i)=>[v.id,'R'+(i+1)+'  /  '+label(v)+' · '+materialStatus(p,v).title]),m.id)}
   <div id="receivingSupply" class="supplyCue"></div>
   <div class="summary">${title(getJob(m)[0],fmt(m.target)+' pcs')+title('Required stock',drawing(m).stock)+title(a.method==='saw'?'Saw outfeed':'On shelf R'+(selected+1),bar?a.round+' bars':(a.method==='saw'?a.cut:a.bought)+' blanks')+title('Vendor balance',fmt(a.ordered)+' '+stockLabel(m))}</div>
-  ${bar?numField('diameter','12 ft round bar · diameter (in)',a.diameter,m.kind==='swiss'?1:4,.125,.001):opt('formChoice','Stock form',Object.entries(names),a.method)}
+  ${bar?numField('diameter','12 ft round bar · diameter (in)',a.diameter,m.kind==='swiss'?1:4,.125,.001):opt('formChoice','Stock form',m.kind==='jet'?[['buy','Precut plate blanks']]:Object.entries(names),a.method)}
   <div id="sawReport"></div>
   <div class="smallText" id="lockInfo">${locked?'This order’s grade and stock form are locked. Start a fresh lot to change them.':'The first purchase locks stock to this work order.'}</div>
   ${a.ordered?'':ints('poQty','Quantity',1,1e7,1)}

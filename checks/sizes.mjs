@@ -5,6 +5,7 @@ import {unit,initial,insert,readPlan,air,mx,stageX} from '../src/shop.mjs';
 import {emptyFloor} from '../src/shops.mjs';
 import {drawing,minimumCycle} from '../src/workpieces.mjs';
 import {switchLot,orderMaterial} from '../src/materials.mjs';
+import {maxStages} from '../src/floor.mjs';
 import {sites} from '../src/transfer.mjs';
 import {machinePrice,bookChange,startCareer} from '../src/career.mjs';
 
@@ -67,7 +68,8 @@ for(const [kind,profiles] of Object.entries(sizes)){
      assert.equal(m.cycle,minimumCycle(m));
      if(spec.travel){
        assert.equal(sites(m).belt[0],spec.w/2+.36);
-       for(const count of [4,5]){
+       assert.equal(maxStages(m),kind==='jet'?4:5);
+       for(let count=1;count<=maxStages(m);count++){
          let prev=mx+spec.w/2+.73;
          for(let j=0;j<count;j++){
            const x=stageX(j,count,m);
@@ -77,6 +79,14 @@ for(const [kind,profiles] of Object.entries(sizes)){
          assert(prev<=6.52+1e-8)
        }
      }
+   }
+   if(kind==='jet'){
+     const a=p.bays[0];
+     a.route=Array(maxStages(a)).fill('deburr');
+     assert.equal(copy(p).bays[0].route.length,4);
+     a.route.push('deburr');
+     assert.throws(()=>copy(p),/Invalid operations settings/);
+     a.route.pop()
    }
    const saved=copy(p);
    assert.deepEqual(saved.bays.map(m=>m.size),Array(3).fill(spec.id));
@@ -117,4 +127,4 @@ for(const [kind,profiles] of Object.entries(sizes)){
  const r=copy(q);r.bays[0].size='vf6';
  assert.equal(bookChange(q,r).cost,machineSize('mill').price*-.6+machineSize(r.bays[0]).price)
 }
-console.log('PASS · 17 machine profiles, work envelopes, Swiss stock, chuck setup, conveyor alignment, trade-in costs and older jobs')
+console.log('PASS · '+Object.values(sizes).flat().length+' machine profiles, work envelopes, Swiss stock, chuck setup, conveyor alignment, trade-in costs and older jobs')

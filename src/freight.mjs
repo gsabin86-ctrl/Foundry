@@ -18,7 +18,7 @@ export function sackSlot(r,i){
 export function fleet(p){
  const s=p.shop,f=s.freight,required=[],installed=[],retire=[];
  for(let i=0;i<s.bins.length;i++){
-   const needed=p.bays.some(m=>!m.press&&m.material===i)||
+   const needed=p.bays.some(m=>m.kind!=='jet'&&!m.press&&m.material===i)||
      s.parked.some(q=>q.grade===i)||s.run?.grade===i;
    if(needed)required.push(i);
    if(!needed&&f.binSlots[i]==null&&!s.bins[i].kg&&!f.rig?.grades.includes(i))continue;

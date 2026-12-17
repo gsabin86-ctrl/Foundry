@@ -123,7 +123,7 @@ export function updateBlanks(view){
  const phase=storageTrip(h)&&h.id===m.id?(h.source==='putaway'?'Returning to ':'Issuing from ')+rackCode(h.slot):
    m.stock.transfer?(m.done>=m.target?'Returning tray':'Indexing pallet'):dock&&local?'Waiting for tray':forks?'On forklift':pickup?'Awaiting pickup':
    saw&&m.stock.cut>=sawCapacity?'Pallet full':saw&&l.sawId===m.id?(staffed(s,'attendant')?Math.ceil(sawCycle(l,m)-l.cutTime)+' s to next blank':'Saw paused'):
-   queued?'Queued':local?'At mill':stack?'Ready':'Waiting for stock';
+   queued?'Queued':local?(m.jet?'At waterjet':'At mill'):stack?'Ready':'Waiting for stock';
  const fields=[[saw?'Stack':'Rack',stack],['Pickup',pickup],['Forks',forks],['Dock',dock],['Tray',local-picked],['Cycle',picked],['Used',m.stock.used]];
  display(shot,fields,phase+(queued?' · '+queued+' queued':'')+(stored?' · '+stored+' in reserve':''))
 }

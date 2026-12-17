@@ -2,9 +2,11 @@ import {millPanel} from './mill-panel.js';
 import {machineSize,sizes,defaults} from './sizes.mjs';
 import {catalog,tag,unit} from './shop.mjs';
 import {cycleSecond} from './transfer.mjs';
+import {jetProgram} from './jet-path.mjs';
 import {getJob,metals,steps,isQC,finishStaffed} from './ops.mjs';
 const el=id=>document.getElementById(id);
 const orientation={
+  jet:'X / Y cutting head   ·   Z nozzle height',
   mill:'X / Y table   ·   Z spindle',
   five:'X / Y slides   ·   Z spindle   ·   B / C trunnion',
   swiss:'Z1 headstock   ·   X2 / Z2 sub   ·   Y2 back tools',
@@ -40,10 +42,13 @@ export function cycles(ctx){
    const r=result||{stage:v.phase>.5?'Release part':'Locate part'},g=el('cycleAction');
    if(g.textContent!==r.stage)g.textContent=r.stage;
    el('cycleDot').classList.toggle('on',!!r.contact);
-   const tool=el('cycleTool'),label=[r.tool||r.feature,
+   const jet=v.m.kind==='jet'&&r.jet!=null?jetProgram(v.m):null;
+   const tool=el('cycleTool'),label=jet?jet.features.tools[0]:[r.tool||r.feature,
      r.rpm>0&&Math.round(r.rpm)+' rpm'].filter(Boolean).join(' · ');
    const cut=el('cycleCut'),info=el('cycleStock');
-   const rate=r.exchange!=null?'Tool change · '+fmt(r.exchange*r.changeSeconds)+' / '+fmt(r.changeSeconds)+' s':
+   const rate=jet?(r.kind==='pierce'?'Pierce · '+fmt(jet.pierce)+' s':
+     (r.rapid?'Rapid ':'Feed ')+fmt(r.ipm)+' ipm · '+Math.round(r.feedRate)+' mm/min'):
+     r.exchange!=null?'Tool change · '+fmt(r.exchange*r.changeSeconds)+' / '+fmt(r.changeSeconds)+' s':
      !r.rapidIPM?'':r.rapid?[
        (r.ipm>0||!r.rotaryDps)&&'Rapid '+(r.rapidAxis?r.rapidAxis+' · ':'')+Math.round(r.ipm)+' / '+Math.round(r.rapidIPM)+' ipm',
        r.rotaryDps>0&&'Index '+fmt(r.rotaryDps)+'°/s'
@@ -55,6 +60,7 @@ export function cycles(ctx){
        r.contact&&r.mrr>0&&'≈ '+fmt(r.mrr)+' in³/min'
      ].filter(Boolean).join(' · '):'Rapid limit '+Math.round(r.rapidIPM)+' ipm';
    const detail=[];
+   if(jet)detail.push(jet.features.thickness+' mm plate',r.jet?'Jet on':'Jet off');
    if(r.pressure)detail.push(r.pressure==='through'?'Through-tool coolant':'High-pressure jet');
    if(r.magazine){
      const {pocket,indexing,incoming,outgoing}=r.magazine;
@@ -76,7 +82,8 @@ export function cycles(ctx){
    if(tool.textContent!==label)tool.textContent=label;
    tool.hidden=!label;
    const probe=r.point?('Point '+r.point+' of '+r.total):'';
-   el('cyclePass').textContent=r.caption||(v.j>=0||v.robot||v.final?probe:(r.contact?'Cutting':'Positioning'));
+   const action=jet&&r.kind==='pierce'?'Piercing':r.contact?'Cutting':'Positioning';
+   el('cyclePass').textContent=jet?action:r.caption||(v.j>=0||v.robot||v.final?probe:action);
    const axes=r.axes||(Number.isFinite(result?.x)?{X:r.x*1000,Y:-r.z*1000,Z:r.y*1000}:{});
    const keys=Object.keys(axes);
    if(!el('cycleChapters').hidden){
@@ -107,7 +114,7 @@ export function cycles(ctx){
      v.phase=old.phase;v.part=old.part;v.speed=old.speed;v.playing=old.playing
    }
    el('cycleOperate').hidden=false;
-   el('cycleOperate').textContent=m.kind==='mill'||m.kind==='five'?'Operate mill':'Operate lathe';
+   el('cycleOperate').textContent=m.kind==='jet'?'Operate waterjet':m.kind==='mill'||m.kind==='five'?'Operate mill':'Operate lathe';
    const modes=el('cycleModes');
    modes.replaceChildren();
    list.forEach((item,n)=>{
@@ -119,7 +126,7 @@ export function cycles(ctx){
      modes.append(button)
    });
    const row=el('cycleChapters');row.replaceChildren();
-   let chapters=v.machine?v.engine.cut.chapters:null;
+   let chapters=v.machine||m.kind==='jet'&&v.enclosure?v.engine.cut.chapters:null;
    if(v.robot){
      chapters=[['Load',0,.45],['Cut',13.2,14.96],['Unload',22.83,23.7],[v.sample.direct?'Load cart':'Set down',30.39,31.42]]
        .map(([title,start,seek])=>[title,cycleSecond(m,start),cycleSecond(m,seek)]);
@@ -177,8 +184,8 @@ export function cycles(ctx){
    list=[];
    for(const m of view.plan.bays){
      if(view.engines.get(m.id).attendant)list.push({m,j:-3,name:(m.auto?'Robot':'Operator')+' · Full cycle',label:'Full cycle'});
-     list.push({m,j:-1,name:catalog[m.kind].title,label:'Cutaway'});
-     list.push({m,j:-2,name:catalog[m.kind].title+' exterior',label:'Exterior'});
+     list.push({m,j:-1,name:catalog[m.kind].title,label:m.kind==='jet'?'Nozzle':'Cutaway'});
+     list.push({m,j:-2,name:catalog[m.kind].title+' exterior',label:m.kind==='jet'?'Machine':'Exterior'});
      m.route.forEach((k,n)=>{
        const label=isQC(k)?k==='cmm'?'CMM':'Optical':steps[k].abbr[0]+steps[k].abbr.slice(1).toLowerCase();
        list.push({m,j:n,name:steps[k].name,label:label+(m.route.filter(x=>x===k).length>1?' '+(n+1):'')})
@@ -189,7 +196,9 @@ export function cycles(ctx){
    el('cycleNext').disabled=el('cyclePrev').disabled=list.length===1;
    document.body.classList.add('studying');el('cycleUI').hidden=false;
    view.resize();
-   const match=list.findIndex(item=>item.m.id===id&&(j==null||item.j===j));
+   // Start an open waterjet at the nozzle. A staffed loading preview
+   // stays available even when this shop has no operator assigned yet.
+   const match=list.findIndex(item=>item.m.id===id&&(j==null?item.m.kind!=='jet'||item.j===-1:item.j===j));
    const favorite=list.findIndex(a=>a.m.kind==='five'&&a.j===-3);
    load(match>=0?match:favorite>=0?favorite:Math.max(0,list.findIndex(a=>a.m.kind==='mill')));
    el('cycleSelect').focus({preventScroll:true})

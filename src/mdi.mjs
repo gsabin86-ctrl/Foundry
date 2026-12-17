@@ -76,6 +76,8 @@ function speeds(profile,from,to){
  }
  // Same 50°/s, 250°/s² indexing envelope as the simulated trunnion.
  const indexing=angle<=10?2*Math.sqrt(angle/250):angle/50+.2;
+ // Waterjet travel is a limit on the path, including diagonal moves.
+ if(profile.pathIPM)rapid=Math.max(rapid,slideProfile(distance,profile.pathIPM).time);
  return {distance,angle,rapid:Math.max(rapid,indexing)}
 }
 
@@ -90,6 +92,8 @@ export function compileMDI(text,profile){
    if(!source||source==='%')continue;
    if(ended)error(line,'Command after program end');
    const {values:v,targets}=parse(source,line,axes);
+   if(maxRPM===0&&(v.S!=null||[3,4,5].includes(v.M)))
+     error(line,'This waterjet has no spindle. Use dry positioning moves.');
    const keys=Object.keys(targets);
    if(!keys.length&&Object.keys(v).every(k=>k==='N'))continue;
    if(v.units!=null)units=v.units===20?25.4:1;

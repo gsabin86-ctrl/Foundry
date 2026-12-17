@@ -76,6 +76,8 @@ body.operating #cycleUI>:is(.cycleHeader,.cycleCaption,.cycleConsole),body.opera
 #cycleUI #millPanel button[aria-pressed=true]{color:#74ebdd;background:#184142;border-color:#2e7471}
 #cycleUI #millPanel button:enabled:hover,#cycleUI #vfGuest button:hover{filter:brightness(1.2);box-shadow:inset 0 0 0 1px #80dbd4}
 .millModes,.millJogKeys,.millKeys{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.millJogKeys button:only-child{grid-column:1/-1}
+#millPanel[data-kind=jet] #millLines>div{grid-template-columns:6ch auto max-content}
 .millKeys{grid-template-columns:1fr 1fr auto}
 #cycleUI .millKeys button{height:52px;padding:6px;gap:4px}
 #cycleUI .millKeys #millRun{background:#55d3bf;border-color:#8cf5dd;color:#09251f}

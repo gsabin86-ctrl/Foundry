@@ -50,13 +50,13 @@ export function aisleShot(v,aspect){
 export function track(v,seconds,aspect=1.365){
  const {m,sample}=v,auto=m.auto,five=m.kind==='five',z=v.z;
  const time=millTime(m,seconds);
- const manual=!auto;
+ const manual=!auto,jet=m.kind==='jet';
  const stock=[-3.67,1.355,1.36,2.92,.37,.83];
  const aisle=[-2.197,1.315,1.891,3.39,.253,.721];
  const vise=[-.133,auto?1.371:1.219,five?.979:.884,auto?1.83:1.515,.435,auto?.319:1.049];
- const mill=[-.133,1.224,.024,1.19,five?.463:.424,five?.575:.373];
+ const mill=jet?[-.25,.988,.68,.36,.58,.47]:[-.133,1.224,.024,1.19,five?.463:.424,five?.575:.373];
  const wide=[-.42,1.397,1.118,3.96,.293,.477];
- const panel=manual?[.12,1.04,1.524,3.96,.33,.13]:wide;
+ const panel=jet?[-.97,1.204,1.071,3.46,.36,.21]:manual?[.12,1.04,1.524,3.96,.33,.13]:wide;
  const carry=[.802,1.389,1.723,auto?3.624:2.64,.331,.456];
  const deposit=[sites(m).belt[0],1.277,.862,auto?2.13:1.995,.446,manual?1.01:.92];
  const shots=[[0,stock],[1.92,stock],[3.35,[-3.52,1.36,1.935,3.43,.32,.66]],
@@ -95,7 +95,7 @@ export function track(v,seconds,aspect=1.365){
    state=a.map((val,k)=>interpolate(val,b[k],ease(time,t,end)))
  }
  const reverse=manual&&time>24.38&&time<27.84;
- if(reverse)state=[-.133,1.302,five?1.022:.927,1.35,.155,Math.PI+.342];
+ if(reverse)state=jet?[-.25,1.128,.811,1.69,.51,1.09]:[-.133,1.302,five?1.022:.927,1.35,.155,Math.PI+.342];
  const cross=manual&&time>7.19&&time<10.67;
  const [x,y,localZ,height,tilt,yaw]=state;
  v.target.set(mx+x,y,z+localZ);

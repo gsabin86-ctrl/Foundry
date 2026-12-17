@@ -229,6 +229,23 @@ export function warehouseFloor(){
  dispatch(p);
  return p
 }
+// Open on the last teeth of the first wheel. Run the real clock to
+// populate both the material counters and the operator's time sheet.
+export function waterjetFloor(){
+ const p=emptyFloor(productionLayout()),s=p.shop;
+ p.name='Waterjet · Index wheel';
+ s.transport='cart';s.waterGal=1600;s.qc.people=1;
+ insert(p,unit('jet',p.next));
+ const m=p.bays[0];
+ m.target=12;m.every=0;m.cartBatch=3;m.inspection='optical';
+ m.stock=stockFor(m,false,true);m.stock.bought=0;m.stock.received=m.stock.local;
+ const {workers:[operator]}=onePerson(p);
+ Object.assign(operator,{all:false,at:m.id,tasks:[m.id,'cart:'+m.id]});
+ const post=(at,...other)=>Object.assign(newWorker(p),{at,tasks:[at,...other]});
+ post('qc:0','round:'+m.id);post('pack:'+m.id);post('driver',...officeKeys);
+ advance(p,(m.cycle-40)/60);
+ return p
+}
 // Creative preset for reviewing every program without changing an existing shop.
 export function workpieceFloor(){
  const p=emptyFloor(productionLayout()),s=p.shop;

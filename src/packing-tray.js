@@ -2,6 +2,8 @@ import * as T from 'three';
 import {Parts} from './models.js';
 import {cartonLayout,cartonSize} from './carton-fit.mjs';
 import {turningSpec,turnSection} from './turning-path.mjs';
+import {jetPart} from './jet-part.js';
+import {jetFeatures} from './jet-path.mjs';
 import {finishedMill} from './mill-stock.js';
 import {millFeatures,millScale} from './mill-path.mjs';
 import {metals} from './ops.mjs';
@@ -14,15 +16,20 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 // packing orientation before sharing its geometry with the held part.
 export function packingPiece(m,dims,{axes,pieceSize,perLayer}){
  const color=metals[m?.material]?.metal??0xb9c7ce;
+ const jet=m?.kind==='jet';
  const plate=m?.kind==='mill'||m?.kind==='five'?millFeatures(m):null;
- if(plate&&dims[0]===plate.width&&dims[1]===plate.height&&dims[2]===plate.thickness){
-   const part=finishedMill(m,color);
+ const size=jet?jetFeatures(m).finished:plate&&[plate.width,plate.height,plate.thickness];
+ if(size?.every((v,i)=>dims[i]===v)){
+   const part=jet?jetPart(m,false,color):finishedMill(m,color);
    const axis=i=>new T.Vector3().setComponent(axes.indexOf(i),1);
    const x=axis(0),y=axis(2),z=x.clone().cross(y);
    const basis=new T.Matrix4().makeBasis(x,y,z);
    // Undo cutaway magnification and center the plate on its mid-plane.
    const scale=.001/millScale;
-   for(const mesh of part.children)mesh.geometry.scale(scale,scale,scale).translate(0,dims[2]/2000,0).applyMatrix4(basis);
+   for(const mesh of part.children){
+     if(!jet)mesh.geometry.scale(scale,scale,scale).translate(0,dims[2]/2000,0);
+     mesh.geometry.applyMatrix4(basis)
+   }
    return part
  }
  let g;

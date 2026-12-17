@@ -1,10 +1,12 @@
 import {millFeatures,millTools,millProgram} from './mill-path.mjs';
+import {jetFeatures,jetProgram} from './jet-path.mjs';
 import {turningSpec} from './turning-path.mjs';
 import {handlingSeconds,millUnloadSeconds,beltTime,cycleSecond} from './transfer.mjs';
 
 // A drawing belongs to one machine family. Persist its code with stock so
 // an index in one catalogue can never silently select another family's part.
 const schedule={
+ jet:['WJ-501','WJ-524','WJ-536'].map((code,job)=>[code,null,jetFeatures({job}).grade]),
  swiss:[['AS-102','Sensor sleeve',1],['AS-118','Instrument pin',2],['AS-121','Cabin latch bushing',3]],
  turn:[['AT-214','Bearing collar',1],['AT-227','Instrument bezel',0],['AT-254','Cable guide roller',2]],
  mill:[['AM-304',null,0],['AM-326',null,3],['AM-369',null,1]],
@@ -24,7 +26,7 @@ const cycleCache=new Map();
 function clockFor(m,lathe){
  const key=[m.kind,m.size,m.job,m.material,!!m.highPressure].join('/');
  if(!cycleCache.has(key)){
-   const {duration:program,cutting}=lathe??(turned(m)?turningSpec(m):millProgram(m));
+   const {duration:program,cutting}=lathe??(turned(m)?turningSpec(m):m.kind==='jet'?jetProgram(m):millProgram(m));
    const handling=turned(m)?0:handlingSeconds;
    cycleCache.set(key,Object.freeze({cycle:program+handling,program,cutting,handling}))
  }
@@ -32,9 +34,9 @@ function clockFor(m,lathe){
 }
 function make(kind,job,grade,sizeId){
  const [code,title]=schedule[kind][job],m={kind,job,material:grade,size:sizeId};
- const round=turned(m),geometry=round?turningSpec(m):millFeatures(m);
+ const round=turned(m),jet=kind==='jet',geometry=round?turningSpec(m):jet?jetFeatures(m):millFeatures(m);
  const {cycle}=clockFor(m,round?geometry:null);
- const name=title||geometry.name,tools=(round?geometry.tools:millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
+ const name=title||geometry.name,tools=(round||jet?geometry.tools:millTools(m)).map(t=>t.replace(/^T\d+ · /,''));
  let blank,net,yieldCount,stock,size,barIn=0;
  if(round){
    const {form,lengthMM:L,mm,diameterMM:od,boreMM:bore}=geometry;
@@ -57,15 +59,15 @@ function make(kind,job,grade,sizeId){
  }else{
    const {width,height,thickness,removed}=geometry;
    blank=width*height*thickness;net=blank-removed;
-   yieldCount=sawYield;
-   size=width+' × '+height+' × '+thickness+' mm';
-   stock=size+' blank'
+   yieldCount=jet?1:sawYield;
+   size=(jet?geometry.finished:[width,height,thickness]).join(' × ')+' mm';
+   stock=jet?[width,height,thickness].join(' × ')+' mm plate':size+' blank'
  }
  const chipKg=Math.max(.001,Math.round(kg(blank-net,grade)*1000)/1000);
  const weight=lb(kg(net,grade));
  return {code,kind,job,name,round,geometry,tools,size,stock,barIn,cycle,grade,weight,
    net,blank,chipKg,yieldCount,blankLb:lb(kg(blank,grade)),
-   lengthLb:lb(kg(stockArea(round,geometry)*stockLength,grade)),
+   lengthLb:lb(kg(jet?blank:stockArea(round,geometry)*stockLength,grade)),
    row:[name,code,tools.join('|'),cycle,chipKg,grade]}
 }
 function stockArea(round,g){return round?Math.PI*g.mm*g.mm/4:g.height*g.thickness}
@@ -111,5 +113,6 @@ export function retime(m,trimPadding=false){
 }
 export const getJob=m=>drawing(m).row;
 export const stockFits=m=>!m.stock||(!m.stock.drawing||m.stock.drawing===drawing(m).code)&&
+  (m.kind!=='jet'||m.stock.method==='buy')&&
   (!turned(m)||m.stock.method==='buy'&&Math.abs(m.stock.diameter-drawing(m).barIn)<1e-6);
 export const lengthYield=m=>m.stock?.legacyYield?(turned(m)?(m.kind==='swiss'?48:24):12):drawing(m).yieldCount;

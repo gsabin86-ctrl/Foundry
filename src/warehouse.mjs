@@ -144,7 +144,7 @@ export function readWarehouse(raw,p,n){
  const used=new Set();
  p.shop.warehouse=rows.map(v=>{
    const {kind,method}=v;
-   if(!['mill','five'].includes(kind)||!['saw','buy','machined'].includes(method)||used.has(v.slot))throw Error('Invalid warehouse lot');
+   if(!['mill','five','jet'].includes(kind)||kind==='jet'&&method!=='buy'||!['saw','buy','machined'].includes(method)||used.has(v.slot))throw Error('Invalid warehouse lot');
    used.add(v.slot);
    return {id:n(v.id,1,1e8,true),batch:n(v.batch,1,1e9,true),kind,method,material:n(v.material,0,3,true),job:n(v.job,0,2,true),
     slot:n(v.slot,0,slots-1,true),qty:n(v.qty,1,rackLoad,true)}

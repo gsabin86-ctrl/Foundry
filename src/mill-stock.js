@@ -52,7 +52,13 @@ function recessed(c,wallsOut,floors){
 }
 // Top face at local Y = 0, centred on the same vise datum in the machine
 // and at inspection. One model supplies the finished solid for both.
+import {jetPart} from './jet-part.js';
 export function finishedMill(m,color){
+ if(m.kind==='jet'){
+   const part=jetPart(m,false,color);
+   for(const mesh of part.children)mesh.geometry.translate(0,-.006,0);
+   return part
+ }
  const g=new T.Group(),spec=millFeatures(m),{width,height,thickness,cuts}=spec;
  const corners=d=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[a*(width/2-d),b*(height/2-d)]);
  const skin=[],sides=[],rim=[],bores=[],floors=[],breakEdge=.45;

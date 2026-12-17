@@ -1,3 +1,4 @@
+import {jetService} from './jet-service.mjs';
 import {extraKit} from './handling.mjs';
 import {trayLayout} from './tray-layout.mjs';
 import {emptyTray} from './trays.mjs';
@@ -16,7 +17,8 @@ export const catalog={
  swiss:{title:'Swiss lathe',code:'SL',family:'Swiss',color:'#2675df',auto:true,kit:'Bar feeder',manual:'Manually loaded bar magazine'},
  mill:{title:'Vertical mill',code:'VM',family:'Milling',color:'#00988e',auto:false,kit:'Robot & pallet station',manual:'Stock cart & operator'},
  turn:{title:'Turning center',code:'TC',family:'Turning',color:'#5958b9',auto:true,kit:'Automatic bar feeder',manual:'Bar feeder & operator'},
- five:{title:'5-axis mill',code:'MT',family:'Milling',color:'#00988e',auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'}
+ five:{title:'5-axis mill',code:'MT',family:'Milling',color:'#00988e',auto:true,kit:'Robot & pallet station',manual:'Stock cart & operator'},
+ jet:{title:'Waterjet',code:'WJ',family:'Waterjet',color:'#167bb2',auto:false,kit:'Abrasive pump',manual:'Plate cart & operator'}
 };
 for(const [kind,c] of Object.entries(catalog)){
  const {w,d,h,flow}=machineSize(kind);
@@ -145,6 +147,7 @@ export function insert(p,m,i){
    const capacity=trayLayout(m).capacity;
    fresh.tray=emptyTray(Math.min(capacity,m.tray?.size??capacity))
  }
+ if(fresh.kind==='jet')fresh.jet=jetService();
  delete fresh.headDoor;delete fresh.conveyor;delete fresh.cart;
  retime(fresh);
  commission(p.shop,fresh);p.bays.splice(where(p,m.kind,i),0,fresh);
@@ -166,7 +169,7 @@ export function readPlan(data){
  plan.utilities=(data.utilities||[]).map(u=>{
   if(!u||!u.loads)bad();
   const record={name:clean(u.name,34),unit:clean(u.unit,10),max:n(u.max,0,1e7),base:n(u.base,0,1e7),loads:{}};
-  for(const k of Object.keys(catalog))record.loads[k]=n(u.loads[k],0,1e7);
+  for(const k of Object.keys(catalog))record.loads[k]=n(k==='jet'&&!Object.hasOwn(u.loads,k)?0:u.loads[k],0,1e7);
   return record
  });
  let seen=new Set(),families=new Set(),last='';

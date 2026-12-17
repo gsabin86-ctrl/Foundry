@@ -1,0 +1,51 @@
+// Optional integration test in an isolated Chromium profile.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+const errors=[];
+try{
+ const p=await browser.newPage({viewport:{width:1380,height:860},serviceWorkers:'block'});
+ p.setDefaultTimeout(15000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('console',e=>{if(e.text().includes('Shader Error'))errors.push(e.text().slice(0,250))});
+ const ui=s=>p.locator(s),tap=s=>ui(s).click(),submit=()=>tap('#modalActions .primary');
+ await p.goto(process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href);
+ await ui('#shopClock').waitFor();
+ await tap('[data-add="jet"]');
+ assert.match(await ui('#purchase').innerText(),/OMAX 55100/);
+ assert.equal(await ui('#purchasePump, #purchaseChips, #purchaseFluid').count(),0);
+ await submit();await submit();
+ await ui('#operateMill').waitFor();
+ assert.equal(await ui('#operateMill').innerText(),'Operate waterjet');
+ for(const tab of ['route','setup','chips','job'])await tap('[data-tab="'+tab+'"]');
+ await tap('#editJob');
+ assert.equal(await ui('#part option').count(),3);
+ await ui('#part').selectOption('1');
+ assert.match(await ui('#orderTiming').innerText(),/Pierce/);
+ await submit();
+ await tap('#matFocus');await tap('#toReceiving');await ui('#formChoice').waitFor();
+ assert.deepEqual(await ui('#formChoice option').allTextContents(),['Precut plate blanks']);
+ await p.keyboard.press('Escape');
+ await tap('#project');await tap('#newShop');
+ await ui('#startWith').selectOption('jet');await ui('#newAmps').fill('200');
+ await submit();await p.waitForFunction(()=>document.querySelector('#shopClock').textContent.includes('00:08:36'));
+ const b=await ui('#scene canvas').boundingBox();
+ await p.mouse.click(b.x+b.width/2,b.y+b.height/2);
+ await tap('[data-tab="chips"]');
+ assert.match(await ui('#jetLevels').innerText(),/93\.78/);
+ await tap('#jetFill');await ui('#jetFill:disabled').waitFor();
+ assert.match(await ui('#jetLevels').innerText(),/100 \/ 100/);
+ await tap('#jetSupply');await ui('#waterGal').fill('2000');await submit();
+ await tap('[data-tab="job"]');
+ await tap('#showProcess');await ui('#cycleUI').waitFor();
+ await tap('#cyclePlay');
+ await ui('#cycleTime').evaluate(el=>{el.value='890';el.dispatchEvent(new Event('input',{bubbles:true}))});
+ await p.waitForFunction(()=>document.querySelector('#cycleAction').textContent.includes('Outer profile')&&document.querySelector('#cycleStock').textContent.includes('Jet on'));
+ assert.match(await ui('#cycleAction').innerText(),/Outer profile/);
+ await p.setViewportSize({width:390,height:800});
+ await ui('#cycleOperate').click();
+ assert.equal(await ui('#error').isVisible(),false);
+ assert.deepEqual(errors,[]);
+ console.log('PASS 55100 purchase, job selection, plate order form, staffed starter, garnet refill, water supply, nozzle view and mobile simulator')
+}finally{await browser.close()}

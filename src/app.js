@@ -16,7 +16,7 @@ import {machineState} from './machine-state.mjs';
 import {cartStop} from './cart-path.mjs';
 import {guardName,gateLabel} from './cells.js';
 import {roundStock} from './drive.mjs';
-import {Shops,cameraState,defaultDemo,emptyFloor,cartFloor,plateFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
+import {Shops,cameraState,defaultDemo,emptyFloor,cartFloor,plateFloor,automationFloor,nightShiftFloor,packingFloor,sortingFloor,sharedCrewFloor,swissTrayFloor,waterjetFloor,workpieceFloor,sawLoadingFloor,sawPickupFloor,barDeliveryFloor,warehouseFloor} from './shops.mjs';
 import {clock,money} from './ops.mjs';
 import {dispatch} from './materials.mjs';
 import {robotCell,cellArms} from './handling.mjs';
@@ -415,7 +415,7 @@ function validateShopName(el,except=-1){
 }
 function createShop(copy,mode='creative'){
  const name=book.unique(copy?plan.name.slice(0,33)+' copy':'Workshop');
- const presets={hand:plateFloor,arm:()=>plateFloor(true),carts:cartFloor,robots:automationFloor,night:nightShiftFloor,trays:swissTrayFloor,sleeves:()=>swissTrayFloor(true,0),bins:()=>swissTrayFloor(false),crew:sharedCrewFloor,packing:packingFloor,sorting:sortingFloor,loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
+ const presets={jet:waterjetFloor,hand:plateFloor,arm:()=>plateFloor(true),carts:cartFloor,robots:automationFloor,night:nightShiftFloor,trays:swissTrayFloor,sleeves:()=>swissTrayFloor(true,0),bins:()=>swissTrayFloor(false),crew:sharedCrewFloor,packing:packingFloor,sorting:sortingFloor,loading:sawLoadingFloor,pickup:sawPickupFloor,bars:barDeliveryFloor,reserve:warehouseFloor,library:workpieceFloor};
  const drafts={};
  const make=()=>{
    const floor=mode==='creative'?$('startWith').value:'empty';
@@ -433,7 +433,7 @@ function createShop(copy,mode='creative'){
   <input id="newName" required maxlength="40" value="${esc(name)}">
   ${copy?`<p>Copy the current floor, inventory, accounts and production progress into an independent shop.</p>`:`
   ${difficulty()}
-  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="hand">Mill cart · operator · 11 of 12 plates</option><option value="arm">Mill cart · robot · 11 of 12 plates</option><option value="carts">Shop carts · mill to final QC</option><option value="example">Example production line</option><option value="robots">Mixed automation · Swiss &amp; mills</option><option value="night">Lights out · 6 seconds to closing</option><option value="trays">Swiss trays · robot · 24 of 25 pins</option><option value="sleeves">Swiss sleeves · robot · 15 of 16 sleeves</option><option value="bins">Swiss bins · operator · 24 of 25 pins</option><option value="crew">Shared crew · mill, Swiss &amp; bandsaw</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="packing">Outside packing · 25 lb cartons</option><option value="sorting">Hand sorting · 2 lots</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Workpiece library · 12 jobs</option></select></div>
+  <div id="startFloor"><label for="startWith">Starting floor</label><select id="startWith"><option value="empty">Empty shop</option><option value="jet">Waterjet · 55100 index wheel</option><option value="hand">Mill cart · operator · 11 of 12 plates</option><option value="arm">Mill cart · robot · 11 of 12 plates</option><option value="carts">Shop carts · mill to final QC</option><option value="example">Example production line</option><option value="robots">Mixed automation · Swiss &amp; mills</option><option value="night">Lights out · 6 seconds to closing</option><option value="trays">Swiss trays · robot · 24 of 25 pins</option><option value="sleeves">Swiss sleeves · robot · 15 of 16 sleeves</option><option value="bins">Swiss bins · operator · 24 of 25 pins</option><option value="crew">Shared crew · mill, Swiss &amp; bandsaw</option><option value="bars">Swiss bar delivery · 2 lathes</option><option value="reserve">Blank reserve · 2 mills</option><option value="packing">Outside packing · 25 lb cartons</option><option value="sorting">Hand sorting · 2 lots</option><option value="loading">Saw loading · 12 ft stock</option><option value="pickup">Saw pickup · 2 mills</option><option value="library">Mill & lathe library · 12 jobs</option></select></div>
   <div class="pair">${num('newWidth','Width (ft)',100,200,80,1)}${num('newDepth','Depth (ft)',100,420,40,1)}</div>
   <div class="pair">${num('newAmps','Three-phase service (A)','',10000,1,1)}${num('newSingle','Single-phase service (A)',65,10000,0,1)}</div>
   <div class="pair">${num('newDrops','Single-phase drops',12,500,0,1)}<label class="check"><input type="checkbox" id="newGrow" checked>Auto-size floor</label></div>
@@ -447,10 +447,14 @@ function createShop(copy,mode='creative'){
     }
     next.name=name;
     const floor=!copy&&mode==='creative'?$('startWith').value:'';
-    const state=copy?snapshot():{running:!isCareer(next)&&!['hand','arm','carts','robots','night','trays','sleeves','bins','crew','bars','reserve','loading','pickup','packing','sorting'].includes(floor)};
+    const state=copy?snapshot():{running:!isCareer(next)&&!['jet','hand','arm','carts','robots','night','trays','sleeves','bins','crew','bars','reserve','loading','pickup','packing','sorting'].includes(floor)};
     if(floor==='bars')state.barTrip=next.bays[0].id;
     if(floor==='loading'||floor==='pickup')state.fixture={type:floor==='loading'?'infeed':'pallets',id:next.bays[0].id};
     switchShop(book.create(next,state));
+    if(floor==='jet'){
+      view.frameArea(-1.37,1.11,center(plan,0),Math.max(6.85,4.25*view.width/view.height),.48,.33);
+      persist();toast('Press Play for the last teeth and pickup. Select Waterjet → Watch cycle for a close-up.')
+    }
     if(floor==='bars')toast('Choose Follow delivery to ride along. Press Play when ready.');
     if(floor==='sorting'){view.dockView(2);persist();toast('Press Play to watch one sorter place four cartons on two lot pallets.')}
     if(floor==='packing'){view.packView(-1);persist();toast('Press Play to see eight parts leave in three cartons.')}
@@ -625,8 +629,9 @@ function help(){
  <h3>Personnel</h3><p>Select a name and check any combination of shop and cell tasks. Give one person all tasks to cover new cells automatically. Under Shift options you can start a one-person shift or reset time records. Compare work, walking and idle time with waits at each task. Staff &amp; costs sets the schedule. For an older layout, save the team once to start tracking task time.</p>
  <h3>Front office</h3><p>Select a desk to assign planning, purchasing or shipping and accounts in Personnel. Office work accumulates by staffed hour. As orders and routes grow, compare the estimated workload with the staff and desks available. Pending paperwork carries over.</p>
  <h3>Present the shop</h3><p>Use the sidebar button or Ctrl+B to fold the library away. Cinema tours the live shop with planning overlays hidden. Choose Front office to follow the office row. Select a machine first to follow its line. Press H or use the eye button in Build, Walk or Cinema to hide all controls. Click the scene or press H or Esc to bring them back.</p>
- <h3>Operate a mill or lathe</h3><p>Open Machine simulator next to Tool database, or find it under Shop actions on small screens. Use the arrows or the machine list to switch between shop machines and library models. Switching pauses the current run. Your practice settings and MDI text last until you return to the shop floor.</p>
- <p>You can also select a machine and choose Operate mill or Operate lathe. The shop pauses while you practice. Program runs the job on a fresh blank. Feed hold pauses motion, Single block steps one move at a time and Reset lets you switch modes again.</p>
+ <h3>Abrasive waterjet</h3><p>Select Waterjet in the library. At Receiving, order precut plate blanks for the job. Assign an operator in Personnel, then stage the plates. In the Waterjet card, Supply shows garnet, water and plate remnants. The program pierces the holes before it releases the outside profile.</p>
+ <h3>Operate a machine</h3><p>Open Machine simulator next to Tool database, or find it under Shop actions on small screens. Use the arrows or the machine list to switch between shop machines and library models. Switching pauses the current run. Your practice settings and MDI text last until you return to the shop floor.</p>
+ <p>You can also select a machine and choose Operate mill, Operate lathe or Operate waterjet. The shop pauses while you practice. Program runs the job on a fresh blank. Feed hold pauses motion, Single block steps one move at a time and Reset lets you switch modes again.</p>
  <p>Jog moves one axis at a time with the wheel or − and +. Use the Home row to return one axis or all. On the five-axis mill, B tilts and C rotates the table. Home Z first for more clearance.</p>
  <p>In MDI, try Example, Check and Cycle start, or enter one block per line. Open Commands &amp; travel limits for the supported codes. Jog and MDI share position and leave the blank intact. Reset in MDI stops in place. Vertical mills also offer the separate Online VF-2 by neka-nat.</p>
  <h3>Explore the floor</h3><p>Hover over a person, rack or machine to see its name. Click or tap to open the card. Select the granite table at the end of a line to check inspection coverage or assign an inspector.</p><p>Drag to orbit. On touchscreens, drag with two fingers to pan and pinch to zoom. Tap Pan by the zoom controls to pan with one finger. Tap it again to orbit. With a mouse, right-drag or Shift-drag to pan and scroll to zoom. F fits the floor. Walk here starts by a selected machine. Move with WASD, drag to look, use Shift to run and Esc to exit.</p>

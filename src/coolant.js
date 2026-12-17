@@ -7,7 +7,8 @@ const $=k=>document.getElementById(k),gal=v=>Number(v.toFixed(4)).toLocaleString
 export function coolant(ctx,ui,id){
  const {title,bar,opt,numField,ints,pair,check}=ui,{pop,change,click,toast}=ctx;
  const p=ctx.plan,s=p.shop,f=s.fluids;
- const m=p.bays.find(m=>m.id===id)||p.bays.find(low)||p.bays[0];
+ const tanks=p.bays.filter(m=>m.kind!=='jet');
+ const m=p.bays.some(v=>v.kind==='jet'&&v.id===id)?null:tanks.find(m=>m.id===id)||tanks.find(low)||tanks[0];
  const link=(id,name)=>`<button type="button" class="lightBtn" id="${id}">${name}</button>`;
  const stock=`<div class="summary">${title('Straight oil',gal(f.oil))+title('Concentrate',gal(f.concentrate))+title('Water left today',gal(availableWater(s)))}</div>`;
  const reopen=()=>coolant(ctx,ui,m?.id);
@@ -18,16 +19,18 @@ export function coolant(ctx,ui,id){
  function supplies(){
    pop('Drums & water',stock+`
     ${pair(ints('addOil','Add oil drums',0,100)+ints('addMix','Add concentrate drums',0,100))}
-    <p>Each drum adds 55 gallons. Oil and concentrate have separate pallets facing Receiving. Keep both marked approaches open for the forklift. The water line feeds the drum-mounted mixer.</p>
+    <p>Each drum adds 55 gallons. Oil and concentrate have separate pallets facing Receiving. Keep both marked approaches open for the forklift. The water line feeds the drum-mounted mixer, mop sink and waterjet pumps.</p>
     ${locate}
-    ${check('water','Connect water to mixer and mop sink',s.water)}
-    ${numField('waterGal','Daily mixing water (gal)',s.waterGal)}
+    ${check('water','Connect shop water',s.water)}
+    ${numField('waterGal','Daily shop water (gal)',s.waterGal)}
     <div class="summary">${title('Oil dispensed',gal(f.oilUsed))+title('Concentrate dispensed',gal(f.concentrateUsed))+title('Water dispensed',gal(f.waterUsed))+title('Drained at changeover',gal(f.drained))}</div>`,'Update supply',()=>{
       const n=structuredClone(p),q=n.shop;
       q.water=$('water').checked;q.waterGal=+$('waterGal').value;
       q.fluids.oil+=55*+$('addOil').value;q.fluids.concentrate+=55*+$('addMix').value;
-      q.bays.forEach(v=>{if((v.tank.auto&&low(v))||!volume(v.tank))fill(q,v)});
-      if(!change(n,ctx.id))return false;reopen();return false
+      n.bays.forEach(v=>{if((v.tank.auto&&low(v))||!volume(v.tank))fill(q,v)});
+      if(!change(n,ctx.id))return false;
+      if(!m)return true;
+      reopen();return false
    });
    bindLocation()
  }
@@ -38,7 +41,7 @@ export function coolant(ctx,ui,id){
  const reading=!flex&&!m.oil&&!!v,manual=!!v&&person,haveRoom=d.oil+d.water>1e-8;
  const rate=100*d.oil/(d.oil+d.water||1);
  pop('Coolant · '+tag(m),`
-   ${opt('tankId','Machine tank',p.bays.map(q=>[q.id,tag(q)+' · '+(q.oil?'Straight oil':'Water soluble')+' · '+fmt(level(q)*100)+'% full']),m.id)}
+   ${opt('tankId','Machine tank',tanks.map(q=>[q.id,tag(q)+' · '+(q.oil?'Straight oil':'Water soluble')+' · '+fmt(level(q)*100)+'% full']),m.id)}
    <div class="summary">${title(dry(m)?'Stopped':low(m)?'Top-up due':'Available',gal(v)+' / '+t.size+' gal')+bar(v,t.size)}
     ${title('Run time',fmt(t.hours)+' h')+title('Carried out / residual',gal(t.lost))+(m.oil?'':title('Water evaporated',gal(t.evaporated)))+title('Press return to tank',gal(t.returned))+title('Top-ups',t.tops)}</div>
    ${check('sensor','Automatic level & concentration sensor · $350',t.auto)}

@@ -32,7 +32,7 @@ export const boxCount=a=>a?.boxes?.length??a?.count??0;
 export const stagedBoxes=c=>c.slots.reduce((n,a)=>n+boxCount(a),0);
 export function envelope(m){
  const {round,geometry:g}=drawing(m);
- return round?[g.lengthMM,g.diameterMM,g.diameterMM]:[g.width,g.height,g.thickness]
+ return round?[g.lengthMM,g.diameterMM,g.diameterMM]:g.finished?.slice()??[g.width,g.height,g.thickness]
 }
 export const perCarton=(c,m)=>cartonCapacity(cartonFor(c,m),envelope(m),m.unitLb||parts(m));
 // A legacy queue can outlive its machine. Preserve one-piece packing if

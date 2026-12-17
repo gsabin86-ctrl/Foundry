@@ -10,7 +10,7 @@ export function pressureCut(m,type,finish=false){
  return null
 }
 export const reserves=(oil=2,concentrate=1)=>({oil:oil*55,concentrate:concentrate*55,waterToday:0,waterUsed:0,oilUsed:0,concentrateUsed:0,drained:0});
-export const tankFor=m=>({size:({swiss:32,turn:42,mill:48,five:60})[m.kind],oil:0,water:0,auto:false,hours:0,returned:0,lost:0,evaporated:0,tops:0});
+export const tankFor=m=>({size:({swiss:32,turn:42,mill:48,five:60,jet:1580})[m.kind],oil:0,water:0,auto:false,hours:0,returned:0,lost:0,evaporated:0,tops:0});
 export const volume=t=>t.oil+t.water;
 export const level=m=>volume(m.tank)/m.tank.size;
 export const low=m=>level(m)<=.9+1e-10;
@@ -18,6 +18,7 @@ export const dry=m=>level(m)<=.75+1e-10;
 export const concentration=m=>100*m.tank.oil/(volume(m.tank)||1);
 export const availableWater=s=>s.water?Math.max(0,s.waterGal-s.fluids.waterToday):0;
 export function need(s,m){
+ if(m.kind==='jet')return {key:'concentrate',oil:0,water:0,error:s.water?'':'Water disconnected'};
  const t=m.tank,key=m.oil?'oil':'concentrate',ratio=m.oil?1:.1;
  const oil=Math.max(0,t.size*ratio-t.oil),water=Math.max(0,t.size*(1-ratio)-t.water);
  const error=oil>s.fluids[key]+1e-9?(m.oil?'Oil drum needed':'Concentrate needed'):water>availableWater(s)+1e-9?(s.water?'Daily water limit':'Water disconnected'):'';
@@ -34,6 +35,7 @@ export function fill(s,m){
 }
 export function commission(s,m,example=false){
  const prev=m.tank,t=m.tank=tankFor(m);
+ if(m.kind==='jet'){t.water=t.size;return}
  if(prev){t.size=prev.size;t.auto=prev.auto}
  if(example){
    t.oil=t.size*(m.oil?1:.1);t.water=t.size-t.oil
@@ -52,12 +54,14 @@ export function readFluids(raw,p,n,flag){
  p.bays.forEach((m,i)=>{
    if(old){m.fluid=m.oil?.01:.04;commission(s,m,true);return}
    const t=m.tank=parse(tankFor(m),raw.bays[i].tank);
+   if(m.kind==='jet'){if(t.oil||t.water!==t.size)throw Error('Invalid catcher bath');return}
    if(t.oil>t.size*(m.oil?1:.1)+1e-7||t.water>t.size*(m.oil?0:.9)+1e-7)throw Error('Invalid tank contents')
  })
 }
 // Drag-out potential in gal/h. A press returns the recoverable fraction
 // to the same sump. Water evaporation is independent of chip recovery.
 export function rates(m,kgPerPiece){
+ if(m.kind==='jet')return {wet:0,evap:0,returned:0,net:0};
  const drag=m.fluid*(m.oil?1:.25),evap=m.oil?0:m.fluid*.75;
  const returned=m.press?Math.min(drag,m.rate*kgPerPiece*3600/m.cycle/gallonL):0;
  const wet=drag-returned+(m.oil&&m.fluid?5/8760:0);

@@ -3,6 +3,10 @@ node_modules/
 *.mp4
 *.foundry.json
 checks/*
+!checks/jet-path.mjs
+!checks/jet-practice.mjs
+!checks/jet-shop.mjs
+!checks/jet-ui.mjs
 !checks/sound-state.mjs
 !checks/sound-mix.mjs
 !checks/sound-ui.mjs

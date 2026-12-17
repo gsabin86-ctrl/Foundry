@@ -3,7 +3,7 @@ import {highPressure} from './high-pressure.js';
 import {machineSize} from './sizes.mjs';
 import * as T from 'three';
 import {person} from './people.js';
-import {cabinet,magazine} from './cabinetry.js';
+import {cabinet,magazine,tower} from './cabinetry.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mx} from './shop.mjs';
 import {cellRollers} from './cart-floor.mjs';
@@ -122,7 +122,13 @@ export function release(root){
  });root.removeFromParent()
 }
 
-export function body(b,m){return cabinet(b,m,Parts)}
+export function body(b,m){
+ if(m.kind!=='jet')return cabinet(b,m,Parts);
+ const {dx,dz}=b;
+ const signal=tower(b.at(dx-1.71,dz+.03),.57,1.76,.54);
+ b.at(dx,dz);
+ return {visible:true,signal,open(){}}
+}
 function chips(b,m){
  const start=machineSize(m).d/2;
  b.beam([.574,.235,-start+.093],[.574,1.37,-2.114],.601,.29,nav);
@@ -144,7 +150,8 @@ export function belt(b,x1,x2,z){
 }
 export function worker(variant=0){return person(variant).root}
 export function cell(b,m,p){
- const {w}=machineSize(m),cover=body(b,m);chips(b,m);
+ const {w}=machineSize(m),cover=body(b,m);
+ if(m.kind!=='jet')chips(b,m);
  if(m.highPressure)highPressure(b,m);
  if(m.kind==='swiss'||m.kind==='turn')magazine(b,m);
  else{

@@ -6,7 +6,7 @@ export const pickTime=1.23,loadTime=40,seatTime=32.05,depositTime=32.1,releaseTi
 // The 40 s reference path has a closed-door interval from 13.2 to
 // 22.71. Only this interval grows with the part program. Keep the
 // operator's walking, the robot, the clamps and the doors in real seconds.
-const cutStart=13.2,cutEnd=22.71;
+export const cutStart=13.2,cutEnd=22.71;
 export const millUnloadSeconds=loadTime-cutEnd;
 export const handlingSeconds=loadTime-(cutEnd-cutStart);
 export function millTime(m,seconds=m.seconds){
@@ -39,9 +39,10 @@ export function blankPocket(k){
 export const source=[-3.69,1.105,palletLayout.robot+palletLayout.front];
 // A staffed mill draws from the cart alongside the left door jamb.
 // The robot still reaches all the way to the pallet shuttle.
-export const blankSource=m=>m.auto===false?[-machineSize(m).w/2-.56,1.105,1.30]:source;
+export const blankSource=m=>m.auto===false?[-machineSize(m).w/2-.56,m.kind==='jet'?1.091:1.105,1.30]:source;
 export const tableDatum=.024;
 export function sites(m){
+ if((m.kind??m)==='jet')return {vise:[-.25,.956,.68],belt:[machineSize(m).w/2+.36,1.232,.55]};
  const five=(m.kind??m)==='five';
  return {vise:[-.133,five?1.171:1.053,five?.79:.693],belt:[machineSize(m).w/2+.36,1.246,.55]}
 }
@@ -59,7 +60,7 @@ function path(m){
  const high=1.396,aisle=Math.max(1.72,d/2+(m.auto===false?.574:.515));
  const park=[Math.min(-1.97,-w/2-.3),high,aisle];
  const clear=p=>[p[0],high,p[2]],carry=p=>[p[0],high,aisle];
- return [
+ const stops=[
    [0,clear(s),'Approach blank'],[.85,s,'Grip blank'],[1.27,s,'Lift blank'],
    [2.05,clear(s),'Clear magazine'],[m.auto===false?4.8-Math.max(0,w-2.62)*.23:3.33,carry(s),'Carry to mill'],
    [6.72,carry(v),'Enter open mill'],[7.97,clear(v),'Seat in vise'],[8.83,v,'Clamp vise'],
@@ -70,14 +71,19 @@ function path(m){
    [30.24,carry(b),'Position at outfeed'],[31.37,clear(b),'Set down part'],[seatTime,b,'Release part'],
    [releaseTime,b,'Clear part'],[33.12,clear(b),'Clear outfeed'],[34.14,carry(b),'Return to stock'],
    [m.auto===false?37.65:38.77,carry(s),'Reach over tray'],[loadTime,clear(s),'Approach blank']
- ]
+ ];
+ if(m.kind==='jet'){
+   const stages={2.05:'Clear plate cart',4.8:'Carry to table',6.72:'Position plate',7.97:'Set on slats',8.83:'Clamp plate',9.57:'Clear table',11.28:'Start pump',13.2:'Cut profile',22.94:'Stop pump',26.24:'Release plate',26.6:'Lift from slats',27.23:'Clear table'};
+   for(const step of stops)step[2]=stages[step[0]]||(step[2]==='Carry to mill'?'Carry to table':step[2])
+ }
+ return stops
 }
 const paths=new Map();
 export function tendAt(m,t,slot=null,through=false,count=m.stock?.local??12){
  const id=machineSize(m).id+(m.auto===false?'-hand':'');
  if(!paths.has(id)){
    const mm=(sites(m).vise[2]-tableDatum)/millScale;
-   paths.set(id,{p:path(m),slide:slideProfile(mm,rapidLimit(m))})
+   paths.set(id,{p:path(m),slide:m.kind==='jet'?{time:0,at:()=>0}:slideProfile(mm,rapidLimit(m))})
  }
  const {p,slide}=paths.get(id),e=(a,b)=>ease(t,a,b);
  let i=0;

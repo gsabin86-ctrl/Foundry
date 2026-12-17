@@ -135,6 +135,13 @@ function profileScreen(b){
          const edge=ratio*a.mm*unit;
          if(edge>r+1){g.beginPath();g.arc(0,0,edge,0,2*pi);g.stroke();r=edge}
        }
+     }else if(a.contours){
+       const unit=344/a.finished[0];
+       g.scale(unit,-unit);g.beginPath();
+       for(const ring of a.contours){
+         ring.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath()
+       }
+       g.fill('evenodd');g.lineWidth=1.5/unit;g.stroke()
      }else{
        const unit=344/a.width;
        g.scale(unit,-unit);g.fillRect(-a.width/2,-a.height/2,a.width,a.height);

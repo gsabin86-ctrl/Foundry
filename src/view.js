@@ -28,6 +28,7 @@ import {finishStaffed,isQC,metals} from './ops.mjs';
 import {closeFinish} from './finish.js';
 import {shopReflections} from './studio.js';
 import {milling} from './milling.js';
+import {waterjet} from './waterjet.js';
 import {turning} from './turning.js';
 import {magazineBed} from './cabinetry.js';
 import {swissFeeder} from './swiss-workholding.mjs';
@@ -62,10 +63,25 @@ function touchPair(touches){
    gap:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
 }
 const previewFit=(v,aspect)=>Math.max(1,(v.robot?1.365:v.machine?1.29:1.03)/aspect);
+// Stay on the plate while cutting. A dry positioning move can cross the
+// entire tank, so follow the nozzle in Jog and MDI unless in machine view.
+function jetShot(v,pose,aspect){
+ if(v.enclosure||v.jetWide){
+   v.target.set(mx,v.practice?1.16:.98,v.z);
+   return {height:Math.max(v.practice?4.25:5.45,5.92/aspect)/previewFit(v,aspect),
+     tilt:.465-v.angleHome,yaw:.31-v.yawHome,wide:true}
+ }
+ const [x,y,z]=inside.jet;
+ if(v.practice&&v.practice.control.mode!=='auto'){
+   v.target.set(mx+x+pose.x*.001,y+pose.z*.001,v.z+z-pose.y*.001)
+ }else v.target.set(mx+x,y,v.z+z);
+ return {inside:true}
+}
 const noKey=e=>['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName);
 // Lens presets share a focal point with the work envelope. Use the same
 // framing on a phone by fitting the width when it is the limiting axis.
 const inside={
+ jet:[-.25,.988,.68,.34,.58,.47],
  swiss:[-.19,1.247,0,.934,.407,.414],
  turn:[-.16,1.238,0,1.02,.138,.305],
  mill:[-.133,1.087,.024,.54,.372,.34],
@@ -73,6 +89,7 @@ const inside={
 };
 function lens(m,j,z){
  const {d,h}=installed(m);
+ if(m.kind==='jet'&&j===-2)return [mx,.98,z,5.45,.465,.31];
  if(j===-3)return [mx,1.25,z,2.465,0,0];
  if(j===-2)return [mx-.125,h*.483+.11,z+d*.162,(h+(roundStock(m)?.48:.61))*1.548,.166,-.325];
  if(j===-1){
@@ -255,7 +272,7 @@ export class View{
    this.renderer.setSize(260,180,false);
    for(const kind in catalog){
     const b=new Parts(),d=catalog[kind];
-    body(b,{kind});const m=b.done();obj.add(m);
+    const m=kind==='jet'?waterjet({kind,job:0,material:1,id:0,auto:false}).root:(body(b,{kind}),b.done());obj.add(m);
     cam.zoom=3.42/(d.h*.83+d.d*.371+.55);cam.updateProjectionMatrix();cam.position.set(4.64,4.89,8.93);cam.lookAt(0,d.h*.521,0);
     this.renderer.render(this.scene,cam);
     d.image=this.canvas.toDataURL();release(m)
@@ -517,7 +534,7 @@ export class View{
    p.bays.forEach((m,i)=>{
     const z=center(p,i),spec=installed(m),hw=spec.w/2;
     b.at(mx,z);
-    const cover=cell(b,m,p),cut=roundStock(m)?turning(m):milling(m);
+    const cover=cell(b,m,p),cut=m.kind==='jet'?waterjet(m):roundStock(m)?turning(m):milling(m);
     cut.root.position.set(mx,0,z);add(cut.root);
     cut.root.traverse(o=>o.castShadow=false);
     const engine={cover,cut,m};
@@ -548,8 +565,10 @@ export class View{
       const skid=pumpBounds(m);
       wall(mx+skid.x,z+skid.z,skid.w,skid.d,skid.h,'setup:'+m.id,tag(m)+' · High-pressure coolant pump')
     }
-    wall(mx+.584,z-1.53,.917,2.671);
-    pickBox(this.world,'chips:'+m.id,tag(m)+' · Chip conveyor',mx+.584,.769,z-1.08,.917,1.538,1.77);
+    if(m.kind!=='jet'){
+      wall(mx+.584,z-1.53,.917,2.671);
+      pickBox(this.world,'chips:'+m.id,tag(m)+' · Chip conveyor',mx+.584,.769,z-1.08,.917,1.538,1.77);
+    }
     if(m.press){
       wall(mx-.93,z-2.356,1.838,1.153);
       pickBox(this.world,'chips:'+m.id,tag(m)+' · Briquetting press',mx-.34,.9,z-2.356,.8,1.8,1.153)
@@ -784,7 +803,7 @@ export class View{
   // Catalog machines need only the cabinet and the cutting mechanism.
   // Keep the complete assembly outside the floor, its ID maps and its clock.
   const shell=new Parts(),cover=body(shell,{...m,id:0});
-  const cut=roundStock(m)?turning(m):milling(m),root=shell.done();
+  const cut=m.kind==='jet'?waterjet(m):roundStock(m)?turning(m):milling(m),root=shell.done();
   root.add(cut.root);root.position.x=mx;
   return this.startStudy(m,-1,frame,{m,cover,cut,root})
  }
@@ -818,7 +837,7 @@ export class View{
   const sun=this.sun,cam=sun.shadow.camera;
   v.lighting={pos:sun.position.clone(),dir:sun.target.position.clone(),bounds:[cam.left,cam.top,cam.near,cam.far],bias:sun.shadow.bias,normal:sun.shadow.normalBias,
     background:this.scene.background,fog:this.scene.fog};
-  const scale=final?1.67:enclosure?2.25:robot?1.87:j>=0&&!isQC(m.route[j])?1.54:1;
+  const scale=final?1.67:enclosure||machine&&m.kind==='jet'?2.25:robot?1.87:j>=0&&!isQC(m.route[j])?1.54:1;
   sun.position.copy(target).add(new V(-1.375,2.155,1.234).multiplyScalar(scale));
   sun.target.position.copy(target);sun.target.updateMatrixWorld(true);
   Object.assign(cam,{left:-1.73*scale,right:1.73*scale,top:1.73*scale,bottom:-1.73*scale,near:.3,far:4.65*scale});cam.updateProjectionMatrix();
@@ -955,7 +974,7 @@ export class View{
   }
   const {target,angle,yaw,zoom,engine,machine,phase}=v;
   if(v.enclosure&&engine.cover.hatch)v.opening=this.moveDoor(engine,v.opening,dt,Number(!!v.service));
-  const frameKey=[phase,practicePose?.spin,...(practicePose?Object.values(practicePose.axes):[]),v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
+  const frameKey=[phase,v.playing,practicePose?.spin,practicePose?.jet,...(practicePose?Object.values(practicePose.axes):[]),v.opening,yaw,angle,zoom,v.panX,v.panY,this.width,this.height].join('/');
   if(!v.playing&&v.frameKey===frameKey)return;
   v.frameKey=frameKey;
   let result;
@@ -1001,8 +1020,9 @@ export class View{
     target.set(v.sample.times[v.j].x,y,v.z+d);
     transfer={height,tilt:tilt-v.angleHome,yaw:az-v.yawHome}
   }
-  const shot=aisle?aisleShot(v,c.aspect):
-    v.robot?track(v,phase*v.duration,c.aspect):transfer||changer||swiss,inside=machine||shot?.inside;
+  const jet=(machine||v.enclosure)&&v.m.kind==='jet'?jetShot(v,result,c.aspect):null;
+  const shot=jet||(aisle?aisleShot(v,c.aspect):
+    v.robot?track(v,phase*v.duration,c.aspect):transfer||changer||swiss),inside=machine&&!jet?.wide||shot?.inside;
   const height=shot?.height??v.frameHeight,az=yaw+(shot?.yaw||0),el=clamp(angle+(shot?.tilt||0),changer||v.gang?-.38:.032,1.43);
   if(shot){
     engine.cover.visible=!inside&&!shot.cross;
@@ -1016,14 +1036,21 @@ export class View{
   // In a Swiss cutaway keep the same slice around the tool on wide
   // and portrait screens. The latter backs the camera into the spindle.
   const cutaway=machine&&engine.cut.partition&&!v.service;
-  const depth=cutaway?(v.gang?.146:.105):changer&&v.enclosure?.53:shot?.reverse?.49:
+  const depth=jet?.wide?3.15:cutaway?(v.gang?.146:.105):changer&&v.enclosure?.53:shot?.reverse?.49:
     shot?.cross?.898:shot?.pickup?2.8:v.enclosure?2.14:inside?1.14:v.robot?1.42:1.36;
   c.near=Math.max(.018,range-depth);c.far=range+(inside?2.51:18);
   this.scene.fog.near=range+(v.enclosure?1.28:v.robot&&!inside?1.19:.47);this.scene.fog.far=range+(v.enclosure?18:inside?2.43:v.robot?12.26:10.82);
   c.position.copy(target).add(new V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(range));
   c.lookAt(target);c.translateX(v.panX*height);c.translateY(v.panY*height);c.updateProjectionMatrix();
+  if(v.m.kind==='jet'&&(jet||v.robot)){
+    engine.cover.signal.set((v.practice?v.practice.control.state==='Running':v.playing)?'production':'idle');
+    // The tank is open. Neighbouring towers in view must also lose the
+    // large glow used for visibility on the floor's orthographic map.
+    if(v.standalone)engine.cover.signal.frame(c,0);
+    else for(const {cover} of this.engines.values())cover.signal.frame(c,0)
+  }
   this.renderer.shadowMap.needsUpdate||=v.playing||!!v.practice||v.prevPhase!==phase;v.prevPhase=phase;
-  this.finish(this.scene,c,v.enclosure,range,v.enclosure?2.565:inside?.48:v.robot?1.372:.876)
+  this.finish(this.scene,c,v.enclosure,range,v.enclosure||jet?.wide?2.565:inside?.48:v.robot?1.372:.876)
  }
  render(t){
   // Camera motion can be capped on a slow frame. Production and live

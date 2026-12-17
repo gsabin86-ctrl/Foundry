@@ -39,7 +39,7 @@ export function cartLayout(m){
  return {capacity,columns,pitchX,pitchZ,rotated}
 }
 export const cartCapacity=m=>m.tray?.size??cartLayout(m).capacity;
-export const millCart=m=>m.kind==='mill'||m.kind==='five';
+export const millCart=m=>m.kind==='mill'||m.kind==='five'||m.kind==='jet';
 export const directCart=(p,m)=>p?.shop?.transport==='cart'&&millCart(m)&&m.auto&&!m.route.length;
 const target=m=>m.tray?m.tray.size:Math.min(cartCapacity(m),m.cartBatch??(millCart(m)?cartCapacity(m):Math.max(1,Math.ceil(180/m.cycle))));
 // The support and the robot share one slot map. X and Z are relative

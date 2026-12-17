@@ -51,6 +51,8 @@ function checkFeeder(m,pump,z){
 
 let count=0;
 for(const [kind,options] of Object.entries(sizes))for(const size of options)for(const press of [false,true]){
+ // Only machines with a coolant circuit can fit this accessory.
+ if(kind==='jet')continue;
  const m={kind,size:size.id,press,id:1},p=pumpBounds(m);
  const z=7.23,b=new Parts().at(mx,z);
  highPressure(b,m);

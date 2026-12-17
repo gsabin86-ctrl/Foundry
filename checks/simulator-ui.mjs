@@ -58,6 +58,12 @@ try{
      await check('vf2');
      await tap('#simNext');await check('vf3');
      await tap('#simPrev');await check('vf2');
+     await ui('#simMachine').selectOption('wj55100');await check('wj55100');
+     await tap('#millManual');await tap('[data-axis=X]');
+     const x=+await ui('#millX').innerText();
+     await tap('#millPlus');
+     await p.waitForFunction(v=>+document.querySelector('#millX').textContent===v+1,x);
+     assert.equal(await ui('#jetState').innerText(),'Off');
      await ui('#simMachine').selectOption('tcTwin');await check('tcTwin');
      await tap('#millManual');await tap('[data-axis=W]');await tap('#millMinus');
      await p.waitForFunction(()=>document.querySelector('#millW').textContent==='-1.000');

@@ -224,7 +224,8 @@ function lidSpill(w,d,x){
  const positions=[],uv=[],indices=[];
  function patch(right,y,back,front){
    const base=positions.length/3;
-   for(const [u,v] of [[-.91,back],[-.91,front],[right,front],[right,back]]){
+   const left=Math.max(-.91,-w/2-x+.005);
+   for(const [u,v] of [[left,back],[left,front],[right,front],[right,back]]){
      positions.push(u,y,v);
      uv.push(.5+u/1.82,.5+v/1.82)
    }
@@ -261,7 +262,7 @@ const glow={alphaMap:haloMap,transparent:true,blending:T.AdditiveBlending,depthW
  toneMapped:false,userData:{beacon:true}};
 // The CNC and its gate share one state, including during a paused
 // interlock change. Only the CNC has a lid to reflect light onto.
-function tower(b,w,h,d){
+export function tower(b,w,h,d){
  const x=w/2-.132,lights=[mountTower(b,x,h,0)];
  const spill=new T.Mesh(lidSpill(w,d,x),new T.MeshBasicMaterial(glow));
  spill.userData.own=true;spill.visible=false;

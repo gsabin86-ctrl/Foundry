@@ -23,7 +23,7 @@ function choice(id,label,options,current){
 
 export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast,icon}){
  const seed=source||unit(kind,plan.next,plan.bays.filter(m=>m.kind===kind).length,size);
- const {title,image,family}=catalog[kind],bars=roundStock(seed);
+ const {title,image,family}=catalog[kind],bars=roundStock(seed),jet=kind==='jet';
  const noun=kind==='swiss'?title:title.toLowerCase(),heading='Configure '+noun;
  let review=false,quote;
  pop(heading,`
@@ -38,18 +38,21 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
   <div id="purchaseConfig">
    <div class="pair">
     ${choice('purchaseSize','Machine size',sizes[kind].map(s=>[s.id,s.label]),seed.size)}
-    ${choice('purchaseTending','Machine tending',[['manual','Operator'],['auto','Automated']],seed.auto?'auto':'manual')}
+    ${choice('purchaseTending','Machine tending',jet?[['manual','Operator · plate cart']]:[['manual','Operator'],['auto','Automated']],seed.auto?'auto':'manual')}
    </div>
-   <label class="pumpChoice">
+   ${jet?`<div class="summary">
+     ${row('Slat table','3,200 × 1,650 mm')}${row('Height','3.05 m')}${row('Operating weight','9,592 kg')}
+     ${row('Pump & controls','380–480 V · 3φ')}${row('Garnet included','100 lb')}
+    </div><p>Load one precut plate per part. The head pierces the inner holes first and releases the profile last. Allow 1 gal of water and 0.75 lb of garnet per minute of jet time in this simulation.</p>`:`<label class="pumpChoice">
     <input type="checkbox" id="purchasePump" ${seed.highPressure?'checked':''}>
     <span><b>${pressureKit.name}</b><small>+${money(pressureKit.cost)} · ${pressureKit.amps} A · 3φ</small>${pressureUse(seed)}</span>
     <img src="${pumpImage}" alt="">
-   </label>
+   </label>`}
    <div class="pair">
-    ${choice('purchaseChips','Chip handling',[['hopper','Hopper'],['press','Briquetter']],seed.press?'press':'hopper')}
+    ${jet?'':choice('purchaseChips','Chip handling',[['hopper','Hopper'],['press','Briquetter']],seed.press?'press':'hopper')}
     ${seed.outside?'':choice('purchasePack','Packing',[['follow','Match tending'],['person','Operator'],['robot','Robot']],seed.packMode)}
-    ${choice('purchaseFluid','Coolant',[['mix','90/10 mix'],['oil','Cutting oil']],seed.oil?'oil':'mix')}
-    ${choice('purchaseFill','Coolant top-up',[['hand','Manual'],['sensor','Automatic']],seed.tank?.auto?'sensor':'hand')}
+    ${jet?'':choice('purchaseFluid','Coolant',[['mix','90/10 mix'],['oil','Cutting oil']],seed.oil?'oil':'mix')}
+    ${jet?'':choice('purchaseFill','Coolant top-up',[['hand','Manual'],['sensor','Automatic']],seed.tank?.auto?'sensor':'hand')}
     ${bars?choice('purchaseLoader','Bar loading',[['hand','Hand load'],['robot','Gantry']],seed.barRobot?'robot':'hand'):''}
     <div id="purchaseLightsRow">${box('purchaseLights','Allow lights-out production',seed.lights)}</div>
    </div>
@@ -81,9 +84,9 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
  function update(){
    const q=configureMachine(seed,{
      size:$('purchaseSize').value,auto:$('purchaseTending').value==='auto',
-     lights:$('purchaseLights').checked,highPressure:$('purchasePump').checked,
-     barRobot:$('purchaseLoader')?.value==='robot',press:$('purchaseChips').value==='press',
-     oil:$('purchaseFluid').value==='oil',packMode:$('purchasePack')?.value??seed.packMode,autoFill:$('purchaseFill').value==='sensor'
+     lights:$('purchaseLights').checked,highPressure:!!$('purchasePump')?.checked,
+     barRobot:$('purchaseLoader')?.value==='robot',press:$('purchaseChips')?.value==='press',
+     oil:$('purchaseFluid')?.value==='oil',packMode:$('purchasePack')?.value??seed.packMode,autoFill:$('purchaseFill')?.value==='sensor'
    },!!source);
    const spec=machineSize(q);
    $('purchaseModel').textContent=title+' · '+spec.label;
@@ -101,9 +104,9 @@ export function purchase({plan,kind,index,size,source,pumpImage,pop,change,toast
    const air=report(next),power=capacity(next).power,career=Number.isFinite(bill.cash);
    const fill=need(next.shop,m).error;
    const labels=[m.auto?m.lights?'Automated, lights out enabled':'Automated, staffed hours':'Operator attended',
-    bars&&(m.barRobot?'Gantry loading':'Hand-loaded bars'),m.highPressure?'High-pressure coolant':'Standard coolant',
-    m.outside?'Outside processing':robotPacking(m)?'Robot packing':'Manual packing',m.tank.auto?'Auto fill':'Manual fill',
-    fill?'Initial fill pending':fmt(m.tank.size)+' gal '+(m.oil?'cutting oil':'90/10 mix')];
+    bars&&(m.barRobot?'Gantry loading':'Hand-loaded bars'),jet?'Abrasive cutting head':m.highPressure?'High-pressure coolant':'Standard coolant',
+    m.outside?'Outside processing':robotPacking(m)?'Robot packing':'Manual packing',jet?'Pump included':m.tank.auto?'Auto fill':'Manual fill',
+    jet?'100 lb garnet':fill?'Initial fill pending':fmt(m.tank.size)+' gal '+(m.oil?'cutting oil':'90/10 mix')];
    $('purchaseSummary').textContent=labels.filter(Boolean).join(' · ');
    $('purchaseItems').innerHTML=items.map(({key,cost})=>row(key===spec.id?spec.label+' base machine':
     names[key]||steps[key]?.name||key,money(cost))).join('');
