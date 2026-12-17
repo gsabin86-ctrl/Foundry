@@ -195,7 +195,8 @@ export function logistics(ctx,type,widgets,chosen){
     ${a.method==='saw'?sawReport(m):''}
     ${ready?ints('stageQty','Stage how many '+units+'?',Math.min(qty,bar?4:batch),qty,1)+`<div class="stockLine"><button type="button" class="subtle" id="whole">All remaining · ${fmt(qty)}</button><span id="trips" class="smallText"></span></div>`:''}
     ${check('replenish','Auto-request when stock falls to 25%',a.autoStage)}
-    ${bar?btn('seeFeeder','View bar feeder')+`<p>Up to ${maxLoad} bars per trip. Additional bundles wait in Receiving until the waist rack is empty. ${barRobot(m)?'The gantry loads the magazine.':'A worker loads the magazine by hand.'}</p>`:btn('seeMillDock','View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
+    ${bar?`<div class="feederTools">${btn('seeFeeder','View bar feeder')}<button type="button" class="lightBtn" id="airKnifeDemo" aria-haspopup="dialog">${icon('Wind')}Air knife demo</button></div>
+    <p>Up to ${maxLoad} bars per trip. Additional bundles wait in Receiving until the waist rack is empty. ${barRobot(m)?'The gantry loads the magazine.':'A worker loads the magazine by hand.'}</p>`:btn('seeMillDock','View mill dock')+`<p>Up to ${maxLoad} blanks per trip. The next load waits for an empty receiving dock. The pallet advances when the tray clears.</p>`}
     ${link('toReceiving','Open Receiving')}`,ready?'Request staging':'Save preferences',()=>{
      const n=structuredClone(p),v=n.bays.find(q=>q.id===m.id);
      v.stock.autoStage=$('replenish').checked;
@@ -210,6 +211,7 @@ export function logistics(ctx,type,widgets,chosen){
      click('whole',()=>{$('stageQty').value=qty;sync()});$('stageQty').oninput=sync;sync()
    }
    click(bar?'seeFeeder':'seeMillDock',()=>zoom(()=>ctx.blanks(m.id,'mill')));
+   if(bar)click('airKnifeDemo',()=>ctx.panel('airDemo',m.id));
    click('toReceiving',()=>intake(m.id));
    return
  }

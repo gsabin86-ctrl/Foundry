@@ -75,7 +75,7 @@ body.cleanUI #scene canvas{cursor:none!important}
  #moreTools{padding:5px}
 }
 @media(max-width:384px){
- #mode button:not(#hideUI) svg{display:none}
+ #mode button:not(#hideUI):not([data-sound]) svg{display:none}
  #mode #hideUI svg{display:block}
  #mode .rule{margin:0}
 }

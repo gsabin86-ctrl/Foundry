@@ -220,6 +220,7 @@ export function cinema({view,icon,exit,hide}){
    for(const {cover} of view.engines.values())cover.signal.frame(cam,pixel);
    if(height)view.renderer.render(view.scene,cam);
    else view.finish(view.scene,cam,true,distance,Math.max(1.25,distance*.45));
+   view.sound?.frame(view,cam,view.delta,height?pose:null,height||0);
    recording.frame()
  }
  return film

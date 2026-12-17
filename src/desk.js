@@ -37,6 +37,7 @@ import {outsourceLot,outsourceActive,parts,perCarton,lotCapacity,manualCount,rob
 import {countSacks,maxSacks,threshold,schedule,fleet,sackYard} from './freight.mjs';
 import {robotCell,millRail,barRobot,extraKit,guardHold,pendingBag} from './handling.mjs';
 import {logistics} from './logistics.js';
+import {showAirDemo} from './air-demo.js';
 import {driveOK,switchLot,onShift,sourceOf,staffed} from './materials.mjs';
 import {callDue,roomFor,tagged,changeover,sealBag,conveyorPaused,bagTotal,yardBalance} from './handling.mjs';
 import {capacity,clock,metals,steps,runHours,isQC,finishDefaults,finishReady,baseCell,getJob,jobs,freshJob,quote,serviceRecommendation,work,hours,money,active,advance,round} from './ops.mjs';
@@ -613,6 +614,7 @@ export function controls(ctx){
    $('form').oninput=refresh;refresh()
  }
  function panel(type,chosen,unit){
+  if(type==='airDemo')return showAirDemo(ctx,ctx.plan.bays.find(m=>m.id===chosen&&roundStock(m)));
   if(type==='material'){
     const m=ctx.plan.bays.find(q=>q.id===chosen);
     if(m)return openSupply(panel,ctx.plan,m);

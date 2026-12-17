@@ -91,6 +91,7 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
      </label>
      ${button('simNext',icon('ChevronRight'),'Next machine')}
     </div>
+    <button type="button" data-sound aria-controls="soundSettings" aria-label="Shop volume" aria-expanded="false" aria-keyshortcuts="M"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg></button>
     <span class="millScope">${icon('Pause')} Shop paused</span>
     ${m.kind==='mill'?button('vfLaunch','<b><i>Online </i>VF-2</b><span>by neka-nat</span>'+icon('ArrowUpRight'),'Open the external practice simulator inside Foundry · Internet required'):''}
   </div>
@@ -399,6 +400,7 @@ export function millPanel(v,icon,exit,{choices,index,select,focus}){
  get(focus||'millExit').focus({preventScroll:true});
  return {key,draw,
    get online(){return !!guest},
+   get control(){return c},
    get seconds(){return seconds},
    tick(dt){
      seconds+=dt;

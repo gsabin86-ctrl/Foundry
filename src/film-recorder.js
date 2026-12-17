@@ -1,9 +1,11 @@
-// Only the rendered shop and the cross-fade are copied to the encoder.
+// Capture the rendered shop, the cross-fade and the optional Web Audio mix.
 // Keep frame dimensions fixed when the browser or the UI changes size.
 export function filmRecorder(view,fade,button,status){
  const types=['video/mp4;codecs=avc1.42E028','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+ const withAudio=['video/mp4;codecs=avc1.42E028,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4','video/webm'];
  const supported=window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream&&types.filter(t=>MediaRecorder.isTypeSupported(t));
  let take=null;
+ const recordTitle='Record the shop · Mute before recording for silent video';
  const note=value=>{status.textContent=value;status.hidden=!value};
  const set=(active,title)=>{
    button.setAttribute('aria-pressed',active);
@@ -16,9 +18,9 @@ export function filmRecorder(view,fade,button,status){
  }
  function finish(rec){
    const {writer,stream,parts,name}=rec;
-   stream.getTracks().forEach(t=>t.stop());
+   rec.audio?.close();stream.getVideoTracks().forEach(t=>t.stop());
    if(take!==rec)return;
-   take=null;button.disabled=false;set(false,'Record the shop without controls');
+   take=null;button.disabled=false;set(false,recordTitle);
    if(!parts.length||rec.error){note('Could not save the video. Try a shorter clip or another browser.');return}
    const file=new Blob(parts,{type:writer.mimeType});
    const link=document.createElement('a');
@@ -28,7 +30,7 @@ export function filmRecorder(view,fade,button,status){
  }
  function stop(){
    if(!take||take.writer.state==='inactive')return;
-   button.disabled=true;take.writer.stop()
+   button.disabled=true;take.stopping=true;take.writer.stop()
  }
  function start(){
    note('');
@@ -37,21 +39,52 @@ export function filmRecorder(view,fade,button,status){
    out.width=Math.max(2,Math.floor(source.width*scale/2)*2);
    out.height=Math.max(2,Math.floor(source.height*scale/2)*2);
    const ctx=out.getContext('2d',{alpha:false}),stream=out.captureStream(30);
-   try{
-     for(const mimeType of supported){
+   function encode(formats,audio){
+     for(const [index,mimeType] of formats.entries()){
        try{
          const writer=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:7500000});
          const name=(view.plan.name.replace(/[^a-z0-9_-]+/ig,'-')||'Foundry')+'-'+new Date().toISOString().slice(0,19).replaceAll(':','-');
-         const rec={ctx,out,writer,name,stream,parts:[],last:-Infinity,time:performance.now()};
+         const rec={ctx,out,writer,name,stream,audio,parts:[],last:-Infinity,time:performance.now()};
          writer.ondataavailable=e=>{if(e.data.size)rec.parts.push(e.data)};
-         writer.onerror=()=>{rec.error=true;stop()};
-         writer.onstop=()=>finish(rec);
+         writer.onerror=()=>{rec.error=true};
+         writer.onstop=()=>{
+           // A browser can advertise a container it cannot initialize on
+           // this device. Retry only an empty take while still in Cinema.
+           if(take===rec&&rec.error&&!rec.stopping&&!rec.parts.length&&view.cinema){
+             take=null;
+             encode(formats.slice(index+1),audio);
+             if(take)return;
+             if(audio){videoOnly(audio);return}
+             take=rec; // Exhausted all formats. Restore the controls in finish().
+           }
+           finish(rec)
+         };
          writer.start(1000);take=rec;
          set(true,'Stop and download video');return
        }catch{/* Try the next available container. */}
      }
-     note('A video encoder could not start in this browser.')
-   }finally{if(!take)stream.getTracks().forEach(t=>t.stop())}
+   }
+   function videoOnly(audio){
+     if(audio){
+       stream.removeTrack(audio.track);audio.close();
+       note('This browser is recording silent video.')
+     }
+     encode(supported,null);
+     if(!take){
+       stream.getTracks().forEach(t=>t.stop());
+       set(false,recordTitle);
+       note('A video encoder could not start in this browser.')
+     }
+   }
+   let audio;
+   try{
+     audio=view.sound?.record();
+     if(audio){
+       stream.addTrack(audio.track);
+       encode(withAudio.filter(t=>MediaRecorder.isTypeSupported(t)),audio)
+     }
+   }catch{/* A video-only recorder can still capture the tour. */}
+   if(!take)videoOnly(audio)
  }
  function frame(){
    if(!take||take.writer.state!=='recording')return;
@@ -74,7 +107,7 @@ export function filmRecorder(view,fade,button,status){
      take.last=now
    }catch{take.error=true;stop()}
  }
- set(false,'Record the shop without controls');
+ set(false,recordTitle);
  button.onclick=()=>{try{if(take)stop();else start()}catch{note('Unable to record with this browser.')}};
  return {stop,frame}
 }

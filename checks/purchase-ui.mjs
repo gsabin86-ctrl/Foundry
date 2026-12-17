@@ -34,7 +34,7 @@ try{
   const shot=async name=>{if(process.env.CAPTURE_PURCHASE)await page.screenshot({path:'checks/aj-'+name+'.png'})};
   const fits=async()=>assert(await el('#modal').evaluate(o=>o.scrollWidth<=o.clientWidth+1),'Purchase dialog too wide');
   await page.goto(url,{waitUntil:'domcontentloaded'});await el('#shopClock').waitFor();
-  assert.equal(await el('#revision').innerText(),'REV BB');
+  assert.equal(await el('#revision').innerText(),'REV BC');
   const before=await read();
   if(mobile){
     await hit('#drawer');await hit('[data-add=mill]');

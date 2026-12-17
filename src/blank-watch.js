@@ -67,6 +67,8 @@ export function watchBlanks(view,id,mode,open,keepView=false){
  $('watchSaw').hidden=!pos;
  $('watchVise').hidden=!infeed;
  $('watchRequest').hidden=infeed;
+ $('watchAirKnife').hidden=!bar||!mill;
+ $('watchAirKnife').onclick=()=>open('airDemo',m.id);
  $('watchDock').hidden=infeed;
  $('watchSaw').onclick=()=>watchBlanks(view,m.id,'infeed',open);
  $('watchVise').onclick=()=>watchBlanks(view,m.id,'vise',open);

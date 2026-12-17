@@ -1,0 +1,66 @@
+#modal .feederTools{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+#modal .feederTools button{margin:0;flex:1 0 150px}
+#blankWatch #watchAirKnife{color:var(--blue);background:var(--pale)}
+#blankWatch .row:has(#watchAirKnife:not([hidden])){flex-wrap:wrap}
+#blankWatch:has(#watchAirKnife:not([hidden])) #blankPhase{min-width:84px}
+
+#airDemo{width:min(590px,95%);max-height:94dvh;background:var(--panel);border:1px solid var(--bd);overscroll-behavior:contain}
+#airDemo::backdrop{background:#02070c94;backdrop-filter:blur(3px)}
+#airDemo p{color:var(--quiet);line-height:1.5}
+#airDemo .kicker{margin:0 0 1px;color:var(--blue)}
+#airDemo h3{margin:13px 0 0;border-top:1px solid var(--bd);padding-top:12px}
+#airDemo h3+p{margin-top:4px}
+#airDemo .airWindow{margin:14px 0;border-radius:10px;overflow:hidden;color:#e1eaef;border:1px solid #364650;background:radial-gradient(#758b9726 .9px,transparent 1px) 50% 50%/18px 18px,radial-gradient(ellipse at center,#1c272d,#10171c 95%)}
+#airDemo .airReadout{font-size:13px;font-weight:600;padding:8px 13px;background:#243139;border-bottom:1px solid #364650}
+#airTime{font:15px Consolas,monospace}
+#airState:before{content:"";display:inline-block;border-radius:50%;background:#88949b;height:7px;width:7px;margin-right:8px;vertical-align:2px}
+#airDemo.feeding .airReadout{color:#78f4e7}
+#airDemo.feeding #airState:before{background:#78f4e7;box-shadow:0 0 9px #69dedf99}
+#airDemo .drawing{display:block;width:100%;height:auto}
+#airDemo .drawing text{font:500 16px "Segoe UI",Arial,sans-serif;fill:#d3e0e5}
+#airDemo .leader{fill:none;stroke:#7c9299;stroke-width:1.2}
+#airDemo .jet{opacity:0}
+#airDemo.feeding .jet{opacity:1}
+#airDemo.feeding .direction{stroke:#78f4e7}
+#airDemo.feeding .pointer{fill:#78f4e7}
+@media(prefers-reduced-motion:no-preference){
+ #airDemo.feeding .air-lines{animation:airSpray .19s linear infinite}
+}
+@keyframes airSpray{to{stroke-dashoffset:-18}}
+#airDemo .airButtons{display:grid;grid-template-columns:1.45fr 1fr;gap:10px}
+#airDemo .airButtons button{height:44px;border:1px solid var(--bd);white-space:nowrap;font-size:15px;user-select:none;-webkit-user-select:none}
+#airDemo #airFeed{color:#211a0c;background:linear-gradient(#ffd46f,#ffc247);border-color:#ffd46f;box-shadow:inset 0 1px #fff7,0 3px 0 #a87118;touch-action:none;-webkit-touch-callout:none}
+#airDemo #airFeed:is(:hover,:focus-visible){filter:brightness(1.06)}
+#airDemo #airFeed[aria-pressed=true]{transform:translateY(2px);box-shadow:inset 0 2px 5px #603f1744,0 1px #a87118;background:#ffba37}
+#airDemo #airCycle{background:var(--tile)}
+#airDemo #airCycle:is(:hover,[aria-pressed=true]){background:var(--pale);color:var(--blue)}
+#airDemo #airHint{text-align:center;margin:13px 0;font-size:12px}
+#airDemo kbd{background:var(--tile);border:1px solid var(--bd);margin:0 1px}
+#airDemo .airLevels{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--quiet)}
+#airDemo .airLevels label{margin:0;white-space:nowrap;color:var(--quiet)}
+#airDemo #airIdle{font-size:12px;padding:5px 10px;color:var(--quiet);border:1px solid var(--bd);white-space:nowrap}
+#airDemo #airIdle:before{content:"";width:7px;height:7px;background:var(--muted);border-radius:50%}
+#airDemo #airIdle[aria-pressed=true]{background:var(--pale);color:var(--blue);border-color:var(--blue)}
+#airDemo #airIdle[aria-pressed=true]:before{background:currentColor}
+@media(max-width:450px){
+ #airDemo .airLevels{gap:7px;flex-wrap:wrap}
+ #airDemo #airIdle{padding:4px 6px;gap:5px}
+ #airDemo #airLevel{min-width:52px}
+}
+#airDemo #airLevel{flex:1;background:none;padding:0;margin:0;min-height:22px;border:0}
+#airLevelText{min-width:32px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:480px),(max-height:720px){
+ #airDemo{padding:15px}
+ #airDemo .airButtons{grid-template-columns:1.2fr 1fr;gap:7px}
+ #airDemo .airButtons button{font-size:13px;padding:5px 6px;gap:5px}
+ #airDemo .airWindow{margin:10px 0}
+ #airDemo .drawing text{font-size:19px}
+ #airDemo #airHint{margin:10px 0}
+}
+@media(max-width:360px){
+ #airDemo .airButtons button svg{display:none}
+ #airDemo .drawing text{font-size:21px}
+}
+@media(max-height:600px) and (min-width:520px){
+ #airDemo .drawing{height:32dvh}
+}

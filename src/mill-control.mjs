@@ -104,11 +104,14 @@ export function millControl(m){
  const manualRatio=b=>b.rate?Math.min(override,b.seconds/b.minSeconds):1;
  function manual(dt){
    const homing=state==='Homing';
+   let advancedZ1=false;
    // Consume the interval across line boundaries, stopping at exactly the
    // programmed endpoint even on a slow frame or a single block stop.
    while((state==='Running'||state==='Homing')&&dt>0){
      const b=queue[index],ratio=manualRatio(b);
      const used=Math.min(dt,remaining/ratio);
+     // A short out-and-back move can both start and end between renders.
+     if(!homing&&used>0&&b.to.Z1<b.from.Z1)advancedZ1=true;
      rpm=b.rpm;spin+=radians(rpm,used);
      remaining-=used*ratio;dt-=used;elapsed+=used*ratio;
      if(remaining>1e-10){
@@ -125,6 +128,7 @@ export function millControl(m){
    spin=(spin+radians(rpm,dt))%turn;
    const pose=spec.manual({...pos},rpm,spin),b=queue[index];
    pose.spin=spin;pose.rpm=rpm;
+   if(advancedZ1)pose.advancedZ1=true;
    if(b){
      pose.stage=b.stage;
      if(state==='Running'||state==='Homing'){

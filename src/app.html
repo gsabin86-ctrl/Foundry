@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Foundry · Revision BB · Machine shop simulator</title>
+<title>Foundry · Revision BC · Machine shop simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'%3E%3Cpath fill='%2380f2db' d='M1 9 17 0l15 9-16 9z'/%3E%3Cpath fill='%2324968e' d='M1 11l14.8 8.5V36L1 27.5z'/%3E%3Cpath fill='%2348c3bc' d='M18 19.5 32 11v6.5L18 26zm0 9L31 20v7.5L18 36z'/%3E%3C/svg%3E">
 <meta name="description" content="Build and run a virtual CNC machine shop in Foundry. Plan cells, staff production, trace utilities and follow each workpiece through inspection and shipping.">
 <script>
@@ -17,13 +17,13 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
 <style>/*CSS*/</style></head><body>
 <header>
  <button id="sidebarToggle" aria-controls="library" aria-keyshortcuts="Control+B Meta+B"><i data-i="PanelLeft"></i></button>
- <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV BB</small></div>
+ <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" aria-hidden="true"><path fill="#215ee8" d="M1 9 17 0l16 9-16 9z"/><path fill="#133c9f" d="m1 11 14.8 8.5V36L1 27.5z"/><path fill="#2e72ff" d="m18 19.5 15-8.6v6.5L18 26zm0 9L28.4 23v6.2L18 35.3z"/></svg>Foundry<small id="revision">REV BC</small></div>
  <i class="rule titleRule"></i><button id="project" title="Switch or manage shops"><i data-i="Factory"></i><span id="shopName"></span><i data-i="ChevronDown"></i></button>
  <nav id="mode" aria-label="Shop view">
   <button class="active" id="build" aria-pressed="true"><i data-i="Box"></i>Build</button>
   <button id="walk" aria-pressed="false"><i data-i="Footprints"></i>Walk</button>
   <button id="cinema" aria-pressed="false" title="Play a guided tour of this shop"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5.5" width="14" height="13" rx="2.5"/><path d="M16 10l5-3a.6.6 0 0 1 1 .5v9a.6.6 0 0 1-1 .5l-5-3z"/></svg>Cinema</button>
-  <i class="rule"></i><button id="hideUI" aria-keyshortcuts="H" title="Hide controls (H) · Click the scene to restore" aria-label="Hide controls"><i data-i="Eye"></i></button>
+  <i class="rule"></i><button type="button" data-sound aria-controls="soundSettings" aria-label="Shop volume" aria-expanded="false" aria-keyshortcuts="M"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg></button><button id="hideUI" aria-keyshortcuts="H" title="Hide controls (H) · Click the scene to restore" aria-label="Hide controls"><i data-i="Eye"></i></button>
  </nav>
  <button id="moreTools" aria-label="Shop actions" aria-expanded="false" aria-controls="actions"><i data-i="Menu"></i></button>
  <div class="tools" id="actions">
@@ -81,6 +81,7 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
       <button id="cycleNext" aria-label="Next process"><i data-i="ArrowRight"></i></button>
     </div>
     <div class="cycleTools">
+     <button type="button" data-sound aria-controls="soundSettings" aria-label="Shop volume" aria-expanded="false" aria-keyshortcuts="M"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg></button>
      <button id="cycleFar" aria-label="Zoom out"><i data-i="Minus"></i></button>
      <button id="cycleNear" aria-label="Zoom in"><i data-i="Plus"></i></button>
      <button id="cycleHide" title="Hide controls (H) · Click the scene to restore" aria-label="Hide controls"><i data-i="Eye"></i></button>
@@ -103,7 +104,7 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
  <div id="blankWatch" hidden class="floatCard">
    <div class="row"><select id="blankJob" aria-label="Track a material lot"></select><button id="watchClose" aria-label="Return to floor"><i data-i="X"></i></button></div>
    <div id="blankCounts"></div>
-   <div class="row"><button id="watchSaw" hidden>Infeed</button><button id="watchVise" hidden>Jaws</button><button id="watchOrigin"></button><button id="watchDock">Mill dock</button><button id="watchRequest">Stage…</button><small id="blankPhase" aria-live="polite"></small></div>
+   <div class="row"><button id="watchSaw" hidden>Infeed</button><button id="watchVise" hidden>Jaws</button><button id="watchOrigin"></button><button id="watchDock">Mill dock</button><button id="watchRequest">Stage…</button><button type="button" id="watchAirKnife" hidden>Air knife demo</button><small id="blankPhase" aria-live="polite"></small></div>
  </div>
  <div id="toolNav" hidden class="floatCard" role="group" aria-label="Tool storage">
    <button id="toolPrev" aria-label="Previous tool station"><i data-i="ArrowLeft"></i></button>
@@ -160,6 +161,11 @@ if(location.protocol!=='file:'&&(location.pathname==='/'||location.pathname==='/
 </div>
 </main>
 <input type="file" id="file" accept=".json,application/json" hidden>
+<section id="soundSettings" aria-label="Machine sound settings" hidden>
+ <div class="between"><label for="soundLevel">Shop volume</label><button id="soundMute" aria-pressed="false" type="button">Mute</button></div>
+ <div class="row"><input type="range" id="soundLevel" min="0" max="100" value="45"><output for="soundLevel" id="soundPercent">45%</output></div>
+ <small id="soundStatus" role="status"></small>
+</section>
 <dialog id="modal"></dialog>
 <script>/*APP*/</script>
 <!-- LICENSES -->

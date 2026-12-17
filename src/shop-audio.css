@@ -1,0 +1,37 @@
+/* The same control stays available on the floor, in a cycle and at a pendant. */
+[data-sound] .muted,.soundOff [data-sound] .waves{display:none}
+.soundOff [data-sound] .muted{display:block}
+#mode [data-sound],#cycleUI [data-sound]{padding-inline:7px}
+#mode [data-sound] svg,#cycleUI [data-sound] svg{display:block}
+#mode [data-sound][aria-expanded=true],#mode [data-sound]:hover{color:var(--blue);background:var(--pale)}
+#cycleUI [data-sound][aria-expanded=true]{color:var(--cycle);background:#253845}
+#soundSettings{position:fixed;z-index:24;width:min(260px,calc(100vw - 12px));border:1px solid var(--bd);padding:13px 16px;background:var(--panel,#fff);color:var(--fg);border-radius:12px;box-shadow:0 8px 30px #040c1938}
+#soundSettings label{font-size:14px;font-weight:650;margin:0;color:inherit}
+#soundSettings .row{gap:14px;margin:10px 0 6px}
+#soundSettings input{min-width:0;flex:1;accent-color:var(--blue);padding:0;margin:0;height:26px;cursor:pointer}
+#soundSettings output{font-size:13px;min-width:35px;text-align:right;font-variant-numeric:tabular-nums}
+#soundMute{font-size:13px;min-height:29px;color:var(--blue);background:var(--pale);padding:5px 10px}
+#soundStatus{color:var(--muted);font-size:12px}
+#soundSettings[hidden]{display:none}
+@media(min-width:1011px) and (max-width:1449px){
+ #actions #database span{display:none}
+ #mode button{padding-inline:7px}
+}
+@media(min-width:1011px) and (max-width:1199px){
+ #actions #simulator span{display:none}
+ #shopName{max-width:7vw}
+}
+@media(max-width:530px){
+ #mode [data-sound]{padding-inline:4px}
+ #mode button:not([data-sound]):not(#hideUI) svg{display:none}
+ #mode #hideUI{padding-inline:4px}
+}
+@media(max-width:475px){
+ #cycleUI .millBar [data-sound]{min-width:26px;padding:3px}
+ .simChoice{width:min(182px,calc(100vw - 210px))}
+}
+@media(max-width:374px){
+ #mode .rule{display:none}
+ #mode button{padding-inline:3px}
+ #cycleUI .cycleTools{padding:3px;gap:0}
+}

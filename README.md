@@ -1,4 +1,4 @@
-# Foundry · Revision BB
+# Foundry · Revision BC
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -9,6 +9,14 @@ To restart the demo, click the shop name, choose **Reset demo** and confirm the 
 Open **Personnel → Office** to see planning, purchasing and shipping paperwork. Alex Lee covers all three in the demo. The estimated minutes of work per hour grow with active jobs, routing steps, incoming orders and shipping lots. Check a duty for another employee to share the load. Cross-trained staff wait for one continuous idle minute before leaving the floor for office work. Unfinished paperwork stays in the queue across shifts.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
+
+## Shop sounds
+
+Press **Play** to start the shop. Use the speaker beside the view controls to set shop volume, or **M** to mute. The browser remembers the setting. The floor fades out when paused and the process viewer plays only its own machine.
+
+Click a bar feeder and choose **Air knife demo** in **Stage material** or **View bar feeder**. Hold **Space** or **Hold to feed** to advance stock, then release. **Test cycle** runs a short jog, a short feed and a feed long enough to cross the loop point. Toggle **Machine idle** to compare the blast with the lathe running. The lesson pauses production and has its own volume setting.
+
+The mix follows the camera in Build, Walk, Cinema and machine close-ups. The two idle recordings start at different offsets. The idle softens to a spindle hum during rotation. Finishing uses light turning, Swiss direct-to-size passes use regular turning, and roughing switches between light and heavy by pass depth. The air knife sounds while stock advances, including the fixed-head feeder's next-blank move. Mill exchanges use a separate one-shot. Milling uses the spindle hum until a slot-cut recording is available.
 
 ## Operate a machine
 
@@ -243,7 +251,7 @@ Choose **Cinema** beside Build and Walk. The automatic tour visits receiving, th
 
 - Choose **Follow line** and a machine to trace its lane. Pick an overhead shot, an aisle pass, a close-up, the forklift or a named machinist from the shot menu. Choosing a shot loops it. **Auto tour** resumes the sequence.
 - Use the arrows to change shots and **Space** to pause camera motion. Drag the timeline to frame a shot. The **0.5× / 1× / 2×** control changes camera speed only. **Shop paused** resumes production at the existing multiplier. You can tour a frozen floor or leave the shop running with the camera still.
-- On supported browsers, **Record** captures the rendered shop and camera transitions without controls or audio. **Stop** or leave Cinema to download the clip locally as MP4 or WebM. The frame size is set when recording starts, up to 1920 × 1080 in landscape. Keep the tab visible and allow memory for the clip until download. Smoothness depends on the device.
+- On supported browsers, **Record** captures the rendered shop and camera transitions with the machine sounds you hear. Mute before recording for a silent video. The recording uses only Foundry’s own audio and never accesses the microphone. Browsers with video-only encoding can still save a silent tour. **Stop** or leave Cinema to download the clip locally as MP4 or WebM. The frame size is set when recording starts, up to 1920 × 1080 in landscape. Keep the tab visible and allow memory for the clip until download. Smoothness depends on the device.
 
 ## Share a machinist between stations
 
@@ -640,9 +648,11 @@ npm run build
 
 With Playwright and Chrome, run `node checks/simulator-ui.mjs` for the machine picker and empty-shop library, `node checks/practice-ui.mjs` for the machine panels and MDI, and `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
 
+With Playwright and Chrome, run `node checks/sound-ui.mjs` to verify shop playback, mute, the air knife and the audio tracks in downloaded Cinema clips. Set `FOUNDRY_URL` to test a hosted copy.
+
 For optional browser tests, install Playwright and Chrome, then run `node checks/purchase-ui.mjs`, `node checks/cart-ui.mjs`, `node checks/workspace.mjs`, `node checks/equipment.mjs`, `node checks/playback.mjs`, `node checks/services.mjs`, `node checks/infeed.mjs`, `node checks/camera.mjs`, `node checks/floor-ui.mjs`, `node checks/crew-ui.mjs`, `node checks/touch.mjs`, `node checks/staffing-ui.mjs` and `node checks/building.mjs` after building. The tests exercise machine purchase reviews, retrofits, insufficient funds, mobile controls, cart assignments, batch sizes, conveyor purchases, consecutive live cycles during sack replacement, read-only machine times, mixed automation, independent magazine loading, guarded process robots, Swiss tray fit, bin handling, rail transfers, size selection, hand sorting, the operator view, door access in Walk and preview, Y2 selection, mill rates and cutting chapters, clock rates through active and idle periods, utilities, outside packing, the saw, worker cards, lathe inspection assignments, mouse and touch camera controls, work orders, reserve and paid moves in isolated browser profiles.
 
-The build bundles Three.js, the simulation, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published homepage is **docs/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). For later releases copy the rebuilt HTML to that file. Keep **docs/foundry/index.html** as a redirect for older bookmarks. The tool catalog is under **docs/database/**. The **Tool database** link appears in the header or in the actions menu on phones.
+The build bundles Three.js, the simulation, the nine 48 kHz mono PCM recordings in **src/sounds**, UI and notices into **Foundry.html**. No server or API key is needed. **node checks/examples.mjs** generates sample layouts. The published homepage is **docs/index.html** in the [CNC Toolbase site repository](https://github.com/gsabin86-ctrl/Cnc-tools). For later releases copy the rebuilt HTML to that file. Keep **docs/foundry/index.html** as a redirect for older bookmarks. The tool catalog is under **docs/database/**. The **Tool database** link appears in the header or in the actions menu on phones.
 
 ## Equipment references
 

@@ -1,3 +1,4 @@
+import {shopAudio} from './shop-audio.js';
 import {purchase} from './purchase.js';
 import {editTrays} from './trays.mjs';
 import {workspace} from './workspace.js';
@@ -71,7 +72,8 @@ function persist(){
 addEventListener('pagehide',persist);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()});
 let viewer,film;
-const desk=controls({icon,esc,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
+const sound=shopAudio();
+const desk=controls({airAudio:sound.airAudio,icon,esc,num,pop,change,click,toast,get plan(){return plan},get view(){return view},get id(){return selected},persist,stats,
   select,door,doorLabel,preview:(id,j)=>viewer.open(id,j),operate:id=>viewer.operate(id),cell:id=>showCell(id),gate:id=>gate(id),duplicate:(m,i)=>add(m.kind,i,m),walk:()=>mode(true),
   follow:()=>follow(true),
   chipFocus:m=>{layers.chips=true;layersUI();view.setLayers(layers);view.chipView(m);if(innerWidth<750)select(null)},
@@ -603,6 +605,7 @@ function help(){
  <h3>Blank reserve and buildings</h3><p>Open Receiving → Blank reserve. The forklift returns excess blanks from mill pallets and the saw. Select a matching work order to issue them from their numbered position. A full rack holds up returns. With auto-size on, Creative widens Receiving as needed. Career buildings stay fixed. Open the floor area and choose Price a move to compare the cost, spaces and cash left.</p>
  <h3>Machine sizes</h3><p>Choose a size under the machine name before adding or dragging it. Open Setup to see its stock limit or axis travels and service space. A different size changes the enclosure, air, power and price. Work orders are limited to drawings that fit. The smallest Swiss models start with the quarter-inch pin.</p>
  <h3>Shop clock</h3><p>At 1× the shop runs in real time. Click the multiplier at the lower left to select 2× or 4× and again to return to 1×. Click the clock to skip ahead once. Returning from a hidden tab resumes where you left off.</p>
+ <h3>Shop sounds</h3><p>Use the speaker to adjust volume, or press M to mute. Cinema records the machine sounds on supported browsers. Mute before recording for a silent video. Move closer to hear each machine. The air knife runs only as the bar advances. Click a bar feeder and choose Air knife demo to try it.</p>
  <h3>Machine lights and camera</h3><p>Green means production, yellow means idle, and red means an alarm. Select a machine to see the reason. Pause freezes the current indication. Material orders, staging and pickups keep your view. Use Follow forklift for a moving view. End follow, Esc, dragging or zooming stops tracking in place. Press F to see the floor.</p>
  <h3>Materials and staffing</h3><p>Pick a work order at the machine. In Receiving select its shelf, choose a stock form and send the vendor order. The shared forklift unloads through the receiving door. When the shelf is stocked, select the machine and choose Stage material. Use View shelf or View bar feeder to track round stock. The forklift retrieves the assigned bundle and deposits it on a waist-high cart. For a hand-fed magazine, assign a loader in Personnel even if machine tending is automatic. Automated mills draw from staged pallets. Each new 12 ft flat bar yields 19 blanks at 180 mm. Turned parts use the round bar on the drawing.</p>
  <p>Open Receiving → CNC bandsaw → View CNC bandsaw to watch the forklift set 12 ft stock on the rear rack. Once the forks clear, the rollers feed a bar into the jaws. The vise clamps the bar before the blade descends.</p>
@@ -842,7 +845,7 @@ function init(){
    themeButton();view.theme();
  });
  view=new View($('scene'),select,add,()=>mode(false),map);
- view.onHead=door;
+ view.onHead=door;view.sound=sound;
  const hide=workspace(view,()=>film?.active);
  film=cinema({view,icon,exit:()=>mode(false),hide});
  click('cinema',startCinema);

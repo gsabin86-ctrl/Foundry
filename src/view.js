@@ -947,6 +947,7 @@ export class View{
   // workpiece remain frozen, just as they do during cycle previews.
   if(v.practice?.online)return;
   const practicePose=v.practice?.tick(dt);
+  v.soundPose=practicePose;
   if(v.playing){
     const next=v.phase+dt*v.speed/v.duration;
     v.part=(v.part||0)+Math.floor(next);
@@ -1031,7 +1032,7 @@ export class View{
   this.clock=t;
   const dt=Math.min(elapsed,.087);
   if(!this.world)return;
-  if(this.study){if(this.pointer)this.highlight(null);this.renderStudy(elapsed);requestAnimationFrame(time=>this.render(time));return}
+  if(this.study){if(this.pointer)this.highlight(null);this.renderStudy(elapsed);this.sound?.frame(this,this.closeCamera,elapsed);requestAnimationFrame(time=>this.render(time));return}
   for(const e of this.doors)e.opening=this.moveDoor(e,e.opening,elapsed,Number(e.m.headDoor==='open'));
   this.packSample?.(dt);
   toolMotion(this,dt);
@@ -1081,6 +1082,8 @@ export class View{
    else this.target.z=walker.position.z-this.rounds.offset
   }
   const cam=this.camera(),hud=document.getElementById('liftHUD');
+  const width=this.walk?0:Math.min(this.span,this.span*this.height/this.width);
+  this.sound?.frame(this,cam,this.delta,this.walk?null:this.target,width);
   this.hoverAt(t);
   hud.classList.toggle('tracking',!!follow||!!this.trayFollow);hud.classList.toggle('out',!!(rig||cargo.move||this.plan.shop.run||this.plan.shop.line.haul));
   const label=this.following||this.trayFollow?'End follow':this.barTrip?'Follow delivery':'Follow forklift',button=document.getElementById('followText');

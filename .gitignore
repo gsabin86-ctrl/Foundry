@@ -3,6 +3,9 @@ node_modules/
 *.mp4
 *.foundry.json
 checks/*
+!checks/sound-state.mjs
+!checks/sound-mix.mjs
+!checks/sound-ui.mjs
 !checks/workpieces.mjs
 !checks/climate.mjs
 !checks/receiving.mjs

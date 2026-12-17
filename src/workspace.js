@@ -54,7 +54,7 @@ export function workspace(view,filmActive){
    tap=null;view.drag=null;e.stopImmediatePropagation();clean(false)
  },true);
  addEventListener('keydown',e=>{
-   if(view.study||$('modal').open||e.altKey||(!filmActive()&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)))return;
+   if(view.study||document.querySelector('dialog[open]')||e.altKey||(!filmActive()&&['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)))return;
    const cmd=e.ctrlKey||e.metaKey;
    if(!cmd&&(e.code==='KeyH'||e.key==='Escape'&&view.cleanUI)){
      if(!e.repeat)toggle()
