@@ -2,8 +2,14 @@
 // keeping the entire path through raycasting, hover and card dispatch intact.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {defaultDemo,shelfKey} from '../src/shops.mjs';
-import {insert,unit,tag,center,out,ft,pitch} from '../src/shop.mjs';
+import {defaultDemo,shelfKey,emptyFloor} from '../src/shops.mjs';
+import {setupMode} from '../src/management.js';
+import {machineSize} from '../src/sizes.mjs';
+import {roundStation} from '../src/crew-path.mjs';
+import {stockFor} from '../src/materials.mjs';
+import {advance} from '../src/ops.mjs';
+import {home,doorZ} from '../src/handling.mjs';
+import {initial,readPlan,insert,unit,tag,center,out,ft,pitch,mx} from '../src/shop.mjs';
 import {workerFor} from '../src/shift-roster.mjs';
 import {gateZ,positions} from '../src/process-route.mjs';
 import {sampleX} from '../src/cart-floor.mjs';
@@ -20,12 +26,12 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
 const url=process.env.FOUNDRY_URL||new URL('../Foundry.html',import.meta.url).href;
 const errors=[];
-async function aim(target){
+async function aim(target,shop=plan){
  const page=await browser.newPage({viewport:{width:1280,height:840},serviceWorkers:'block'});
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(16000);
  const state={target,angle:1.22,yaw:0,scale:10,running:false};
- const data=JSON.stringify({active:0,shops:[{plan,state}]});
+ const data=JSON.stringify({active:0,shops:[{plan:shop,state}]});
  await page.addInitScript(({key,data})=>localStorage.setItem(key,data),{key:shelfKey,data});
  await page.goto(url,{waitUntil:'domcontentloaded'});
  const el=s=>page.locator(s);
@@ -46,6 +52,38 @@ async function aim(target){
  return {page,el,select}
 }
 try{
+ // A new career already has FL-01 with Flow hidden and no one seated.
+ const raw=emptyFloor(initial());
+ assert(setupMode(raw,'hard').ok);
+ const one=readPlan(raw);
+ const park=await aim([home-.10,2.20,doorZ(one)],one);
+ await park.select('station','Shop forklift · 01');
+ await park.page.close();
+
+ // Move the only employee away from the Swiss control. The old ghost
+ // was a static person-sized box on the mat, pointing at the machine.
+ assert(insert(one,{...unit('swiss',1),auto:false},0));
+ const m=one.bays[0],op=one.shop.personnel.workers[0],{w,d}=machineSize(m);
+ m.stock=stockFor(m,false,true);
+ for(let i=0;i<200&&op.at!=='round:1';i++)advance(one,1/60);
+ assert(op.localRound);
+ const bench=roundStation(one,0,op);
+ const mat=await aim([mx+w/2-.46,1.15,center(one,0)+d/2+.902],one);
+ // Wait for the actual hover callback, which sets the cursor.
+ const box=await mat.el('#scene canvas').boundingBox();
+ const x=box.x+box.width/2,y=box.y+box.height/2;
+ await mat.page.mouse.move(x,y);
+ await mat.page.waitForFunction(()=>document.querySelector('#scene canvas').style.cursor==='grab');
+ assert(await mat.el('#floorHint').isHidden());
+ await mat.page.mouse.click(x,y);
+ assert(await mat.el('#modal').isHidden());
+ await mat.page.close();
+ const actual=await aim([bench.x,1.21,bench.z-.704],one);
+ await actual.select('person',op.name);
+ assert.equal(await actual.el('#workerName').inputValue(),op.name);
+ await actual.page.close();
+ console.log('PASS · Parked forklift, empty Swiss mat and machinist at the cell bench');
+
  // Aim at the final inspector's torso, in front of the measuring bench.
  const worker=await aim([out+positions.direct,1.21,-plan.depth*ft/2+pitch/2+gateZ+.704]);
  await worker.select('person',inspector.name);

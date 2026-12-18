@@ -13,10 +13,12 @@ import {loadTime} from '../src/transfer.mjs';
 import {finishStage} from '../src/finish-line.js';
 import {syncShift,workerFor} from '../src/shift-roster.mjs';
 import {Parts} from '../src/models.js';
+import {person} from '../src/people.js';
 import {placeTools,showTools,closeTools} from '../src/tool-stations.js';
 import {measuringTable,handGage} from '../src/quality-tools.js';
 import {sampleBench} from '../src/quality.js';
-import {workpiece} from '../src/inspection.js';
+import {workpiece,fixture} from '../src/inspection.js';
+import {gaugeTable} from '../src/tool-furniture.js';
 import {sampleX} from '../src/cart-floor.mjs';
 import {pumpBounds} from '../src/pump-layout.mjs';
 import {features,seat,top as partTop} from '../src/probing.mjs';
@@ -168,20 +170,27 @@ const lab=new Parts();measuringTable(lab,5,-10);plate(lab.done(),seat);
 // The sampling station faces the aisle in either shop layout. The same
 // locator must fit all loose parts at the hand caliper's datum.
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' vs '+b);
-for(const transport of ['cart','belt'])for(const kind in catalog)for(let job=0;job<3;job++){
+for(const transport of ['cart','belt','local'])for(const kind in catalog)for(let job=0;job<3;job++){
  const m=unit(kind,1,job),shape=features(m),b=new Parts();
- const x=sampleX({shop:{transport}}),z=-3.048,yaw=transport==='cart'?0:Math.PI/2;
- const table=sampleBench(b,m,x,z,yaw);
+ const local=transport==='local',level=local?.9765:seat;
+ const x=sampleX({shop:{transport}}),z=-3.048,yaw=local?Math.PI:transport==='cart'?0:Math.PI/2;
+ const table=local?gaugeTable(m):sampleBench(b,m,x,z,yaw);
+ if(local){
+   const rest=fixture(m,level-seat);
+   rest.position.set(0,level,-.078);table.add(rest);
+   table.position.set(x,0,z-.078);table.rotation.y=yaw;b.root.add(table)
+ }
  assert.equal(table.parent,b.root);
  near(table.rotation.y,yaw);
  const envelope=new Box3().setFromObject(table,true);
- assert(envelope.min.y>=-1e-6&&envelope.max.y<=seat+.55);
- assert(envelope.min.x>=x-.376001&&envelope.max.x<=x+.376001);
- assert(envelope.min.z>=z-.443001&&envelope.max.z<=z+.443001);
- plate(table,seat);
+ const w=local?.5:.376,d=local?.285:.443;
+ assert(envelope.min.y>=-1e-6&&envelope.max.y<=level+.55);
+ assert(envelope.min.x>=x-w-1e-6&&envelope.max.x<=x+w+1e-6);
+ assert(envelope.min.z>=table.position.z-d-1e-6&&envelope.max.z<=table.position.z+d+1e-6);
+ plate(table,level);
  const box=name=>new Box3().setFromObject(table.getObjectByName(name),true);
  const slab=box('Granite surface plate'),foot=box('Height gauge foot'),rest=box('Process locator');
- near(rest.min.y,seat);
+ near(rest.min.y,level);
  assert(!foot.intersectsBox(rest));
  for(const axis of ['x','z'])assert(foot.min[axis]>=slab.min[axis]&&foot.max[axis]<=slab.max[axis]);
  const part=workpiece(m);
@@ -203,12 +212,20 @@ for(const transport of ['cart','belt'])for(const kind in catalog)for(let job=0;j
      obstacles.push(o.geometry.boundingBox.clone().applyMatrix4(mat.premultiply(o.matrixWorld)))
    }
  });
- const gage=handGage(),inspector=new Group(),width=shape.measure*shape.scale;
+ const gage=handGage(),operator=person(0),inspector=operator.root,width=shape.measure*shape.scale;
  const slide=gage.tool.children.find(o=>o.isGroup);
  inspector.position.set(x,0,z);inspector.rotation.y=yaw;inspector.translateZ(.704);
  inspector.add(gage.tool);inspector.updateMatrixWorld();
  for(let i=0;i<=100;i++){
-   gage.pose({pose:noop},width,i/100,i/4,{jawDepth:shape.depth});
+   gage.pose(operator,width,i/100,i/4,{jawDepth:shape.depth});
+   // Each hand follows its own jaw, including through the opening stroke.
+   // The fixed end settles on the left face before the slider seats.
+   for(const [index,jaw] of [[3,gage.tool],[10,slide]]){
+     const hand=inspector.children[index].getWorldPosition(new Vector3());
+     near(hand.distanceTo(jaw.getWorldPosition(new Vector3())),0)
+   }
+   if(i>=46&&i<=59)near(gage.tool.position.x,-width/2);
+   if(i===46||i===59)assert(slide.position.x*gage.tool.scale.x>width);
    const sweep=new Box3().setFromObject(gage.tool,true);
    assert(!obstacles.some(v=>v.intersectsBox(sweep)),[transport,kind,job,i].join(' '));
    if(i===50){
@@ -244,4 +261,4 @@ for(const press of [false,true]){
  closeTools(view);assert(nav.toolNav.hidden)
 }
 delete globalThis.document;
-console.log('Inspection carts, 30 sample bench checks, pump cameras, receiving cribs, full forklift turn and pallet access checked.');
+console.log('Inspection carts, 45 sample bench checks, pump cameras, receiving cribs, full forklift turn and pallet access checked.');

@@ -313,6 +313,40 @@ function precisionGrip([skin]){
  return hand
 }
 
+// The origin is the inside face of each outside jaw. Keep the thumb
+// against the thumbwheel as the slider moves. The other hand pinches
+// the fixed end from the side so neither hand obscures the contact.
+function caliperGrip([skin],side){
+ const b=new Surface();
+ if(side<0){
+   b.oval(-.052,.005,.035,.025,.042,.045,skin,14);
+   b.oval(-.071,-.005,.073,.028,.025,.034,skin);
+   // Index finger behind the fixed head, thumb on the near face.
+   b.cord([[-.053,.027,.022],[-.047,.029,-.006],[-.033,.024,-.017],
+     [-.013,.017,-.014],[-.006,.016,-.013]],[.012,.011,.01,.009,.004],skin,10);
+   b.cord([[-.063,.012,.057],[-.042,.02,.049],[-.025,.018,.029],
+     [-.014,.011,.016],[-.01,.009,.015]],[.02,.016,.013,.01,.006],skin,10);
+   b.oval(-.017,.013,.026,.007,.007,.002,0xd4a080);
+   for(let j=0;j<3;j++){
+     const y=.009-j*.018;
+     b.cord([[-.056,y,.023],[-.056,y,-.006],[-.041,y-.004,-.018],
+       [-.028,y-.006,-.007],[-.027,y-.006,.005]],[.011,.01,.009,.008,.005],skin,9)
+   }
+ }else{
+   b.oval(.091,.015,.038,.043,.026,.04,skin,14);
+   b.oval(.111,.002,.075,.03,.025,.034,skin);
+   for(let j=0;j<4;j++){
+     const x=.058+.018*j;
+     b.cord([[x+.006,.023,.026],[x,.034,.006],[x,.028,-.011],
+       [x,.009,-.014],[x,.0005,-.003],[x,.001,.004]],[.011,.01,.009,.008,.007,.004],skin,9)
+   }
+   b.cord([[.089,.004,.052],[.066,-.005,.043],[.049,-.013,.027],
+     [.032,-.013,.012],[.026,-.012,.009]],[.019,.016,.012,.011,.006],skin,10);
+   b.oval(.034,-.012,.022,.008,.006,.002,0xd4a080)
+ }
+ return b.geometry()
+}
+
 // A palm-down grip across the X axis of a horizontal bar. Both hands
 // close onto the same centreline. Only the fingers curl, so the wrist
 // stays in contact as the operator releases the bar into the magazine.
@@ -413,11 +447,11 @@ export function person(variant=0){
    const pieces={hand:node(hand),upper:node(sleeve),lower:node(g.forearm),thigh:node(leg),shin:node(g.shin),foot:node(g.boot),contact:shadow()};
    root.add(...Object.values(pieces));return pieces
  });
- function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,keyboard=false,packing,barGrip,carry}={}){
+ function pose({left,right,walk=0,stride=0,bend=0,squat=0,turn=0,look=.18,stepX=0,stepZ=-1,time=0,sitting=false,mount=0,keyboard=false,packing,barGrip,calipers,carry}={}){
    const phase=walk*tau;
    bend=clamp(bend,0,1);stride=clamp(stride,0,1);
    const swing=Math.cos(phase)*stride,sway=Math.sin(phase)*stride;
-   const h=sitting?.107:.961-.084*bend-.018*stride-.039*swing*swing-squat;
+   const h=sitting?.107:.961-.084*bend-.018*stride-.039*swing*swing-squat-.854*mount;
    pelvis.position.set(.02*sway,h,.067*bend-.24*squat);
    pelvis.rotation.set(-.21*bend,.058*swing,.028*sway);
    body.position.copy(pelvis.position);
@@ -432,13 +466,16 @@ export function person(variant=0){
      const side=g.sides[i];
      let geometry=pinch?(g.pinch??=precisionGrip(wardrobe[id])):side.hand;
      const onBar=barGrip&&(!barGrip.rightOnly||i);
+     if(calipers)geometry=side.caliper??=caliperGrip(wardrobe[id],s);
      if(onBar){
        const grips=side.grips??=new Map();
        if(!grips.has(barGrip.radius))grips.set(barGrip.radius,stockGrip(wardrobe[id],s,barGrip.radius));
        geometry=grips.get(barGrip.radius)
      }
      if(geometry!==hand.geometry){hand.geometry=geometry;hand.updateMorphTargets()}
-     if(onBar){
+     if(calipers){
+       hand.position.fromArray(target);hand.rotation.set(0,0,0)
+     }else if(onBar){
        hand.position.fromArray(target);hand.rotation.set(0,0,0);
        hand.morphTargetInfluences[0]=clamp(barGrip.closed,0,1)
      }else if(keyboard&&target){
@@ -458,6 +495,12 @@ export function person(variant=0){
        const hold=target&&!carry?T.MathUtils.smoothstep(-target[2],.111,.324):0;
        hand.position.copy(shoulder).add(new V(s*.057,-.663+.07*swing*swing,-.066+.237*swing*s));
        hand.rotation.set((-1.32-.34*swing*s)*(1-hold),0,s*.06*(1-hold));
+       if(mount){
+         // Approach the wheel while stepping up. End in the exact seated
+         // pose so the driver and walking rig can trade places seamlessly.
+         hand.position.lerp(new V(s*.153,h+.232,-.459),mount);
+         hand.rotation.x*=1-mount;hand.rotation.z*=1-mount
+       }
        if(target&&!carry){
          const grip=new V(target[0]+.021*s,target[1],target[2]);
          hand.position.lerp(grip,T.MathUtils.smoothstep(-target[2],.096,.233))
@@ -472,8 +515,9 @@ export function person(variant=0){
        shoulder.y+=.063*T.MathUtils.smoothstep(hand.position.y,1.39,1.81);
        solve(upper,lower,shoulder,hand.position,new V(.58*s,-1,.42),.337,.287+.078,{hand,amount:carry})
      }else{
-       const wrist=(onBar?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
-       const pole=packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
+       const wrist=(calipers?(i?new V(.111,.002,.075):new V(-.071,-.005,.073)):
+         onBar?new V(0,barGrip.radius+.036,.08):pinch?new V(0,.13,.04):new V(0,.002,.078)).applyQuaternion(hand.quaternion).add(hand.position);
+       const pole=calipers?new V(.74*s,-1,.37):packing&&(!packing.pinch||i)?new V(.91*s,packing.elbow,.05):new V(.58*s,-1,.42);
        solve(upper,lower,shoulder,wrist,pole,.337,.287);
      }
      const hip=new V(.091*s,0,0).applyQuaternion(pelvis.quaternion).add(pelvis.position);
@@ -489,7 +533,12 @@ export function person(variant=0){
        foot.position.set(s*(.123+.048*bend+.043*stride*Math.abs(stepX))+.126*stepX*fore,
          .10+.091*lift,.308*stepZ*fore+s*.037);
        foot.rotation.set(-.29*lift,-.11*s-.19*stepX*stride,0);
-       contact.visible=true;contact.position.set(foot.position.x,.019,foot.position.z-.052);
+       if(mount){
+         foot.position.lerp(new V(s*.113,-.263,-.448),mount);
+         foot.rotation.x+=(.12-foot.rotation.x)*mount;
+         foot.rotation.y+=(-s*.07-foot.rotation.y)*mount
+       }
+       contact.visible=!mount;contact.position.set(foot.position.x,.019,foot.position.z-.052);
        contact.scale.setScalar(1+.22*lift)
      }
      solve(thigh,shin,hip,foot.position,new V(s*.186,0,-1),.444,.433)

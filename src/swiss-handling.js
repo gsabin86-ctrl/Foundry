@@ -10,12 +10,12 @@ import {cartCrew} from './materials.mjs';
 import {machineSize} from './sizes.mjs';
 import {seat,features} from './probing.mjs';
 import {ease,interpolate,walkProgress} from './transfer.mjs';
-import {exchangeSeconds,returnSeconds,seatingSeconds,shelfOffset,rollerOffset,pickupSlots,gripStart,gripEnd} from './outfeed.mjs';
+import {cutoffCup,exchangeSeconds,returnSeconds,seatingSeconds,shelfOffset,rollerOffset,pickupSlots,gripStart,gripEnd} from './outfeed.mjs';
 
 // The short pickup rack keeps cutoffs apart while the rail is away.
-function pickupRack(x,z,m,b,add,single,manualBin){
+function pickupRack(x,z,m,b,add,{single,manualBin,x:cx}){
  b.at(x,z);
- const cx=single?0:manualBin?-.24:-.235,cy=seat+(single?features(m).base:.12);
+ const cy=seat+(single?features(m).base:.12);
  b.fold(cx,cy-.025,-.12,.106,.035,.30,0x374657);
  for(const dz of [manualBin?-.139:-.218,-.022])b.fold(cx,(seat+cy-.042)/2,dz,.064,cy-.042-seat,.064,0x546476);
  b.box(cx,seat+.006,-.12,.104,.012,.298,0x243442);
@@ -64,9 +64,8 @@ function sideBench(b,x,z,wall,id){
 
 export function swissOutfeed(plan,p,b,add,wall,engine){
  const {start:x,z,m}=plan;
- const rackOnly=!plan.single&&m.tray.size===1&&!m.tray.loads.some(a=>a.size>1);
- const manualBin=!m.auto&&!plan.single&&!rackOnly;
- const rack=pickupRack(x,z+(manualBin?shelfOffset:0),m,b,add,plan.single,manualBin);
+ const cup=cutoffCup(m),{rackOnly}=cup;
+ const rack=pickupRack(x,z+cup.z,m,b,add,cup);
  function queue(flow,preview,front){
    const {picks,buffer}=m.tray;
    // Only the serial under the calipers is absent. Keep all later
@@ -99,7 +98,6 @@ export function swissOutfeed(plan,p,b,add,wall,engine){
  const operator=person(m.id),root=operator.root;
  const X=x-.765,Z=z+machineSize(m).d/2+.902;
  add(root);if(engine)engine.worker=root;
- wall(X,Z,.471,.413,1.622,m.id);
  return {root,rack,pose(o,t,exchange,clock,task,flow=true,preview){
    queue(flow,preview,!!o&&t!=null);
    const worker=workerFor(p,m.id);

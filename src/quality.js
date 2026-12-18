@@ -3,10 +3,11 @@ import {pickBox} from './picking.js';
 import {swissTray} from './swiss-tray.js';
 import {laneFor} from './conveyor.mjs';
 import {sampleX} from './cart-floor.mjs';
+import {roundStation,sampleCup} from './crew-path.mjs';
 import {metrologyRoom} from './metrology-room.js';
 import {person} from './people.js';
 import {inspectionMachine,workpiece,fixture} from './inspection.js';
-import {features,seat} from './probing.mjs';
+import {features,seat,top} from './probing.mjs';
 import {samplingTable} from './tool-furniture.js';
 import {measuringTable,comparator,handGage} from './quality-tools.js';
 import {roundBay,floorWalker,sampleSeconds} from './quality-rounds.mjs';
@@ -165,10 +166,40 @@ export function sampleBench(b,m,x,z,yaw=Math.PI/2){
  return table
 }
 
+// Keep the loose sampled part in the machinist's hands on a trip from
+// their cell. Ease it onto the locator as they turn to face the plate.
+function atCup(piece,shape,cup){
+ piece.position.set(cup.x,seat+(cup.single?0:.12-shape.base),cup.z);
+ piece.rotation.y=0
+}
+function carrySample(piece,shape,rig,pose,w,time){
+ const {round,base}=shape,t=ease(w.walk-w.travel,-.63,0);
+ const grip=base+(top-base)*(round?.8:.5),x=round?.154*(1-t):0;
+ if(pose.cup){
+   const {cup,reach,lift}=pose;
+   atCup(piece,shape,cup);
+   const y=interpolate(piece.position.y+grip,1.112,lift)+.055*Math.sin(lift*Math.PI);
+   const z=interpolate(-cup.reach,-.354,lift);
+   if(lift>0)piece.position.set(cup.grip,y-grip,z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+   rig.pose({time,walk:pose.walk,stride:pose.stride,bend:.14+.29*reach*(1-lift),look:.46,
+     right:[cup.grip,interpolate(.89,y,reach)+.097*Math.sin(reach*Math.PI),interpolate(-.12,z,reach)],
+     packing:{pinch:2*piece.gripRadius+.024*(1-reach),tilt:0,elbow:-.76}});
+   return
+ }
+ const y=interpolate(1.112,seat+grip,t)+.07*Math.sin(t*Math.PI),z=-interpolate(.354,.704,t);
+ piece.position.set(x,y-grip,z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+ piece.rotation.y=pose.yaw;
+ const side=piece.gripRadius+.021;
+ rig.pose({time,walk:pose.walk,stride:pose.stride,bend:.14+.44*t,look:.48,
+   left:round?undefined:[-side,y,z],right:[round?x:side,y,z],
+   packing:{pinch:round?2*piece.gripRadius:0,tilt:0,elbow:-.76}})
+}
+
 // Every line owns a bench. Staffing controls the inspector and sample only.
 function samplePosts(p,scene,moving,wall,b){
  const s=p.shop,x=sampleX(p),carts=s.transport==='cart';
  const flex=s.personnel?.flex,checking=[];
+ scene.sampleCarry=new Map();
  p.bays.forEach((m,i)=>{
    const z=center(p,i),yaw=carts?0:Math.PI/2;
    sampleBench(b,m,x,z,yaw);
@@ -182,17 +213,39 @@ function samplePosts(p,scene,moving,wall,b){
      moving(piece,o=>{o.visible=onShift(s)&&checking[floorWalker(p,m)]?.id===m.id});
      return
    }
+   // The same sample can be gauged beside the machine. Its removable
+   // locator is shorter here so the jaws still meet the same top datum.
+   const cell=roundStation(p,i,{localRound:true}),shape=features(m);
+   const rest=cell.local?fixture(m,.9765-seat):null;
+   if(rest){
+     rest.position.set(cell.x,.9765,cell.z);rest.rotation.y=cell.yaw;
+     rest.visible=false;b.root.add(rest);
+     scene.sampleCarry.set(m.id,(rig,pose,w,time)=>{
+       if(w.to!==post||!pending())return false;
+       carrySample(piece,shape,rig,pose,w,time);
+       return true
+     })
+   }
    moving(piece,o=>{
      const a=pending();
      // An older save may have already sent the sample down the line.
      o.visible=!!a&&(m.tray?!!m.tray.buffer?.some(v=>v.sampled&&v.n===a.part):
-       a.part>(m.conveyor?.sent??0))
+       a.part>(m.conveyor?.sent??0));
+     if(rest&&o.visible){
+       const inspector=s.personnel.workers.find(w=>(w.to??w.at)===post);
+       const local=inspector?.to===post?inspector.nextLocalRound:inspector?.localRound;
+       rest.visible=!!local;
+       // Dispatch can take another shop tick after cutoff. Keep the
+       // sample at the machine until a destination has been assigned.
+       if(!inspector&&m.tray&&!a.elapsed){atCup(o,shape,sampleCup(m,z));return}
+       if(local&&inspector.at===m.id&&onShift(s)&&scene.crewWalkers)return;
+       o.position.set(local?cell.x:x,seat,local?cell.z:z);
+       o.rotation.y=local?cell.yaw:yaw
+     }else if(rest)rest.visible=false
    });
    if(!staffed)return;
-   const who=person(i+1),gage=handGage(),shape=features(m),walkers=scene.gateQC.walkers;
+   const who=person(i+1),gage=handGage(),walkers=scene.gateQC.walkers;
    who.root.add(gage.tool);who.root.visible=false;
-   who.root.position.set(carts?x:x+.704,0,carts?z+.704:z);
-   who.root.rotation.y=carts?0:Math.PI/2;
    moving(who.root,o=>{
      const worker=workerFor(p,post);
      o.visible=!!worker;
@@ -202,6 +255,9 @@ function samplePosts(p,scene,moving,wall,b){
        return
      }
      if(!walkers.includes(o))walkers.push(o);
+     const bench=worker.localRound?cell:{x,z,yaw};
+     o.position.set(bench.x+.704*Math.sin(bench.yaw),0,bench.z+.704*Math.cos(bench.yaw));
+     o.rotation.y=bench.yaw;
      who.dress(worker);
      const u=(pending()?.elapsed||0)/sampleSeconds;
      gage.pose(who,shape.measure*shape.scale,u,scene.time,{jawDepth:shape.depth})

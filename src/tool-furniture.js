@@ -330,13 +330,14 @@ export function gaugeTable(m){
  const b=new Parts(),id=tag(m);
  b.shadow(0,0,.995,.565);
  inspectionStand(b,1,.57,.9765,id+'    /    INSPECTION');
- heightGauge(b,.032,.9765,-.082);
+ // Leave the middle of the granite clear for the removable locator.
+ heightGauge(b,-.292,.9765,-.082);
  b.fold(-.244,.981,.146,.455,.009,.173,black);
  b.fold(.25,.981,.146,.437,.009,.173,black);
  caliper(b,-.432,.995,.127);
  micrometer(b,.098,.997,.106,.049,teal);
  micrometer(b,.316,.997,.121,.036,gold);
- dial(b,.335,.9765,-.057);
- masters(b,-.384,.9765,-.167);
+ dial(b,.39,.9765,-.057);
+ masters(b,.185,.9765,-.167);
  return finish(b,id+' in-process gauge table')
 }

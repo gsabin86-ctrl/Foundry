@@ -1,5 +1,6 @@
-import {swissRobot,millRail} from './handling.mjs';
-import {center,ft} from './shop.mjs';
+import {swissRobot,millRail,bayZ} from './handling.mjs';
+import {ft} from './floor.mjs';
+import {cartPickupX} from './cart-floor.mjs';
 import {cribLoad,hasHolders,hasTable} from './tooling.mjs';
 
 // Metres in world axes, before Walk adds the player's collision radius.
@@ -10,7 +11,7 @@ const sizes={
 };
 
 export function cellSpots(p,i){
- const m=p.bays[i],z=center(p,i);
+ const m=p.bays[i],z=bayZ(p,i);
  // Align the fronts across from the finishing stations. Keep the west
  // end clear of the machinist's path between the vise and the rollers.
  // The process rail occupies the drawer side of the usual row. Keep
@@ -21,8 +22,15 @@ export function cellSpots(p,i){
  // The south exit spans x=3.268…4.584. When there is less than a metre
  // behind the row at the door, leave an opening all the way through it.
  const split=hasTable(m)&&p.depth*ft/2-.348-(front+sizes.table.d)<1;
- if(hasHolders(m))row.push(spot('cart',split?5.12:2.66));
- if(hasTable(m))row.push(spot('table',m.kind==='jet'?(split?5.12:3.27):hasHolders(m)&&!split?3.60:2.73));
+ let tableX=m.kind==='jet'?(split?5.12:3.27):hasHolders(m)&&!split?3.60:2.73;
+ // Leave a standing place in front of the granite even when a loaded
+ // parts cart is parked at the last process of a short route.
+ if(hasTable(m)&&p.shop?.transport==='cart'&&!millRail(m)){
+   const deck=cartPickupX(m,p);
+   if(Math.abs(deck-tableX)<.86&&deck<4.2)tableX=5.12
+ }
+ if(hasHolders(m))row.push(spot('cart',split&&tableX!==5.12?5.12:2.66));
+ if(hasTable(m))row.push(spot('table',tableX));
  return row
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {Group,PerspectiveCamera,OrthographicCamera} from 'three';
+import {Group,PerspectiveCamera,OrthographicCamera,Box3,Raycaster,Vector3} from 'three';
 import {Parts,release} from '../src/models.js';
+import {services} from '../src/amenities.js';
 import {detailPass} from '../src/detail.js';
 import {cameraState,defaultDemo,Shops,shelfKey} from '../src/shops.mjs';
 import {capacity} from '../src/ops.mjs';
@@ -28,6 +29,39 @@ assert(itinerary(shop).some(s=>s.key==='offices'));
 shop.depth=40;
 assert(!itinerary(shop).some(s=>s.key==='offices'));
 assert.equal(capacity(shop).wc,1);
+
+// Test the actual eye-level sightline, including the exposed return
+// beside a narrower third restroom and a shop without an office.
+const noop=()=>{},gradient=()=>({addColorStop:noop});
+globalThis.document={documentElement:{dataset:{}},createElement:()=>({getContext:()=>({
+ fillRect:noop,fillText:noop,createRadialGradient:gradient,createLinearGradient:gradient,
+ save:noop,restore:noop,translate:noop,scale:noop,beginPath:noop,rect:noop,clip:noop
+})})};
+for(const wc of [1,2,3]){
+ const p=wc===1?shop:defaultDemo();
+ Object.assign(p.shop,{autoWC:false,wc});
+ const {washrooms,offices}=facilityLayout(p);
+ const scene=services(p,noop,release);
+ scene.updateMatrixWorld();
+ for(const room of washrooms.slice(0,wc)){
+   for(const u of [-.4,0,.4]){
+     const eye=new Vector3(room.x+room.w*u,1.65,room.z+room.d/2+.25);
+     const sight=new Raycaster(eye,new Vector3(0,0,-1),0,.32);
+     assert(sight.intersectObject(scene).length,room.type+' restroom has a gap')
+   }
+ }
+ const drones=scene.getObjectsByProperty('name','Mini Whoop');
+ assert.equal(drones.length,Number(offices.length>0));
+ if(drones.length){
+   const drone=drones[0],{seat:[x,z]}=offices[0];
+   assert.equal(drone.count,4);
+   const bounds=new Box3().setFromObject(drone);
+   assert(Math.abs(bounds.min.y-.786)<1e-6);
+   assert(bounds.min.x>x+.38&&bounds.max.x<x+.59&&bounds.min.z>z-.88&&bounds.max.z<z-.287)
+ }
+ release(scene)
+}
+delete globalThis.document;
 
 // The same hardware is restored when crossing from a distant plan into
 // the close camera. The projected size of the largest instance wins.

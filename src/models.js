@@ -95,8 +95,8 @@ export class Parts{
  sign(str,x,y,z,w,h,fg,bg,turn=0,flat=false){
    const mesh=textPlane(str,w,h,fg,bg,65);mesh.position.set(x+this.dx,y,z+this.dz);mesh.rotation.set(flat?-half:0,turn,0,flat?'YXZ':'XYZ');this.root.add(mesh)
  }
- shadow(x,z,w,d){
-  const m=new T.Mesh(planeGeo,floorShadow());m.scale.set(w,d,1);m.position.set(x+this.dx,.018,z+this.dz);m.rotation.x=-half;this.root.add(m)
+ shadow(x,z,w,d,y=.018){
+  const m=new T.Mesh(planeGeo,floorShadow());m.scale.set(w,d,1);m.position.set(x+this.dx,y,z+this.dz);m.rotation.x=-half;this.root.add(m)
  }
  done(){
   for(const [key,items] of this.groups){
@@ -230,7 +230,12 @@ export function forklift(manual=false,sideways=false){
    b.tube(.213,1.303,.311,.051,.073,rubber);
    b.tube(.213,1.303,-.311,.051,.073,rubber);
    b.box(.349,1.137,0,.079,.575,.097,nav,0,0,.178);
-   b.tube(.304,1.399,0,.368,.042,rubber);
+   // An open wheel at the driver's grip height, visible with the cab empty.
+   const rim=t=>[.304+.138*Math.cos(t),1.405+.056*Math.cos(t),.016+.153*Math.sin(t)];
+   for(let i=0;i<28;i++)b.beam(rim(i*pi/14),rim((i+1)*pi/14),.023,.023,rubber);
+   for(const a of [pi/2,pi,-pi/2])b.beam([.304,1.405,.016],rim(a),.022,.027,steel);
+   b.soft(.304,1.406,.016,.086,.041,.087,rubber,0,0,.39);
+   b.tube(.393,1.473,-.099,.039,.046,rubber);
  }
  return b.done()
 }

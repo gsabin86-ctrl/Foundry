@@ -7,6 +7,9 @@ import {workerFor} from '../src/presence.mjs';
 import {inspectionDemand,inspectionBusy,inspectionBoundary,inspectionQueue} from '../src/inspection-tasks.mjs';
 import {checkSeconds} from '../src/shipping.mjs';
 import {climateDefaults} from '../src/climate.mjs';
+import {crewPose,walkTime,preferCellBench,roundStation} from '../src/crew-path.mjs';
+import {sampleX} from '../src/cart-floor.mjs';
+import {cellSpots} from '../src/tool-layout.mjs';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' vs '+b);
 function floor(kind='mill',n=1){
@@ -21,6 +24,34 @@ function floor(kind='mill',n=1){
  return p
 }
 const finish='finish:1:0',round='round:1',qc='qc:0';
+for(const transport of ['cart','belt']){
+ // The sole employee tends a Swiss machine. The physical bench, walking
+ // time, sample timer and departure position must all agree after reload.
+ let p=floor('swiss'),m=p.bays[0],w=p.shop.personnel.workers[0];
+ p.shop.transport=transport;m.auto=false;m.route=[];m.finishing=[];w.at=1;
+ advance(p,11/60);
+ assert.equal(w.to,round);assert(w.nextLocalRound);
+ assert(w.travel<walkTime(p,{at:1,to:round}));
+ assert.equal(p.shop.qc.lanes[0].pending.elapsed,0);
+ const pose=crewPose(p,w);
+ p=readPlan(p);w=p.shop.personnel.workers[0];
+ assert.deepEqual(crewPose(p,w),pose);
+ const bench=roundStation(p,0,w);
+ assert(bench.local);close(bench.x,cellSpots(p,0).find(v=>v.type==='table').x);
+ advance(p,(w.travel-w.walk+2)/60);
+ assert.equal(w.at,round);close(inspectionBoundary(p,round),23);
+ p=readPlan(p);w=p.shop.personnel.workers[0];
+ const at=crewPose(p,w);
+ close(at.x,bench.x);close(at.z,bench.z-.704);close(at.yaw,Math.PI);
+ advance(p,23/60);close(w.time.by[round],25);
+ assert.equal(p.shop.qc.history[0].employee,w.id);
+ close(crewPose(p,w).x,at.x);close(crewPose(p,w).z,at.z);
+ // A dedicated floor inspector uses the established sampling station.
+ assert(!preferCellBench(p,{at:qc,tasks:[round]},round));
+ close(roundStation(p,0,{at:round}).x,sampleX(p));
+ p.bays[0].auto=true;
+ assert(!preferCellBench(p,{at:1,tasks:[1,round]},round))
+}
 {
  // One machinist may make a part without a dedicated finisher. Neither
  // an unstaffed process nor a worker en route may advance it.

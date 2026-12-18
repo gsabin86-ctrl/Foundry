@@ -1,4 +1,4 @@
-# Foundry · Revision BD
+# Foundry · Revision BE
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -7,6 +7,8 @@ Build and walk through a CNC machine shop in 3D. Try a work order from the first
 To restart the demo, click the shop name, choose **Reset demo** and confirm the shop shown. Foundry opens the original four machines with nine people and starter inventory, paused at **Day 1 · 00:00:00** at **1×**. Press **Play** when ready. Your other shops keep their progress. Use **Undo** before reloading to recover the prior demo floor, crew and production, or **Duplicate** before resetting to keep a permanent copy.
 
 Open **Personnel → Office** to see planning, purchasing and shipping paperwork. Alex Lee covers all three in the demo. The estimated minutes of work per hour grow with active jobs, routing steps, incoming orders and shipping lots. Check a duty for another employee to share the load. Cross-trained staff wait for one continuous idle minute before leaving the floor for office work. Unfinished paperwork stays in the queue across shifts.
+
+Look beside the coffee on the planner’s desk for a tiny four-duct FPV drone. The exposed restroom walls are full height, including where adjacent rooms have different depths.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 
@@ -102,9 +104,15 @@ Select **High-pressure coolant pump** during purchase or open an installed machi
 
 Game estimates are $12,500 and 12 A per pump. Through-spindle coolant on mills and through-tool coolant on lathes raise drill and pilot feed by 10%. External jets raise lathe rough-turning and parting feed by 5%. The program recalculates time for those strokes. Finishing, end milling, rapid travel, tool exchanges and part handling keep their original rates. The pump recirculates the machine’s existing coolant. Older saves start with standard coolant on every machine.
 
+## Follow the shop forklift
+
+Every new career starts with one forklift, **FL-01**, in the marked parking bay by the chip-yard door. **Follow forklift** finds it even with Flow off. In a staffed shop the driver walks to the cab and climbs in. Unloading, scrap runs and shipping share this vehicle. If a trip loses its driver, the forklift waits with its load until someone can board. The autonomous version runs without a driver. The empty parking space opens up in Walk while the truck is away.
+
 ## Watch an in-process inspection
 
 Every line has a granite inspection table at its outfeed, including unstaffed lines in existing shops. Select the table to see sample progress and staffing. Use **Assign inspector** or **Edit coverage** to open that cell’s inspection duty in **Personnel**. Select a worker, check the duty and save. A worker with all future duties can already cover new lines. Open **Final QC → Rounds** to see the floor inspector or a covered station. Each IPQC table has a pink granite surface plate, a steel frame on casters and leveling feet, a digital height gauge, a dial indicator and hand tools. The inspector checks the sample on the center locator with calipers. The table faces the inspector in both cart and conveyor layouts. Sampling follows the existing lot schedule.
+
+A machinist assigned to tend and inspect the same cell compares the walk to the cell’s own granite plate with the walk to the outfeed inspection bench. The shorter accessible route wins. Dedicated inspectors use the outfeed bench. On direct trips to the cell plate, the machinist carries the sample to the locator. The 25-second check starts on arrival. The fixed jaw seats first and the thumbwheel closes the slider to the measured width. The digital reading follows the opening in millimetres.
 
 ## Follow an individual part
 
@@ -660,6 +668,8 @@ npm run build
 ```
 
 With Playwright and Chrome, run `node checks/simulator-ui.mjs` for the machine picker and empty-shop library, `node checks/practice-ui.mjs` for the machine panels and MDI, and `node checks/mill-panel.mjs` for offline mill controls and shop isolation. The separate `node checks/vf2-online.mjs` check opens the real third-party simulator and requires an internet connection.
+
+Run `node checks/floor-ui.mjs` with Playwright and Chrome to check the parked forklift, an empty Swiss operator mat, personnel cards, racks and bench assignments.
 
 Run `node checks/jet-ui.mjs` with Playwright and Chrome to test a waterjet purchase, jobs, plate orders, supply controls, cycle viewer and mobile simulator.
 

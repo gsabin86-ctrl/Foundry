@@ -1,4 +1,4 @@
-import {Mesh,MeshStandardMaterial,DoubleSide,PlaneGeometry} from 'three';
+import {Mesh,MeshStandardMaterial,DoubleSide,PlaneGeometry,InstancedMesh,LatheGeometry,Matrix4,Vector2} from 'three';
 import {person} from './people.js';
 import {officeAt} from './office.mjs';
 
@@ -41,6 +41,53 @@ function chair(b){
  }
 }
 
+// Planning's little off-duty FPV quad. Four 2-inch props, each inside
+// its own open duct. Only the ducts need a separate draw call.
+function whoop(b){
+ const {dx,dz}=b,carbon=0x1c2027,rim=0x11151a,graphite=0x373f4a;
+ b.at(dx+.49,dz-.48);
+ b.shadow(.002,.002,.19,.19,.7867);
+ const profile=[[27,0],[29,0],[29,14],[29.5,14],[29.5,16],[27,16],[27,0]];
+ const ducts=new InstancedMesh(new LatheGeometry(profile.map(([r,h])=>new Vector2(r/1000,h/1000)),40),
+   new MeshStandardMaterial({color:carbon,roughness:.39}),4);
+ ducts.name='Mini Whoop';ducts.userData.own=true;
+ ducts.position.set(b.dx,.786,b.dz);b.root.add(ducts);
+ let index=0;
+ for(const x of [-.03,.03])for(const z of [-.03,.03]){
+   ducts.setMatrixAt(index++,new Matrix4().makeTranslation(x,0,z));
+   b.beam([0,.789,0],[x,.789,z],.006,.003,carbon);
+   for(let i=0;i<3;i++){
+     const a=i*2*Math.PI/3+index*.83,u=Math.sin(a),v=Math.cos(a);
+     b.beam([x,.788,z],[x+.028*u,.788,z+.028*v],.0016,.0016,graphite);
+     b.part('ball',x+.013*u,.799,z+.013*v,.007,.0015,.025,0x626c76,0,a,.32*Math.sign(x*z))
+   }
+   b.tube(x,.792,z,.012,.011,rim);
+   b.tube(x,.794,z,.0123,.002,0xb56937);
+   b.tube(x,.799,z,.006,.005,graphite);
+   b.tube(x,.802,z,.002,.001,metal)
+ }
+ // Stacked flight controller, arched canopy and forward camera.
+ b.box(0,.791,0,.017,.009,.036,graphite);
+ b.box(0,.798,0,.023,.002,.029,0x22574f);
+ for(const s of [-1,1]){
+   b.beam([s*.011,.798,-.013],[s*.01,.81,.023],.003,.003,carbon);
+   b.tube(s*.009,.802,-.011,.002,.009,metal)
+ }
+ b.part('ball',0,.806,.001,.024,.025,.039,carbon);
+ b.soft(0,.811,.021,.024,.021,.014,rim);
+ b.tube(0,.812,.03,.016,.008,graphite,'z');
+ b.tube(0,.812,.034,.012,.003,rim,'z');
+ b.part('ball',0,.812,.035,.009,.009,.004,0x174365);
+ b.tube(-.001,.814,.037,.0018,.0006,white,'z');
+ b.beam([0,.805,-.01],[0,.839,-.043],.002,.002,rim);
+ b.beam([0,.833,-.037],[0,.844,-.048],.006,.006,carbon);
+ b.beam([0,.804,-.014],[0,.816,-.036],.002,.002,rim);
+ b.tube(0,.816,-.036,.002,.087,carbon,'x');
+ b.beam([.008,.8,-.012],[.01,.816,-.019],.002,.002,0xbe3424);
+ b.box(.01,.819,-.02,.008,.009,.006,0xffb324,-.36);
+ b.at(dx,dz)
+}
+
 function workstation(b,key,accent){
  // Oak laminate, steel pedestal with drawer pulls, writing pad and mouse.
  b.box(0,.762,-.682,1.716,.048,.79,wood);
@@ -56,6 +103,7 @@ function workstation(b,key,accent){
  for(const z of [-.51,-.47,-.43])b.box(-.039,.825,z,.403,.012,.025,metal);
  b.soft(.244,.82,-.476,.069,.045,.11,ink);
  const double=key==='office:plan';
+ if(double)whoop(b);
  for(const x of double?[-.309,.309]:[0]){
    b.box(x,.801,-.889,.229,.023,.186,ink);
    b.box(x,.923,-.944,.048,.247,.036,slate);
@@ -81,6 +129,9 @@ function workstation(b,key,accent){
    b.box(.583,.965,-.63,.279,.027,.026,ink);
    b.box(.583,.945,-.572,.177,.012,.11,white,-.21)
  }else{
+   b.shadow(.647,-.53,.174,.167,.7867);
+   const handle=t=>[.681+.032*Math.sin(t),.845+.034*Math.cos(t),-.53];
+   for(let i=0;i<10;i++)b.beam(handle(i*Math.PI/10),handle((i+1)*Math.PI/10),.009,.012,white);
    b.tube(.642,.844,-.53,.087,.116,white);
    b.tube(.642,.904,-.53,.07,.006,0x503329)
  }

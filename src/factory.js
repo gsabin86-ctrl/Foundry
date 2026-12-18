@@ -4,7 +4,7 @@ import {packZ,packingSpot,packingBelts,deliveryRuns,vendor} from './pack-layout.
 import {cartAisleX,cartBayZ,cartPickupX} from './cart-floor.mjs';
 import {roundStock,sawing,sawBay,rackZ,rackX,sawOrders,sawStation,sawLayout} from './drive.mjs';
 import {shell,doorway} from './hall.js';
-import {doorZ} from './handling.mjs';
+import {doorZ,home,forkLength} from './handling.mjs';
 import {apronBounds,truckLane} from './apron.mjs';
 import {truckX,shippingX} from './freight.mjs';
 import {airX,airZ,drums} from './amenities.js';
@@ -100,6 +100,7 @@ function finishSlab(c,W,D,night,Z){
  shadow.addColorStop(0,'#0e203866');shadow.addColorStop(1,'#0e203800');c.fillStyle=shadow;c.fillRect(-W/2,-D/2,W,1.085);
  c.save();c.translate(-W/2,-D/2);aggregate(c,W,D,.009,.69);c.restore()
 }
+export const bayMark=m=>roundStock(m)?-5.398:-3.353;
 export function slab(p,layers,chosen,hover){
  const W=p.width*ft,D=p.depth*ft;
  const canvas=document.createElement('canvas'),density=Math.min(92,4096/D,4096/W);
@@ -157,7 +158,7 @@ export function slab(p,layers,chosen,hover){
  for(let i=0;i<p.bays.length;i++){
    const m=p.bays[i],s=installed(m),z=center(p,i),selected=m.id===chosen;
    const c=selected?'#1b64ff':m.id===hover?'#84b7ff':s.color;
-   const mark=roundStock(m)?-5.398:-3.353;
+   const mark=bayMark(m);
    if(layers.flow||selected||hover===m.id){
      rect(-.64,z,12.52,5.778,selected?'#1b64ff35':m.id===hover?'#84b7ff29':'#e9edef');
      border(-.64,z,12.52,5.778,selected||hover===m.id?c:'#bbc8d0',selected?.117:.042);
@@ -292,8 +293,8 @@ export function slab(p,layers,chosen,hover){
      const gate=Z+3.686;
      rect((-W/2+raw)/2,gate,W/2+raw,2.385,'#9dabb4');
      for(const s of [-1,1])line(-W/2,gate+1.161*s,raw-.221,gate+1.161*s,'#feedd3',.096);
-     for(let x=-W/2+.612;x<raw-.841;x+=1.133)chevron(x,gate,Math.PI,'#ffad2a',.306);
-     text('CHIP RETURN',(-W/2+raw)/2,gate-.735,.287,'#263e53',0,W/2+raw-.65);
+     for(let x=-W/2+.612;x<home-1.86;x+=1.133)chevron(x,gate,Math.PI,'#ffad2a',.306);
+     if(W/2+home>3.72)text('CHIP RETURN',(-W/2+home-1.5)/2,gate-.735,.287,'#263e53',0,W/2+home-1.84);
      for(let i=0;i<p.bays.length;i++){
        const row=center(p,i)-2.41;
        for(const s of [-1,1])line(raw+1.22,row+.57*s,-1.74,row+.57*s,'#8b99a4',.044,[.264,.18]);
@@ -334,6 +335,17 @@ export function slab(p,layers,chosen,hover){
      if(layers.access)text('KEEP CLEAR',mid-.183,z+.372,.183,'#546879',0,1.35)
    }
  }
+ // FL-01 always returns here, including on an empty career floor.
+ // Leave the exit open and mark the full length through the fork tips.
+ const park=doorZ(p),tail=home-1.49,tip=home+forkLength+.19;
+ rect((tail+tip)/2,park,tip-tail,1.82,'#25394533');
+ for(const side of [-1,1]){
+   const z=park+side*.91;
+   safety(tail,z,tip,z);safety(tip,z,tip,z-side*.275)
+ }
+ safety(tail,park-.91,tail,park+.91);
+ rect(home+.21,park+.898,2.12,.372,'#233540');
+ text('P   /   FL-01',home+.21,park+.898,.269,'#ffcf54',0,1.94);
  finishSlab(c,W,D,night,Z);
  const texture=new T.CanvasTexture(canvas);texture.anisotropy=4;texture.colorSpace=T.SRGBColorSpace;
  const floor=new T.Mesh(new T.PlaneGeometry(W,D),new T.MeshStandardMaterial({map:texture,color:night?0xf3f6f8:0xbdc3c6,roughness:.47,metalness:.018}));

@@ -142,7 +142,9 @@ export function reconcile(p,jobs=tasksFor(p)){
    if(key!=null&&reserved.has(key))Object.assign(w,rest());
    else if(key!=null)reserved.add(key)
    if(w.stop&&((w.to==null&&w.at!==w.stop.id)||!valid.has(w.stop.id)))delete w.stop;
-   if(w.pick&&w.to!==w.pick.id)delete w.pick
+   if(w.pick&&w.to!==w.pick.id)delete w.pick;
+   if(w.localRound&&!String(w.at).startsWith('round:'))delete w.localRound;
+   if(w.nextLocalRound&&!String(w.to).startsWith('round:'))delete w.nextLocalRound
  }
  for(const obj of [r.wait,r.delay,r.service])for(const k of Object.keys(obj))if(!valid.has(taskKey(k)))delete obj[k];
  s.support=0;
@@ -192,6 +194,8 @@ export function readTaskRoster(a,p){
    }
    if(Number.isInteger(v.variant)&&v.variant>=0&&v.variant<1e4)w.variant=v.variant;
    if(v.arrived===true)w.arrived=true;
+   if(v.localRound===true)w.localRound=true;
+   if(v.nextLocalRound===true)w.nextLocalRound=true;
    if(v.officeIdle!=null)w.officeIdle=seconds(v.officeIdle);
    r.workers.push(w)
  }

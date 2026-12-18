@@ -23,6 +23,7 @@ import {crewNeeded,canCover} from './personnel.mjs';
 import {workerFor} from './shift-roster.mjs';
 import {handLoading} from './handling.mjs';
 import {crewPose} from './crew-path.mjs';
+import {cab} from './lift-pose.mjs';
 import {ft,mx,center,tag} from './shop.mjs';
 import {metals} from './ops.mjs';
 import {home,doorZ} from './handling.mjs';
@@ -320,12 +321,14 @@ export function stations(p,scene,add,moving,wall,flag){
      const stop=trip?1-ease(near?worker.travel-worker.walk:worker.walk,0,.56):0;
      // Step onto the cab sill or ease down into the packaging chair
      // before handing off to the seated employee at that post.
-     const cab=end==='driver'?stop:0,chair=end.startsWith('pack:')||end.startsWith('office:')?stop:0;
+     const mount=end==='driver'&&trip?1-ease(near?worker.travel-worker.walk:worker.walk,0,cab.climbSeconds):0;
+     const chair=end.startsWith('pack:')||end.startsWith('office:')?stop:0;
      const service=!trip&&s.personnel.service?.[post]||0;
      const reach=ease(service,0,1.1);
-     o.position.set(a.x,.217*cab,a.z);o.rotation.y=a.yaw;
-     rig.pose({time:t,walk:a.walk,stride:a.stride,look:.11+.29*reach,squat:.25*chair,
-       bend:.24*reach+.17*cab,right:reach?[.19,.964+.058*Math.sin(service*1.6),-.476*reach]:undefined})
+     o.position.set(a.x,cab.y*mount,a.z);o.rotation.y=a.yaw;
+     if(worker.nextLocalRound&&scene.sampleCarry?.get(worker.at)?.(rig,a,worker,t))return;
+     rig.pose({time:t,walk:a.walk,stride:a.stride*(1-mount),look:.11+.29*reach-.048*mount,squat:.25*chair,mount,
+       bend:.24*reach+.68*mount*(1-mount),right:reach?[.19,.964+.058*Math.sin(service*1.6),-.476*reach]:undefined})
    })
  }
  flag(home,2.578,doorZ(p),'Driver',s.personnel?.flex?'personnel':'crew',()=>onShift(s)&&!driveOK(s)&&!coversPost(s,'driver')&&p.bays.length);

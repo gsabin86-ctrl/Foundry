@@ -29,6 +29,34 @@ function mic(b,x,z,size,color){
  b.box(x,y+.013,z+.066*size,.034*size,.001,.01,steel)
 }
 
+// One instanced LCD per hand tool. The reading follows the jaw opening
+// in millimetres, including while the slider is still closing.
+function readout(jaw){
+ const digits=[63,6,91,79,102,109,125,7,127,111];
+ const bars=[[0,1],[1,.5],[1,-.5],[0,-1],[-1,-.5],[-1,.5],[0,0]];
+ const lcd=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({color:0x162924}),36);
+ lcd.userData.own=true;lcd.frustumCulled=false;
+ const mat=new T.Matrix4();
+ let last;
+ jaw.add(lcd);
+ return gap=>{
+   const n=Math.round(gap*100000);
+   if(n===last)return;
+   last=n;lcd.count=0;
+   const put=(x,y,w,h)=>lcd.setMatrixAt(lcd.count++,mat.makeScale(w,h,1).setPosition(x,y,.0284));
+   const str=String(n).padStart(3,'0').padStart(5);
+   for(let i=0;i<5;i++)if(str[i]!==' '){
+     const mask=digits[+str[i]];
+     for(let j=0;j<7;j++)if(mask&(1<<j)){
+       const [dx,dy]=bars[j];
+       put(.009+.012*i+(i>2?.004:0)+.004*dx,.036+.012*dy,dx?.0018:.007,dx?.0105:.002)
+     }
+   }
+   put(.039,.025,.002,.002);
+   lcd.instanceMatrix.needsUpdate=true
+ }
+}
+
 function caliper(){
  const beam=new Parts(),slide=new Parts();
  beam.soft(.281,.032,0,.592,.031,.017,steel);
@@ -44,7 +72,11 @@ function caliper(){
  slide.soft(.036,.031,.007,.095,.062,.037,ink);
  slide.soft(.035,.036,.026,.071,.035,.004,0xb4cac8);
  slide.tube(.029,.069,0,.019,.012,iron);
- slide.tube(.053,-.012,0,.019,.034,steel,'x');
+ slide.tube(.053,-.012,0,.023,.015,steel,'z');
+ for(let i=0;i<14;i++){
+   const a=2*pi*i/14;
+   slide.tube(.053+.011*Math.cos(a),-.012+.011*Math.sin(a),0,.002,.016,bright,'z')
+ }
  for(let i=0;i<3;i++)slide.box(.003+i*.021,.009,.027,.012,.007,.002,[jade,0xc83932,gold][i]);
  const tool=beam.done(),jaw=slide.done();tool.add(jaw);
  return {tool,jaw}
@@ -87,21 +119,28 @@ export function handGage(){
  const {tool,jaw}=caliper();
  // A 300 mm beam. Keep both inside faces exactly on the measured
  // dimension, including a 3.6 mm nose, without enlarging the part.
- const size=.54;
+ const size=.54,show=readout(jaw);
  tool.scale.setScalar(size);
  const pose=(who,w,u,time,step={})=>{
    const extend=ease(u,.02,.26)-ease(u,.76,.98);
    const lower=ease(u,.25,.41)-ease(u,.64,.77);
    const close=ease(u,.42,.496)-ease(u,.568,.636);
-   const gap=interpolate(.214,w+Math.min(.027,w*.25+.004)*(1-close),extend);
+   const clearance=Math.min(.016,w*.25+.004);
+   const open=w+clearance;
+   const gap=interpolate(.214,open,extend)-close*clearance;
+   // Seat the fixed jaw first. The last few millimetres come from
+   // the thumbwheel alone. Open clear of both faces before lifting.
+   const align=ease(u,.41,.458)-ease(u,.60,.64);
+   const x=interpolate(-gap/2,-w/2,align);
    const reach=.378+.326*extend;
    const depth=Math.min(.027,step.jawDepth??.02);
    const height=interpolate(1.064,seat+top+.1005*size+.065,extend)-(.065+depth)*lower;
-   tool.position.set(-gap/2,height,-reach);
+   tool.position.set(x,height,-reach);
    jaw.position.x=gap/size;
-   const left=[-gap/2-.016,height+.018,-reach+.027];
-   const right=[gap/2+.05,height+.021,-reach+.027];
-   who.pose({time,bend:.179+.35*extend,look:.55-.298*extend,left,right,...step})
+   show(gap);
+   const left=[x,height,-reach],right=[x+gap,height,-reach];
+   who.pose({time,bend:.179+.40*extend,look:.61-.245*extend,left,right,
+     calipers:!step.left&&!step.right,...step})
  };
  return {tool,pose}
 }

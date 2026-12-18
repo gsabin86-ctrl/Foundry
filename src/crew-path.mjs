@@ -1,7 +1,9 @@
 import {machineSize} from './sizes.mjs';
 import {atWindow,windowX} from './tending.mjs';
-import {blankSource} from './transfer.mjs';
-import {bayZ,doorZ,home,swissRobot,millRail,millTender} from './handling.mjs';
+import {cutoffCup} from './outfeed.mjs';
+import {blankSource,walkProgress,ease} from './transfer.mjs';
+import {bayZ,doorZ,swissRobot,millRail,millTender} from './handling.mjs';
+import {liftPose,parkedLift,cab} from './lift-pose.mjs';
 import {sawBay,sawLayout,roundStock,barStand,barStation,millDock} from './drive.mjs';
 import {ft,mx,out,positions,gateZ,stageX,labEntry} from './floor.mjs';
 import {packZ,packExit,packingBelts} from './pack-layout.mjs';
@@ -10,6 +12,7 @@ import {sortX,sortZ} from './sort-motion.mjs';
 import {qcActive} from './qc.mjs';
 import {cartAisleX,cartBayZ,cartPickupX,tightRail,sampleX} from './cart-floor.mjs';
 import {cartHome,cartPose} from './cart-path.mjs';
+import {cellSpots} from './tool-layout.mjs';
 import {isOffice,deskIndex} from './office.mjs';
 import {facilityLayout} from './facility-layout.mjs';
 
@@ -66,6 +69,42 @@ function production(p,id,w){
  return [[millDock.x,z+.81],[millDock.x,z+1.168],[aisle,z+1.168]]
 }
 
+// The first step on a staffed Swiss inspection trip ends within reach
+// of the cutoff. The cup stays occupied until the hand actually closes.
+const takeSeconds=.74;
+export function sampleCup(m,z){
+ const cup=cutoffCup(m);
+ // Stand on the open side of the chute and turn toward the cup. The
+ // same grip straight ahead would put the operator's head in the pendant.
+ const yaw=.78,grip=.154,stand=.539,reach=(stand-grip*Math.sin(yaw))/Math.cos(yaw);
+ return {x:mx+machineSize(m).w/2+.305+cup.x,z:z+cup.z,single:cup.single,
+   yaw,grip,stand,reach,offset:reach*Math.sin(yaw)-grip*Math.cos(yaw)}
+}
+
+// The sample, calipers and worker share this datum. The employee keeps the
+// chosen bench through the check and the walk away, even after a save.
+export function roundStation(p,i,w){
+ const m=p.bays[i],key='round:'+m.id;
+ if((w?.to===key?w.nextLocalRound:w?.localRound)&&!m.auto&&!millRail(m)){
+   const table=cellSpots(p,i).find(s=>s.type==='table');
+   if(table&&(p.shop.transport!=='cart'||Math.abs(cartPickupX(m,p)-table.x)>=.86))
+     return {x:table.x,z:table.z+.078,yaw:table.yaw,local:true}
+ }
+ return {x:sampleX(p),z:bayZ(p,i),yaw:p.shop.transport==='cart'?0:Math.PI/2,local:false}
+}
+
+// Only machinists have a second station. Compare actual walking routes
+// from the current post, keeping the aisle bench for dedicated inspectors.
+export function preferCellBench(p,w,key){
+ const id=Number(key.slice(6)),i=p.bays.findIndex(m=>m.id===id);
+ if(i<0||!w.tasks.includes(id))return false;
+ const trip={...w,to:key,nextLocalRound:true};
+ if(!roundStation(p,i,trip).local)return false;
+ const local=walkTime(p,trip);
+ trip.nextLocalRound=false;
+ return local<=walkTime(p,trip)
+}
+
 // Each post leads out to a pedestrian aisle. The last point is a common
 // junction. crewPath trims the common stretch so coworkers do not retrace
 // their steps when moving between two stations in the same department.
@@ -90,8 +129,22 @@ function post(p,id,w){
    return {yaw,zone:east,path:[seat,[seat[0],z],[x-.56,z],[patrol,z]]}
  }
  if(id==='driver'){
-   const z=doorZ(p),x=home-.165;
-   return {yaw:-Math.PI/2,path:[[x,z+.016],[x,z+.934],[aisle,z+.934]]}
+   // Trips return to FL-01 before releasing the operator. A replacement
+   // for an interrupted trip must board at the stopped cab, even outside.
+   const leaving=w?.at===id&&w.to!=null;
+   const {x,z,a}=leaving?parkedLift(p):liftPose(p),c=Math.cos(a),s=Math.sin(a);
+   const X=x+cab.x*c,Z0=z+cab.x*s,stepX=X-.934*s,stepZ=Z0+.934*c;
+   const path=[[X-cab.z*s,Z0+cab.z*c],[stepX,stepZ]],yaw=-Math.PI/2-a;
+   if(x>edge){
+     path.push([edge+1.912,stepZ],[edge+1.912,Z+1.056],[edge-.439,Z+1.056],[edge-.439,Z+2.47]);
+     return {yaw,zone:south,path}
+   }
+   if(x< -edge||z< -p.depth*ft/2){
+     const gate=p.shop.line.haul?Z:doorZ(p);
+     if(z< -p.depth*ft/2)path.push([-edge-4.35,stepZ]);
+     path.push([path.at(-1)[0],gate],[aisle,gate])
+   }else path.push([aisle,stepZ]);
+   return {yaw,path}
  }
  if(id==='qc:0'){
    const z=Z+gateZ,x=out+positions.direct,door=labEntry(qcActive(p));
@@ -114,8 +167,16 @@ function post(p,id,w){
    const pose=cartPose(p,m);
    return {yaw:pose.yaw+(pose.turn||0),path:[cartHome(p,m)],pose}
  }
- if(kind==='round'&&p.shop.transport==='cart')return {zone:east,path:[[sampleX(p),z+.704]]};
- if(kind==='round')return {yaw:Math.PI/2,zone:east,path:[[out+.829+.704,z],[patrol,z]]};
+ if(kind==='round'){
+   const {x,z:datum,yaw,local}=roundStation(p,i,w);
+   if(!local)return {yaw,zone:east,path:yaw?[[x+.704,z],[patrol,z]]:[[x,z+.704]]};
+   // Approach from the fixture side of the parked cart. The operator
+   // turns to face the granite, opposite the direction of the line.
+   const edge=mx+machineSize(m).w/2+.36,cross=z+1.166;
+   const origin=production(p,m.id,w);
+   const cup=m.tray&&w.at===num&&w.to===id&&!w.stop?sampleCup(m,z):null;
+   return {yaw,local:num,cup,path:[[x,datum-.704],[x,cross],[edge,cross],[edge,origin[0][1]],...origin]}
+ }
  if(kind==='finish'){
    const x=stageX(+j,m.route.length,m);
    // A rail servicing a later automatic station passes the operator's
@@ -206,6 +267,7 @@ function cartExit(p,s){
  const [kind,key]=String(id).split(':'),num=typeof id==='number'?id:Number(key);
  const i=p.bays.findIndex(m=>m.id===num),m=p.bays[i];
  if(s.pose&&z<Z+5.3)return path;
+ if(s.local)return [path[0],path[1],[lane,path[1][1]]];
  if(m&&(!millTender(m)||kind==='cart'||kind==='finish')){
    const base=bayZ(p,i),exit=base+cartBayZ(m);
    if(s.yaw===Math.PI)return [[x,z],[x,base-1.682],[lane,base-1.682]];
@@ -251,6 +313,22 @@ function routeFor(p,a,b){
  return path
 }
 function stationRoute(p,a,b){
+ if(b.cup){
+   const cross=b.path[1],pick=[b.cup.x+b.cup.offset,b.cup.z+b.cup.stand];
+   return [a.path[0],...trim([pick,...(Math.abs(pick[1]-cross[1])>.001?[[pick[0],cross[1]]]:[]),cross,b.path[0]])]
+ }
+ if(a.local||b.local){
+   const [table,from]=a.local?[a,b]:[b,a],key=table.local;
+   let path;
+   if(from.stop?.id===key||String(from.id).startsWith('finish:'+key+':')){
+     const [x,z]=from.path[0];
+     path=[...table.path.slice(0,2),[x,table.path[1][1]],[x,z]]
+   }else if(from.id===key||from.id==='bar:'+key||from.id==='coolant:'+key){
+     const [x,z]=from.path[0];
+     path=[...table.path.slice(0,4),[x,table.path[3][1]],[x,z]]
+   }
+   if(path)return trim(table===a?path:path.reverse())
+ }
  if(isOffice(a.id)&&isOffice(b.id)){
    // The west doors share a hallway. Stay next to the offices when
    // changing desks instead of going back out to the production aisle.
@@ -302,7 +380,8 @@ function distance(route){
  return d
 }
 export function walkTime(p,w){
- return distance(crewPath(p,w.at,w.to,w))/pace+.24
+ const a=station(p,w.at,w),b=station(p,w.to,w);
+ return distance(routeFor(p,a,b))/pace+.24+(b.cup?.24+takeSeconds:0)
 }
 function yawAt(route,i){
  const [x,z]=route[i-1],[a,b]=route[i];
@@ -317,7 +396,19 @@ export function crewPose(p,w){
  const start=station(p,w.at,w),[x,z]=start.path[0];
  if(w.to==null)return {x,z,yaw:start.yaw??0,walk:start.pose?.walk??0,stride:start.pose?.stride??0};
  const finish=station(p,w.to,w),route=routeFor(p,start,finish);
- const total=distance(route),t=w.walk,end=w.travel;
+ let t=w.walk,end=w.travel;
+ if(finish.cup){
+   const length=span(route,1),arrive=length/pace+.24,leave=arrive+takeSeconds;
+   if(t<leave){
+     const u=walkProgress(t,0,arrive),[px,pz]=route[1];
+     const lift=ease(t,arrive+.29,leave),yaw=finish.cup.yaw*ease(u,.46,1)*(1-lift);
+     return {x:x+(px-x)*u,z:z+(pz-z)*u,yaw,walk:u*length/1.23,
+       stride:.62*Math.sin(Math.PI*u),cup:finish.cup,
+       reach:ease(t,arrive-.2,arrive+.24),lift}
+   }
+   t-=leave;end-=leave;route.shift()
+ }
+ const total=distance(route);
  const a=Math.min(.24,end/2);
  const covered=t<a?t*t/(2*a):end-t<a?end-a-(end-t)**2/(2*a):t-a/2;
  const d=total*covered/(end-a);
@@ -337,8 +428,9 @@ export function crewPose(p,w){
        const b=Math.min(.2,length/2,span(route,i+1)/2);
        if(length-left<b)yaw=face(yaw,yawAt(route,i+1),.5-.5*(length-left)/b)
      }
-     yaw=face(start.yaw??0,yaw,t/.28);
-     yaw=face(finish.yaw??0,yaw,(end-t)/.28);
+     // Turn into the cab during the climb, before reaching for the wheel.
+     yaw=face(start.yaw??0,yaw,t/(w.at==='driver'?cab.climbSeconds:.28));
+     yaw=face(finish.yaw??0,yaw,(end-t)/(w.to==='driver'?cab.climbSeconds:.28));
      return {x:x+dx*left/length,z:z+dz*left/length,yaw,
        walk:d/1.23,stride:Math.min(1,t/a,(end-t)/a)}
    }

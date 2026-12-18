@@ -3,6 +3,7 @@ node_modules/
 *.mp4
 *.foundry.json
 checks/*
+!checks/lift-parking.mjs
 !checks/jet-path.mjs
 !checks/jet-practice.mjs
 !checks/jet-shop.mjs

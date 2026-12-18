@@ -1,6 +1,7 @@
 import {Parts} from './models.js';
 import {pickBox} from './picking.js';
 import {blankPallet,blankSeat} from './blank-pallet.js';
+import {drawing} from './workpieces.mjs';
 import {blankFlow} from './saw.mjs';
 import {sawing,sawStation,sawBay} from './drive.mjs';
 import {work,metals} from './ops.mjs';
@@ -40,13 +41,15 @@ export function sawRacks(p,scene,add,moving,wall){
    for(const m of jobs){
      const pos=sawStation(p,m),stock=blankPallet();
      tier(pos.y,tag(m)+'   /   '+work(p.shop,m),metals[m.material].metal);
-     pickBox(b.root,'feeder:'+m.id,()=>`${tag(m)} · ${work(p.shop,m)} · ${blankFlow(p,m).stack} cut blanks`,
-       0,pos.y+.21,0,1.072,.67,1.04);
+     const tierHit=pickBox(b.root,'feeder:'+m.id,()=>`${tag(m)} · ${work(p.shop,m)} · ${blankFlow(p,m).stack} cut blanks`,
+       0,pos.y-.063,0,1.072,.126,1.04);
+     const half=drawing(m).geometry.thickness/2000;
      stock.rotation.y=Math.PI;stock.position.set(x,pos.y,z);
      stock.name='Saw stack '+tag(m);
      moving(stock,o=>{
        const {stack}=blankFlow(p,m);
        o.visible=stack>0||p.shop.line.sawId===m.id;
+       tierHit.box.max.y=pos.y+(o.visible?Math.max(.18,stack?blankSeat(m,stack-1)[1]+half:0):0);
        o.update(m,stack)
      });
      scene.sawRacks.set(m.id,{...pos,stock})
@@ -56,7 +59,7 @@ export function sawRacks(p,scene,add,moving,wall){
    const root=b.done();root.position.set(x,0,z);add(root);
    wall(x,z,1.072,1.04,top+.05);
    pickBox(root,'saw','Saw staging rack',0,top,0,1.072,.09,1.04);
-   const pickup=pickBox(root,'saw','Saw pickup',0,.233,0,1.072,.466,1.04);
+   const pickup=pickBox(root,'saw','Saw pickup',0,pick-.063,0,1.072,.126,1.04);
    const load=blankPallet();load.position.set(x,pick,z);load.rotation.y=Math.PI;
    load.name='Saw pickup';
    for(const m of jobs)scene.sawRacks.get(m.id).load=load;
@@ -64,6 +67,7 @@ export function sawRacks(p,scene,add,moving,wall){
      const h=p.shop.line.haul;
      const m=(h?.source==='cut'||h?.source==='putaway'&&h.origin==='cut')&&!h.picked&&jobs.find(job=>job.id===h.id);
      o.visible=!!m;
+     pickup.box.max.y=pick+(m?Math.max(.18,blankSeat(m,h.qty-1)[1]+drawing(m).geometry.thickness/2000):0);
      pickup.id=m?'feeder:'+m.id:'saw';
      pickup.label=m?tag(m)+' · Saw pickup · '+h.qty+' blanks':'Saw pickup';
      if(m)o.update(m,h.qty)

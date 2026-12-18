@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {Group,Vector3} from 'three';
-import './people-floor.mjs';
+import {Group,Vector3,Box3} from 'three';
+import {floor} from './people-floor.mjs';
 import {Parts} from '../src/models.js';
 import {defaultDemo,emptyFloor} from '../src/shops.mjs';
-import {initial,unit,insert,readPlan} from '../src/shop.mjs';
+import {initial,unit,insert,readPlan,center} from '../src/shop.mjs';
 import {onePerson} from '../src/task-catalog.mjs';
 import {advance} from '../src/ops.mjs';
 import {routeLine} from '../src/routes.js';
@@ -13,8 +13,50 @@ import {qualityDepartment} from '../src/quality.js';
 import {features} from '../src/probing.mjs';
 import {beltTime,depositTime} from '../src/transfer.mjs';
 import {transferAt} from '../src/local-flow.mjs';
+import {crewPose,roundStation,sampleCup} from '../src/crew-path.mjs';
+import {seat} from '../src/probing.mjs';
 
 const noop=()=>{};
+{
+ const p=emptyFloor(initial());p.shop.transport='cart';insert(p,unit('swiss',1));
+ const m=p.bays[0];m.auto=false;m.route=[];m.finishing=[];m.every=0;
+ m.target=m.stock.local=m.stock.received=1;m.seconds=m.cycle-10;
+ const w=onePerson(p).workers[0];w.at=m.id;
+ const scene=floor(p);
+ const sample=()=>scene.world.children.filter(o=>o.visible&&o.name?.includes('loose part'));
+ const cup=sampleCup(m,center(p,0));
+ advance(p,10.01/60);
+ let previous,stationary=0;
+ for(let i=0;i<240&&w.at!=='round:1';i++){
+   const actor=scene.draw().get(w.id);
+   assert.equal(sample().length,1);
+   const part=sample()[0].partCenter();
+   if(previous)assert(previous.distanceTo(part)<.2,'Sample jumped between stations');
+   const pose=crewPose(p,w);
+   if(pose.cup&&pose.reach===1){
+     actor.updateWorldMatrix(true,false);
+     const head=new Box3().setFromObject(actor.children[2],true);
+     assert(head.min.x>cup.x-.065,'Machinist leans into the Swiss control '+head.min.x+' vs '+(cup.x-.065))
+   }
+   if(!w.to||pose.cup&&pose.lift===0){
+     assert(Math.hypot(part.x-cup.x,part.z-cup.z)<1e-6);
+     stationary++
+   }else assert(Math.hypot(actor.position.x-part.x,actor.position.z-part.z)<.71);
+   previous=part;
+   advance(p,.05/60)
+ }
+ assert(stationary>0);assert.equal(w.at,'round:1');
+ const bench=roundStation(p,0,w);
+ assert(bench.local);
+ advance(p,(12.5-p.shop.qc.lanes[0].pending.elapsed)/60);
+ const actor=scene.draw().get(w.id);
+ assert.equal(sample().length,1);
+ assert.deepEqual(sample()[0].position.toArray(),[bench.x,seat,bench.z]);
+ assert.equal(actor.rotation.y,bench.yaw);
+ assert(Math.abs(actor.position.z+.704-bench.z)<1e-6);
+ advance(p,12.5/60);scene.draw();
+ assert.equal(sample().length,0)
+}
 function sceneFor(p,i){
  const m=p.bays[i],world=new Group(),sim=[];
  const scene={plan:p,world,sim,engines:new Map([[m.id,{run:noop}]]),player:new Group(),

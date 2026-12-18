@@ -3,7 +3,7 @@ import {handCall} from './cell-pass.mjs';
 import {freeCut,tendingBoundary} from './tending.mjs';
 import {prepareCarts,cartDemand,cartBoundary,cartFull} from './carts.mjs';
 import {tasksFor,reconcile,rest} from './task-catalog.mjs';
-import {walkTime} from './crew-path.mjs';
+import {walkTime,preferCellBench} from './crew-path.mjs';
 import {onShift,warming} from './shift.mjs';
 import {binInHand,rackFull} from './outfeed.mjs';
 import {roundStock,sawOrders,millDockBusy} from './drive.mjs';
@@ -111,6 +111,7 @@ function send(p,w,key){
    if(!w.stop)return;
    w.at=null
  }
+ if(String(key).startsWith('round:')&&preferCellBench(p,w,key))w.nextLocalRound=true;
  w.to=key;w.walk=0;w.travel=walkTime(p,w)
 }
 
@@ -249,6 +250,8 @@ export function stepTasks(p,seconds){
      if(w.walk>=w.travel-1e-7){
        if(w.pick)w.stop=w.pick;else delete w.stop;
        delete w.pick;
+       if(w.nextLocalRound)w.localRound=true;else delete w.localRound;
+       delete w.nextLocalRound;
        Object.assign(w,{...rest(),at:w.to,arrived:true})
      }
    }else if(k!=null&&calls.has(k)){

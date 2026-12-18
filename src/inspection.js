@@ -11,8 +11,10 @@ const white=0xe6ebee,trim=0x39414c,black=0x141b24,rail=0xb7c3ce,gray=0x647587,bl
 const tau=2*Math.PI;
 // A compact pedestal lives on each table. The interchangeable locating
 // head sets the top datum without carrying a base plate with the work.
-export function fixture(m){
- const b=new Parts(),{round,x,z,base,bore}=features(m);
+export function fixture(m,raise=0){
+ const b=new Parts(),{round,x,z,base:datum,bore}=features(m);
+ // A taller granite plate takes a shorter post under the same part.
+ const base=datum-raise;
  const r=round?.065:.105;
  b.fold(0,.014,0,2*r+.058,.028,2*r+.04,trim);
  b.fold(0,.031,0,2*r+.042,.006,2*r+.024,rail);

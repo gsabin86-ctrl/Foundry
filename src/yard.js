@@ -5,8 +5,8 @@ import {blankPallet} from './blank-pallet.js';
 import {sackSize} from './shipping.mjs';
 import {deck,vendorCrate,stockTargets} from './transport.js';
 import {pickBox} from './picking.js';
-import {sackPath,pendingBag,bagX,conveyorPaused} from './handling.mjs';
-import {stockPath} from './drive.mjs';
+import {pendingBag,bagX,conveyorPaused} from './handling.mjs';
+import {liftPose} from './lift-pose.mjs';
 import {onShift} from './materials.mjs';
 import {workerFor} from './shift-roster.mjs';
 import * as T from 'three';
@@ -15,7 +15,7 @@ import {driver} from './amenities.js';
 import {ft,center,mx,raw,tag} from './shop.mjs';
 import {machineSize} from './sizes.mjs';
 import {active,metals,hours} from './ops.mjs';
-import {pathFor,doorZ,yardZ,binOffset,home,pickup,gap,forkLength} from './handling.mjs';
+import {doorZ,yardZ,binOffset,pickup,gap,forkLength} from './handling.mjs';
 const ink=0x1a3148,nav=0x384d61,silver=0x92a5b5,light=0xced7de,yellow=0xffbd2b,orange=0xed8420,white=0xf2f2eb,blue=0x2765bd;
 function dynamic(o){o.traverse(obj=>{obj.castShadow=false});return o}
 const cap=n=>Math.min(1,Math.max(0,n)),pi=Math.PI;
@@ -297,6 +297,7 @@ function makeTruck(manual,sideways){
  const carriage=lift.done(),mast=inner.done();root.add(frame.done(),carriage,mast);
  // Leave the cab open so a click on the driver reaches Personnel.
  const title=manual?'Shop forklift · 01':'Autonomous forklift · 01';
+ root.name=title;
  const liftHit=(o,...bounds)=>pickBox(o,'loads',title,...bounds);
  liftHit(root,-.343,.401,0,1.806,.795,1.208);
  liftHit(root,-.91,.94,0,.636,.334,1.08);
@@ -362,14 +363,10 @@ export function waste(p,scene,add,moving,wall){
  });
  add(b.done());
  moving(root,(o,time)=>{
-   const r=s.run,track=r?pathFor(p,r):null;
-   let pose={x:home,z:d,a:0,l:.05,tilt:0,dirt:0,label:'Ready'},load=false,bar=false,round=false,machine;
-   if(s.freight.rig&&scene.haulerPose)pose=scene.haulerPose;
-   else if(r)pose=track.at(r.time);
-   else if(s.freight.move)pose=sackPath(p,s.freight.move).at(s.freight.move.time);
-   else if(s.line.haul){
+   const r=s.run,pose=liftPose(p);
+   let load=false,bar=false,round=false,machine;
+   if(s.line.haul){
     const h=s.line.haul;
-    pose=stockPath(p,h).at(h.time);
     const m=p.bays.find(m=>m.id===h.id),square=h.source==='feed'||h.source==='inbound'&&m.stock.method==='saw';
     machine=m;
     bar=square||h.source==='round'||h.source==='inbound'&&['turn','swiss'].includes(m.kind);load=h.picked&&!h.placed;
@@ -378,21 +375,26 @@ export function waste(p,scene,add,moving,wall){
     if(square&&load)flats.update(m,h.qty);
     if(!bar&&load&&h.source!=='inbound')loadPallet.update(m,h.qty);
     else if(!bar)block.update(h.qty)
-   }else pose.label='Ready for requests';
+   }
    for(const wheel of wheels)wheel.rotation.y=-(pose.wheel||0);
    const worker=driverModel&&workerFor(p,'driver');
    if(driverModel){
      driverModel.visible=!!worker;
      if(worker)driverModel.userData.dress(worker)
    }
-   scene.truckPose=!driverModel||worker?pose:{...pose,label:onShift(s)?'Driver needed':'Driver off shift'};
+   scene.truckPose=pose;
+   if(driverModel&&!worker){
+     const waiting=s.personnel?.workers.find(w=>w.to==='driver');
+     if(!onShift(s))pose.label=pose.parked?'Parked · Off shift':'Stopped · Off shift';
+     else if(waiting)pose.label='Waiting for '+waiting.name;
+     else if(!pose.parked||r||s.freight.rig||s.freight.move||s.line.haul)pose.label='Waiting for driver'
+   }
    o.position.set(pose.x,0,pose.z);o.rotation.y=-pose.a;carriage.position.y=pose.l;mast.position.y=pose.l*.52;
    for(let j=0;j<sleeves.length;j++){
      const stroke=(pose.tip??forkLength)-forkLength;
      sleeves[j].visible=stroke>0;
      sleeves[j].position.x=forkLength+stroke*(j+1)/2
    }
-   o.visible=!!s.freight.rig||!!r||!!s.freight.move||!!s.line.haul||!!(scene.layers.flow&&p.bays.length)||!!(s.personnel?.flex&&worker);
    bundle.visible=round&&load;
    flats.visible=bar&&!round&&load;
    loadPallet.visible=!bar&&load&&s.line.haul?.source!=='inbound';

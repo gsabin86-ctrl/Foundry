@@ -30,7 +30,8 @@ export function finishStage(p,m,j,x,z,b,add,wall,flag,opposite=false){
  if(staff){
    staffer.root.visible=false;
    add(staffer.root);
-   wall(x,z+side*1.197,.625,.554,1.79,m.id);
+   // Keep Walk clear of the stroke. Only the visible operator is selectable.
+   wall(x,z+side*1.197,.625,.554,1.79);
    flag(x,2.59,z+side*.74,steps[k].abbr+' operator',p.shop.personnel?.flex?'personnel':'crew',
      ()=>onShift(p.shop)&&!(p.shop.personnel?.flex?coversPost(p.shop,post):workerFor(p,post)))
  }

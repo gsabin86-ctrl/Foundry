@@ -1,4 +1,5 @@
 import {seated} from './people.js';
+import {cab} from './lift-pose.mjs';
 import {CylinderGeometry} from 'three';
 import {Parts,textPlane} from './models.js';
 import {pickBox} from './picking.js';
@@ -23,7 +24,7 @@ const uses={
 };
 
 // Local origin at the northwest corner of each room. A single partition
-// separates adjoining rooms; the south end is cut away for the shop view.
+// separates adjoining rooms. Only the office suite has a south cutaway.
 function shell(b,wall,room,next,glazed){
  const {x,z,w,d,key,type}=room,west=x-w/2,north=z-d/2;
  const [name,title,accent]=key?departments[key]:uses[type];
@@ -48,7 +49,15 @@ function shell(b,wall,room,next,glazed){
  b.box(w/2,2.477,.052,w-.128,.056,.111,frame);
  block(w-.053,d/2,.099,d,height);
  const tail=next?Math.max(0,w-next.w):w;
- if(tail>.1){
+ if(tail>0&&!key){
+   // Close the exposed return even when the next WC is narrower.
+   const edge=next?tail+.106:w-.054,mid=(.054+edge)/2,span=edge-.054;
+   b.box(mid,1.244,d-.053,span,2.406,.095,glaze);
+   b.box(mid,.122,d-.112,span,.152,.03,frame);
+   b.box(mid,2.477,d-.053,span,.056,.111,frame);
+   if(next)b.box(tail+.055,1.252,d,.115,2.422,.097,frame);
+   block(mid,d-.053,span,.095,height)
+ }else if(tail>.1){
    b.box(tail/2,.502,d-.053,tail-.036,.925,.094,glaze);
    b.box(tail/2,.988,d-.053,tail-.025,.051,.111,frame);
    block(tail/2,d-.053,tail,.094,1.014)
@@ -251,6 +260,6 @@ export function driver(fork){
  b.soft(-.083,2.205,0,1.009,.094,1.094,yellow);
  fork.add(b.done());
  const driver=seated(3);
- driver.position.set(-.165,1.066,.016);driver.rotation.y=-Math.PI/2;
+ driver.position.set(cab.x,cab.y,cab.z);driver.rotation.y=-Math.PI/2;
  fork.add(driver);return driver
 }

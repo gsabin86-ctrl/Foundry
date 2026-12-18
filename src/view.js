@@ -40,6 +40,8 @@ import {onDeck,countSacks,maxSacks,schedule} from './freight.mjs';
 import {stations} from './stations.js';
 import {packingSpot,packZ,deliveryRuns} from './pack-layout.mjs';
 import {cellRollers,sampleX} from './cart-floor.mjs';
+import {liftClear} from './lift-pose.mjs';
+import {roundStation} from './crew-path.mjs';
 import {servicePanel,servicePole} from './utility-layout.mjs';
 import {roundStock,rackX,rackZ,sawBay,millDock} from './drive.mjs';
 import {blankCartPosition} from './mill-dock.js';
@@ -54,7 +56,7 @@ import {active,capacity,hours,advance} from './ops.mjs';
 import * as T from 'three';
 import {person} from './people.js';
 import {retint,Parts,release,body,cell,clearLabels} from './models.js';
-import {factory,slab,lines,walkRoof} from './factory.js';
+import {factory,slab,lines,walkRoof,bayMark} from './factory.js';
 import {catalog,installed,tag,mx,ft,out,pitch,center,report} from './shop.mjs';
 const V=T.Vector3,pi=Math.PI,clamp=T.MathUtils.clamp;
 function touchPair(touches){
@@ -445,6 +447,7 @@ export class View{
  }
  setLayers(layers){
   this.layers=layers;this.yard.visible=true;this.surface();this.syncPipes();
+  for(const hit of this.hits)if(hit.pad)hit.box=layers.flow?hit.pad:hit.labelBox;
   this.delta=0;this.shifts.forEach(o=>o.visible=layers.flow);this.sim.forEach(f=>f(this.time));
   this.renderer.shadowMap.needsUpdate=true
  }
@@ -603,10 +606,13 @@ export class View{
         o.position.set(X,0,Z);
         operator.pose({time:t,turn:.36+.04*Math.sin(t*.65),look:.20})
       });
-      wall(X,Z,.471,.413,1.622,m.id)
     }
     routeLine(p,m,i,b,this,moving,add,wall,flag);
-    const pad=new T.Box3(new V(-6.81,-.04,z-2.862),new V(5.579,.005,z+2.862));this.hits.push({box:pad,id:m.id,floor:true});
+    // In a clean shop the printed tag is the only floor target. Don't
+    // let an invisible full-bay overlay catch a click on an empty mat.
+    const pad=new T.Box3(new V(-6.81,-.04,z-2.862),new V(5.579,.005,z+2.862));
+    const mark=bayMark(m),label=new T.Box3(new V(mark-.77,-.04,z+1.89),new V(mark+.77,.005,z+2.28));
+    this.hits.push({box:this.layers.flow?pad:label,pad,labelBox:label,id:m.id,floor:true});
    });
    for(let i=p.bays.length;i<report(p).slots;i++){
      const z=center(p,i);
@@ -677,6 +683,16 @@ export class View{
    this.gateQC.room.step(0)
  }
  roundView(m,follow=true){
+   // A cell tender may use the granite plate beside the machine.
+   // A direct request for the IPQC bench still frames that specific bench.
+   const post=follow&&workerFor(this.plan,'round:'+m.id);
+   if(post){
+     const station=roundStation(this.plan,this.plan.bays.indexOf(m),post);
+     const {x,z,yaw}=station;
+     this.frameArea(x+.25*Math.sin(yaw),1.04,z+.25*Math.cos(yaw),
+       Math.max(2.21,2.56*this.width/this.height),.605,yaw+.94);
+     return
+   }
    // Look across the right corner to keep the height gauge in view.
    // A cart-shop inspector stands 704 mm down the bay from the sample.
    const p=this.plan,carts=p.shop.transport==='cart',aim=.25,offset=carts?.704-aim:0;
@@ -794,8 +810,10 @@ export class View{
   const dx=g*(a*Math.cos(this.look)-b*Math.sin(this.look)),dz=-g*(a*Math.sin(this.look)+b*Math.cos(this.look));
   const d=-this.D/2+6.734,edge=-this.W/2;
   const p=this.player.position,free=(x,z)=>((Math.abs(x)<this.W/2-.361&&Math.abs(z)<this.D/2-.399)||(x>-edge+.19&&x<this.site.east-.35&&z-d>-14.425&&z-d<20.22)||(x>edge-15&&x<-edge+5&&z-d<-8.114&&z-d>-11.8)||(x<edge-1&&x>edge-10&&z-d<-7.891&&z-d>-10)||(x<=edge+.38&&x>=edge-.74&&Math.abs(z-d)<1.112)||(x<edge-.732&&x>this.site.west+.35&&z-d<20.22&&z-d>(x<edge-11.2?-14.71:-8.16)))&&this.doors.every(e=>!e.opening||this.doorClear(e,x,z))&&!this.walls.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
-  if(free(p.x+dx,p.z))p.x+=dx;
-  if(free(p.x,p.z+dz))p.z+=dz;
+  // Allow an exit if a moving truck entered the player's position.
+  const clear=(x,z)=>liftClear(this.truckPose,x,z),inside=!clear(p.x,p.z);
+  if(free(p.x+dx,p.z)&&(inside||clear(p.x+dx,p.z)))p.x+=dx;
+  if(free(p.x,p.z+dz)&&(inside||clear(p.x,p.z+dz)))p.z+=dz;
   this.feedback(p.x,p.z,this.look)
  }
  startPractice(m,frame){
@@ -1085,7 +1103,7 @@ export class View{
   const pose=this.truckPose||this.haulerPose,follow=this.following&&pose&&!this.walk;
   const h=this.plan.shop.line.haul,source=h&&this.plan.bays.find(m=>m.id===h.id);
   const round=source&&roundStock(source);
-  if(follow&&rig){
+  if(follow&&!pose.parked&&rig){
    const route=schedule(rig),wide=rig.time<route.entry||rig.time>route.departure;
    const ship=rig.kind==='customer',commute=!wide&&(rig.time<route.arrive||rig.time>=route.leave);
    const ratio=this.width/this.height;
@@ -1093,9 +1111,9 @@ export class View{
     wide?-this.D/2+5.07:pose.z+Math.sin(pose.a)*.769,
     wide?Math.max(32,16*ratio):commute?Math.max(11,7.34*ratio):Math.max(16.4,10.61*ratio),
     commute?(pose.z<-this.D/2?1.157:.818):wide?.53:.753,commute?.19:wide?1.09:.369)
-  }else if(follow&&round){
+  }else if(follow&&!pose.parked&&round){
    frameBarTrip(this,h,pose,dt)
-  }else if(follow&&h?.source==='inbound'&&!h.picked){
+  }else if(follow&&!pose.parked&&h?.source==='inbound'&&!h.picked){
    this.trackPose(dt,-this.W/2-2.22,.91,-this.D/2+1.02,Math.max(15.6,12.9*this.width/this.height),.862,-.39)
   }else if(follow){
    const yard=1-Math.min(1,Math.max(0,(pose.x+this.W/2+2)/4));

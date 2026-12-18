@@ -17,6 +17,14 @@ export function shelfFull(m){
 }
 export const rackFull=m=>pickupCount(m)>=pickupSlots||shelfFull(m);
 export const shelfOffset=.627,rollerOffset=.566;
+// First pickup cup relative to the cell outfeed. Sampling and tray
+// filling must agree on which side of the chute receives the cutoff.
+export function cutoffCup(m){
+ const single=pieceRoute(m);
+ const rackOnly=!single&&m.tray.size===1&&!m.tray.loads.some(a=>a.size>1);
+ const manualBin=!m.auto&&!single&&!rackOnly;
+ return {single,rackOnly,manualBin,x:single?0:manualBin?-.24:-.235,z:manualBin?shelfOffset:0}
+}
 export const binInHand=m=>!m.auto&&!!m.tray&&(
   m.tray.settle>1e-8||m.tray.loads.some(a=>!a.routed&&a.size>1&&(a.waiting||a.t<exchangeSeconds-1e-8))
 );
