@@ -29,7 +29,8 @@ function shell(b,wall,room,next,glazed){
  const {x,z,w,d,key,type}=room,west=x-w/2,north=z-d/2;
  const [name,title,accent]=key?departments[key]:uses[type];
  const id=key||(type==='janitor'?'fluid':'crew');
- const block=(cx,cz,width,depth,h)=>wall(west+cx,north+cz,width,depth,h,id,name);
+ const block=(cx,cz,width,depth,h,selectable=true)=>wall(west+cx,north+cz,width,depth,h,selectable?id:null,name);
+ block.above=(cx,cz,w,d,h,base)=>wall.above?.(west+cx,north+cz,w,d,h,base);
  const height=2.45;
  b.at(west,north);
  b.box(.055,.018,d/2,.112,.026,d-.021,pipe);
@@ -78,6 +79,7 @@ function shell(b,wall,room,next,glazed){
  b.box(.055,2.477,d/2,.125,.059,d-.006,accent);
  b.sign(title,-.022,2.281,d/2,Math.min(1.94,d-.19),.272,'white','#273e50',-Math.PI/2);
  pickBox(b.root,id,name,west+.055,2.285,z,.126,.323,d);
+ block.above(.055,d/2,.16,d,.39,2.12);
  return block
 }
 

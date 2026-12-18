@@ -1,4 +1,4 @@
-# Foundry · Revision BE
+# Foundry · Revision BF
 
 [Play Foundry at CNC Toolbase](https://cnctoolbase.com/) · [Tool database](https://cnctoolbase.com/database/) · [Download the offline app](https://github.com/gsabin86-ctrl/Foundry/raw/refs/heads/main/Foundry.html)
 
@@ -8,7 +8,7 @@ To restart the demo, click the shop name, choose **Reset demo** and confirm the 
 
 Open **Personnel → Office** to see planning, purchasing and shipping paperwork. Alex Lee covers all three in the demo. The estimated minutes of work per hour grow with active jobs, routing steps, incoming orders and shipping lots. Check a duty for another employee to share the load. Cross-trained staff wait for one continuous idle minute before leaving the floor for office work. Unfinished paperwork stays in the queue across shifts.
 
-Look beside the coffee on the planner’s desk for a tiny four-duct FPV drone. The exposed restroom walls are full height, including where adjacent rooms have different depths.
+Click the **Mini Whoop** beside the coffee on the planner’s desk in Build or Walk. You can also launch it from **? → Fly Mini Whoop** in shops with a planning office. It lifts off facing the doorway. Hold **W** to fly out into the shop, then use **WASD** to move, **Space / Shift** to climb or descend, **Q / E** to turn and drag to look around. On a touchscreen, the left stick turns and changes altitude. The right stick moves the drone. Release the controls to hover. Press **H** for a clean view, **R** to relaunch or **Esc** to put it back on the desk. Flight runs in real time even if the shop is paused.
 
 ![A mill cutting a plate and a Swiss lathe turning the next part while its chip sack is exchanged](Workshop%20preview.png)
 

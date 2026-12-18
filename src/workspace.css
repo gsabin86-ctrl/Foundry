@@ -11,8 +11,9 @@
 #mode button{padding-inline:15px}
 #mode button:hover:not(.active),#sidebarToggle:hover,#moreTools:hover{color:var(--blue);background:var(--pale)}
 body:is(.walking,.cinematic) :is(#sidebarToggle,#moreTools,#actions,#project,.titleRule){display:none!important}
-body.cleanUI :is(header,#library),body.cleanUI #stage>:not(#scene,#error),body.cleanUI #cinemaUI{display:none!important}
-body.cleanUI main{height:100%}
+body:is(.cleanUI,.flying)>header,body:is(.cleanUI,.flying) #library,body:is(.cleanUI,.flying) #stage>:not(#scene,#error),body.cleanUI #cinemaUI{display:none!important}
+body:is(.cleanUI,.flying) main{height:100%}
+body.flying #scene canvas{filter:none;pointer-events:none}
 body.cleanUI #scene canvas{cursor:none!important}
 @media(min-width:851px){
  body.sidebarClosed #library{display:none}

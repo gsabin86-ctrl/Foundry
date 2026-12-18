@@ -46,7 +46,7 @@ export function shopAudio(){
    mixer?.level(off||lesson||document.hidden?0:level)
  }
  function silence(){
-   previous=new WeakMap();scene=null;mixer?.update([])
+   previous=new WeakMap();scene=null;mixer?.update([]);mixer?.rotors(null)
  }
  function fail(err){
    failed=true;console.warn('Shop audio unavailable',err);
@@ -147,6 +147,7 @@ export function shopAudio(){
      // into a new shop, preview, or practice controller.
      const next=v||view.engines;
      if(scene!==next){silence();scene=next;refresh()}
+     mixer.rotors(view.fpv?.pose)
      if(v?v.practice?.online||(!v.playing&&!v.practice):!view.speed){
        if(previous){previous=null;mixer.update([])}
        return
@@ -170,5 +171,5 @@ export function shopAudio(){
    if(muted||!level||lesson||!unlock())return null;
    return mixer?.record()
  }
- return {frame,airAudio,record}
+ return {frame,airAudio,record,toggle}
 }

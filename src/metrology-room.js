@@ -239,6 +239,12 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  pickBox(door,'qc','Metrology room · Entry',0,.414,0,opening,.791,.057);
  canopy(roof,width);
  const lid=install(roof.done(),x,mid);
+ // Walk sees the plinth. Flying also needs the glass, header and roof.
+ for(const xx of [west,east])wall.above?.(xx,z+mid,.104,depth,ceiling);
+ wall.above?.(x,z+rear,width,.12,ceiling);
+ for(const [lo,hi] of [[west,a],[d,east]])wall.above?.((lo+hi)/2,z+front,hi-lo+.07,.21,ceiling);
+ wall.above?.(entry,z+front,opening,.35,ceiling-2.2,2.2);
+ wall.above?.(x,z+mid,width+.11,depth+.08,.21,ceiling-.067);
  let open=0;
  function pose(kind,state){
    const u=-(state?.dx??0);
@@ -246,12 +252,13 @@ export function metrologyRoom(p,scene,add,wall,z,full){
  }
  function step(dt){
    display.draw();
-   const walk=(scene.walk||scene.cinema?.pose?.interior)&&!scene.study;
+   const pilot=scene.fpv?.pose;
+   const walk=(pilot||scene.walk||scene.cinema?.pose?.interior)&&!scene.study;
    const {angle,yaw}=scene.cinema?.pose||scene;
    const low=!scene.study&&angle<.205;
-   const player=scene.player.position;
+   const player=pilot||scene.player.position;
    const proximity=o=>Math.max(Math.abs(o.x-entry),Math.abs(o.z-z-front));
-   let distance=scene.walk&&walk?proximity(player):Infinity;
+   let distance=(pilot||scene.walk)&&walk?proximity(player):Infinity;
    for(const actor of scene.crewWalkers||[]){
      if(actor.visible)distance=Math.min(distance,proximity(actor.position))
    }

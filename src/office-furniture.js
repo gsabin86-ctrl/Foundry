@@ -1,4 +1,6 @@
-import {Mesh,MeshStandardMaterial,DoubleSide,PlaneGeometry,InstancedMesh,LatheGeometry,Matrix4,Vector2} from 'three';
+import {Group,Mesh,MeshStandardMaterial,DoubleSide,PlaneGeometry,InstancedMesh,LatheGeometry,Matrix4,Vector2} from 'three';
+import {Parts} from './models.js';
+import {pickBox} from './picking.js';
 import {person} from './people.js';
 import {officeAt} from './office.mjs';
 
@@ -41,17 +43,20 @@ function chair(b){
  }
 }
 
-// Planning's little off-duty FPV quad. Four 2-inch props, each inside
-// its own open duct. Only the ducts need a separate draw call.
-function whoop(b){
- const {dx,dz}=b,carbon=0x1c2027,rim=0x11151a,graphite=0x373f4a;
- b.at(dx+.49,dz-.48);
+// Keep the entire parked quad, including its contact shadow, together.
+// Its origin is the launch point and its camera faces the office doorway.
+function whoop(desk,door){
+ const quad=new Group(),b=new Parts(),carbon=0x1c2027,rim=0x11151a,graphite=0x373f4a;
+ quad.name='Mini Whoop';
+ quad.position.set(desk.dx+.49,.811,desk.dz-.48);
+ quad.rotation.y=Math.atan2(door[0]+.055-quad.position.x,door[1]-quad.position.z);
+ b.root.position.y=-quad.position.y;
  b.shadow(.002,.002,.19,.19,.7867);
  const profile=[[27,0],[29,0],[29,14],[29.5,14],[29.5,16],[27,16],[27,0]];
  const ducts=new InstancedMesh(new LatheGeometry(profile.map(([r,h])=>new Vector2(r/1000,h/1000)),40),
    new MeshStandardMaterial({color:carbon,roughness:.39}),4);
- ducts.name='Mini Whoop';ducts.userData.own=true;
- ducts.position.set(b.dx,.786,b.dz);b.root.add(ducts);
+ ducts.userData.own=true;
+ ducts.position.y=.786;b.root.add(ducts);
  let index=0;
  for(const x of [-.03,.03])for(const z of [-.03,.03]){
    ducts.setMatrixAt(index++,new Matrix4().makeTranslation(x,0,z));
@@ -85,7 +90,9 @@ function whoop(b){
  b.tube(0,.816,-.036,.002,.087,carbon,'x');
  b.beam([.008,.8,-.012],[.01,.816,-.019],.002,.002,0xbe3424);
  b.box(.01,.819,-.02,.008,.009,.006,0xffb324,-.36);
- b.at(dx,dz)
+ quad.add(b.done());
+ pickBox(quad,'whoop','Fly Mini Whoop · FPV',0,.004,0,.119,.058,.119).maxReach=.075;
+ desk.root.add(quad)
 }
 
 function workstation(b,key,accent){
@@ -103,7 +110,6 @@ function workstation(b,key,accent){
  for(const z of [-.51,-.47,-.43])b.box(-.039,.825,z,.403,.012,.025,metal);
  b.soft(.244,.82,-.476,.069,.045,.11,ink);
  const double=key==='office:plan';
- if(double)whoop(b);
  for(const x of double?[-.309,.309]:[0]){
    b.box(x,.801,-.889,.229,.023,.186,ink);
    b.box(x,.923,-.944,.048,.247,.036,slate);
@@ -194,7 +200,19 @@ export function officeFurniture(b,p,room,index,count,block,moving){
  b.at(...seat);
  workstation(b,key,accent);chair(b);
  const sx=seat[0]-room.x+w/2,sz=seat[1]-room.z+d/2;
- block(sx,sz-.682,1.721,.793,1.29);
+ // Retain the desk's Walk footprint. Picking needs the actual worktop
+ // and screen heights so small objects on the desk can be selected.
+ const planner=key==='office:plan';
+ block(sx,sz-.682,1.721,.793,planner?.84:1.29,!planner);
+ if(planner){
+   block.above?.(sx,sz-.911,1.215,.11,.46,.84);
+   block.above?.(sx+.642,sz-.53,.119,.091,.08,.84);
+   const [x,z]=seat,name=departments[key][0];
+   pickBox(b.root,key,name,x,.393,z-.682,1.716,.786,.79);
+   pickBox(b.root,key,name,x,1.113,z-.911,1.215,.349,.049);
+   pickBox(b.root,key,name,x+.642,.844,z-.53,.087,.116,.087);
+   whoop(b,room.door)
+ }
  block(sx,sz,.58,.57,1.02);
  const worker=person(index);
  worker.root.position.set(seat[0],.488,seat[1]);

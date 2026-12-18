@@ -43,12 +43,35 @@ export function shopTargets(world,fixed){
  world.traverse(collect);
  const point=new V(),inverse=new T.Matrix4(),local=new T.Ray(),bounds=new T.Box3(),wide=new T.Box3();
  const personBounds=new T.Box3(),center=new V();
- function hit(ray,reach,walk=false){
+ // Reuse the visible crew list in flight. Only pose bounds near the quad,
+ // including seated operators whose heads are below standing height.
+ const crew=[];
+ function nearbyCrew(pos){
+   crew.length=0;
+   for(const {root,parts,box} of people){
+     if(root.userData.workerId==null||!shown(root,world))continue;
+     root.updateWorldMatrix(true,false);
+     center.set(0,.68,0).applyMatrix4(root.matrixWorld);
+     if(center.distanceToSquared(pos)>12.25)continue;
+     root.updateWorldMatrix(false,true);
+     box.makeEmpty();
+     for(const m of parts)if(m.visible){
+       if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();
+       box.union(bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld))
+     }
+     if(!box.isEmpty())crew.push(box)
+   }
+   return crew
+ }
+ function hit(ray,reach=0,walk=false){
    let best=null,min=Infinity;
    function test(target,frame){
      if(target.id==null)return;
      const query=frame?local:ray;
-     if(!query.intersectBox(target.box,point))return;
+     // Give small controls the same pixel tolerance as a worker's hand.
+     // Only the hit test expands, never the visible outline.
+     const box=target.maxReach?wide.copy(target.box).expandByScalar(Math.min(target.maxReach,reach)):target.box;
+     if(!query.intersectBox(box,point))return;
      if(frame)point.applyMatrix4(frame);
      const d=ray.origin.distanceTo(point);
      if(d>=min)return;
@@ -92,7 +115,7 @@ export function shopTargets(world,fixed){
      }
      // Allow for benches, open safety fencing and the enclosing cab.
      // An intervening machine or rack still occludes workers behind it.
-     const allowance=best?.target.id==='loads'?1.7:.72;
+     const allowance=best?.target.maxReach?0:best?.target.id==='loads'?1.7:.72;
      if(distance<closest&&distance<=min+allowance){
        item.id={workerId:worker.workerId};item.label=worker.workerName;
        person=item;closest=distance
@@ -100,7 +123,7 @@ export function shopTargets(world,fixed){
    }
    return person?{target:person}:best
  }
- return {hit}
+ return {hit,nearbyCrew}
 }
 
 // Draw a subtle, bounded overlay without tinting shared production materials.

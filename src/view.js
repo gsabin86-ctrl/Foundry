@@ -168,7 +168,7 @@ export class View{
   };
   const cancelGesture=()=>{touches.clear();pair=null;this.drag=null};
   this.canvas.addEventListener('pointerdown',e=>{
-    if(this.cinema||e.button>2)return;
+    if(this.fpv||this.cinema||e.button>2)return;
     this.highlight(null);
     const touch=e.pointerType==='touch';
     if(!this.study){
@@ -188,7 +188,7 @@ export class View{
     this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan,dist:0,study:this.study,choice}
   });
   this.canvas.addEventListener('pointermove',e=>{
-    if(this.cinema)return;
+    if(this.fpv||this.cinema)return;
     if(touches.has(e.pointerId)){
       touches.set(e.pointerId,e);
       if(touches.size>1){
@@ -237,7 +237,7 @@ export class View{
   });
   this.canvas.addEventListener('pointerup',e=>{
    const d=this.drag;release(e);
-   if(this.cinema||this.cleanUI||this.study||!d||d.study||d.id!==e.pointerId||d.dist>tapRadius||(d.pan&&e.pointerType!=='touch'))return;
+   if(this.fpv||this.cinema||this.cleanUI||this.study||!d||d.study||d.id!==e.pointerId||d.dist>tapRadius||(d.pan&&e.pointerType!=='touch'))return;
    if(d.choice?.door!=null){this.onHead(d.choice.door);return}
    if(d.choice!=null||!this.walk)this.onSelect(d.choice??null)
   });
@@ -247,9 +247,9 @@ export class View{
   document.addEventListener('visibilitychange',()=>{this.clock=null;cancelGesture()});
   this.canvas.addEventListener('pointerleave',()=>this.highlight(null));
   this.canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.cinema)return;if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
+  this.canvas.addEventListener('wheel',e=>{e.preventDefault();if(this.fpv||this.cinema)return;if(this.study){this.study.zoom=clamp(this.study.zoom*Math.exp(-e.deltaY*.0016),.65,3.1);return}if(!this.walk)this.zoom(Math.exp(-clamp(e.deltaY,-150,150)*.00172),e.clientX,e.clientY)},{passive:false});
   addEventListener('keydown',e=>{
-    if(noKey(e)||document.querySelector('dialog[open]'))return;
+    if(this.fpv||noKey(e)||document.querySelector('dialog[open]'))return;
     if(e.code==='Escape'&&this.walk){e.stopImmediatePropagation();leave();return}
     if(this.walk&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){
      e.preventDefault();this.held[e.code]=true
@@ -429,7 +429,7 @@ export class View{
    this.hover.show(hit,title,x-r.left,y-r.top)
  }
  syncPipes(){
-   const inside=this.walk||!!this.cinema?.pose?.interior;
+   const inside=this.walk||!!this.fpv||!!this.cinema?.pose?.interior;
    this.pipes.visible=!this.study&&(inside||this.layers.air);
    for(const [key,group] of Object.entries(this.pipes.networks)){
      group.visible=!this.layers.air||!this.layers.trace||this.layers.trace===key;
@@ -454,7 +454,7 @@ export class View{
  surface(){
   this.lighting.invalidate();
   if(this.floor)release(this.floor);
-  this.floor=slab(this.plan,this.layers,this.cinema?null:this.selection);this.world.add(this.floor)
+  this.floor=slab(this.plan,this.layers,this.cinema||this.fpv?null:this.selection);this.world.add(this.floor)
  }
  select(id){
   if(id!=null){closeTools(this);closeBlanks(this)}
@@ -469,7 +469,7 @@ export class View{
    closeTools(this);
    if(this.plan!==p)this.trayFollow=null;
    this.modules=footprint(p);this.plan=p;this.selection=selected;this.samples={};this.doors=[];this.engines=new Map();this.tenders=new Map();this.guardScreens=new Map();this.delta=delta;
-   this.highlight(null);this.hits=[];this.walls=[];this.sim=[];this.conveyors=null;this.shifts=[];
+   this.highlight(null);this.hits=[];this.walls=[];this.flightWalls=[];this.sim=[];this.conveyors=null;this.shifts=[];
    this.lighting.restore();
    if(this.world)release(this.world);
    this.floor=null;clearLabels();this.world=new T.Group();this.scene.add(this.world);
@@ -495,9 +495,12 @@ export class View{
     return o
    };
    const wall=(x,z,w,d,h,id,label,base=0)=>{
+     wall.above(x,z,w,d,h,base);
      this.walls.push([x-w/2-.254,x+w/2+.254,z-d/2-.254,z+d/2+.254]);
      if(id!=null)pickBox(this.world,id,label,x,base+h/2,z,w,h,d)
    };
+   // Elevated obstacles leave the walking floor and selection targets clear.
+   wall.above=(x,z,w,d,h,base=0)=>this.flightWalls.push({x,z,w,d,h,base});
    this.surface();add(factory(p,over));productionBoard(p,add,moving);this.pipes=add(lines(p));this.syncPipes();
    this.hoverBox=new T.Mesh(new T.PlaneGeometry(12.46,5.653),new T.MeshBasicMaterial({color:0x0064fe,transparent:true,opacity:.106,depthWrite:false}));
    this.hoverBox.rotation.x=-pi/2;this.hoverBox.visible=false;this.hoverBox.userData.own=true;add(this.hoverBox);
@@ -506,6 +509,7 @@ export class View{
    this.guide=add(guide.done());this.guide.visible=false;
    wall(airX+.03,-D/2+airZ,4.294,1.659,2.33,'air','Air compressor · '+p.hp+' HP');
    const board=servicePanel(p);
+   wall.above(0,-D/2+.46,6.84,.29,2.12,4.02);
    pickBox(this.world,'time','Production board',0,5.08,-D/2+.46,6.84,2.12,.29);
    pickBox(this.world,'power','Incoming service',board.x+servicePole.x,2.8,-D/2+servicePole.z,.44,5.6,.44);
    add(services(p,wall,moving));waste(p,this,add,moving,wall);
@@ -630,6 +634,7 @@ export class View{
    this.binFills.forEach(f=>f());this.sim.forEach(f=>f(this.time));
    this.targets=shopTargets(this.world,this.hits);
    this.scene.onBeforeRender=detailPass(this.world);
+   this.fpv?.refresh();
    this.lighting.update(true)
  }
  trackPose(dt,x,y,z,width,angle,yaw){
@@ -1080,9 +1085,11 @@ export class View{
   if(this.study){if(this.pointer)this.highlight(null);this.renderStudy(elapsed);this.sound?.frame(this,this.closeCamera,elapsed);requestAnimationFrame(time=>this.render(time));return}
   for(const e of this.doors)e.opening=this.moveDoor(e,e.opening,elapsed,Number(e.m.headDoor==='open'));
   this.packSample?.(dt);
-  toolMotion(this,dt);
-  if(this.walk){this.taskLight.intensity=0;this.move(dt)}
-  if(!this.cinema)this.gateQC?.room?.step(dt);
+  if(!this.fpv){
+    toolMotion(this,dt);
+    if(this.walk){this.taskLight.intensity=0;this.move(dt)}
+    if(!this.cinema)this.gateQC?.room?.step(dt)
+  }
   this.delta=elapsed*this.speed;
   if(this.delta){
     this.time+=this.delta;
@@ -1093,8 +1100,9 @@ export class View{
     this.update?.(t,changed||resized)
   }
   this.lighting.update();
-  if(this.cinema){
-    this.cinema.render(elapsed);
+  if(this.fpv||this.cinema){
+    if(this.fpv)this.fpv.render(Math.min(.25,elapsed));
+    else this.cinema.render(elapsed);
     requestAnimationFrame(time=>this.render(time));return
   }
   updateBlanks(this);

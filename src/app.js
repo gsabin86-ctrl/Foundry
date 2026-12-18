@@ -2,6 +2,7 @@ import {shopAudio} from './shop-audio.js';
 import {purchase} from './purchase.js';
 import {editTrays} from './trays.mjs';
 import {workspace} from './workspace.js';
+import {flyWhoop} from './fpv.js';
 import {cinema} from './cinema.js';
 import {watchBlanks} from './blank-watch.js';
 import {showTools} from './tool-stations.js';
@@ -218,6 +219,7 @@ function clearBays(all=false){
  toast(n+' open '+(n===1?'bay':'bays')+' removed · '+fmt(next.depth)+' ft deep · Undo to restore')
 }
 function select(id,tab){
+ if(id==='whoop'){flyWhoop(view);return}
  if(tour!==null)endTour();
  if(id?.workerId!=null){desk.panel('personnel',id);return}
  if(id==='offices'||typeof id==='string'&&id.startsWith('office:')){desk.panel('personnel',id);return}
@@ -602,6 +604,8 @@ function help(){
      <a href="${vf2.hosted}" target="_blank" rel="noopener noreferrer">Original simulator ${icon('ArrowUpRight')}</a>
    </div>
  </section>
+ ${view.world.getObjectByName('Mini Whoop')?`<h3>Mini Whoop · FPV</h3><p>Click the drone beside the coffee on the production planner’s desk to fly it. Move with WASD, climb with Space, descend with Shift and drag to look around. On a phone, use the two sticks. Esc returns you to the shop.</p>
+ <button class="lightBtn" type="button" id="flyWhoop">Fly Mini Whoop</button>`:''}
  <h3>Creative and Career</h3><p>Choose New shop from the shop menu. Creative lets you plan without a budget. In a career, click your cash balance to review earnings, upcoming payments and the goal. Time starts paused. Select a machine, order material and stage stock. Dispatch pallets to collect payment.</p><h3>Build a shop</h3><p>Click Remove bay on any open row or use Remove all open bays in Shop layout. Undo restores the previous floor. Click a machine to configure it, or drag it onto the floor to choose an insertion point. Similar machines stay together. An amber route brings stock to each cell.</p>
  <h3>Part transport</h3><p>New empty shops start with one cart per machine. Carts pick up after the last operation in a cell. Employees take parts to final QC and then packing, or straight to outside packing for outsourced jobs. In Personnel, assign a worker to each cart or give one worker all tasks. Shop utilities → Part transport shows the cart load, the next stop and the assigned worker. Set a batch size for individual parts. Swiss machines send a tray at a time. The last partial load leaves when the order ends.</p>
  <p>Upgrade to Conveyors to move parts from the cell exit to QC and packing automatically. Workers walk around the fixed lines, which can slow down shared staff. Short machine outfeeds and packing equipment stay in place with either choice. Switch modes in Creative to compare travel and staffing without spending cash.</p>
@@ -639,7 +643,8 @@ function help(){
  <h3>Project</h3><p><a href="https://cnctoolbase.com/database/" target="_blank" rel="noopener noreferrer">CNC tool database</a> · <a href="https://github.com/gsabin86-ctrl/Foundry" target="_blank" rel="noopener noreferrer">Foundry on GitHub</a>. Shops are stored locally in this browser. Export your shops before changing devices.</p>
  <h3>Planning assumptions</h3><p>This is a creative layout study. Movement illustrates routes. The order ledger assumes deterministic cycles, scheduled hours and first-check defects. Animations are representative. When a hopper or sack is away, the conveyor pauses. Chips collect inside the machine until the empty container arrives. Power and air warnings leave production running. This is a game scenario, unsuitable for sizing services or installing equipment. Clearances, handling accessories and compressor packages are examples. Air totals assume simultaneous demand with no hidden reserve.</p>
  <details><summary>Initial air data and model references</summary>
- <p>Base air inputs of 4 SCFM at 100 psi use the <a href="https://www.haascnc.com/nl/owners/pre-install-guide/mills-pre-install/VF-2.html" target="_blank" rel="noreferrer">Haas VF-2</a>, <a href="https://legacy-aem.haascnc.com/owners/pre-install-guide/Pre-install-Guide-Template-Lathe/ST-20.html" target="_blank" rel="noreferrer">ST-20</a> and <a href="https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html" target="_blank" rel="noreferrer">UMC-500</a> as examples. Swiss base air is assumed at 6 SCFM. Automation adds 1 SCFM and each post-processing station adds 2 SCFM unless edited. Enclosures are stylized and generic.</p></details>`,'Got it')
+ <p>Base air inputs of 4 SCFM at 100 psi use the <a href="https://www.haascnc.com/nl/owners/pre-install-guide/mills-pre-install/VF-2.html" target="_blank" rel="noreferrer">Haas VF-2</a>, <a href="https://legacy-aem.haascnc.com/owners/pre-install-guide/Pre-install-Guide-Template-Lathe/ST-20.html" target="_blank" rel="noreferrer">ST-20</a> and <a href="https://www.haascnc.com/machines/vertical-mills/universal-machine/models/umc-500.html" target="_blank" rel="noreferrer">UMC-500</a> as examples. Swiss base air is assumed at 6 SCFM. Automation adds 1 SCFM and each post-processing station adds 2 SCFM unless edited. Enclosures are stylized and generic.</p></details>`,'Got it');
+ if($('flyWhoop'))click('flyWhoop',()=>{modal.close();flyWhoop(view)})
 }
 function download(data,name){
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
@@ -880,7 +885,7 @@ function init(){
  click('top',()=>{endTour();view.fit(view.angle<1.56)});click('toggle',()=>{running=!running;playback()});
  click('speed',()=>{speed=speed>=4?1:speed*2;running=true;playback()});
  addEventListener('keydown',e=>{
-   if(film.active||view.cleanUI)return;
+   if(film.active||view.fpv||view.cleanUI)return;
    if(e.altKey&&/^Digit[1-9]$/.test(e.code)&&!modal.open&&!view.walk){e.preventDefault();switchShop(Number(e.code.slice(-1))-1);return}
    if(!modal.open&&e.key==='Escape'&&!$('shiftOverview').hidden){desk.shift.close();return}
    if(modal.open||view.walk||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;

@@ -28,7 +28,7 @@ export function hallLighting(view){
    sky.color.set(dark?0xd5e9ff:0xf6fbff).lerp(tint.set(0x94b7e8),amount);
    sky.groundColor.set(dark?0x889dc1:0xd6e2f5).lerp(tint.set(0x42577c),amount);
    scene.environmentIntensity=mix(dark?.414:.468,.026,amount);
-   if(view.walk&&scene.background)scene.background.set(dark?0x101923:0xd1e1ed).lerp(tint.set(0x050a13),amount);
+   if((view.walk||view.fpv)&&scene.background)scene.background.set(dark?0x101923:0xd1e1ed).lerp(tint.set(0x050a13),amount);
    for(const {cover} of view.engines?.values()||[])cover.signal.night(amount);
    if(dirty||!amount)restore();
    if(amount){

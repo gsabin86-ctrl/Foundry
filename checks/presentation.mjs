@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {Group,PerspectiveCamera,OrthographicCamera,Box3,Raycaster,Vector3} from 'three';
 import {Parts,release} from '../src/models.js';
 import {services} from '../src/amenities.js';
+import {pickBox,shopTargets} from '../src/picking.js';
 import {detailPass} from '../src/detail.js';
 import {cameraState,defaultDemo,Shops,shelfKey} from '../src/shops.mjs';
 import {capacity} from '../src/ops.mjs';
@@ -41,7 +42,10 @@ for(const wc of [1,2,3]){
  const p=wc===1?shop:defaultDemo();
  Object.assign(p.shop,{autoWC:false,wc});
  const {washrooms,offices}=facilityLayout(p);
- const scene=services(p,noop,release);
+ const scene=new Group();
+ scene.add(services(p,(x,z,w,d,h,id,label,base=0)=>{
+   if(id!=null)pickBox(scene,id,label,x,base+h/2,z,w,h,d)
+ },(o,update)=>{scene.add(o);update(o,0)}));
  scene.updateMatrixWorld();
  for(const room of washrooms.slice(0,wc)){
    for(const u of [-.4,0,.4]){
@@ -53,11 +57,29 @@ for(const wc of [1,2,3]){
  const drones=scene.getObjectsByProperty('name','Mini Whoop');
  assert.equal(drones.length,Number(offices.length>0));
  if(drones.length){
-   const drone=drones[0],{seat:[x,z]}=offices[0];
-   assert.equal(drone.count,4);
-   const bounds=new Box3().setFromObject(drone);
+   const drone=drones[0],{seat:[x,z],door,key}=offices[0];
+   const ducts=drone.children[0].children.find(m=>m.geometry.type==='LatheGeometry');
+   assert.equal(ducts.count,4);
+   const bounds=new Box3().setFromObject(ducts);
    assert(Math.abs(bounds.min.y-.786)<1e-6);
-   assert(bounds.min.x>x+.38&&bounds.max.x<x+.59&&bounds.min.z>z-.88&&bounds.max.z<z-.287)
+   assert(bounds.min.x>x+.38&&bounds.max.x<x+.59&&bounds.min.z>z-.88&&bounds.max.z<z-.287);
+   const center=drone.getWorldPosition(new Vector3());
+   assert(center.distanceTo(new Vector3(x+.49,.811,z-.48))<1e-6);
+   const heading=new Vector3(door[0]+.055,.811,door[1]).sub(center).normalize();
+   assert(heading.dot(drone.getWorldDirection(new Vector3()))>.999);
+   const targets=shopTargets(scene,[]);
+   const pick=(offset,point=center,reach=.002)=>{
+     const ray=new Raycaster(point.clone().add(offset),offset.clone().normalize().negate()).ray;
+     return targets.hit(ray,reach)?.target.id
+   };
+   const above=new Vector3(0,5,0);
+   assert.equal(pick(new Vector3(-1,3,2)),'whoop');
+   assert.equal(pick(new Vector3(5,.06,0)),key,'office wall blocks selection');
+   const near=drone.localToWorld(new Vector3(.09,0,0));
+   assert.equal(pick(above,near),key);
+   assert.equal(pick(above,near,.05),'whoop','forgiving tap on a small control');
+   drone.visible=false;
+   assert.equal(pick(above),key,'no invisible target after takeoff')
  }
  release(scene)
 }
@@ -89,4 +111,4 @@ lens.position.z=29;const medium=view(lens)[0];
 lens.position.z=27;assert.equal(view(lens)[0],medium);
 assert.equal(meshes[0].count,2);
 release(root);
-console.log('PASS · clean floor, route persistence, balanced roads, office tour, room capacity and distance detail');
+console.log('PASS · clean floor, route persistence, balanced roads, office tour, Mini Whoop picking, room capacity and distance detail');

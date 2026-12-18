@@ -182,6 +182,41 @@ export function createMixer(ctx,sounds){
      }
    }
  }
+ // Four slightly detuned rotors feed the same master as the shop.
+ // Keep them independent of production time, even over a paused floor.
+ let props;
+ function rotors(flight){
+   if(!flight){
+     if(!props)return;
+     const t=now();
+     props.bus.gain.setTargetAtTime(0,t,.018);
+     for(const o of props.voices){
+       o.frequency.setTargetAtTime(70,t,.087);
+       o.stop(t+.135)
+     }
+     props=null;
+     return
+   }
+   if(!props){
+     const bus=gain(shop,0);
+     const wave=ctx.createPeriodicWave(new Float32Array(8),new Float32Array([0,1,.28,.61,.11,.04,.153,.045]));
+     const voices=Array.from({length:4},()=>{
+       const o=ctx.createOscillator();
+       o.setPeriodicWave(wave);o.frequency.value=85;
+       o.connect(bus);o.start();
+       o.onended=()=>o.disconnect();
+       return o
+     });
+     props={bus,voices}
+   }
+   const lift=Math.max(-1,Math.min(1,flight.climb/2)),load=Math.min(1,flight.speed/6);
+   const hz=232+lift*39+load*49;
+   approach(props.bus.gain,.007+load*.002+lift*.001,.064);
+   props.voices.forEach((o,i)=>{
+     const tilt=(i%2?1:-1)*flight.roll;
+     approach(o.frequency,Math.round(hz*(.973+.018*i+tilt*.073)),.078)
+   })
+ }
  function update(rows){
    let power=0;
    const active=new Set();
@@ -209,5 +244,5 @@ export function createMixer(ctx,sounds){
    mix.connect(destination);
    return {track,close(){mix.disconnect(destination);track.stop()}}
  }
- return {update,demo,record,level:f=>approach(shop.gain,.78*f,.018)}
+ return {update,demo,record,rotors,level:f=>approach(shop.gain,.78*f,.018)}
 }

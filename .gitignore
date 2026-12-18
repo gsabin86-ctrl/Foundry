@@ -98,6 +98,8 @@ checks/*
 !checks/playback.mjs
 !checks/utilities.mjs
 !checks/services.mjs
+!checks/flight.mjs
+!checks/fpv-ui.mjs
 !checks/fit.mjs
 !checks/tooling.mjs
 !checks/tool-layout.mjs

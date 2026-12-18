@@ -1,0 +1,113 @@
+#fpvUI{
+ --accent:#7af0df;--edge:clamp(10px,2vw,24px);
+ position:fixed;inset:0;z-index:9;outline:none;touch-action:none;
+ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+ cursor:grab;color:#f3faff;color-scheme:dark;font:600 13px/1.3 "Segoe UI",Arial,sans-serif
+}
+#fpvUI:active{cursor:grabbing}
+#fpvUI .fpvCard{
+ display:flex;align-items:center;background:#0d1c29dc;box-shadow:0 3px 16px #03131d29;
+ border:1px solid #a8d3ea47;border-radius:12px;white-space:nowrap
+}
+#fpvUI .fpvBar{
+ position:absolute;top:max(var(--edge),env(safe-area-inset-top));
+ left:max(var(--edge),env(safe-area-inset-left));right:max(var(--edge),env(safe-area-inset-right));
+ display:flex;align-items:center;gap:8px;pointer-events:none
+}
+#fpvUI .fpvName{padding:0 13px;gap:9px;height:44px;font-size:15px;letter-spacing:-.4px}
+#fpvUI .fpvName svg{width:21px;height:21px;color:var(--accent);stroke-width:1.65}
+#fpvUI .fpvName b{
+ font:700 11px/1.55 Consolas,monospace;color:var(--accent);background:#64ecdd20;
+ border-radius:5px;padding:1px 6px;letter-spacing:1px
+}
+#fpvUI .fpvInstruments{height:44px;gap:0;color:#bcd1df;font-size:12px}
+#fpvUI .fpvInstruments span{display:flex;align-items:center;padding:0 12px}
+#fpvUI .fpvInstruments span+span{border-left:1px solid #accbdd47}
+#fpvUI .fpvInstruments b{
+ font:600 14px/1.3 Consolas,monospace;letter-spacing:-.25px;text-align:right;
+ min-width:3.2ch;margin:0 3px 0 6px;color:white
+}
+#fpvUI #fpvRange{min-width:4.2ch}
+#fpvUI .fpvInstruments svg{height:14px;width:14px;margin-left:4px;color:var(--accent)}
+#fpvUI .fpvActions{margin-left:auto;padding:4px;gap:4px;pointer-events:auto}
+#fpvUI button{color:#cde2f0;gap:0;min-width:36px;padding:7px}
+#fpvUI button:hover{background:#384f61;color:white}
+#fpvMute .muted,.soundOff #fpvMute .waves{display:none}
+.soundOff #fpvMute .muted{display:block}
+#fpvUI #fpvExit{padding-inline:12px;background:#22474a;color:var(--accent)}
+#fpvUI #fpvExit:hover{background:#305c5b;color:#cffef7}
+#fpvUI #fpvExit svg{margin-right:6px}
+#fpvUI #fpvExit span{margin-left:.3em}
+#fpvUI .fpvAim,#fpvUI #fpvStatus,#fpvUI .fpvKeyboard,#fpvUI .fpvTouch>span{
+ position:absolute;left:50%;transform:translateX(-50%);pointer-events:none
+}
+#fpvUI .fpvAim{
+ top:calc(50% - 2px);display:flex;align-items:center;gap:6px;
+ filter:drop-shadow(0 1px 2px #071724df)
+}
+#fpvUI .fpvAim i{background:var(--accent);width:4px;height:4px;border-radius:50%}
+#fpvUI .fpvAim:before,#fpvUI .fpvAim:after{content:"";width:10px;height:2px;background:#ffffffdf;border-radius:2px}
+#fpvUI #fpvStatus{top:calc(50% + 25px);padding:4px 10px;font-size:12px;color:var(--accent)}
+#fpvUI #fpvStatus:empty{display:none}
+#fpvUI.contact .fpvAim,#fpvUI.contact #fpvStatus{--accent:#ffbd67}
+#fpvUI .fpvKeyboard{
+ bottom:var(--edge);padding:12px 16px;gap:18px;font-size:12px;color:#d5e4ef
+}
+#fpvUI kbd{color:white;font-size:12px;margin-right:2px}
+#fpvUI .fpvTouch{display:none}
+/* Leave both sticks responsive while recording a clean frame. */
+#fpvUI.immersive{cursor:none}
+#fpvUI.immersive>*{opacity:0}
+#fpvUI.immersive .fpvActions{visibility:hidden}
+@media(max-width:850px){
+ #fpvUI .fpvBar{display:grid;grid-template-columns:auto 1fr;gap:6px}
+ #fpvUI .fpvName{font-size:14px;height:42px;padding-inline:10px;gap:7px}
+ #fpvUI .fpvInstruments{order:3;grid-column:1/-1;height:32px;max-width:318px;justify-content:space-evenly}
+ #fpvUI .fpvInstruments span{padding-inline:7px}
+ #fpvUI .fpvInstruments b{font-size:13px}
+ #fpvUI .fpvKeyboard{gap:14px 10px;justify-content:center;width:max-content;max-width:95%;flex-wrap:wrap}
+}
+@media(max-width:490px){
+ #fpvUI #fpvExit span{display:none}
+ #fpvUI .fpvActions{gap:1px}
+ #fpvUI #fpvExit{padding-inline:8px}
+}
+@media(max-width:395px){
+ #fpvUI .fpvName b{display:none}
+}
+@media(max-width:355px){
+ #fpvUI .fpvName{padding-inline:6px;font-size:13px}
+ #fpvUI .fpvName svg{display:none}
+ #fpvUI .fpvInstruments{font-size:11px}
+ #fpvUI .fpvInstruments span{padding-inline:4px}
+}
+@media(any-pointer:coarse),(hover:none){
+ #fpvUI .fpvKeyboard{display:none}
+ #fpvUI .fpvTouch{
+   --pad:clamp(96px,min(32vw,32vh),154px);
+   --inset:max(min(6vw,7vh),env(safe-area-inset-bottom),15px);
+   display:block
+ }
+ #fpvUI .fpvTouch>span{bottom:var(--inset);font-size:11px;padding:5px 9px;color:#e2f1fc}
+ #fpvUI .fpvStick{
+   position:absolute;width:var(--pad);height:var(--pad);bottom:var(--inset);border-radius:50%;
+   display:grid;place-items:center;background:#0b1c2c59;
+   border:1.5px solid #ebf7ff99;box-shadow:0 1px 9px #03091636,inset 0 0 17px #01152242
+ }
+ #fpvUI #fpvLeft{left:max(var(--inset),env(safe-area-inset-left))}
+ #fpvUI #fpvRight{right:max(var(--inset),env(safe-area-inset-right))}
+ #fpvUI .fpvStick:before,#fpvUI .fpvStick:after{
+   content:"";position:absolute;width:72%;height:1px;background:#f9ffff80
+ }
+ #fpvUI .fpvStick:after{transform:rotate(90deg)}
+ #fpvUI .fpvStick span{
+   position:absolute;bottom:calc(100% + 8px);font-size:12px;pointer-events:none;
+   text-shadow:0 1px 3px #021428,0 0 4px #071825,0 0 9px #051f32
+ }
+ #fpvUI .fpvStick i{
+   position:relative;z-index:1;width:32%;height:32%;background:#e6faffce;
+   border-radius:50%;box-shadow:0 1px 10px #0a20377a;border:2px solid white
+ }
+ #fpvUI .fpvStick.held{border-color:var(--accent)}
+ #fpvUI .fpvStick.held i{background:#5bdacc;border-color:#affff2}
+}
